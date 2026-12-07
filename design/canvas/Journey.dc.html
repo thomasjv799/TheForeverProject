@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Our Journey</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#B5584A}a:hover{color:#8E3F33}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <div style="flex: 0 0 248px; border-right: 1px solid #E8E1D6"><dc-import name="Sidebar" active="journey" hint-size="248px,1000px"></dc-import></div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="Our Journey" space="our" hint-size="100%,64px"></dc-import>
+    <main style="padding: 40px 32px 64px; box-sizing: border-box; width: 100%; max-width: 1000px; align-self: center; display: flex; flex-direction: column; gap: 32px">
+      <div style="display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap">
+        <div style="flex: 1 1 360px"><div style="font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #6B645A">Aarav &amp; Meera</div><h1 style="margin: 4px 0 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 56px; line-height: 1.05">Our <span style="color: #B5584A">Journey</span></h1></div>
+        <div style="flex: 0 1 300px; padding: 16px; border-radius: 14px; background: #F6EEDC; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600; color: #7A5B1E; text-transform: uppercase; letter-spacing: .06em">On this day · 2023</span><span>Your first trip together, to Coorg. Meera got lost looking for filter coffee.</span></div>
+        <button type="button" style="font: inherit; font-weight: 500; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: #B5584A; color: #fff">Add memory</button>
+      </div>
+      <div style="position: relative; display: flex; flex-direction: column; gap: 28px">
+        <div style="position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #D9CDB8"></div>
+        <sc-for list="{{items}}" as="m" hint-placeholder-count="6">
+          <div style="display: flex; justify-content: {{m.just}}; position: relative">
+            <span style="position: absolute; left: 50%; top: 22px; width: 13px; height: 13px; margin-left: -7px; border-radius: 50%; background: #FBF8F3; border: 2px solid {{m.c}}"></span>
+            <article style="width: calc(50% - 40px); background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; overflow: hidden">
+              <sc-if value="{{m.photo}}" hint-placeholder-val="{{true}}"><div style="height: 150px; background: {{m.tint}}; display: flex; align-items: flex-end; padding: 10px 14px; box-sizing: border-box; font-size: 12px; color: #4A453F">{{m.ph}}</div></sc-if>
+              <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+                <span style="font-size: 12px; color: #6B645A">{{m.when}}</span>
+                <h2 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 24px">{{m.title}}</h2>
+                <p style="margin: 0; color: #3E3A35">{{m.story}}</p>
+              </div>
+            </article>
+          </div>
+        </sc-for>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const raw = [
+      ['Mar 2022 · Bengaluru','First met','A friend’s rooftop birthday in Indiranagar. Aarav spilled chai on Meera’s sketchbook and offered to buy a new one.',false,'','#B5584A'],
+      ['Apr 2022 · Church Street','First date','Two hours at Blossom Book House, then masala dosa at midnight.',true,'Photo · bookshop selfie','#7A8B6F'],
+      ['Oct 2025 · Udaipur','The proposal','Sunset boat on Lake Pichola. Meera said yes before Aarav finished the sentence.',true,'Photo · the ring, the lake','#C9A15B'],
+      ['12 Mar 2026 · Jaipur','Roka','Both families, one very long lunch, and Nani’s blessing.',true,'Photo · families together','#7B4B7A'],
+      ['Aug 2026 · Jaipur','Engagement','Rings exchanged under fairy lights at the family home.',false,'','#2F6F73']
+    ];
+    const tints = ['#EFE4D8','#E6EBE1','#F3E7CC','#EDE3EC','#E1ECEB'];
+    const items = raw.map(([when, title, story, photo, ph, c], i) => ({ when, title, story, photo, ph, c, tint: tints[i], just: i % 2 ? 'flex-end' : 'flex-start' }));
+    return { items };
+  }
+}
+</script>
+</body>
+</html>

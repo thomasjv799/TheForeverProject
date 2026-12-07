@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Members, roles &amp; settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#B5584A}a:hover{color:#8E3F33}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="flex: 0 0 248px; border-right: 1px solid #E8E1D6"><dc-import name="Sidebar" active="settings" hint-size="248px,1000px"></dc-import></div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="Settings / Members" space="our" hint-size="100%,64px"></dc-import>
+    <main style="padding: 28px 32px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; max-width: 1200px">
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap"><h1 style="margin: 0; flex: 1; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 36px">Members &amp; roles</h1><button type="button" style="font: inherit; font-weight: 500; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: #B5584A; color: #fff">Invite family</button></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+        <section style="flex: 1 1 360px; background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 8px">
+          <sc-for list="{{members}}" as="m" hint-placeholder-count="4">
+            <button type="button" onClick="{{m.pick}}" style="all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: {{m.bg}}">
+              <span style="width: 40px; height: 40px; flex: none; border-radius: 50%; background: {{m.c}}; color: #fff; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{m.i}}</span>
+              <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">{{m.name}}</span><span style="font-size: 12px; color: #6B645A">{{m.scope}}</span></span>
+              <span style="font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: {{m.rBg}}; color: {{m.rFg}}">{{m.role}}</span>
+            </button>
+          </sc-for>
+        </section>
+        <section style="flex: 2 1 480px; background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+          <div><h2 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 24px">{{sel.name}}</h2><div style="font-size: 13px; color: #6B645A">{{sel.role}} · {{sel.scope}}</div></div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px">
+            <sc-for list="{{perms}}" as="p" hint-placeholder-count="10">
+              <div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #F1ECE3">
+                <span style="flex: 1"><span style="display: block; font-size: 13px; font-weight: 500">{{p.label}}</span><span style="font-size: 12px; color: #6B645A">{{p.note}}</span></span>
+                <button type="button" role="switch" aria-checked="{{p.aria}}" aria-label="{{p.label}}" onClick="{{p.flip}}" style="width: 40px; height: 24px; border-radius: 12px; border: 0; padding: 2px; cursor: {{p.cur}}; background: {{p.track}}; display: flex; justify-content: {{p.side}}; opacity: {{p.op}}"><span style="width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2)"></span></button>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center; padding: 12px; border-radius: 12px; background: #FBF8F3; font-size: 13px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B645A" stroke-width="1.8" aria-hidden="true"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"></path></svg>My space (Forever Challenge, grooming, journal, vault) is never visible to family members.</div>
+        </section>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 20px">
+        <section style="flex: 1 1 360px; background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0 0 6px; font-size: 15px; font-weight: 600">Activity log</h2>
+          <div style="font-size: 13px; display: flex; gap: 10px; padding: 6px 0"><span style="color: #6B645A; width: 64px; flex: none">Today</span>Sushma Sharma confirmed 12 guests on Bride's side</div>
+          <div style="font-size: 13px; display: flex; gap: 10px; padding: 6px 0"><span style="color: #6B645A; width: 64px; flex: none">Today</span>Meera gave Kabir access to Sangeet tasks</div>
+          <div style="font-size: 13px; display: flex; gap: 10px; padding: 6px 0"><span style="color: #6B645A; width: 64px; flex: none">5 Dec</span>Aarav changed visibility defaults to Shared</div>
+          <div style="font-size: 13px; display: flex; gap: 10px; padding: 6px 0"><span style="color: #6B645A; width: 64px; flex: none">1 Dec</span>Sushma Sharma joined as Family coordinator</div>
+        </section>
+        <section style="flex: 1 1 360px; background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+          <h2 style="margin: 0; font-size: 15px; font-weight: 600">Settings</h2>
+          <div style="display: flex; justify-content: space-between; font-size: 13px"><span>Wedding</span><span style="color: #6B645A">14 Feb 2027 · Jaipur</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 13px"><span>Notifications</span><span style="color: #6B645A">Email + daily digest at 8:00 AM</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 13px"><span>Quiet hours</span><span style="color: #6B645A">10 PM – 7 AM</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 13px"><span>New items default to</span><span style="color: #6B645A">Shared</span></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px"><span>Theme</span><span style="display: inline-flex; padding: 3px; border-radius: 8px; background: #F1ECE3; font-size: 12px"><span style="padding: 4px 10px; border-radius: 6px; background: #fff">Light</span><span style="padding: 4px 10px; color: #6B645A">Dark</span><span style="padding: 4px 10px; color: #6B645A">System</span></span></div>
+          <button type="button" style="font: inherit; font-size: 13px; font-weight: 500; border: 0; background: transparent; color: #B5584A; padding: 0; text-align: left; cursor: pointer">Export all data (CSV + PDFs)</button>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 2, perm: {} }; }
+  renderVals() {
+    const R = { Owner:['#F6E3DF','#9A4538'], 'Family coordinator':['#F1E8F1','#6A3F69'], Helper:['#E7EFE1','#3F5536'] };
+    const list = [
+      ['Aarav','A','#2F6F73','Owner','Everything in Our space'],
+      ['Meera','M','#7B4B7A','Owner','Everything in Our space'],
+      ['Sushma Sharma','S','#8A6A2E','Family coordinator',"Meera's mother · Bride's side guests"],
+      ['Kabir Malhotra','K','#55654B','Helper',"Aarav's cousin · Sangeet tasks"]
+    ];
+    const members = list.map(([name, i, c, role, scope], k) => ({ name, i, c, role, scope, rBg: R[role][0], rFg: R[role][1],
+      bg: k === this.state.sel ? '#FBF3F1' : 'transparent', pick: () => this.setState({ sel: k, perm: {} }) }));
+    const s = list[this.state.sel];
+    const role = s[3];
+    const base = {
+      Owner: [1,1,1,1,1,1,1,1,1,1],
+      'Family coordinator': [0,1,0,1,0,0,1,0,0,0],
+      Helper: [0,1,1,0,0,0,0,0,0,1]
+    }[role];
+    const labels = [
+      ['All guests','Every side'],["Bride's side guests",'View, add, RSVP'],['Tasks','Only assigned to them'],['Side contribution','₹12L from bride’s family'],
+      ['Full budget','All categories'],['Vendors','Contacts, quotes'],['Guest logistics','Rooms and pickups'],['Documents','Contracts, IDs'],
+      ['Decisions','Log and reasons'],['Sangeet event','Run-sheet and tasks']
+    ];
+    const owner = role === 'Owner';
+    const perms = labels.map(([label, note], k) => {
+      const on = this.state.perm[k] !== undefined ? this.state.perm[k] : !!base[k];
+      return { label, note, aria: on ? 'true' : 'false', track: on ? '#7A8B6F' : '#D9D1C4', side: on ? 'flex-end' : 'flex-start',
+        op: owner ? 0.5 : 1, cur: owner ? 'not-allowed' : 'pointer',
+        flip: () => { if (!owner) this.setState({ perm: { ...this.state.perm, [k]: !on } }); } };
+    });
+    return { members, perms, sel: { name: s[0], role, scope: s[4] } };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guests</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#B5584A}a:hover{color:#8E3F33}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="flex: 0 0 248px; border-right: 1px solid #E8E1D6"><dc-import name="Sidebar" active="guests" hint-size="248px,1000px"></dc-import></div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="Guests" space="our" hint-size="100%,64px"></dc-import>
+    <sc-if value="{{coord}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 10px 32px; background: #F1E8F1; color: #5A3459; font-size: 13px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6"></path></svg><b style="font-weight: 600">You're viewing Meera's family side.</b> Signed in as Sushma Sharma · Family coordinator. Groom's side and friends are hidden.</div>
+    </sc-if>
+    <div style="display: flex; flex-wrap: wrap; flex: 1">
+    <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+        <h1 style="margin: 0; flex: 1; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 36px">Guests</h1>
+        <span style="font-size: 12px; color: #6B645A">Preview as</span>
+        <div role="tablist" style="display: flex; padding: 3px; border-radius: 10px; background: #F1ECE3; font-size: 13px; font-weight: 500">
+          <button type="button" role="tab" onClick="{{asCouple}}" style="font: inherit; border: 0; padding: 7px 12px; border-radius: 8px; cursor: pointer; background: {{cBg}}; color: {{cFg}}">Couple</button>
+          <button type="button" role="tab" onClick="{{asCoord}}" style="font: inherit; border: 0; padding: 7px 12px; border-radius: 8px; cursor: pointer; background: {{kBg}}; color: {{kFg}}">Family coordinator</button>
+        </div>
+        <button type="button" style="font: inherit; font-size: 13px; padding: 8px 14px; border-radius: 10px; border: 1px solid #E8E1D6; background: #fff">Import CSV / contacts</button>
+      </div>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap">
+        <sc-for list="{{stats}}" as="s" hint-placeholder-count="4">
+          <div style="flex: 1 1 140px; background: #fff; border: 1px solid #E8E1D6; border-radius: 14px; padding: 14px 16px"><div style="font-size: 12px; color: #6B645A">{{s.label}}</div><div style="font-family: 'Playfair Display', Georgia, serif; font-size: 28px; color: {{s.c}}">{{s.n}}</div></div>
+        </sc-for>
+        <div style="flex: 2 1 260px; background: #fff; border: 1px solid #E8E1D6; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 12px">
+          <span style="color: #6B645A">By side</span>
+          <div style="display: flex; height: 10px; border-radius: 5px; overflow: hidden"><div style="width: {{sideB}}%; background: #7B4B7A"></div><div style="width: {{sideG}}%; background: #2F6F73"></div><div style="width: {{sideF}}%; background: #C9A15B"></div></div>
+          <span>{{sideText}}</span>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: #1F1D1A; color: #fff; font-size: 13px; flex-wrap: wrap">
+        <b style="font-weight: 600">2 selected</b><span style="flex: 1"></span>
+        <button type="button" style="font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #4A453F; background: transparent; color: #fff">Invite to function</button>
+        <button type="button" style="font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #4A453F; background: transparent; color: #fff">Tag</button>
+        <button type="button" style="font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #4A453F; background: transparent; color: #fff">Export</button>
+      </div>
+      <div style="background: #fff; border: 1px solid #E8E1D6; border-radius: 14px; overflow-x: auto">
+        <table style="width: 100%; min-width: 900px; border-collapse: collapse; font-size: 13px">
+          <thead><tr style="color: #6B645A; font-size: 12px; text-align: left"><th style="padding: 10px 14px; width: 20px"><span style="position: absolute; left: -9999px">Select</span></th><th style="padding: 10px 8px; font-weight: 500">Guest</th><th style="padding: 10px 8px; font-weight: 500">Side</th><th style="padding: 10px 8px; font-weight: 500">City</th><th style="padding: 10px 8px; font-weight: 500">Tags</th><th style="padding: 10px 4px; font-weight: 500">Haldi</th><th style="padding: 10px 4px; font-weight: 500">Mehendi</th><th style="padding: 10px 4px; font-weight: 500">Sangeet</th><th style="padding: 10px 4px; font-weight: 500">Wedding</th><th style="padding: 10px 4px; font-weight: 500">Reception</th><th style="padding: 10px 14px 10px 4px; font-weight: 500">Diet</th></tr></thead>
+          <tbody>
+            <sc-for list="{{rows}}" as="g" hint-placeholder-count="8">
+              <tr style="border-top: 1px solid #F1ECE3; background: {{g.bg}}">
+                <td style="padding: 10px 14px"><input type="checkbox" aria-label="Select guest" checked="{{g.chk}}" readOnly="{{true}}" style="accent-color: #B5584A"></td>
+                <td style="padding: 10px 8px"><button type="button" onClick="{{g.open}}" style="all: unset; cursor: pointer; font-weight: 500">{{g.name}}</button><div style="font-size: 12px; color: #6B645A">{{g.house}} · {{g.rel}}</div></td>
+                <td style="padding: 10px 8px">{{g.side}}</td>
+                <td style="padding: 10px 8px; white-space: nowrap">{{g.city}}<sc-if value="{{g.oot}}" hint-placeholder-val="{{false}}"><span title="Out of town" style="margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: #EEF3F2; color: #2F6F73">OOT</span></sc-if></td>
+                <td style="padding: 10px 8px; font-size: 11px; color: #6B645A">{{g.tags}}</td>
+                <sc-for list="{{g.rsvp}}" as="r" hint-placeholder-count="5"><td style="padding: 10px 4px"><span style="display: inline-block; min-width: 54px; text-align: center; font-size: 11px; font-weight: 500; padding: 3px 8px; border-radius: 999px; background: {{r.bg}}; color: {{r.fg}}">{{r.t}}</span></td></sc-for>
+                <td style="padding: 10px 14px 10px 4px; font-size: 12px; color: #4F6444">{{g.diet}}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </main>
+    <aside aria-label="Guest detail" style="flex: 1 1 320px; max-width: 360px; box-sizing: border-box; background: #fff; border-left: 1px solid #E8E1D6; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; gap: 12px; align-items: center"><span style="width: 48px; height: 48px; border-radius: 50%; background: #F1E8F1; color: #6A3F69; display: inline-flex; align-items: center; justify-content: center; font-family: 'Playfair Display', Georgia, serif; font-size: 20px">{{sel.init}}</span><div><h2 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 22px">{{sel.name}}</h2><div style="font-size: 12px; color: #6B645A">{{sel.rel}} · {{sel.side}}</div></div></div>
+      <div style="font-size: 13px; display: flex; flex-direction: column; gap: 4px"><span>+91 98290 41xxx</span><span style="color: #6B645A">{{sel.house}} household · {{sel.city}}</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="font-size: 12px; font-weight: 600; color: #6B645A">Household · 3 people</div><div style="display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px"><span style="padding: 4px 10px; border-radius: 999px; background: #F1ECE3">{{sel.first}}</span><span style="padding: 4px 10px; border-radius: 999px; background: #F1ECE3">Partner</span><span style="padding: 4px 10px; border-radius: 999px; background: #F1ECE3">1 child (8)</span></div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="font-size: 12px; font-weight: 600; color: #6B645A">RSVP by function</div>
+        <sc-for list="{{sel.rsvpList}}" as="r" hint-placeholder-count="5"><div style="display: flex; align-items: center; justify-content: space-between; font-size: 13px; padding: 4px 0"><span>{{r.fn}}</span><span style="display: flex; gap: 8px; align-items: center"><span style="font-size: 12px; color: #6B645A">{{r.hc}}</span><span style="font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px; background: {{r.bg}}; color: {{r.fg}}">{{r.t}}</span></span></div></sc-for>
+      </div>
+      <div style="padding: 12px; border-radius: 12px; background: #FBF8F3; font-size: 13px; display: flex; flex-direction: column; gap: 6px"><b style="font-weight: 600">Stay &amp; travel</b><span>ITC Rajputana · Room 214 (7–15 Feb)</span><span>Arrives Sun 7 Feb, 7:15 AM, Jaipur Jn · pickup assigned</span><span style="color: #4F6444">Dietary: {{sel.diet}}</span></div>
+    </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"coordinatorView":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { coord: null, sel: 0 }; }
+  renderVals() {
+    const coord = this.state.coord ?? (this.props.coordinatorView ?? false);
+    const pill = { Y:['Yes','#E7EFE1','#3F5536'], N:['No','#F6E3DF','#9A4538'], M:['Maybe','#F6EEDC','#7A5B1E'], P:['Pending','#F1ECE3','#6B645A'] };
+    const fnN = ['Haldi','Mehendi','Sangeet','Wedding','Reception'];
+    const all = [
+      ['Sushila Sharma','Sharma','Nani','Bride’s','Delhi',1,'VIP · Elder','YYYYY','Veg'],
+      ['Rohan Mehta','Mehta','Cousin','Bride’s','Mumbai',1,'Kids','YYMYP','Jain'],
+      ['Vikram Singh','Singh','Uncle','Groom’s','Jaipur',0,'Elder','YYYYY','Veg'],
+      ['Ananya Rao','Rao','College friend','Friends','Bengaluru',1,'','PYYYN','Vegan'],
+      ['Lata Agarwal','Agarwal','Aunt','Bride’s','Jaipur',0,'Elder','YYYYY','Veg'],
+      ['Kabir Malhotra','Malhotra','Cousin','Groom’s','Delhi',1,'Helper','YYYYY','Non-veg'],
+      ['Dr. Ashok Kapoor','Kapoor','Family friend','Bride’s','Jaipur',0,'VIP','PPPYY','Veg'],
+      ['Neha Iyer','Iyer','Friend','Friends','Pune',1,'','YMYYP','Non-veg']
+    ];
+    const list = all.filter(r => !coord || r[3] === 'Bride’s');
+    const selIdx = Math.min(this.state.sel, list.length - 1);
+    const rows = list.map((r, i) => ({ name: r[0], house: r[1], rel: r[2], side: r[3], city: r[4], oot: !!r[5], tags: r[6] || '—', diet: r[8],
+      chk: i < 2, bg: i === selIdx ? '#FBF3F1' : '#FFFFFF', open: () => this.setState({ sel: i }),
+      rsvp: r[7].split('').map(k => ({ t: pill[k][0], bg: pill[k][1], fg: pill[k][2] })) }));
+    const s = list[selIdx];
+    const sel = { name: s[0], init: s[0].replace('Dr. ','')[0], first: s[0].split(' ')[0] === 'Dr.' ? 'Ashok' : s[0].split(' ')[0], house: s[1], rel: s[2], side: s[3] + ' side', city: s[4], diet: s[8],
+      rsvpList: s[7].split('').map((k, i) => ({ fn: fnN[i], hc: k === 'Y' ? '3 attending' : (k === 'N' ? '0' : '3 invited'), t: pill[k][0], bg: pill[k][1], fg: pill[k][2] })) };
+    const stats = coord
+      ? [{label:'Invited',n:196,c:'#1F1D1A'},{label:'Confirmed',n:131,c:'#3F5536'},{label:'Declined',n:22,c:'#9A4538'},{label:'Pending',n:43,c:'#7A5B1E'}]
+      : [{label:'Invited',n:412,c:'#1F1D1A'},{label:'Confirmed',n:268,c:'#3F5536'},{label:'Declined',n:48,c:'#9A4538'},{label:'Pending',n:96,c:'#7A5B1E'}];
+    return { coord, rows, sel, stats,
+      sideB: coord ? 100 : 48, sideG: coord ? 0 : 40, sideF: coord ? 0 : 12,
+      sideText: coord ? "Bride's side 196 · others hidden" : "Bride's 196 · Groom's 164 · Friends 52",
+      cBg: coord ? 'transparent' : '#fff', cFg: coord ? '#6B645A' : '#1F1D1A', kBg: coord ? '#fff' : 'transparent', kFg: coord ? '#1F1D1A' : '#6B645A',
+      asCouple: () => this.setState({ coord: false, sel: 0 }), asCoord: () => this.setState({ coord: true, sel: 0 }) };
+  }
+}
+</script>
+</body>
+</html>

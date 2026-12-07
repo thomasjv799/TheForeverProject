@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forever Challenge · today</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 390px; min-height: 1540px; box-sizing: border-box; background: #F2F6F5; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45; padding: 20px 18px 32px; display: flex; flex-direction: column; gap: 16px">
+  <header style="display: flex; align-items: center; gap: 8px">
+    <a href="Main.dc.html" aria-label="Back to Our space" style="width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #24585B; text-decoration: none; font-size: 20px">‹</a>
+    <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #DCEAE9; color: #24585B; font-size: 12px; font-weight: 600"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"></path></svg>My space · Aarav</span>
+    <span style="margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid #BFD3D1; color: #24585B">Steady · 3 grace days left</span>
+  </header>
+  <div>
+    <div style="font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #4A5A59">Forever Challenge</div>
+    <h1 style="margin: 2px 0 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 44px; line-height: 1.05">Day 17 <span style="font-size: 22px; color: #4A5A59">of 75</span></h1>
+    <div style="font-size: 13px; color: #4A5A59">Ends 3 Feb 2027, a week before Haldi</div>
+  </div>
+
+  <section style="background: #fff; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; border: 1px solid #DCE6E5">
+    <div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 15px; font-weight: 600; flex: 1">Today</h2><span style="font-size: 13px; font-weight: 600; color: {{doneC}}">{{done}}/7 done</span></div>
+    <sc-for list="{{rules}}" as="r" hint-placeholder-count="6">
+      <button type="button" onClick="{{r.tap}}" aria-pressed="{{r.pressed}}" style="all: unset; box-sizing: border-box; cursor: pointer; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: {{r.bg}}; border: 1px solid {{r.bd}}">
+        <span style="width: 26px; height: 26px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; background: {{r.dotBg}}; color: #fff; border: 1.5px solid {{r.dotBd}}">{{r.tick}}</span>
+        <span style="flex: 1"><span style="display: block; font-weight: 500">{{r.label}}</span><span style="font-size: 12px; color: #4A5A59">{{r.sub}}</span></span>
+        <span style="font-size: 12px; color: #24585B; font-weight: 600">{{r.side}}</span>
+      </button>
+    </sc-for>
+    <div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; border: 1px solid #DCE6E5">
+      <div style="display: flex; align-items: center"><span style="font-weight: 500; flex: 1">Water 3.5 L</span><span style="font-size: 13px; font-weight: 600">{{water}} L</span></div>
+      <div style="height: 8px; border-radius: 4px; background: #E6EFEE"><div style="height: 8px; border-radius: 4px; width: {{waterPct}}%; background: #2F6F73"></div></div>
+      <button type="button" onClick="{{addWater}}" style="font: inherit; font-weight: 600; min-height: 44px; border-radius: 12px; border: 1.5px solid #2F6F73; background: #fff; color: #24585B; cursor: pointer">+ 250 ml</button>
+    </div>
+  </section>
+
+  <section style="background: #fff; border-radius: 18px; padding: 16px; display: flex; align-items: center; gap: 14px; border: 1px solid #DCE6E5">
+    <svg width="64" height="64" viewBox="0 0 84 84" role="img" aria-label="Meera 5 of 5"><circle cx="42" cy="42" r="34" fill="none" stroke="#F1E8F1" stroke-width="9"></circle><circle cx="42" cy="42" r="34" fill="none" stroke="#7B4B7A" stroke-width="9" stroke-linecap="round" stroke-dasharray="214 214" transform="rotate(-90 42 42)"></circle><text x="42" y="47" text-anchor="middle" font-size="16" font-weight="600" fill="#1F1D1A">M</text></svg>
+    <div style="flex: 1"><div style="font-weight: 600">Meera finished today</div><div style="font-size: 12px; color: #4A5A59">Status only · joint streak 14 days</div></div>
+    <button type="button" onClick="{{nudge}}" style="font: inherit; font-size: 13px; font-weight: 600; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 0; cursor: pointer; background: {{nBg}}; color: {{nFg}}">{{nLabel}}</button>
+  </section>
+
+  <section style="background: #fff; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; border: 1px solid #DCE6E5">
+    <div style="display: flex; align-items: baseline"><h2 style="margin: 0; font-size: 15px; font-weight: 600; flex: 1">75 days</h2><span style="font-size: 12px; color: #4A5A59">Current 14 · Best 14 · 1 restart</span></div>
+    <div style="display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 3px" role="img" aria-label="16 days complete, 1 grace day, today in progress">
+      <sc-for list="{{heat}}" as="h" hint-placeholder-count="75"><span style="aspect-ratio: 1; border-radius: 4px; background: {{h.bg}}; border: 1px solid {{h.bd}}"></span></sc-for>
+    </div>
+    <div style="display: flex; gap: 12px; font-size: 11px; color: #4A5A59"><span style="display: inline-flex; gap: 4px; align-items: center"><span style="width: 10px; height: 10px; border-radius: 3px; background: #2F6F73"></span>Done</span><span style="display: inline-flex; gap: 4px; align-items: center"><span style="width: 10px; height: 10px; border-radius: 3px; background: #C9A15B"></span>Grace day</span><span style="display: inline-flex; gap: 4px; align-items: center"><span style="width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid #2F6F73"></span>Today</span></div>
+  </section>
+
+  <section style="background: #fff; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; border: 1px solid #DCE6E5">
+    <div style="display: flex; align-items: center; gap: 6px"><h2 style="margin: 0; font-size: 15px; font-weight: 600; flex: 1">Progress photos</h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5A59" stroke-width="2" aria-hidden="true"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"></path></svg><span style="font-size: 12px; color: #4A5A59">Private</span></div>
+    <div style="position: relative; height: 200px; border-radius: 14px; overflow: hidden; display: flex">
+      <div style="flex: 1; background: #DCE6E5; display: flex; align-items: flex-end; padding: 10px; font-size: 12px; font-weight: 600; color: #24585B">Day 1 · 21 Nov</div>
+      <div style="flex: 1; background: #C4D9D7; display: flex; align-items: flex-end; justify-content: flex-end; padding: 10px; font-size: 12px; font-weight: 600; color: #24585B">Today</div>
+      <div style="position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #fff"></div>
+      <span style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.15); display: flex; align-items: center; justify-content: center; font-size: 12px; color: #24585B">⇆</span>
+    </div>
+    <div style="display: flex; gap: 10px; font-size: 13px"><div style="flex: 1; padding: 10px; border-radius: 12px; background: #F2F6F5"><div style="color: #4A5A59; font-size: 12px">Weight</div><b style="font-weight: 600">−2.4 kg</b></div><div style="flex: 1; padding: 10px; border-radius: 12px; background: #F2F6F5"><div style="color: #4A5A59; font-size: 12px">Waist</div><b style="font-weight: 600">−3 cm</b></div></div>
+  </section>
+  <p style="margin: 0; font-size: 12px; color: #4A5A59">Check with a doctor before starting or changing a fitness or diet plan.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1540}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: { 0:1, 2:1, 3:1, 4:1 }, ml: 2250, nudged: false }; }
+  renderVals() {
+    const on = this.state.on;
+    const defs = [
+      ['Workout 1','45 min · gym','Done 7:10'],['Outdoor workout','45 min · any weather',''],['Diet plan followed','No refined sugar',''],
+      ['No alcohol','',''],['Read 10 pages','Atomic Habits · p. 142',''],['Progress photo','Tap to open camera','']
+    ];
+    const rules = defs.map(([label, sub, side], i) => {
+      const d = !!on[i];
+      return { label, sub, side: i === 5 ? 'Camera' : (d && side ? side : ''), pressed: d ? 'true' : 'false', tick: d ? '✓' : '',
+        bg: d ? '#EEF5F4' : '#FFFFFF', bd: d ? '#BFD3D1' : '#DCE6E5', dotBg: d ? '#2F6F73' : '#FFFFFF', dotBd: d ? '#2F6F73' : '#AFC3C1',
+        tap: () => this.setState({ on: { ...on, [i]: d ? 0 : 1 } }) };
+    });
+    const ml = this.state.ml;
+    const waterDone = ml >= 3500 ? 1 : 0;
+    const done = Object.values(on).filter(Boolean).length + waterDone;
+    const heat = Array.from({ length: 75 }, (_, k) => {
+      if (k < 16) return { bg: k === 9 ? '#C9A15B' : '#2F6F73', bd: 'transparent' };
+      if (k === 16) return { bg: '#EEF5F4', bd: '#2F6F73' };
+      return { bg: '#E6EFEE', bd: 'transparent' };
+    });
+    const n = this.state.nudged;
+    return { rules, done, doneC: done === 7 ? '#3F5536' : '#24585B', water: (ml / 1000).toFixed(2), waterPct: Math.min(100, Math.round(ml / 35)),
+      addWater: () => this.setState({ ml: Math.min(3500, ml + 250) }), heat,
+      nLabel: n ? 'Nudged ✓' : 'Nudge Meera', nBg: n ? '#F1E8F1' : '#7B4B7A', nFg: n ? '#6A3F69' : '#FFFFFF', nudge: () => this.setState({ nudged: true }) };
+  }
+}
+</script>
+</body>
+</html>

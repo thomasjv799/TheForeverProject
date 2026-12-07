@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard · Our space</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: {{t.bg}}; color: {{t.ink}}; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="flex: 0 0 248px; border-right: 1px solid {{t.line}}">
+    <dc-import name="Sidebar" active="home" dark="{{dark}}" hint-size="248px,1000px"></dc-import>
+  </div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="Home" space="our" dark="{{dark}}" hint-size="100%,64px"></dc-import>
+    <main style="padding: 32px 40px 48px; max-width: 1240px; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+
+      <div style="display: flex; flex-wrap: wrap; gap: 24px">
+        <section style="flex: 2 1 480px; background: {{t.card}}; border: 1px solid {{t.line}}; border-radius: 16px; padding: 32px; display: flex; flex-direction: column; gap: 14px">
+          <div style="font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: {{t.mute}}">Aarav &amp; Meera · Jaipur</div>
+          <h1 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 500; font-size: 60px; line-height: 1.05; letter-spacing: -0.01em">69 days <span style="color: {{t.rose}}">to forever</span></h1>
+          <div style="font-size: 16px; color: {{t.mute}}">Sunday, 14 Feb 2027 · Wedding at Rambagh Palace</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+            <span style="display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: {{t.goldSoft}}; font-weight: 500"><span style="width: 8px; height: 8px; border-radius: 50%; background: #3F8F5A"></span>Next: Mehendi in 65 days · 10 Feb 2027</span>
+            <a href="Events.dc.html" style="padding: 8px 14px; border-radius: 999px; border: 1px solid {{t.line}}; font-weight: 500">View all 6 functions</a>
+          </div>
+        </section>
+        <section style="flex: 1 1 300px; background: {{t.card}}; border: 1px solid {{t.line}}; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 15px; font-weight: 600">Readiness</h2><span style="font-size: 12px; color: {{t.mute}}">+6% this week</span></div>
+          <div style="display: flex; align-items: center; gap: 20px">
+            <svg width="112" height="112" viewBox="0 0 120 120" role="img" aria-label="42 percent ready"><circle cx="60" cy="60" r="50" fill="none" stroke="{{t.soft}}" stroke-width="10"></circle><circle cx="60" cy="60" r="50" fill="none" stroke="{{t.rose}}" stroke-width="10" stroke-linecap="round" stroke-dasharray="132 314" transform="rotate(-90 60 60)"></circle><text x="60" y="68" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-size="26" fill="{{t.ink}}">42%</text></svg>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 10px">
+              <sc-for list="{{ready}}" as="m" hint-placeholder-count="4">
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <div style="display: flex; justify-content: space-between; font-size: 12px"><span>{{m.label}}</span><span style="color: {{t.mute}}">{{m.pct}}%</span></div>
+                  <div style="height: 6px; border-radius: 3px; background: {{t.soft}}"><div style="height: 6px; border-radius: 3px; width: {{m.pct}}%; background: {{m.color}}"></div></div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <section style="flex: 3 1 600px; background: {{t.card}}; border: 1px solid {{t.line}}; border-radius: 16px; overflow: hidden">
+          <div style="display: flex; align-items: center; gap: 8px; padding: 20px 24px 12px">
+            <h2 style="margin: 0; flex: 1; font-family: 'Playfair Display', Georgia, serif; font-weight: 500; font-size: 22px">{{monthLabel}}</h2>
+            <button type="button" aria-label="Previous month" onClick="{{prev}}" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid {{t.line}}; background: {{t.card}}; color: {{t.ink}}; cursor: pointer; font-size: 16px">‹</button>
+            <button type="button" aria-label="Next month" onClick="{{next}}" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid {{t.line}}; background: {{t.card}}; color: {{t.ink}}; cursor: pointer; font-size: 16px">›</button>
+            <button type="button" onClick="{{addEvent}}" style="height: 36px; padding: 0 14px; border-radius: 10px; border: 0; background: {{t.rose}}; color: {{t.onRose}}; font: inherit; font-weight: 500; cursor: pointer">+ Event</button>
+          </div>
+          <div style="padding: 0 24px 16px">
+            <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; font-size: 11px; text-align: center; color: {{t.mute}}; padding-bottom: 6px"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+            <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">
+              <sc-for list="{{cells}}" as="c" hint-placeholder-count="35">
+                <button type="button" onClick="{{c.pick}}" aria-label="{{c.aria}}" style="all: unset; box-sizing: border-box; cursor: {{c.cur}}; height: 56px; border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between; background: {{c.bg}}; border: 1.5px solid {{c.bd}}; color: {{c.fg}}; visibility: {{c.vis}}">
+                  <span style="font-size: 13px; font-weight: {{c.w}}">{{c.n}}</span>
+                  <span style="display: flex; gap: 3px"><sc-for list="{{c.dots}}" as="d" hint-placeholder-count="1"><span style="width: 7px; height: 7px; border-radius: 50%; background: {{d}}"></span></sc-for></span>
+                </button>
+              </sc-for>
+            </div>
+            <div style="display: flex; gap: 16px; font-size: 11px; color: {{t.mute}}; padding-top: 10px; flex-wrap: wrap">
+              <span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{u.now}}"></span>Within 7 days</span>
+              <span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{u.soon}}"></span>8–14 days</span>
+              <span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{u.later}}"></span>Later</span>
+              <span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{u.fn}}"></span>Wedding function</span>
+            </div>
+          </div>
+          <div style="border-top: 1px solid {{t.line}}; padding: 16px 24px 20px; display: flex; flex-direction: column; gap: 4px">
+            <div style="display: flex; align-items: center; padding-bottom: 6px"><h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: {{t.mute}}">{{listTitle}}</h3><sc-if value="{{hasSel}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{clearSel}}" style="font: inherit; font-size: 13px; border: 0; background: transparent; color: {{t.rose}}; cursor: pointer">Show all upcoming</button></sc-if></div>
+            <sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding: 14px; border-radius: 12px; background: {{t.bg}}; color: {{t.mute}}; font-size: 13px">Nothing planned this day. Use + Event to add one.</div></sc-if>
+            <sc-for list="{{list}}" as="e" hint-placeholder-count="4">
+              <div style="border-bottom: 1px solid {{t.line}}">
+                <button type="button" onClick="{{e.open}}" aria-expanded="{{e.exp}}" style="all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; align-items: center; gap: 14px; padding: 10px 0">
+                  <span style="width: 52px; height: 52px; flex: none; border-radius: 12px; background: {{e.tileBg}}; color: {{e.tileFg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1"><span style="font-size: 10px; text-transform: uppercase; font-weight: 600">{{e.dow}}</span><span style="font-family: 'Playfair Display', Georgia, serif; font-size: 20px">{{e.d}}</span><span style="font-size: 10px">{{e.mon}}</span></span>
+                  <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 500">{{e.title}}</span><span style="font-size: 12px; color: {{t.mute}}">{{e.meta}}</span></span>
+                  <span style="font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: {{e.tileBg}}; color: {{e.tileFg}}; white-space: nowrap">{{e.when}}</span>
+                  <span style="color: {{t.mute}}; font-size: 13px">Edit</span>
+                </button>
+                <sc-if value="{{e.exp}}" hint-placeholder-val="{{false}}">
+                  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 4px 0 16px 66px">
+                    <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: {{t.mute}}; grid-column: span 2">Title<input type="text" value="{{e.title}}" onChange="{{e.setTitle}}" style="font: inherit; font-size: 14px; color: {{t.ink}}; padding: 9px 12px; border-radius: 10px; border: 1px solid {{t.line}}; background: {{t.bg}}"></label>
+                    <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: {{t.mute}}">Date<input type="date" value="{{e.iso}}" onChange="{{e.setDate}}" style="font: inherit; font-size: 14px; color: {{t.ink}}; padding: 8px 12px; border-radius: 10px; border: 1px solid {{t.line}}; background: {{t.bg}}"></label>
+                    <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: {{t.mute}}">Time<input type="text" value="{{e.time}}" onChange="{{e.setTime}}" style="font: inherit; font-size: 14px; color: {{t.ink}}; padding: 9px 12px; border-radius: 10px; border: 1px solid {{t.line}}; background: {{t.bg}}"></label>
+                    <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: {{t.mute}}">Place<input type="text" value="{{e.place}}" onChange="{{e.setPlace}}" style="font: inherit; font-size: 14px; color: {{t.ink}}; padding: 9px 12px; border-radius: 10px; border: 1px solid {{t.line}}; background: {{t.bg}}"></label>
+                    <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: {{t.mute}}">Who<select onChange="{{e.setWho}}" value="{{e.who}}" style="font: inherit; font-size: 14px; color: {{t.ink}}; padding: 9px 12px; border-radius: 10px; border: 1px solid {{t.line}}; background: {{t.bg}}"><option>Both</option><option>Aarav</option><option>Meera</option><option>Kabir</option><option>Family</option></select></label>
+                    <div style="grid-column: span 2; display: flex; gap: 8px">
+                      <button type="button" onClick="{{e.close}}" style="font: inherit; font-weight: 500; min-height: 38px; padding: 0 16px; border-radius: 10px; border: 0; background: {{t.ink}}; color: {{t.bg}}; cursor: pointer">Done</button>
+                      <button type="button" onClick="{{e.remove}}" style="font: inherit; min-height: 38px; padding: 0 16px; border-radius: 10px; border: 1px solid {{t.line}}; background: transparent; color: {{t.rose}}; cursor: pointer">Delete</button>
+                    </div>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+
+        <div style="flex: 2 1 320px; display: flex; flex-direction: column; gap: 24px">
+          <section style="background: {{t.card}}; border: 1px solid {{t.line}}; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+            <div style="display: flex; justify-content: space-between"><h2 style="margin: 0; font-size: 15px; font-weight: 600">Budget</h2><a href="Budget.dc.html" style="font-size: 13px; color: {{t.rose}}; font-weight: 500">Open sheet</a></div>
+            <div style="font-family: 'Playfair Display', Georgia, serif; font-size: 30px">₹9,95,000</div>
+            <div style="height: 10px; border-radius: 5px; background: {{t.soft}}; display: flex; overflow: hidden"><div style="width: 7%; background: {{t.sage}}"></div><div style="width: 46%; background: {{t.goldSoft}}; border-right: 2px solid {{t.gold}}"></div></div>
+            <div style="display: flex; gap: 16px; font-size: 12px; color: {{t.mute}}; flex-wrap: wrap"><span><b style="color: {{t.ink}}; font-weight: 600">₹5,27,798</b> allotted to items</span><span><b style="color: {{t.ink}}; font-weight: 600">₹67,621</b> spent</span></div>
+            <div style="padding: 10px 12px; border-radius: 10px; background: {{t.roseSoft}}; font-size: 13px">Body &amp; Grooming is 56% spent · Marriage Food has no items yet</div>
+          </section>
+          <section style="background: {{t.card}}; border: 1px solid {{t.line}}; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+            <div style="display: flex; justify-content: space-between"><h2 style="margin: 0; font-size: 15px; font-weight: 600">Guests</h2><a href="Guests.dc.html" style="font-size: 13px; color: {{t.rose}}; font-weight: 500">Open</a></div>
+            <div style="display: flex; gap: 20px"><div><div style="font-family: 'Playfair Display', Georgia, serif; font-size: 28px">412</div><div style="font-size: 12px; color: {{t.mute}}">invited</div></div><div><div style="font-family: 'Playfair Display', Georgia, serif; font-size: 28px">268</div><div style="font-size: 12px; color: {{t.mute}}">confirmed</div></div><div><div style="font-family: 'Playfair Display', Georgia, serif; font-size: 28px">96</div><div style="font-size: 12px; color: {{t.mute}}">pending</div></div></div>
+            <sc-for list="{{fns}}" as="f" hint-placeholder-count="5">
+              <div style="display: flex; align-items: center; gap: 10px; font-size: 12px"><span style="width: 68px">{{f.name}}</span><div style="flex: 1; height: 6px; border-radius: 3px; background: {{t.soft}}"><div style="height: 6px; border-radius: 3px; width: {{f.pct}}%; background: {{f.color}}"></div></div><span style="width: 56px; text-align: right; color: {{t.mute}}">{{f.yes}}/{{f.total}}</span></div>
+            </sc-for>
+          </section>
+        </div>
+      </div>
+
+      <section style="background: {{t.card}}; border: 1px solid {{t.line}}; border-radius: 16px; overflow: hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 18px 24px; border-bottom: 1px solid {{t.line}}"><h2 style="margin: 0; font-size: 15px; font-weight: 600">This week · 7–13 Dec</h2><a href="Tasks.dc.html" style="font-size: 13px; color: {{t.rose}}; font-weight: 500">All tasks</a></div>
+        <div style="display: flex; flex-wrap: wrap">
+          <sc-for list="{{cols}}" as="col" hint-placeholder-count="3">
+            <div style="flex: 1 1 240px; min-width: 0; border-left: {{col.divider}}; display: flex; flex-direction: column">
+              <div style="display: flex; align-items: center; gap: 8px; padding: 14px 20px 10px; font-size: 12px; font-weight: 600; color: {{t.mute}}; text-transform: uppercase; letter-spacing: .06em"><span style="width: 20px; height: 20px; border-radius: 50%; background: {{col.color}}; color: #fff; font-size: 10px; display: inline-flex; align-items: center; justify-content: center">{{col.init}}</span>{{col.title}}<span style="margin-left: auto; font-weight: 500">{{col.count}}</span></div>
+              <sc-for list="{{col.tasks}}" as="tk" hint-placeholder-count="3">
+                <label style="display: flex; gap: 12px; padding: 12px 20px; border-top: 1px solid {{t.line}}; cursor: pointer">
+                  <input type="checkbox" style="margin: 2px 0 0; accent-color: {{t.rose}}; width: 16px; height: 16px; flex: none">
+                  <span style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+                    <span style="font-size: 13px">{{tk.title}}</span>
+                    <span style="display: flex; gap: 8px; font-size: 11px; align-items: center"><span style="padding: 1px 8px; border-radius: 999px; background: {{tk.evBg}}; color: {{tk.evFg}}">{{tk.ev}}</span><span style="color: {{tk.dueColor}}; font-weight: {{tk.dueWeight}}">{{tk.due}}</span></span>
+                  </span>
+                </label>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 24px">
+        <section style="flex: 1 1 300px; background: {{t.card}}; border: 1px solid {{t.line}}; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 15px; font-weight: 600">Forever Challenge</h2><span style="font-size: 12px; color: {{t.mute}}">Day 17 of 75</span></div>
+          <div style="display: flex; justify-content: space-around; align-items: center">
+            <div style="text-align: center"><svg width="76" height="76" viewBox="0 0 84 84" role="img" aria-label="Aarav 4 of 5"><circle cx="42" cy="42" r="34" fill="none" stroke="{{t.soft}}" stroke-width="8"></circle><circle cx="42" cy="42" r="34" fill="none" stroke="{{t.teal}}" stroke-width="8" stroke-linecap="round" stroke-dasharray="171 214" transform="rotate(-90 42 42)"></circle><text x="42" y="47" text-anchor="middle" font-size="15" font-weight="600" fill="{{t.ink}}">4/5</text></svg><div style="font-size: 12px">Aarav</div></div>
+            <div style="text-align: center"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="{{t.rose}}" stroke-width="1.6" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 3 3 3s1-4 0-7z"></path></svg><div style="font-family: 'Playfair Display', Georgia, serif; font-size: 26px; line-height: 1">14</div><div style="font-size: 11px; color: {{t.mute}}">joint streak</div></div>
+            <div style="text-align: center"><svg width="76" height="76" viewBox="0 0 84 84" role="img" aria-label="Meera 5 of 5"><circle cx="42" cy="42" r="34" fill="none" stroke="{{t.soft}}" stroke-width="8"></circle><circle cx="42" cy="42" r="34" fill="none" stroke="{{t.plum}}" stroke-width="8" stroke-linecap="round" stroke-dasharray="214 214" transform="rotate(-90 42 42)"></circle><text x="42" y="47" text-anchor="middle" font-size="15" font-weight="600" fill="{{t.ink}}">5/5</text></svg><div style="font-size: 12px">Meera</div></div>
+          </div>
+          <div style="font-size: 12px; color: {{t.mute}}">Shared summary · partner sees status only</div>
+        </section>
+        <section style="flex: 1.4 1 340px; background: {{t.card}}; border: 1px solid {{t.line}}; border-radius: 16px; padding: 24px; display: flex; flex-direction: column">
+          <h2 style="margin: 0 0 8px; font-size: 15px; font-weight: 600">Activity</h2>
+          <sc-for list="{{feed}}" as="a" hint-placeholder-count="4">
+            <div style="display: flex; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid {{t.line}}">
+              <span style="width: 28px; height: 28px; flex: none; border-radius: 50%; background: {{a.color}}; color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{a.init}}</span>
+              <span style="flex: 1; font-size: 13px">{{a.text}}</span><span style="font-size: 12px; color: {{t.mute}}">{{a.when}}</span>
+            </div>
+          </sc-for>
+        </section>
+        <section style="flex: 1 1 280px; background: {{t.card}}; border: 1px solid {{t.line}}; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+          <h2 style="margin: 0; font-size: 15px; font-weight: 600">Quick add</h2>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: {{t.mute}}">Type anything, we'll file it
+            <input type="text" placeholder="Pay mehendi artist ₹25,000 on Friday" style="font: inherit; font-size: 14px; padding: 12px 14px; border-radius: 10px; border: 1px solid {{t.line}}; background: {{t.bg}}; color: {{t.ink}}">
+          </label>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px">
+            <sc-for list="{{adds}}" as="q" hint-placeholder-count="5"><button type="button" style="font: inherit; font-size: 13px; padding: 8px 12px; min-height: 36px; border-radius: 999px; border: 1px solid {{t.line}}; background: {{t.card}}; color: {{t.ink}}; cursor: pointer">+ {{q}}</button></sc-for>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1920}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { mi: 0, sel: null, open: null, nextId: 20, events: [
+      { id:1, title:'Mehendi artist meeting', iso:'2026-12-09', time:'4:00 PM', place:'Vaishali Nagar', who:'Meera' },
+      { id:2, title:'Caterer tasting', iso:'2026-12-12', time:'1:00 PM', place:'Shahi Rasoi, C-Scheme', who:'Both' },
+      { id:3, title:'Lehenga fitting', iso:'2026-12-15', time:'11:00 AM', place:'Sabyasachi, Bandra', who:'Meera' },
+      { id:4, title:'Sangeet rehearsal', iso:'2026-12-20', time:'6:00 PM', place:'Family dance practice', who:'Kabir' },
+      { id:5, title:'Invitation print proof', iso:'2026-12-28', time:'', place:'Paper Plume, MI Road', who:'Both' },
+      { id:6, title:'Sherwani final fitting', iso:'2027-01-09', time:'5:00 PM', place:'Manyavar, Jaipur', who:'Aarav' },
+      { id:7, title:'Makeup trial', iso:'2027-01-23', time:'10:00 AM', place:'Studio Aanya', who:'Meera' },
+      { id:8, title:'Haldi', iso:'2027-02-09', time:'10:00 AM', place:'Samode Haveli', who:'Family', fn:true },
+      { id:9, title:'Mehendi', iso:'2027-02-10', time:'4:00 PM', place:'ITC Rajputana garden', who:'Family', fn:true },
+      { id:10, title:'Sangeet', iso:'2027-02-12', time:'6:00 PM', place:'Rambagh Palace lawns', who:'Family', fn:true },
+      { id:11, title:'Wedding', iso:'2027-02-14', time:'7:00 PM', place:'Rambagh Palace', who:'Family', fn:true },
+      { id:12, title:'Reception', iso:'2027-02-15', time:'8:00 PM', place:'ITC Rajputana ballroom', who:'Family', fn:true }
+    ] };
+  }
+  renderVals() {
+    const dark = this.props.dark ?? false;
+    const L = {bg:'#FBF8F3',card:'#FFFFFF',soft:'#F1ECE3',line:'#ECE5DA',ink:'#1F1D1A',mute:'#6B645A',rose:'#B5584A',onRose:'#FFFFFF',roseSoft:'#F6E6E2',sage:'#7A8B6F',gold:'#C9A15B',goldSoft:'#F6EEDC',teal:'#2F6F73',plum:'#7B4B7A'};
+    const D = {bg:'#171513',card:'#1F1C19',soft:'#2C2824',line:'#35302A',ink:'#F3EEE6',mute:'#A8A095',rose:'#DC8574',onRose:'#1A1210',roseSoft:'#3A2420',sage:'#9DB08F',gold:'#D8B572',goldSoft:'#352C1B',teal:'#6AA9AD',plum:'#B98DB7'};
+    const t = dark ? D : L;
+    const U = dark
+      ? { now:['#4A2620','#F2A796','#DC8574'], soon:['#3D3220','#E6C88A','#D8B572'], later:['#26301F','#B5C8A6','#9DB08F'], fn:['#33243A','#D5B0D3','#B98DB7'], past:['#2C2824','#A8A095','#6B645A'] }
+      : { now:['#F6DDD7','#8E3527','#B5584A'], soon:['#F6EBD2','#7A5B1E','#C9A15B'], later:['#E7EFE1','#3F5536','#7A8B6F'], fn:['#F1E8F1','#6A3F69','#7B4B7A'], past:['#F1ECE3','#6B645A','#B8AFA2'] };
+    const today = new Date(2026, 11, 7);
+    const parse = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+    const urg = e => {
+      const days = Math.round((parse(e.iso) - today) / 864e5);
+      const k = days < 0 ? 'past' : (e.fn ? 'fn' : (days <= 7 ? 'now' : (days <= 14 ? 'soon' : 'later')));
+      const when = days < 0 ? 'Past' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'In ' + days + ' days';
+      return { k, when, days };
+    };
+    const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const months = [[2026, 11], [2027, 0], [2027, 1]];
+    const [y, m] = months[this.state.mi];
+    const evs = this.state.events;
+    const upd = (id, patch) => this.setState({ events: this.state.events.map(e => e.id === id ? { ...e, ...patch } : e) });
+    const first = (new Date(y, m, 1).getDay() + 6) % 7;
+    const dim = new Date(y, m + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < first; i++) cells.push({ n:'', dots:[], vis:'hidden', bg:'transparent', bd:'transparent', fg:t.ink, w:400, cur:'default', aria:'', pick:() => {} });
+    for (let d = 1; d <= dim; d++) {
+      const iso = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      const dayEvs = evs.filter(e => e.iso === iso);
+      const isToday = y === 2026 && m === 11 && d === 7, isSel = this.state.sel === iso;
+      cells.push({ n: d, vis:'visible', cur:'pointer', aria: d + ' ' + MON[m] + (dayEvs.length ? ', ' + dayEvs.length + ' events' : ''),
+        dots: dayEvs.slice(0, 3).map(e => U[urg(e).k][2]),
+        bg: isSel ? t.roseSoft : (dayEvs.length ? t.bg : 'transparent'), bd: isSel ? t.rose : (isToday ? t.ink : 'transparent'),
+        fg: t.ink, w: isToday || isSel ? 600 : 400,
+        pick: () => this.setState({ sel: isSel ? null : iso, open: null }) });
+    }
+    while (cells.length % 7) cells.push({ n:'', dots:[], vis:'hidden', bg:'transparent', bd:'transparent', fg:t.ink, w:400, cur:'default', aria:'', pick:() => {} });
+    const sel = this.state.sel;
+    const shown = (sel ? evs.filter(e => e.iso === sel) : evs.filter(e => urg(e).days >= 0).sort((a, b) => a.iso < b.iso ? -1 : 1).slice(0, 5));
+    const list = shown.map(e => {
+      const u = urg(e), dt = parse(e.iso), c = U[u.k], exp = this.state.open === e.id;
+      return { ...e, exp, dow: DOW[dt.getDay()], d: dt.getDate(), mon: MON[dt.getMonth()], when: u.when, tileBg: c[0], tileFg: c[1],
+        meta: [e.time, e.place, e.who].filter(Boolean).join(' · '),
+        open: () => this.setState({ open: exp ? null : e.id }), close: () => this.setState({ open: null }),
+        remove: () => this.setState({ events: this.state.events.filter(x => x.id !== e.id), open: null }),
+        setTitle: ev => upd(e.id, { title: ev.target.value }), setTime: ev => upd(e.id, { time: ev.target.value }),
+        setPlace: ev => upd(e.id, { place: ev.target.value }), setWho: ev => upd(e.id, { who: ev.target.value }),
+        setDate: ev => { if (ev.target.value) { upd(e.id, { iso: ev.target.value }); if (sel) this.setState({ sel: ev.target.value }); } } };
+    });
+    const selDt = sel ? parse(sel) : null;
+    const task = (title, e, due, over) => {
+      const ev = { Sangeet:['#ECE6F5','#5B4A8A'], Mehendi:['#E7EFE1','#4F6444'], Wedding:['#F6E3DF','#9A4538'], Haldi:['#F7EBCF','#7A5B1E'], General:['#F1ECE3','#6B645A'] }[e];
+      return { title, ev:e, evBg: dark ? t.soft : ev[0], evFg: dark ? t.ink : ev[1], due, dueColor: over ? t.rose : t.mute, dueWeight: over ? 600 : 400 };
+    };
+    const cols = [
+      { title:'Mine', init:'A', color:t.teal, tasks:[task('Send Sangeet playlist to DJ','Sangeet','Overdue · 2 days',true), task('Book airport pickups for elders','Wedding','Fri 11 Dec'), task('Shortlist Bali stays','General','Sun 13 Dec')] },
+      { title:"Meera's", init:'M', color:t.plum, tasks:[task('Finalise mehendi artist','Mehendi','Wed 9 Dec'), task("Share bride's side list v2",'Wedding','Fri 11 Dec'), task('Pick Haldi outfit colours','Haldi','Sat 12 Dec')] },
+      { title:'Shared', init:'∞', color:t.rose, tasks:[task('Decorator 2nd instalment','Wedding','Overdue · 1 day',true), task('Sign off tasting menu','Sangeet','Sat 12 Dec'), task('Choose invitation design','General','Sun 13 Dec')] }
+    ].map((c, i) => ({ ...c, count: c.tasks.length, divider: i ? '1px solid ' + t.line : '0' }));
+    return {
+      dark, t, cells, list, cols,
+      u: { now: U.now[2], soon: U.soon[2], later: U.later[2], fn: U.fn[2] },
+      monthLabel: ['December 2026','January 2027','February 2027'][this.state.mi],
+      prev: () => this.setState({ mi: Math.max(0, this.state.mi - 1) }), next: () => this.setState({ mi: Math.min(2, this.state.mi + 1) }),
+      hasSel: !!sel, empty: !!sel && !list.length, clearSel: () => this.setState({ sel: null, open: null }),
+      listTitle: sel ? DOW[selDt.getDay()] + ', ' + selDt.getDate() + ' ' + MON[selDt.getMonth()] : 'Next up',
+      addEvent: () => { const id = this.state.nextId; this.setState({ nextId: id + 1, open: id, sel: sel || '2026-12-07', events: [...this.state.events, { id, title:'New event', iso: sel || '2026-12-07', time:'', place:'', who:'Both' }] }); },
+      ready: [ {label:'Venue & vendors', pct:80, color:t.sage}, {label:'Guests', pct:55, color:t.gold}, {label:'Outfits', pct:30, color:t.plum}, {label:'Documents', pct:20, color:t.rose} ],
+      fns: [ {name:'Haldi', yes:86, total:120, pct:72, color:'#C9A15B'}, {name:'Mehendi', yes:140, total:180, pct:78, color:t.sage}, {name:'Sangeet', yes:230, total:320, pct:72, color:'#8A74B8'}, {name:'Wedding', yes:268, total:412, pct:65, color:t.rose}, {name:'Reception', yes:250, total:400, pct:63, color:t.teal} ],
+      feed: [
+        {init:'S', color:'#8A6A2E', text:"Meera's mother confirmed 12 guests", when:'2h ago'},
+        {init:'M', color:t.plum, text:'Meera added a quote from Studio Lumière', when:'5h ago'},
+        {init:'K', color:'#55654B', text:"Kabir completed 'Book dhol players'", when:'Yesterday'},
+        {init:'A', color:t.teal, text:'Aarav logged ₹10,200 for November PT', when:'Yesterday'}
+      ],
+      adds: ['Task','Expense','Guest','Note','Memory']
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Events &amp; functions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#B5584A}a:hover{color:#8E3F33}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="flex: 0 0 248px; border-right: 1px solid #E8E1D6"><dc-import active="events" hint-size="248px,1000px" name="Sidebar"></dc-import></div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="Events" space="our" hint-size="100%,64px"></dc-import>
+    <main style="padding: 32px 40px 48px; max-width: 1240px; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; gap: 24px">
+      <div style="display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+        <div style="flex: 1"><h1 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 40px">Functions</h1><p style="margin: 4px 0 0; color: #6B645A">6 functions · 9–15 Feb 2027 · Jaipur</p></div>
+        <div role="tablist" style="display: flex; padding: 3px; border-radius: 10px; background: #F1ECE3; font-size: 13px; font-weight: 500"><button type="button" role="tab" aria-selected="true" style="font: inherit; border: 0; padding: 8px 14px; border-radius: 8px; background: #fff">Timeline</button><button type="button" role="tab" style="font: inherit; border: 0; padding: 8px 14px; border-radius: 8px; background: transparent; color: #6B645A">Calendar</button></div>
+      </div>
+
+      <div style="overflow-x: auto; padding-bottom: 6px">
+        <div style="display: flex; gap: 14px; min-width: 1080px; position: relative">
+          <sc-for list="{{events}}" as="e" hint-placeholder-count="6">
+            <div style="flex: 1 1 0; min-width: 168px; background: #fff; border: {{e.border}}; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column">
+              <div style="height: 6px; background: {{e.color}}"></div>
+              <div style="padding: 14px; display: flex; flex-direction: column; gap: 8px">
+                <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 12px; color: #6B645A">{{e.date}}</span><span style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: {{e.stBg}}; color: {{e.stFg}}">{{e.status}}</span></div>
+                <div style="font-family: 'Playfair Display', Georgia, serif; font-size: 22px">{{e.name}}</div>
+                <div style="font-size: 12px; color: #6B645A">{{e.venue}}</div>
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 12px"><span style="display: flex"><span style="width: 12px; height: 12px; border-radius: 50%; background: {{e.sw1}}"></span><span style="width: 12px; height: 12px; border-radius: 50%; margin-left: -3px; background: {{e.sw2}}"></span><span style="width: 12px; height: 12px; border-radius: 50%; margin-left: -3px; background: {{e.sw3}}"></span></span>{{e.dress}}</div>
+                <div style="display: flex; justify-content: space-between; font-size: 12px; color: #6B645A"><span>{{e.heads}} guests</span><span>{{e.ready}}% ready</span></div>
+                <div style="height: 4px; border-radius: 2px; background: #F1ECE3"><div style="height: 4px; border-radius: 2px; width: {{e.ready}}%; background: {{e.color}}"></div></div>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <section style="flex: 2 1 560px; background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; overflow: hidden">
+          <div style="padding: 24px 24px 0; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; align-items: center; gap: 10px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #7B4B7A"></span><span style="font-size: 12px; color: #6B645A">Friday, 12 Feb 2027 · 6:00 PM onwards</span></div>
+            <h2 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 32px">Sangeet</h2>
+            <div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: #6B645A"><span>Rambagh Palace lawns</span><span>Dress code: jewel tones</span><span>320 invited · 230 confirmed</span></div>
+          </div>
+          <div role="tablist" style="display: flex; gap: 4px; padding: 16px 24px 0; border-bottom: 1px solid #E8E1D6; overflow-x: auto">
+            <sc-for list="{{tabs}}" as="tb" hint-placeholder-count="7"><button type="button" role="tab" onClick="{{tb.pick}}" style="font: inherit; font-size: 13px; border: 0; background: transparent; padding: 10px 12px; cursor: pointer; color: {{tb.fg}}; font-weight: {{tb.w}}; border-bottom: 2px solid {{tb.line}}">{{tb.label}}</button></sc-for>
+          </div>
+          <div style="overflow-x: auto">
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 560px">
+              <thead><tr style="text-align: left; color: #6B645A; font-size: 12px"><th style="padding: 12px 24px; font-weight: 500">Time</th><th style="padding: 12px 8px; font-weight: 500">Segment</th><th style="padding: 12px 8px; font-weight: 500">Owner</th><th style="padding: 12px 24px 12px 8px; font-weight: 500">Status</th></tr></thead>
+              <tbody>
+                <sc-for list="{{run}}" as="r" hint-placeholder-count="7">
+                  <tr style="border-top: 1px solid #F1ECE3"><td style="padding: 12px 24px; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500">{{r.time}}</td><td style="padding: 12px 8px">{{r.what}}<div style="font-size: 12px; color: #6B645A">{{r.note}}</div></td><td style="padding: 12px 8px"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 24px; height: 24px; border-radius: 50%; background: {{r.c}}; color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{r.i}}</span>{{r.who}}</span></td><td style="padding: 12px 24px 12px 8px"><span style="font-size: 12px; padding: 2px 8px; border-radius: 999px; background: {{r.sBg}}; color: {{r.sFg}}">{{r.st}}</span></td></tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section style="flex: 1 1 300px; background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 15px; font-weight: 600">February 2027</h2><span style="font-size: 12px; color: #6B645A">Month</span></div>
+          <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; font-size: 11px; text-align: center; color: #6B645A"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+          <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">
+            <sc-for list="{{days}}" as="d" hint-placeholder-count="28">
+              <div style="height: 40px; border-radius: 8px; background: {{d.bg}}; font-size: 12px; padding: 4px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; color: {{d.fg}}"><span>{{d.n}}</span><span style="height: 4px; border-radius: 2px; background: {{d.dot}}"></span></div>
+            </sc-for>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; padding-top: 4px; border-top: 1px solid #F1ECE3">
+            <div style="display: flex; gap: 8px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: #C9A15B"></span>3 Feb · Forever Challenge ends</div>
+            <div style="display: flex; gap: 8px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: #2F6F73"></span>5 Feb · Final makeup trial</div>
+            <div style="display: flex; gap: 8px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: #6B645A"></span>7 Feb · Outstation guests arrive</div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'Run-sheet' }; }
+  renderVals() {
+    const ev = (name, date, venue, color, dress, sw, heads, ready, status) => {
+      const done = status === 'Done', cur = name === 'Sangeet';
+      return { name, date, venue, color, dress, sw1: sw[0], sw2: sw[1], sw3: sw[2], heads, ready, status,
+        border: cur ? '1.5px solid #7B4B7A' : '1px solid #E8E1D6',
+        stBg: done ? '#E7EFE1' : (cur ? '#F1E8F1' : '#F1ECE3'), stFg: done ? '#4F6444' : (cur ? '#6A3F69' : '#6B645A') };
+    };
+    const events = [
+      ev('Roka','12 Mar 2026','Family home, Jaipur','#C9A15B','Festive','#C9A15B #B5584A #F6EEDC'.split(' '),40,100,'Done'),
+      ev('Haldi','Tue 9 Feb','Samode Haveli courtyard','#E0B23C','Yellows','#E0B23C #F5D77A #FFF4D6'.split(' '),120,48,'Planning'),
+      ev('Mehendi','Wed 10 Feb','ITC Rajputana garden','#7A8B6F','Greens & pinks','#7A8B6F #D98BA0 #F3E6C8'.split(' '),180,61,'Next up'),
+      ev('Sangeet','Fri 12 Feb','Rambagh Palace lawns','#7B4B7A','Jewel tones','#1E4D7A #7B4B7A #1F6B52'.split(' '),320,54,'Open'),
+      ev('Wedding','Sun 14 Feb','Rambagh Palace','#B5584A','Reds & ivory','#9A2C2C #B5584A #FBF8F3'.split(' '),412,46,'Planning'),
+      ev('Reception','Mon 15 Feb','ITC Rajputana ballroom','#2F6F73','Pastels & black tie','#C7D8E8 #E8C7D2 #1F1D1A'.split(' '),400,22,'Planning')
+    ];
+    const tabs = ['Run-sheet','Guests','Tasks','Vendors','Budget','Shopping','Inspiration'].map(label => {
+      const on = label === this.state.tab;
+      return { label, fg: on ? '#1F1D1A' : '#6B645A', w: on ? 600 : 400, line: on ? '#B5584A' : 'transparent', pick: () => this.setState({ tab: label }) };
+    });
+    const st = s => s === 'Confirmed' ? ['#E7EFE1','#4F6444'] : (s === 'Draft' ? ['#F6EEDC','#7A5B1E'] : ['#F1ECE3','#6B645A']);
+    const row = (time, what, note, who, i, c, s) => ({ time, what, note, who, i, c, st: s, sBg: st(s)[0], sFg: st(s)[1] });
+    const run = [
+      row('6:00 PM','Guest arrival & welcome drinks','Rajasthani folk trio at the gate','Kabir','K','#55654B','Confirmed'),
+      row('6:45 PM','Couple entry','Rose-petal walkway, 4 min','Meera’s cousins','R','#8A6A2E','Draft'),
+      row('7:00 PM','Family performances','8 acts · 55 min','Kabir','K','#55654B','Confirmed'),
+      row('8:15 PM','Couple performance','Rehearsal Sun 20 Dec','Aarav & Meera','∞','#B5584A','Draft'),
+      row('9:00 PM','Dinner','Live counters + Rajasthani thali','Shahi Rasoi','S','#6B645A','Confirmed'),
+      row('10:30 PM','DJ & open floor','Playlist due from Aarav','DJ Nikhil','D','#2F6F73','Pending'),
+      row('12:00 AM','Wrap & shuttles','3 cars to ITC Rajputana','Transport desk','T','#7B4B7A','Pending')
+    ];
+    const marks = { 3:'#C9A15B', 5:'#2F6F73', 7:'#6B645A', 9:'#E0B23C', 10:'#7A8B6F', 12:'#7B4B7A', 14:'#B5584A', 15:'#2F6F73' };
+    const days = Array.from({ length: 28 }, (_, k) => {
+      const n = k + 1, m = marks[n], sel = n === 12;
+      return { n, dot: m || 'transparent', bg: sel ? '#F1E8F1' : (m ? '#FBF8F3' : 'transparent'), fg: n === 14 ? '#9A4538' : '#1F1D1A' };
+    });
+    return { events, tabs, run, days };
+  }
+}
+</script>
+</body>
+</html>

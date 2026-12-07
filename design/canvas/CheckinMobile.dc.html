@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Check-in mode</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45; display: flex; flex-direction: column">
+  <div style="padding: 20px 20px 16px; background: #1F1D1A; color: #FBF8F3; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 10px"><a href="Logistics.dc.html" aria-label="Back to guest logistics" style="width: 32px; height: 32px; margin-left: -6px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: #FBF8F3; text-decoration: none; font-size: 20px">‹</a><span style="font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #B5584A; color: #fff; font-weight: 600">LIVE</span><span style="font-weight: 600">Wedding · Rambagh Palace</span><span style="margin-left: auto; font-size: 12px; color: #C9BFB0">Sun 14 Feb</span></div>
+    <div style="display: flex; align-items: flex-end; gap: 12px">
+      <div><div style="font-family: 'Playfair Display', Georgia, serif; font-size: 48px; line-height: 1">{{arrived}}</div><div style="font-size: 12px; color: #C9BFB0">of 268 confirmed arrived</div></div>
+      <div style="margin-left: auto; text-align: right; font-size: 12px; color: #C9BFB0">For the caterer<div style="font-size: 15px; color: #FBF8F3; font-weight: 600">Veg {{veg}} · Jain 42 · Non-veg 61</div></div>
+    </div>
+    <div style="height: 6px; border-radius: 3px; background: #3A3530"><div style="height: 6px; border-radius: 3px; width: {{pct}}%; background: #C9A15B"></div></div>
+  </div>
+  <div style="padding: 16px 20px 8px">
+    <label style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; border-radius: 14px; background: #fff; border: 1.5px solid #E8E1D6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6B645A" stroke-width="1.8" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+      <input type="search" aria-label="Find a guest" placeholder="Name, household or phone" style="flex: 1; border: 0; outline: none; font: inherit; font-size: 17px; background: transparent">
+    </label>
+    <div style="display: flex; gap: 8px; margin-top: 10px; font-size: 12px"><span style="padding: 5px 10px; border-radius: 999px; background: #1F1D1A; color: #fff">All</span><span style="padding: 5px 10px; border-radius: 999px; border: 1px solid #E8E1D6">Not arrived</span><span style="padding: 5px 10px; border-radius: 999px; border: 1px solid #E8E1D6">VIP</span><span style="padding: 5px 10px; border-radius: 999px; border: 1px solid #E8E1D6">Elders</span></div>
+  </div>
+  <div style="flex: 1; overflow: hidden; padding: 8px 20px 20px; display: flex; flex-direction: column; gap: 10px">
+    <sc-for list="{{guests}}" as="g" hint-placeholder-count="6">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: {{g.bg}}; border: 1px solid {{g.bd}}">
+        <span style="width: 40px; height: 40px; flex: none; border-radius: 50%; background: #F1ECE3; display: inline-flex; align-items: center; justify-content: center; font-family: 'Playfair Display', Georgia, serif; font-size: 17px">{{g.i}}</span>
+        <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">{{g.name}}</span><span style="font-size: 12px; color: #6B645A">{{g.meta}}</span></span>
+        <button type="button" onClick="{{g.flip}}" aria-pressed="{{g.pressed}}" style="font: inherit; font-size: 13px; font-weight: 600; min-width: 96px; min-height: 44px; border-radius: 12px; cursor: pointer; border: 1.5px solid {{g.btnBd}}; background: {{g.btnBg}}; color: {{g.btnFg}}">{{g.label}}</button>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: { 0: true, 2: true } }; }
+  renderVals() {
+    const on = this.state.on;
+    const list = [
+      ['Sushila Sharma','Sharma · 3 people · Elder, VIP'],
+      ['Rohan Mehta','Mehta · 4 people · Jain'],
+      ['Vikram Singh','Singh · 2 people'],
+      ['Ananya Rao','Rao · 1 person · Vegan'],
+      ['Lata Agarwal','Agarwal · 2 people · Elder'],
+      ['Kabir Malhotra','Malhotra · 1 person']
+    ];
+    const heads = [3,4,2,1,2,1];
+    let extra = 0;
+    const guests = list.map(([name, meta], i) => {
+      const a = !!on[i];
+      if (a) extra += heads[i];
+      return { name, meta, i: name[0], pressed: a ? 'true' : 'false', label: a ? 'Arrived ✓' : 'Arrived',
+        bg: a ? '#F3F7F0' : '#FFFFFF', bd: a ? '#CFDCC6' : '#E8E1D6',
+        btnBg: a ? '#55654B' : '#FFFFFF', btnFg: a ? '#FFFFFF' : '#1F1D1A', btnBd: a ? '#55654B' : '#C9BFB0',
+        flip: () => this.setState({ on: { ...on, [i]: !a } }) };
+    });
+    const arrived = 180 + extra;
+    return { guests, arrived, pct: Math.round(arrived / 268 * 100), veg: arrived - 103 };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI planning assistant</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#B5584A}a:hover{color:#8E3F33}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="flex: 0 0 248px; border-right: 1px solid #E8E1D6"><dc-import name="Sidebar" active="events" hint-size="248px,1000px"></dc-import></div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="Events / Sangeet" space="our" hint-size="100%,64px"></dc-import>
+    <div style="display: flex; flex-wrap: wrap; flex: 1">
+      <main aria-busy="true" aria-label="Loading Sangeet" style="flex: 999 1 400px; min-width: 0; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; background: #F6F2EC">
+        <div style="font-size: 12px; color: #6B645A">Loading state · Sangeet</div>
+        <div style="width: 60%; height: 34px; border-radius: 8px; background: #EAE3D8"></div>
+        <div style="width: 40%; height: 14px; border-radius: 6px; background: #EAE3D8"></div>
+        <div style="display: flex; gap: 14px; flex-wrap: wrap"><div style="flex: 1 1 160px; height: 96px; border-radius: 14px; background: #EFE9DF"></div><div style="flex: 1 1 160px; height: 96px; border-radius: 14px; background: #EFE9DF"></div><div style="flex: 1 1 160px; height: 96px; border-radius: 14px; background: #EFE9DF"></div></div>
+        <div style="height: 300px; border-radius: 16px; background: #EFE9DF; display: flex; flex-direction: column; gap: 14px; padding: 20px; box-sizing: border-box"><div style="width: 80%; height: 12px; border-radius: 6px; background: #E4DCCF"></div><div style="width: 70%; height: 12px; border-radius: 6px; background: #E4DCCF"></div><div style="width: 76%; height: 12px; border-radius: 6px; background: #E4DCCF"></div><div style="width: 55%; height: 12px; border-radius: 6px; background: #E4DCCF"></div><div style="width: 66%; height: 12px; border-radius: 6px; background: #E4DCCF"></div></div>
+      </main>
+      <aside aria-label="Planning assistant" style="flex: 1 1 400px; max-width: 460px; box-sizing: border-box; background: #fff; border-left: 1px solid #E8E1D6; box-shadow: -12px 0 32px rgba(31,29,26,.06); display: flex; flex-direction: column">
+        <div style="display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid #F1ECE3">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B5584A" stroke-width="1.7" aria-hidden="true"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"></path></svg>
+          <span style="font-family: 'Playfair Display', Georgia, serif; font-size: 20px; flex: 1">Planner</span>
+          <span style="font-size: 12px; color: #6B645A">Reads Our space only</span>
+          <button type="button" aria-label="Close assistant" style="width: 36px; height: 36px; border: 0; background: transparent; font-size: 18px; color: #6B645A">×</button>
+        </div>
+        <div style="flex: 1; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap">
+            <button type="button" style="font: inherit; font-size: 12px; padding: 7px 12px; border-radius: 999px; border: 1px solid #E8E1D6; background: #FBF8F3">What's left before the Sangeet?</button>
+            <button type="button" style="font: inherit; font-size: 12px; padding: 7px 12px; border-radius: 999px; border: 1px solid #E8E1D6; background: #FBF8F3">Who hasn't RSVP'd for the Reception?</button>
+            <button type="button" style="font: inherit; font-size: 12px; padding: 7px 12px; border-radius: 999px; border: 1px solid #E8E1D6; background: #FBF8F3">Split remaining tasks fairly</button>
+          </div>
+          <div style="align-self: flex-end; max-width: 80%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: #2F6F73; color: #fff">What's left before the Sangeet?</div>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <p style="margin: 0">You have <b style="font-weight: 600">9 open tasks</b> for the Sangeet. 2 are overdue. Three aren't in your plan yet, so I've drafted them:</p>
+            <div style="border: 1px solid #E8E1D6; border-radius: 12px; overflow: hidden">
+              <sc-for list="{{draft}}" as="d" hint-placeholder-count="3">
+                <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #F1ECE3; font-size: 13px"><span style="width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #C9BFB0; flex: none"></span><span style="flex: 1">{{d.t}}</span><span style="width: 22px; height: 22px; border-radius: 50%; background: {{d.c}}; color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{d.i}}</span><span style="font-size: 12px; color: #6B645A; width: 52px; text-align: right">{{d.due}}</span></div>
+              </sc-for>
+              <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #FBF8F3">
+                <span style="font-size: 12px; color: #6B645A; flex: 1">Split by current load: Aarav 1, Meera 1, Kabir 1</span>
+                <button type="button" onClick="{{create}}" style="font: inherit; font-size: 13px; font-weight: 500; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 0; cursor: pointer; background: {{cBg}}; color: {{cFg}}">{{cLabel}}</button>
+              </div>
+            </div>
+          </div>
+          <div style="align-self: flex-end; max-width: 80%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: #2F6F73; color: #fff">Draft a note asking Studio Lumière to hold our dates</div>
+          <div style="border: 1px solid #E8E1D6; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: #FFFCF7">
+            <div style="font-size: 12px; color: #6B645A">Draft · WhatsApp to Studio Lumière</div>
+            <p style="margin: 0; font-size: 13px; white-space: pre-line">Hi Ritika, thank you for the quote. We'd love to work with you for 10–15 Feb 2027 in Jaipur. Could you hold these dates until 20 Dec while we confirm the drone add-on for the Sangeet? — Aarav &amp; Meera</p>
+            <div style="display: flex; gap: 8px"><button type="button" style="font: inherit; font-size: 13px; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #E8E1D6; background: #fff">Copy</button><button type="button" style="font: inherit; font-size: 13px; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #E8E1D6; background: #fff">Edit</button></div>
+          </div>
+        </div>
+        <div style="padding: 14px 20px 20px; border-top: 1px solid #F1ECE3">
+          <label style="display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 12px; border: 1px solid #E8E1D6; background: #FBF8F3">
+            <input type="text" aria-label="Ask the planner" placeholder="Ask about tasks, guests, budget…" style="flex: 1; border: 0; outline: none; background: transparent; font: inherit">
+            <button type="button" aria-label="Send" style="width: 38px; height: 38px; border-radius: 10px; border: 0; background: #B5584A; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+          </label>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { made: false }; }
+  renderVals() {
+    const made = this.state.made;
+    return {
+      draft: [
+        { t:'Print Sangeet running order for emcee', i:'A', c:'#2F6F73', due:'5 Feb' },
+        { t:'Confirm sound check slot with DJ Nikhil', i:'M', c:'#7B4B7A', due:'8 Feb' },
+        { t:'Collect costumes for family acts', i:'K', c:'#55654B', due:'10 Feb' }
+      ],
+      cLabel: made ? '3 tasks created ✓' : 'Create these tasks',
+      cBg: made ? '#E7EFE1' : '#B5584A', cFg: made ? '#3F5536' : '#FFFFFF',
+      create: () => this.setState({ made: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

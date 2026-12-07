@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vendors</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#B5584A}a:hover{color:#8E3F33}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="flex: 0 0 248px; border-right: 1px solid #E8E1D6"><dc-import name="Sidebar" active="vendors" hint-size="248px,1000px"></dc-import></div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="Vendors" space="our" hint-size="100%,64px"></dc-import>
+    <main style="padding: 28px 32px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px; min-width: 0">
+      <div style="display: flex; align-items: center; gap: 12px"><h1 style="margin: 0; flex: 1; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 36px">Vendors</h1><button type="button" style="font: inherit; font-weight: 500; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: #B5584A; color: #fff">Add vendor</button></div>
+      <div style="overflow-x: auto; padding-bottom: 4px">
+        <div style="display: flex; gap: 14px; min-width: 1060px; align-items: flex-start">
+          <sc-for list="{{cols}}" as="c" hint-placeholder-count="5">
+            <section style="flex: 1 1 0; background: #F4EFE7; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+              <div style="display: flex; align-items: center; gap: 8px; padding: 2px 4px; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{c.dot}}"></span>{{c.title}}<span style="margin-left: auto; font-weight: 400; color: #6B645A">{{c.n}}</span></div>
+              <sc-for list="{{c.cards}}" as="v" hint-placeholder-count="3">
+                <article style="background: #fff; border: 1px solid #E8E1D6; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; opacity: {{c.op}}">
+                  <div style="display: flex; align-items: center; gap: 8px"><span style="width: 28px; height: 28px; border-radius: 8px; background: #F1ECE3; display: inline-flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B645A" stroke-width="1.8" aria-hidden="true"><path d="{{v.icon}}"></path></svg></span><span style="font-size: 11px; color: #6B645A">{{v.cat}}</span></div>
+                  <div style="font-weight: 600">{{v.name}}</div>
+                  <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="color: #6B645A">{{v.quote}}</span><span style="color: #8A6A2E" aria-label="Our rating">{{v.stars}}</span></div>
+                </article>
+              </sc-for>
+            </section>
+          </sc-for>
+        </div>
+      </div>
+
+      <section style="background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; overflow: hidden">
+        <div style="display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 18px 22px"><h2 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 500; font-size: 22px; flex: 1">Summary by category</h2><span style="font-size: 13px; color: #6B645A">3 of 6 booked · ₹31,00,000 quoted · ₹8,90,000 paid</span></div>
+        <div style="overflow-x: auto">
+          <div style="min-width: 900px">
+            <div style="display: grid; grid-template-columns: 1.1fr 1.6fr 1fr 1fr 1fr 1fr 1.8fr; gap: 12px; padding: 10px 22px; background: #FBF8F3; border-top: 1px solid #E8E1D6; font-size: 12px; color: #6B645A"><span>Category</span><span>Vendor</span><span>Status</span><span style="text-align: right">Quote</span><span style="text-align: right">Paid</span><span style="text-align: right">Balance</span><span>Next step</span></div>
+            <sc-for list="{{sum}}" as="r" hint-placeholder-count="6">
+              <div style="display: grid; grid-template-columns: 1.1fr 1.6fr 1fr 1fr 1fr 1fr 1.8fr; gap: 12px; padding: 12px 22px; border-top: 1px solid #F1ECE3; font-size: 13px; align-items: center; font-variant-numeric: tabular-nums">
+                <span style="color: #6B645A">{{r.cat}}</span>
+                <span><span style="display: block; font-weight: 600">{{r.name}}</span><span style="font-size: 12px; color: #6B645A">{{r.alt}}</span></span>
+                <span><span style="font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: {{r.sBg}}; color: {{r.sFg}}">{{r.status}}</span></span>
+                <span style="text-align: right">{{r.quote}}</span>
+                <span style="text-align: right">{{r.paid}}</span>
+                <span style="text-align: right; font-weight: 600">{{r.bal}}</span>
+                <span style="color: {{r.nextC}}; font-weight: {{r.nextW}}">{{r.next}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const I = { cam:'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6', food:'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-2 6 0 8v10', flower:'M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 12v9M8 17c2 0 4 1 4 3M16 15c-2 0-4 1-4 3', music:'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', hand:'M8 13V5a2 2 0 0 1 4 0v6M12 11V4a2 2 0 0 1 4 0v8M16 9a2 2 0 0 1 4 0v5a7 7 0 0 1-14 0v-2a2 2 0 0 1 4 0', home:'M3 11l9-8 9 8v9H3z' };
+    const v = (cat, icon, name, quote, r) => ({ cat, icon: I[icon], name, quote, stars: '★'.repeat(r) + '☆'.repeat(5 - r) });
+    const cols = [
+      { title:'Researching', dot:'#C9BFB0', op:1, cards:[ v('Mehendi','hand','Henna by Rukhsar','Quote pending',4), v('Music','music','Jaipur Brass Band','—',3) ] },
+      { title:'Contacted', dot:'#C9A15B', op:1, cards:[ v('Decor','flower','Petal & Thread','Call Thu',4), v('Music','music','DJ Nikhil','₹1,20,000',4) ] },
+      { title:'Quote received', dot:'#7B4B7A', op:1, cards:[ v('Photography','cam','Studio Lumière','₹4,80,000',5), v('Photography','cam','Candid Pheras','₹3,60,000',4), v('Photography','cam','Wanderframe','₹5,50,000',4) ] },
+      { title:'Booked', dot:'#7A8B6F', op:1, cards:[ v('Venue','home','Rambagh Palace','₹9,00,000',5), v('Catering','food','Shahi Rasoi','₹7,20,000',5), v('Decor','flower','Marigold Decor','₹4,80,000',4) ] },
+      { title:'Rejected', dot:'#B5584A', op:0.6, cards:[ v('Catering','food','Royal Feast Co.','₹9,10,000',2) ] }
+    ].map(c => ({ ...c, n: c.cards.length }));
+    const st = { Booked:['#E7EFE1','#3F5536'], 'Quote received':['#F1E8F1','#6A3F69'], Contacted:['#F6EEDC','#7A5B1E'], Researching:['#F1ECE3','#6B645A'] };
+    const sum = [
+      ['Venue','Rambagh Palace','Lawns + palace, 2 nights','Booked','₹9,00,000','₹4,50,000','₹4,50,000','Room block deposit · 2 Jan',0],
+      ['Catering','Shahi Rasoi','5 functions, 412 covers','Booked','₹7,20,000','₹2,00,000','₹5,20,000','Tasting · Sat 12 Dec',0],
+      ['Decor','Marigold Decor','All functions','Booked','₹4,80,000','₹2,40,000','₹2,40,000','2nd instalment overdue',1],
+      ['Photography','Studio Lumière','Also: Candid Pheras ₹3.6L, Wanderframe ₹5.5L','Quote received','₹4,80,000','—','—','Decide by 20 Dec',0],
+      ['Music','DJ Nikhil','Sangeet + Reception','Contacted','₹1,20,000','—','—','Call on Thu',0],
+      ['Mehendi','Henna by Rukhsar','60 hands','Researching','—','—','—','Ask for quote',0]
+    ].map(([cat, name, alt, status, quote, paid, bal, next, urgent]) => ({ cat, name, alt, status, quote, paid, bal, next, sBg: st[status][0], sFg: st[status][1], nextC: urgent ? '#9A4538' : '#3E3A35', nextW: urgent ? 600 : 400 }));
+    return { cols, sum };
+  }
+}
+</script>
+</body>
+</html>

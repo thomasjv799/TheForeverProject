@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard · mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#B5584A}a:hover{color:#8E3F33}</style>
+</helmet>
+<div style="width: 390px; height: 1400px; position: relative; overflow: hidden; box-sizing: border-box; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="padding: 20px 20px 120px; display: flex; flex-direction: column; gap: 16px">
+    <header style="display: flex; align-items: center; gap: 10px">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><circle cx="12" cy="16" r="8" fill="none" stroke="#B5584A" stroke-width="2"></circle><circle cx="20" cy="16" r="8" fill="none" stroke="#1F1D1A" stroke-width="2"></circle></svg>
+      <span style="display: inline-flex; padding: 3px; border-radius: 10px; background: #F1ECE3; font-size: 12px; font-weight: 500"><span style="padding: 5px 10px; border-radius: 8px; background: #fff">Our space</span><span style="padding: 5px 10px; color: #6B645A">My space</span></span>
+      <button type="button" aria-label="Notifications" style="margin-left: auto; width: 44px; height: 44px; border: 0; background: transparent; display: inline-flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F1D1A" stroke-width="1.7" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"></path></svg></button>
+      <span style="width: 32px; height: 32px; border-radius: 50%; background: #2F6F73; color: #fff; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">A</span>
+    </header>
+
+    <section style="background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #6B645A">14 Feb 2027 · Jaipur</div>
+      <h1 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 44px; line-height: 1.02">69 days <span style="color: #B5584A">to forever</span></h1>
+      <span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; background: #F6EEDC; font-size: 13px; font-weight: 500"><span style="width: 7px; height: 7px; border-radius: 50%; background: #3F8F5A"></span>Mehendi in 65 days · 10 Feb</span>
+    </section>
+
+    <section style="background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: center">
+      <svg width="88" height="88" viewBox="0 0 120 120" role="img" aria-label="42 percent ready"><circle cx="60" cy="60" r="50" fill="none" stroke="#F1ECE3" stroke-width="12"></circle><circle cx="60" cy="60" r="50" fill="none" stroke="#B5584A" stroke-width="12" stroke-linecap="round" stroke-dasharray="132 314" transform="rotate(-90 60 60)"></circle><text x="60" y="68" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-size="32" fill="#1F1D1A">42%</text></svg>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 7px; font-size: 12px">
+        <div style="font-weight: 600; font-size: 14px">Readiness</div>
+        <div style="display: flex; justify-content: space-between"><span>Venue &amp; vendors</span><span style="color: #6B645A">80%</span></div>
+        <div style="display: flex; justify-content: space-between"><span>Guests</span><span style="color: #6B645A">55%</span></div>
+        <div style="display: flex; justify-content: space-between"><span>Outfits</span><span style="color: #6B645A">30%</span></div>
+        <div style="display: flex; justify-content: space-between"><span>Documents</span><span style="color: #6B645A">20%</span></div>
+      </div>
+    </section>
+
+    <section style="background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-size: 15px; font-weight: 600">This week</h2>
+      <div role="tablist" style="display: flex; padding: 3px; border-radius: 10px; background: #F1ECE3; font-size: 13px; font-weight: 500">
+        <button type="button" role="tab" aria-selected="true" style="flex: 1; min-height: 36px; border: 0; border-radius: 8px; background: #fff; font: inherit">Mine · 3</button>
+        <button type="button" role="tab" style="flex: 1; min-height: 36px; border: 0; border-radius: 8px; background: transparent; color: #6B645A; font: inherit">Meera's · 3</button>
+        <button type="button" role="tab" style="flex: 1; min-height: 36px; border: 0; border-radius: 8px; background: transparent; color: #6B645A; font: inherit">Shared · 3</button>
+      </div>
+      <label style="display: flex; gap: 12px; padding: 12px; border-radius: 10px; border: 1px solid #EBC6BE; background: #FBF1EE"><input type="checkbox" style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #B5584A"><span style="display: flex; flex-direction: column; gap: 2px"><span>Send Sangeet playlist to DJ</span><span style="font-size: 12px; color: #9A4538; font-weight: 600">Overdue · 2 days</span></span></label>
+      <label style="display: flex; gap: 12px; padding: 12px; border-radius: 10px; border: 1px solid #E8E1D6"><input type="checkbox" style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #B5584A"><span style="display: flex; flex-direction: column; gap: 2px"><span>Book airport pickups for elders</span><span style="font-size: 12px; color: #6B645A">Wedding · Fri 11 Dec</span></span></label>
+      <label style="display: flex; gap: 12px; padding: 12px; border-radius: 10px; border: 1px solid #E8E1D6"><input type="checkbox" style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #B5584A"><span style="display: flex; flex-direction: column; gap: 2px"><span>Shortlist Bali stays</span><span style="font-size: 12px; color: #6B645A">Honeymoon · Sun 13 Dec</span></span></label>
+    </section>
+
+    <section style="background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 4px">
+      <h2 style="margin: 0 0 6px; font-size: 15px; font-weight: 600">Upcoming</h2>
+      <div style="display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #E8E1D6"><span style="width: 44px; text-align: center; font-family: 'Playfair Display', Georgia, serif; font-size: 22px">12<span style="display: block; font-family: 'Inter', sans-serif; font-size: 11px; color: #6B645A">Sat</span></span><span>Caterer tasting<span style="display: block; font-size: 12px; color: #6B645A">Shahi Rasoi · both</span></span></div>
+      <div style="display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #E8E1D6"><span style="width: 44px; text-align: center; font-family: 'Playfair Display', Georgia, serif; font-size: 22px">15<span style="display: block; font-family: 'Inter', sans-serif; font-size: 11px; color: #6B645A">Tue</span></span><span>Lehenga fitting<span style="display: block; font-size: 12px; color: #6B645A">Meera</span></span></div>
+      <div style="display: flex; gap: 12px; align-items: center; padding: 8px 0"><span style="width: 44px; text-align: center; font-family: 'Playfair Display', Georgia, serif; font-size: 22px">20<span style="display: block; font-family: 'Inter', sans-serif; font-size: 11px; color: #6B645A">Sun</span></span><span>Sangeet rehearsal<span style="display: block; font-size: 12px; color: #6B645A">Family dance practice</span></span></div>
+    </section>
+
+    <div style="display: flex; gap: 12px">
+      <section style="flex: 1; background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+        <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #6B645A">Budget paid</h2>
+        <div style="font-family: 'Playfair Display', Georgia, serif; font-size: 22px">₹14.1L</div>
+        <div style="height: 6px; border-radius: 3px; background: #F1ECE3"><div style="width: 37%; height: 6px; border-radius: 3px; background: #7A8B6F"></div></div>
+        <div style="font-size: 12px; color: #6B645A">of ₹38L · ₹3.2L due soon</div>
+      </section>
+      <section style="flex: 1; background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+        <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #6B645A">Guests</h2>
+        <div style="font-family: 'Playfair Display', Georgia, serif; font-size: 22px">268<span style="font-size: 14px; color: #6B645A"> / 412</span></div>
+        <div style="height: 6px; border-radius: 3px; background: #F1ECE3"><div style="width: 65%; height: 6px; border-radius: 3px; background: #C9A15B"></div></div>
+        <div style="font-size: 12px; color: #6B645A">96 pending RSVPs</div>
+      </section>
+    </div>
+
+    <section style="background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 18px; display: flex; align-items: center; gap: 14px">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#B5584A" stroke-width="1.6" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 3 3 3s1-4 0-7z"></path></svg>
+      <div style="flex: 1"><div style="font-weight: 600">Forever Challenge · Day 17</div><div style="font-size: 12px; color: #6B645A">Joint streak 14 · You 4/5 · Meera 5/5</div></div>
+      <a href="ChallengeMobile.dc.html" style="font-weight: 500; font-size: 13px">Check in</a>
+    </section>
+  </div>
+
+  <a href="Tasks.dc.html" aria-label="Quick add" style="position: absolute; right: 20px; bottom: 96px; width: 56px; height: 56px; border-radius: 50%; background: #B5584A; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(181,88,74,.3)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></a>
+  <nav aria-label="Primary" style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; box-sizing: border-box; padding: 8px 8px 20px; display: flex; background: #FFFFFF; border-top: 1px solid #E8E1D6; font-size: 11px">
+    <a href="DashboardMobile.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #B5584A; text-decoration: none; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+    <a href="Tasks.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #6B645A; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"></path></svg>Tasks</a>
+    <a href="ChallengeMobile.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #6B645A; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 3 3 3s1-4 0-7z"></path></svg>Challenge</a>
+    <a href="Events.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #6B645A; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"></path></svg>Events</a>
+    <a href="Main.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #6B645A; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg>More</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1400}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

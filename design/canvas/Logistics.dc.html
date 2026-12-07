@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guest logistics</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#B5584A}a:hover{color:#8E3F33}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="flex: 0 0 248px; border-right: 1px solid #E8E1D6"><dc-import name="Sidebar" active="logistics" hint-size="248px,1000px"></dc-import></div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="Guest logistics" space="our" hint-size="100%,64px"></dc-import>
+    <main style="padding: 28px 32px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; min-width: 0">
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+        <h1 style="margin: 0; flex: 1; font-family: 'Playfair Display', Georgia, serif; font-weight: 500; font-size: 34px">Guest logistics</h1>
+        <div role="tablist" style="display: flex; padding: 3px; border-radius: 10px; background: #F1ECE3; font-size: 13px; font-weight: 500">
+          <sc-for list="{{tabs}}" as="tb" hint-placeholder-count="2"><button type="button" role="tab" onClick="{{tb.pick}}" style="font: inherit; border: 0; padding: 7px 14px; border-radius: 8px; cursor: pointer; background: {{tb.bg}}; color: {{tb.fg}}">{{tb.label}}</button></sc-for>
+        </div>
+        <a href="CheckinMobile.dc.html" style="min-height: 38px; padding: 0 14px; border-radius: 10px; background: #1F1D1A; color: #fff; text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 8px">Open check-in mode</a>
+      </div>
+
+      <sc-if value="{{isRooms}}" hint-placeholder-val="{{true}}">
+        <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+          <section style="flex: 0 1 260px; background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+            <h2 style="margin: 0; font-size: 14px; font-weight: 600">Unassigned · {{unCount}}</h2>
+            <p style="margin: 0 0 4px; font-size: 12px; color: #6B645A">Pick a household, then tap a room.</p>
+            <sc-for list="{{unassigned}}" as="g" hint-placeholder-count="5">
+              <button type="button" onClick="{{g.pick}}" aria-pressed="{{g.pressed}}" style="all: unset; box-sizing: border-box; cursor: pointer; padding: 10px 12px; border-radius: 10px; border: 1.5px solid {{g.bd}}; background: {{g.bg}}; display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 500">{{g.name}}</span><span style="color: #6B645A">{{g.n}} ppl</span></button>
+            </sc-for>
+            <sc-if value="{{allDone}}" hint-placeholder-val="{{false}}"><div style="font-size: 13px; color: #3F5536; padding: 8px 0">Everyone has a room.</div></sc-if>
+          </section>
+          <div style="flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+            <sc-for list="{{hotels}}" as="h" hint-placeholder-count="2">
+              <section style="background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+                <div style="display: flex; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 500; font-size: 20px; flex: 1">{{h.name}}</h2><span style="font-size: 12px; color: #6B645A">{{h.used}} of {{h.total}} rooms used · 7–15 Feb</span></div>
+                <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px">
+                  <sc-for list="{{h.rooms}}" as="r" hint-placeholder-count="12">
+                    <button type="button" onClick="{{r.drop}}" style="all: unset; box-sizing: border-box; cursor: pointer; min-height: 64px; padding: 8px; border-radius: 10px; border: 1.5px {{r.style}} {{r.bd}}; background: {{r.bg}}; display: flex; flex-direction: column; gap: 2px; font-size: 12px"><span style="color: #6B645A">{{r.no}}</span><span style="font-weight: 600">{{r.who}}</span></button>
+                  </sc-for>
+                </div>
+              </section>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isTransport}}" hint-placeholder-val="{{false}}">
+        <section style="background: #fff; border: 1px solid #E8E1D6; border-radius: 16px; overflow: hidden">
+          <div style="display: flex; gap: 8px; padding: 14px 18px; border-bottom: 1px solid #E8E1D6; font-size: 13px"><span style="padding: 6px 12px; border-radius: 999px; background: #1F1D1A; color: #fff">Sun 7 Feb · 14 arrivals</span><span style="padding: 6px 12px; border-radius: 999px; border: 1px solid #E8E1D6">Mon 8 Feb · 22</span><span style="padding: 6px 12px; border-radius: 999px; border: 1px solid #E8E1D6">Tue 9 Feb · 9</span></div>
+          <div style="overflow-x: auto"><div style="min-width: 820px">
+            <div style="display: grid; grid-template-columns: 1.4fr 1.2fr .7fr 1.2fr 1.3fr 1fr; gap: 12px; padding: 10px 18px; background: #FBF8F3; font-size: 12px; color: #6B645A"><span>Guest</span><span>Train / flight</span><span>Time</span><span>Station / airport</span><span>Car &amp; driver</span><span>Pickup</span></div>
+            <sc-for list="{{arrivals}}" as="a" hint-placeholder-count="5">
+              <div style="display: grid; grid-template-columns: 1.4fr 1.2fr .7fr 1.2fr 1.3fr 1fr; gap: 12px; padding: 12px 18px; border-top: 1px solid #F1ECE3; font-size: 13px; align-items: center"><span style="font-weight: 500">{{a.g}}</span><span>{{a.t}}</span><span>{{a.time}}</span><span>{{a.at}}</span><span>{{a.car}}</span><span><span style="font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: {{a.bg}}; color: {{a.fg}}">{{a.st}}</span></span></div>
+            </sc-for>
+          </div></div>
+        </section>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { tab: 'Rooms', sel: null, assign: { 'ITC-201':'Sharma', 'ITC-202':'Mehta', 'ITC-204':'Malhotra', 'RB-11':'Kapoor' } };
+  }
+  renderVals() {
+    const S = this.state;
+    const homes = { Sharma:3, Mehta:4, Malhotra:1, Kapoor:2, Rao:1, Iyer:2, Agarwal:2, Singh:2, Bose:3 };
+    const used = Object.values(S.assign);
+    const unassigned = Object.keys(homes).filter(h => !used.includes(h)).map(name => ({ name, n: homes[name], pressed: S.sel === name ? 'true' : 'false',
+      bg: S.sel === name ? '#FBF3F1' : '#FFFFFF', bd: S.sel === name ? '#B5584A' : '#E8E1D6',
+      pick: () => this.setState({ sel: S.sel === name ? null : name }) }));
+    const mk = (code, name, total, nos) => {
+      const rooms = nos.map(no => {
+        const key = code + '-' + no, who = S.assign[key];
+        return { no: 'Room ' + no, who: who || (S.sel ? 'Place here' : 'Empty'),
+          bg: who ? '#F3F7F0' : '#FFFFFF', bd: who ? '#CFDCC6' : (S.sel ? '#B5584A' : '#E8E1D6'), style: who ? 'solid' : 'dashed',
+          drop: () => {
+            const a = { ...this.state.assign };
+            if (who && !this.state.sel) { delete a[key]; this.setState({ assign: a }); return; }
+            if (!this.state.sel || who) return;
+            a[key] = this.state.sel; this.setState({ assign: a, sel: null });
+          } };
+      });
+      return { name, total, rooms, used: rooms.filter(r => S.assign[code + '-' + r.no.slice(5)]).length };
+    };
+    const hotels = [ mk('ITC', 'ITC Rajputana', 40, [201,202,203,204,205,206,207,208,209,210,211,212]), mk('RB', 'Rambagh Palace', 12, [11,12,14,15,16,18]) ];
+    const st = { 'Assigned':['#E7EFE1','#3F5536'], 'Driver unassigned':['#F6E3DF','#9A4538'], 'En route':['#F6EEDC','#7A5B1E'] };
+    const arrivals = [
+      ['Sushila Sharma +2','12916 Ashram Exp','7:15 AM','Jaipur Jn','Innova · Ramesh','En route'],
+      ['Rohan Mehta +3','6E 2134','10:40 AM','JAI airport','Innova · Suresh','Assigned'],
+      ['Ananya Rao','AI 637','1:05 PM','JAI airport','Dzire · Mohan','Assigned'],
+      ['Neha & Arjun Iyer','6E 5281','4:20 PM','JAI airport','—','Driver unassigned'],
+      ['Bose family (3)','12958 Swarna Jayanti','9:50 PM','Jaipur Jn','—','Driver unassigned']
+    ].map(([g, t, time, at, car, s]) => ({ g, t, time, at, car, st: s, bg: st[s][0], fg: st[s][1] }));
+    const tabs = ['Rooms','Transport'].map(label => ({ label, bg: S.tab === label ? '#fff' : 'transparent', fg: S.tab === label ? '#1F1D1A' : '#6B645A', pick: () => this.setState({ tab: label }) }));
+    return { tabs, hotels, unassigned, arrivals, unCount: unassigned.length, allDone: !unassigned.length, isRooms: S.tab === 'Rooms', isTransport: S.tab === 'Transport' };
+  }
+}
+</script>
+</body>
+</html>

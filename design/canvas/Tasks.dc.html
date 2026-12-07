@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tasks</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:#B5584A}a:hover{color:#8E3F33}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #FBF8F3; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="flex: 0 0 248px; border-right: 1px solid #E8E1D6"><dc-import name="Sidebar" active="tasks" hint-size="248px,1000px"></dc-import></div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="Tasks" space="our" hint-size="100%,64px"></dc-import>
+    <div style="display: flex; flex-wrap: wrap; flex: 1">
+      <main style="flex: 999 1 520px; min-width: 0; padding: 28px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+          <h1 style="margin: 0; flex: 1; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 36px">Tasks <span style="font-size: 18px; color: #6B645A">52 open of 84</span></h1>
+          <div role="tablist" style="display: flex; padding: 3px; border-radius: 10px; background: #F1ECE3; font-size: 13px; font-weight: 500">
+            <button type="button" role="tab" aria-selected="true" style="font: inherit; border: 0; padding: 7px 12px; border-radius: 8px; background: #fff">List</button>
+            <button type="button" role="tab" style="font: inherit; border: 0; padding: 7px 12px; border-radius: 8px; background: transparent; color: #6B645A">Board</button>
+            <button type="button" role="tab" style="font: inherit; border: 0; padding: 7px 12px; border-radius: 8px; background: transparent; color: #6B645A">By event</button>
+            <button type="button" role="tab" style="font: inherit; border: 0; padding: 7px 12px; border-radius: 8px; background: transparent; color: #6B645A">Calendar</button>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px">
+          <button type="button" style="font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid #1F1D1A; background: #1F1D1A; color: #fff">Owner: Everyone</button>
+          <button type="button" style="font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid #E8E1D6; background: #fff">Event: All</button>
+          <button type="button" style="font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid #E8E1D6; background: #fff">Module: All</button>
+          <button type="button" style="font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid #E8E1D6; background: #fff">Due: Any time</button>
+          <button type="button" style="font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px dashed #C9BFB0; background: transparent; color: #6B645A">+ Filter</button>
+        </div>
+        <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+          <section style="display: flex; flex-direction: column; background: #fff; border: 1px solid #E8E1D6; border-radius: 14px; overflow: hidden">
+            <div style="display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #FBF8F3; border-bottom: 1px solid #E8E1D6"><span style="font-weight: 600">{{g.title}}</span><span style="font-size: 12px; color: #6B645A">{{g.sub}}</span></div>
+            <sc-for list="{{g.items}}" as="k" hint-placeholder-count="4">
+              <div style="display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #F1ECE3; background: {{k.rowBg}}">
+                <input type="checkbox" aria-label="Done" checked="{{k.done}}" onChange="{{k.flip}}" style="width: 18px; height: 18px; margin: 0; accent-color: #7A8B6F; flex: none">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: {{k.prio}}; flex: none" aria-hidden="true"></span>
+                <button type="button" onClick="{{k.open}}" style="all: unset; cursor: pointer; flex: 1; min-width: 0; text-decoration: {{k.strike}}; color: {{k.fg}}">{{k.title}}</button>
+                <span style="font-size: 11px; padding: 2px 8px; border-radius: 999px; background: {{k.evBg}}; color: {{k.evFg}}; white-space: nowrap">{{k.ev}}</span>
+                <span style="display: flex; flex: none"><span style="width: 24px; height: 24px; border-radius: 50%; background: {{k.oc}}; color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff">{{k.oi}}</span></span>
+                <span style="font-size: 12px; width: 88px; text-align: right; white-space: nowrap; color: {{k.dueC}}; font-weight: {{k.dueW}}">{{k.due}}</span>
+                <span style="font-size: 12px; color: #6B645A; width: 28px; display: inline-flex; gap: 3px; align-items: center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg>{{k.cm}}</span>
+              </div>
+            </sc-for>
+          </section>
+        </sc-for>
+      </main>
+      <aside aria-label="Task detail" style="flex: 1 1 340px; max-width: 400px; box-sizing: border-box; border-left: 1px solid #E8E1D6; background: #fff; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #6B645A"><span style="padding: 2px 8px; border-radius: 999px; background: {{sel.evBg}}; color: {{sel.evFg}}">{{sel.ev}}</span><span>{{sel.group}}</span><span style="margin-left: auto; display: inline-flex; gap: 4px; align-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM15 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z"></path></svg>Shared</span></div>
+        <h2 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-size: 26px; line-height: 1.2">{{sel.title}}</h2>
+        <dl style="margin: 0; display: grid; grid-template-columns: 96px 1fr; gap: 10px 12px; font-size: 13px">
+          <dt style="color: #6B645A">Owner</dt><dd style="margin: 0; display: flex; gap: 6px; align-items: center"><span style="width: 22px; height: 22px; border-radius: 50%; background: {{sel.oc}}; color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{sel.oi}}</span>{{sel.owner}}</dd>
+          <dt style="color: #6B645A">Due</dt><dd style="margin: 0; color: {{sel.dueC}}">{{sel.due}}</dd>
+          <dt style="color: #6B645A">Linked event</dt><dd style="margin: 0">{{sel.ev}}</dd>
+        </dl>
+        <p style="margin: 0; font-size: 13px; color: #3E3A35">Agree final dish list with Shahi Rasoi after Saturday's tasting. Confirm Jain and no-onion counts from the guest list.</p>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <div style="font-size: 12px; font-weight: 600; color: #6B645A">Subtasks · 2 of 4</div>
+          <label style="display: flex; gap: 10px; font-size: 13px"><input type="checkbox" checked style="accent-color: #7A8B6F">Shortlist 3 starters per counter</label>
+          <label style="display: flex; gap: 10px; font-size: 13px"><input type="checkbox" checked style="accent-color: #7A8B6F">Share dietary counts (42 Jain, 18 vegan)</label>
+          <label style="display: flex; gap: 10px; font-size: 13px"><input type="checkbox" style="accent-color: #7A8B6F">Choose dessert station</label>
+          <label style="display: flex; gap: 10px; font-size: 13px"><input type="checkbox" style="accent-color: #7A8B6F">Get revised quote in writing</label>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid #F1ECE3">
+          <div style="font-size: 12px; font-weight: 600; color: #6B645A">Comments</div>
+          <div style="display: flex; gap: 10px; font-size: 13px"><span style="width: 26px; height: 26px; flex: none; border-radius: 50%; background: #7B4B7A; color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">M</span><span><b style="font-weight: 600">Meera</b> <span style="color: #6B645A; font-size: 12px">2h</span><br><span style="color: #2F6F73; font-weight: 500">@Aarav</span> can we keep the dal baati counter? Nani asked twice.</span></div>
+          <div style="display: flex; gap: 10px; font-size: 13px"><span style="width: 26px; height: 26px; flex: none; border-radius: 50%; background: #2F6F73; color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">A</span><span><b style="font-weight: 600">Aarav</b> <span style="color: #6B645A; font-size: 12px">1h</span><br>Yes, swapping it for the pasta station.</span></div>
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #6B645A">Reply<input type="text" placeholder="Write a comment, @ to mention" style="font: inherit; font-size: 13px; padding: 10px 12px; border-radius: 10px; border: 1px solid #E8E1D6; background: #FBF8F3"></label>
+          <div style="font-size: 12px; color: #6B645A">Activity: Meera moved this to Doing · Kabir was added as watcher</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 't1', done: { t5: true } }; }
+  renderVals() {
+    const evs = { Sangeet:['#ECE6F5','#5B4A8A'], Mehendi:['#E7EFE1','#4F6444'], Wedding:['#F6E3DF','#9A4538'], Haldi:['#F7EBCF','#7A5B1E'], Reception:['#E3EEEE','#2F6F73'], General:['#F1ECE3','#6B645A'] };
+    const own = { A:['#2F6F73','Aarav'], M:['#7B4B7A','Meera'], B:['#B5584A','Aarav & Meera'], K:['#55654B','Kabir'], S:['#8A6A2E',"Meera's mother"] };
+    const prio = { h:'#B5584A', m:'#C9A15B', l:'#C9BFB0' };
+    const raw = [
+      ['1–3 months','Dec 2026 – Jan 2027','t1','Sign off Sangeet tasting menu','Sangeet','B','Sat 12 Dec','h',3,false],
+      ['1–3 months','Dec 2026 – Jan 2027','t2','Send Sangeet playlist to DJ Nikhil','Sangeet','A','Overdue 2d','h',1,true],
+      ['1–3 months','Dec 2026 – Jan 2027','t3','Confirm mehendi artist for 60 hands','Mehendi','M','Wed 9 Dec','m',0,false],
+      ['1–3 months','Dec 2026 – Jan 2027','t4','Book dhol players for baraat','Wedding','K','Fri 18 Dec','m',2,false],
+      ['1–3 months','Dec 2026 – Jan 2027','t5','Finalise bride’s side guest list v2','Wedding','S','Done','m',4,false],
+      ['1–3 months','Dec 2026 – Jan 2027','t6','Pay decorator 2nd instalment','Wedding','B','Overdue 1d','h',0,true],
+      ['1–3 months','Dec 2026 – Jan 2027','t7','Order haldi favours (120)','Haldi','M','Mon 21 Dec','l',1,false],
+      ['1–3 months','Dec 2026 – Jan 2027','t8','Reception outfit trial','Reception','A','Tue 29 Dec','l',0,false],
+      ['Final month','15 Jan – 7 Feb 2027','t9','Brief the check-in desk volunteers','General','K','Fri 29 Jan','m',0,false],
+      ['Wedding week','8–15 Feb 2027','t10','Pack emergency kit for the mandap','Wedding','M','Sat 13 Feb','l',0,false]
+    ];
+    const done = this.state.done;
+    const groups = [];
+    let sel = null;
+    raw.forEach(([gt, gs, id, title, ev, o, due, p, cm, over]) => {
+      let g = groups.find(x => x.title === gt);
+      if (!g) { g = { title: gt, sub: gs, items: [] }; groups.push(g); }
+      const isDone = !!done[id], isSel = id === this.state.sel;
+      const item = { title, ev, evBg: evs[ev][0], evFg: evs[ev][1], oc: own[o][0], oi: o === 'B' ? '∞' : o, owner: own[o][1],
+        due: isDone ? 'Done' : due, dueC: over && !isDone ? '#9A4538' : '#6B645A', dueW: over && !isDone ? 600 : 400,
+        prio: prio[p], cm, done: isDone, strike: isDone ? 'line-through' : 'none', fg: isDone ? '#6B645A' : '#1F1D1A',
+        rowBg: isSel ? '#FBF3F1' : '#FFFFFF', group: gt,
+        flip: () => this.setState({ done: { ...done, [id]: !isDone } }),
+        open: () => this.setState({ sel: id }) };
+      g.items.push(item);
+      if (isSel) sel = item;
+    });
+    return { groups, sel: sel || groups[0].items[0] };
+  }
+}
+</script>
+</body>
+</html>

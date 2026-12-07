@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Module · empty state</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1000px; background: {{bg}}; color: #1F1D1A; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <div style="flex: 0 0 248px; border-right: 1px solid #E8E1D6; background: #FBF8F3"><dc-import name="Sidebar" active="{{m.key}}" hint-size="248px,1000px"></dc-import></div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" crumb="{{m.title}}" space="{{m.space}}" hint-size="100%,64px"></dc-import>
+    <main style="flex: 1; padding: 40px 32px; box-sizing: border-box; display: flex; align-items: center; justify-content: center">
+      <section style="max-width: 520px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 16px">
+        <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true"><g fill="none" stroke="{{accent}}" stroke-width="1.2" opacity=".7"><circle cx="66" cy="66" r="60"></circle><circle cx="66" cy="66" r="44"></circle><circle cx="66" cy="66" r="26"></circle><path d="M66 6v120M6 66h120M23.6 23.6l84.8 84.8M108.4 23.6l-84.8 84.8"></path></g><g fill="#C9A15B"><circle cx="66" cy="6" r="4"></circle><circle cx="126" cy="66" r="4"></circle><circle cx="66" cy="126" r="4"></circle><circle cx="6" cy="66" r="4"></circle></g><g transform="translate(54 54)" fill="none" stroke="#1F1D1A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{{m.icon}}" transform="scale(1)"></path></g></svg>
+        <sc-if value="{{private}}" hint-placeholder-val="{{false}}"><span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #DCEAE9; color: #24585B; font-size: 12px; font-weight: 600"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"></path></svg>Private to you</span></sc-if>
+        <h1 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-weight: 500; font-size: 34px">{{m.head}}</h1>
+        <p style="margin: 0; color: #6B645A; font-size: 15px">{{m.body}}</p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center">
+          <sc-for list="{{m.chips}}" as="c" hint-placeholder-count="4"><span style="font-size: 12px; padding: 5px 12px; border-radius: 999px; border: 1px solid #E8E1D6; background: #fff">{{c}}</span></sc-for>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 4px">
+          <button type="button" style="font: inherit; font-weight: 500; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: #B5584A; color: #fff; cursor: pointer">{{m.cta}}</button>
+          <a href="Main.dc.html" style="min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #E8E1D6; background: #fff; color: #1F1D1A; text-decoration: none; display: inline-flex; align-items: center">Back to home</a>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"module":{"editor":"enum","options":["documents","shopping","decisions","inspiration","honeymoon","grooming","goals","journal","vault"],"default":"documents"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const M = {
+      documents: ['Documents','our','M7 3h7l5 5v13H7zM14 3v5h5','No documents yet','Keep contracts, receipts, IDs and registration papers in one place, shared or in your private vault.',['Contracts','Receipts','IDs','Registration'],'Upload a document'],
+      shopping: ['Shopping','our','M6 7h12l1 14H5zM9 7a3 3 0 0 1 6 0','Nothing on the list yet','Track outfits, jewellery, gifts and return gifts from idea to shortlisted, ordered, bought and altered.',['Outfits','Jewellery','Gifts','Trousseau','Return gifts'],'Add first item'],
+      decisions: ['Decisions','our','M12 3v18M5 8h14M5 8l-2 6h4zM19 8l-2 6h4z','No decisions logged','Write down what you chose, the options you weighed and why, so nobody re-argues it later.',['Venue','Caterer','Guest cut-off','Menu'],'Log a decision'],
+      inspiration: ['Inspiration','our','M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4','No boards yet','Save images for mehendi decor, bridal jewellery or the Sangeet stage, and react to each other’s picks.',['Mehendi decor','Bridal jewellery','Sangeet stage'],'Create a board'],
+      honeymoon: ['Honeymoon','our','M2 16l20-8-8 12-2-5z','Where to after forever?','Plan flights, stays and a day-by-day itinerary, with packing lists for each of you.',['Itinerary','Stays','Packing','Travel documents'],'Start a trip plan'],
+      grooming: ['Grooming','my','M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6','No routines yet','Set countdown routines, book salon and skin appointments, and plan an outfit for each function.',['Facial 10 days before','Weekly hair spa','Makeup trial'],'Add a routine'],
+      goals: ['Goals & Habits','my','M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z','No habits yet','Build habits with streaks and set personal goals. Couple goals live in Our space.',['Sleep by 11','Read daily','Save ₹5L for home'],'Add a habit'],
+      journal: ['Journal','my','M4 20h4L19 9l-4-4L4 16zM14 6l4 4','Your journal is empty','A private place to write. Your partner never sees these entries.',['Today I…','Grateful for','Worried about'],'Write first entry'],
+      vault: ['Private vault','my','M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3','Your vault is empty','Personal IDs and documents, visible only to you. Share a copy to Our space when you need to.',['Aadhaar','Passport','PAN'],'Upload to vault']
+    };
+    const key = this.props.module ?? 'documents';
+    const v = M[key] || M.documents;
+    const priv = v[1] === 'my';
+    return { private: priv, bg: priv ? '#F2F6F5' : '#FBF8F3', accent: priv ? '#2F6F73' : '#B5584A',
+      m: { key, title: v[0], space: v[1], icon: v[2], head: v[3], body: v[4], chips: v[5], cta: v[6] } };
+  }
+}
+</script>
+</body>
+</html>

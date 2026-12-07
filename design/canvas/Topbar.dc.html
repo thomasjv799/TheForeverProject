@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Top bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<header style="height: 64px; box-sizing: border-box; padding: 0 24px 0 40px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid {{t.line}}; background: {{t.bg}}; color: {{t.ink}}; font-family: 'Inter', system-ui, sans-serif; font-size: 14px">
+  <div style="display: flex; align-items: center; gap: 8px; min-width: 0">
+    <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; background: {{chipBg}}; color: {{chipFg}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="{{chipIcon}}"></path></svg>{{chipLabel}}</span>
+    <span style="color: {{t.mute}}">/</span>
+    <span style="font-weight: 600; white-space: nowrap">{{crumb}}</span>
+  </div>
+  <label style="flex: 0 1 380px; margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 38px; border-radius: 10px; border: 1px solid {{t.line}}; background: {{t.card}}; color: {{t.mute}}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+    <input type="search" aria-label="Search" placeholder="Search guests, tasks, vendors…" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: {{t.ink}}; outline: none">
+    <kbd style="font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 6px; border: 1px solid {{t.line}}">⌘K</kbd>
+  </label>
+  <button type="button" style="height: 38px; padding: 0 14px; border-radius: 10px; border: 0; background: {{t.rose}}; color: {{t.onRose}}; font: inherit; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New</button>
+  <button type="button" aria-label="Notifications, 3 unread" style="position: relative; width: 44px; height: 44px; border-radius: 10px; border: 0; background: transparent; color: {{t.ink}}; cursor: pointer; display: inline-flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"></path></svg><span style="position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: {{t.rose}}"></span></button>
+  <span style="display: flex; align-items: center" aria-label="Aarav and Meera online">
+    <span style="position: relative; width: 30px; height: 30px; border-radius: 50%; background: #2F6F73; color: #fff; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; border: 2px solid {{t.bg}}">A</span>
+    <span style="position: relative; width: 30px; height: 30px; margin-left: -8px; border-radius: 50%; background: #7B4B7A; color: #fff; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; border: 2px solid {{t.bg}}">M<span style="position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: #3F8F5A; border: 2px solid {{t.bg}}"></span></span>
+  </span>
+</header>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"crumb":{"editor":"text","default":"Home"},"space":{"editor":"enum","options":["our","my"],"default":"our"},"dark":{"editor":"boolean","default":false},"$preview":{"width":1192,"height":64}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark ?? false;
+    const my = (this.props.space ?? 'our') === 'my';
+    const t = dark
+      ? {bg:'#171513',card:'#1F1C19',line:'#35302A',ink:'#F3EEE6',mute:'#A8A095',rose:'#DC8574',onRose:'#1A1210'}
+      : {bg:'#FBF8F3',card:'#FFFFFF',line:'#E8E1D6',ink:'#1F1D1A',mute:'#6B645A',rose:'#B5584A',onRose:'#FFFFFF'};
+    return {
+      t, crumb: this.props.crumb ?? 'Home',
+      chipLabel: my ? 'My space · private' : 'Our space',
+      chipIcon: my ? 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3' : 'M9 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM15 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',
+      chipBg: my ? (dark ? '#2A2340' : '#EEF3F2') : (dark ? '#3A2420' : '#F6E6E2'),
+      chipFg: my ? (dark ? '#9FD0D3' : '#2F6F73') : (dark ? '#E59A8A' : '#8E3F33')
+    };
+  }
+}
+</script>
+</body>
+</html>
