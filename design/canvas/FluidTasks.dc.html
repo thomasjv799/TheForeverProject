@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tasks · fluid variant</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.press{transition:transform 120ms ease-out}.press:active{transform:scale(.97)}
+.row:hover{background:rgba(31,29,26,.03)}
+.panel{transition:transform 380ms cubic-bezier(.2,.9,.25,1),opacity 200ms ease}
+@media (prefers-reduced-motion: reduce){.press:active{transform:none}.panel{transition:opacity 180ms ease}}
+@media (prefers-reduced-transparency: reduce){.glass{background:#F7F5F1 !important;backdrop-filter:none !important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F2EFEA; color: #1D1B19; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif; font-size: 15px; line-height: 1.4; -webkit-font-smoothing: antialiased; position: relative; overflow-x: hidden">
+  <div style="flex: 0 0 260px; background: rgba(248,246,242,.72)"><dc-import name="FluidSidebar" active="tasks" hint-size="260px,1000px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 40px 56px; box-sizing: border-box; max-width: 1180px; display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+      <div style="flex: 1"><div style="font-size: 13px; font-weight: 600; color: #B5584A; text-transform: uppercase">52 open · 32 done</div><h1 style="margin: 2px 0 0; font-size: 34px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.1">{{title}}</h1></div>
+      <div role="tablist" aria-label="View" style="position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 180px; padding: 2px; border-radius: 9px; background: rgba(118,118,128,.12)">
+        <span aria-hidden="true" style="position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / 2); border-radius: 7px; background: #fff; box-shadow: 0 3px 8px rgba(0,0,0,.08), 0 1px 1px rgba(0,0,0,.04); transform: translateX({{viewX}}%); transition: transform 320ms cubic-bezier(.3,1.25,.5,1)"></span>
+        <sc-for list="{{views}}" as="v" hint-placeholder-count="2"><button type="button" role="tab" aria-selected="{{v.aria}}" onClick="{{v.pick}}" style="position: relative; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: {{v.w}}; padding: 6px 0; cursor: pointer; color: #1D1B19">{{v.label}}</button></sc-for>
+      </div>
+      <button type="button" class="press" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: #B5584A; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">New task</button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px">
+      <sc-for list="{{smart}}" as="s" hint-placeholder-count="6">
+        <button type="button" onClick="{{s.pick}}" aria-pressed="{{s.aria}}" class="press" style="all: unset; box-sizing: border-box; cursor: pointer; padding: 12px; border-radius: 14px; background: {{s.bg}}; box-shadow: {{s.shadow}}; display: flex; flex-direction: column; gap: 8px">
+          <span style="display: flex; justify-content: space-between; align-items: flex-start"><span style="width: 30px; height: 30px; border-radius: 50%; background: {{s.c}}; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{s.icon}}"></path></svg></span><span style="font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: {{s.numC}}">{{s.n}}</span></span>
+          <span style="font-size: 14px; font-weight: 600; color: {{s.labelC}}">{{s.label}}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{isList}}" hint-placeholder-val="{{true}}">
+      <div style="display: flex; flex-direction: column; gap: 20px">
+        <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+          <section>
+            <div style="display: flex; align-items: baseline; gap: 8px; padding: 0 4px 8px"><h2 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.015em; color: {{g.c}}">{{g.title}}</h2><span style="font-size: 13px; color: #8A847C">{{g.sub}}</span></div>
+            <div style="background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.04)">
+              <sc-for list="{{g.items}}" as="k" hint-placeholder-count="4">
+                <div class="row" style="display: flex; align-items: center; gap: 12px; padding: 0 16px; background: {{k.bg}}">
+                  <button type="button" role="checkbox" aria-checked="{{k.aria}}" aria-label="{{k.title}}" onClick="{{k.flip}}" class="press" style="flex: none; width: 22px; height: 22px; border-radius: 50%; padding: 0; cursor: pointer; border: 2px solid {{k.ring}}; background: {{k.fill}}; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true" style="opacity: {{k.tick}}"><path d="M5 12l5 5 9-10"></path></svg></button>
+                  <button type="button" onClick="{{k.open}}" style="all: unset; cursor: pointer; flex: 1; min-width: 0; padding: 11px 0; border-bottom: {{k.sep}}; display: flex; align-items: center; gap: 12px">
+                    <span style="flex: 1; min-width: 0"><span style="display: block; color: {{k.fg}}; text-decoration: {{k.strike}}">{{k.title}}</span><span style="font-size: 13px; color: #8A847C"><span style="color: {{k.evC}}; font-weight: 500">{{k.ev}}</span> · {{k.ownerName}}</span></span>
+                    <span style="font-size: 13px; color: {{k.dueC}}; font-weight: {{k.dueW}}">{{k.due}}</span>
+                    <span style="width: 24px; height: 24px; border-radius: 50%; background: {{k.oc}}; color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{k.oi}}</span>
+                  </button>
+                </div>
+              </sc-for>
+            </div>
+          </section>
+        </sc-for>
+        <sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding: 40px; text-align: center; color: #8A847C; background: #fff; border-radius: 14px">Nothing here. Nicely done.</div></sc-if>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isBoard}}" hint-placeholder-val="{{false}}">
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start">
+        <sc-for list="{{cols}}" as="c" hint-placeholder-count="3">
+          <section style="background: rgba(118,118,128,.08); border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 2px 6px 4px"><span style="font-size: 15px; font-weight: 700">{{c.title}}</span><span style="font-size: 13px; color: #8A847C">{{c.n}}</span></div>
+            <sc-for list="{{c.items}}" as="k" hint-placeholder-count="3">
+              <button type="button" onClick="{{k.open}}" class="press" style="all: unset; box-sizing: border-box; cursor: pointer; background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.05); display: flex; flex-direction: column; gap: 8px">
+                <span style="color: {{k.fg}}; text-decoration: {{k.strike}}; font-weight: 500">{{k.title}}</span>
+                <span style="display: flex; align-items: center; gap: 8px; font-size: 12px"><span style="color: {{k.evC}}; font-weight: 600">{{k.ev}}</span><span style="flex: 1; color: {{k.dueC}}; font-weight: {{k.dueW}}">{{k.due}}</span><span style="width: 22px; height: 22px; border-radius: 50%; background: {{k.oc}}; color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{k.oi}}</span></span>
+              </button>
+            </sc-for>
+          </section>
+        </sc-for>
+      </div>
+    </sc-if>
+  </main>
+
+  <aside aria-label="Task details" aria-hidden="{{panelHidden}}" class="panel glass" style="position: fixed; top: 12px; right: 12px; bottom: 12px; width: 380px; box-sizing: border-box; border-radius: 20px; background: rgba(250,249,246,.86); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: 0 18px 50px rgba(0,0,0,.16), 0 0 0 1px rgba(0,0,0,.05); transform: translateX({{panelX}}); opacity: {{panelO}}; display: flex; flex-direction: column; overflow: hidden; z-index: 5">
+    <div style="display: flex; align-items: center; padding: 14px 16px"><span style="flex: 1; font-size: 13px; font-weight: 600; color: #8A847C">{{sel.group}}</span><button type="button" onClick="{{close}}" class="press" style="border: 0; background: transparent; font: inherit; font-size: 15px; font-weight: 600; color: #B5584A; cursor: pointer; padding: 6px 4px">Done</button></div>
+    <div style="padding: 0 16px 16px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto">
+      <h2 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.018em; line-height: 1.2">{{sel.title}}</h2>
+      <div style="background: #fff; border-radius: 12px; overflow: hidden">
+        <div style="display: flex; padding: 11px 14px; border-bottom: 1px solid rgba(0,0,0,.07)"><span style="flex: 1">Owner</span><span style="display: inline-flex; align-items: center; gap: 6px; color: #57534E"><span style="width: 20px; height: 20px; border-radius: 50%; background: {{sel.oc}}; color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{sel.oi}}</span>{{sel.ownerName}}</span></div>
+        <div style="display: flex; padding: 11px 14px; border-bottom: 1px solid rgba(0,0,0,.07)"><span style="flex: 1">Due</span><span style="color: {{sel.dueC}}">{{sel.due}}</span></div>
+        <div style="display: flex; padding: 11px 14px"><span style="flex: 1">Event</span><span style="color: {{sel.evC}}; font-weight: 500">{{sel.ev}}</span></div>
+      </div>
+      <div style="background: #fff; border-radius: 12px; padding: 12px 14px; font-size: 14px; color: #3E3A35">Agree the final dish list after Saturday's tasting. Confirm Jain and no-onion counts from the guest list.</div>
+      <div>
+        <div style="font-size: 13px; color: #8A847C; text-transform: uppercase; padding: 0 4px 6px">Subtasks · 2 of 4</div>
+        <div style="background: #fff; border-radius: 12px; overflow: hidden; font-size: 14px">
+          <div style="display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid rgba(0,0,0,.07); color: #8A847C; text-decoration: line-through"><span style="width: 18px; height: 18px; border-radius: 50%; background: #B5584A"></span>Shortlist 3 starters per counter</div>
+          <div style="display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid rgba(0,0,0,.07); color: #8A847C; text-decoration: line-through"><span style="width: 18px; height: 18px; border-radius: 50%; background: #B5584A"></span>Share dietary counts</div>
+          <div style="display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid rgba(0,0,0,.07)"><span style="width: 18px; height: 18px; border-radius: 50%; border: 2px solid #C4BFB8; box-sizing: border-box"></span>Choose dessert station</div>
+          <div style="display: flex; gap: 10px; align-items: center; padding: 10px 14px"><span style="width: 18px; height: 18px; border-radius: 50%; border: 2px solid #C4BFB8; box-sizing: border-box"></span>Get revised quote in writing</div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="font-size: 13px; color: #8A847C; text-transform: uppercase; padding: 0 4px">Comments</div>
+        <div style="align-self: flex-start; max-width: 85%; background: #fff; border-radius: 16px 16px 16px 4px; padding: 9px 12px; font-size: 14px"><b style="font-weight: 600; color: #7B4B7A">Meera</b> Can we keep the dal baati counter? Nani asked twice.</div>
+        <div style="align-self: flex-end; max-width: 85%; background: #2F6F73; color: #fff; border-radius: 16px 16px 4px 16px; padding: 9px 12px; font-size: 14px">Yes, swapping it for the pasta station.</div>
+        <label style="display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px; border-radius: 999px; background: #fff; border: 1px solid rgba(0,0,0,.08)"><input type="text" aria-label="Reply" placeholder="Reply, or @ to mention" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 14px"><span style="width: 30px; height: 30px; border-radius: 50%; background: #B5584A; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></span></label>
+      </div>
+    </div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { view: 0, list: 'all', sel: null, done: { t5: true } }; }
+  renderVals() {
+    const S = this.state;
+    const evC = { Sangeet:'#6A55A0', Mehendi:'#4F6444', Wedding:'#9A4538', Haldi:'#8A6A1E', Reception:'#2F6F73', General:'#6E6963' };
+    const own = { A:['#2F6F73','Aarav'], M:['#7B4B7A','Meera'], B:['#B5584A','Both'], K:['#55654B','Kabir'], S:['#8A6A2E','Sushma'] };
+    const raw = [
+      ['This month','Dec 2026','t1','Sign off Sangeet tasting menu','Sangeet','B','Sat 12 Dec',0,'doing'],
+      ['This month','Dec 2026','t2','Send Sangeet playlist to DJ Nikhil','Sangeet','A','2 days late',1,'todo'],
+      ['This month','Dec 2026','t3','Confirm mehendi artist for 60 hands','Mehendi','M','Wed 9 Dec',0,'doing'],
+      ['This month','Dec 2026','t4','Book dhol players for baraat','Wedding','K','Fri 18 Dec',0,'todo'],
+      ['This month','Dec 2026','t5','Finalise bride’s side guest list v2','Wedding','S','Done',0,'done'],
+      ['This month','Dec 2026','t6','Pay decorator 2nd instalment','Wedding','B','1 day late',1,'todo'],
+      ['January','Next month','t7','Order Haldi favours (120)','Haldi','M','Mon 4 Jan',0,'todo'],
+      ['January','Next month','t8','Reception outfit trial','Reception','A','Tue 12 Jan',0,'todo'],
+      ['Wedding week','8–15 Feb 2027','t9','Brief the check-in desk volunteers','General','K','Mon 8 Feb',0,'todo'],
+      ['Wedding week','8–15 Feb 2027','t10','Pack emergency kit for the mandap','Wedding','M','Sat 13 Feb',0,'todo']
+    ];
+    const filters = {
+      all: () => true, today: r => ['t1','t3'].includes(r[2]), late: r => r[7] === 1, mine: r => r[5] === 'A' || r[5] === 'B',
+      meera: r => r[5] === 'M' || r[5] === 'B', week: r => r[0] === 'Wedding week'
+    };
+    const items = raw.filter(filters[S.list]).map(r => {
+      const [group, sub, id, title, ev, o, due, late, status] = r;
+      const d = !!S.done[id] || status === 'done' && S.done[id] !== false;
+      return { id, group, sub, title, ev, evC: evC[ev], oc: own[o][0], oi: o === 'B' ? '∞' : o, ownerName: own[o][1],
+        due: d ? 'Done' : due, dueC: late && !d ? '#C0392B' : '#8A847C', dueW: late && !d ? 600 : 400,
+        aria: d ? 'true' : 'false', tick: d ? 1 : 0, fill: d ? '#B5584A' : 'transparent', ring: d ? '#B5584A' : '#C4BFB8',
+        fg: d ? '#8A847C' : '#1D1B19', strike: d ? 'line-through' : 'none', status: d ? 'done' : status,
+        bg: S.sel === id ? 'rgba(181,88,74,.07)' : 'transparent',
+        flip: () => this.setState({ done: { ...this.state.done, [id]: !d } }), open: () => this.setState({ sel: id }) };
+    });
+    const groups = [];
+    items.forEach(it => { let g = groups.find(x => x.title === it.group); if (!g) { g = { title: it.group, sub: it.sub, c: it.group === 'This month' ? '#B5584A' : it.group === 'January' ? '#A07A2E' : '#5E7052', items: [] }; groups.push(g); } g.items.push(it); });
+    groups.forEach(g => g.items.forEach((it, i) => { it.sep = i < g.items.length - 1 ? '1px solid rgba(0,0,0,.07)' : '0'; }));
+    const cols = [['To do','todo'],['Doing','doing'],['Done','done']].map(([title, key]) => { const its = items.filter(i => i.status === key); return { title, n: its.length, items: its }; });
+    const I = { today:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', late:'M12 8v5M12 16h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', all:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', mine:'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', meera:'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', week:'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z' };
+    const names = { all:'All tasks', today:'Today', late:'Overdue', mine:'Mine', meera:"Meera's", week:'Wedding week' };
+    const smart = [['today','#B5584A'],['late','#C0392B'],['all','#4A4540'],['mine','#2F6F73'],['meera','#7B4B7A'],['week','#5E7052']].map(([k, c]) => {
+      const on = S.list === k, n = raw.filter(filters[k]).length;
+      return { label: names[k], c, n, icon: I[k], aria: on ? 'true' : 'false', bg: on ? c : '#fff', numC: on ? '#fff' : '#1D1B19', labelC: on ? '#fff' : '#57534E',
+        shadow: on ? '0 6px 16px rgba(0,0,0,.12)' : '0 1px 2px rgba(0,0,0,.04)', pick: () => this.setState({ list: on ? 'all' : k }) };
+    });
+    const views = ['List','Board'].map((label, i) => ({ label, aria: i === S.view ? 'true' : 'false', w: i === S.view ? 600 : 500, pick: () => this.setState({ view: i }) }));
+    const selItem = items.find(i => i.id === S.sel) || items[0] || {};
+    return { title: names[S.list], smart, views, viewX: S.view * 100, isList: S.view === 0, isBoard: S.view === 1, groups, cols, empty: !items.length,
+      sel: selItem, panelX: S.sel ? '0' : 'calc(100% + 24px)', panelO: S.sel ? 1 : 0, panelHidden: S.sel ? 'false' : 'true', close: () => this.setState({ sel: null }) };
+  }
+}
+</script>
+</body>
+</html>

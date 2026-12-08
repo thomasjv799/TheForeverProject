@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forever Challenge · fluid variant</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.press{transition:transform 120ms ease-out}.press:active{transform:scale(.96)}
+.ring{transition:stroke-dasharray 520ms cubic-bezier(.3,1.2,.5,1)}
+.pop{animation:pop 520ms cubic-bezier(.3,1.4,.5,1)}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){.press:active{transform:none}.ring{transition:none}.pop{animation:none}}
+@media (prefers-reduced-transparency: reduce){.glass{background:#F4F7F6 !important;backdrop-filter:none !important}}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 1560px; position: relative; box-sizing: border-box; padding: 0 0 100px; background: #EEF3F2; color: #1D1B19; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif; font-size: 15px; line-height: 1.4; -webkit-font-smoothing: antialiased">
+  <div style="padding: 50px 16px 0; display: flex; align-items: center">
+    <a href="FluidMobile.dc.html" class="press" style="display: inline-flex; align-items: center; gap: 4px; color: #2F6F73; text-decoration: none; font-size: 17px; min-height: 44px"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2L2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>Home</a>
+    <span style="margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #24585B; background: rgba(47,111,115,.12); padding: 5px 10px; border-radius: 999px"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"></path></svg>Private</span>
+  </div>
+  <div style="padding: 4px 20px 0">
+    <h1 style="margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.15">Forever Challenge</h1>
+    <div style="font-size: 15px; color: #5C6B6A">Day 17 of 75 · Steady mode · 3 grace days left</div>
+  </div>
+
+  <section style="margin: 20px 16px 0; background: #fff; border-radius: 22px; padding: 22px; box-shadow: 0 1px 2px rgba(0,0,0,.04); display: flex; align-items: center; gap: 20px">
+    <div class="{{popClass}}" style="position: relative; width: 150px; height: 150px; flex: none">
+      <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="{{done}} of 7 rules done today"><g transform="rotate(-90 75 75)" fill="none" stroke-width="18" stroke-linecap="round"><circle cx="75" cy="75" r="62" stroke="rgba(47,111,115,.14)"></circle><circle class="ring" cx="75" cy="75" r="62" stroke="{{ringC}}" stroke-dasharray="{{dash}}"></circle></g></svg>
+      <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 38px; font-weight: 700; letter-spacing: -0.03em; line-height: 1">{{done}}<span style="font-size: 20px; color: #8A9594">/7</span></span><span style="font-size: 12px; font-weight: 600; color: #5C6B6A">today</span></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 20px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2">{{headline}}</div>
+      <div style="font-size: 14px; color: #5C6B6A">{{subline}}</div>
+      <div style="font-size: 13px; color: #8A9594">Ends 3 Feb 2027</div>
+    </div>
+  </section>
+
+  <div style="margin: 24px 16px 0">
+    <div style="font-size: 13px; color: #5C6B6A; text-transform: uppercase; padding: 0 16px 6px">Today's rules</div>
+    <div style="background: #fff; border-radius: 14px; overflow: hidden">
+      <sc-for list="{{rules}}" as="r" hint-placeholder-count="6">
+        <button type="button" role="checkbox" aria-checked="{{r.aria}}" onClick="{{r.tap}}" class="press" style="all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; align-items: center; gap: 12px; padding: 0 16px">
+          <span style="width: 30px; height: 30px; flex: none; border-radius: 8px; background: {{r.tile}}; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.icon}}"></path></svg></span>
+          <span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: {{r.sep}}">
+            <span style="flex: 1"><span style="display: block; font-weight: 500">{{r.label}}</span><span style="font-size: 13px; color: #8A9594">{{r.sub}}</span></span>
+            <span style="width: 26px; height: 26px; border-radius: 50%; border: 2px solid {{r.ring}}; background: {{r.fill}}; color: #fff; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true" style="opacity: {{r.tick}}"><path d="M5 12l5 5 9-10"></path></svg></span>
+          </span>
+        </button>
+      </sc-for>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 0 16px">
+        <span style="width: 30px; height: 30px; flex: none; border-radius: 8px; background: #3A86B8; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"></path></svg></span>
+        <span style="flex: 1; padding: 11px 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="display: flex; align-items: center; gap: 8px"><span style="flex: 1; font-weight: 500">Water <span style="font-weight: 400; color: #8A9594">{{water}} of 3.5 L</span></span>
+            <span style="display: inline-flex; border-radius: 9px; background: rgba(118,118,128,.12); overflow: hidden"><button type="button" aria-label="Remove 250 ml" onClick="{{lessWater}}" class="press" style="width: 44px; height: 32px; border: 0; background: transparent; font-size: 20px; cursor: pointer; color: #1D1B19">−</button><span style="width: 1px; background: rgba(0,0,0,.12); margin: 7px 0"></span><button type="button" aria-label="Add 250 ml" onClick="{{addWater}}" class="press" style="width: 44px; height: 32px; border: 0; background: transparent; font-size: 20px; cursor: pointer; color: #1D1B19">+</button></span>
+          </span>
+          <span style="height: 6px; border-radius: 3px; background: rgba(58,134,184,.15)"><span style="display: block; height: 6px; border-radius: 3px; width: {{waterPct}}%; background: #3A86B8; transition: width 300ms cubic-bezier(.3,1.2,.5,1)"></span></span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin: 24px 16px 0">
+    <div style="font-size: 13px; color: #5C6B6A; text-transform: uppercase; padding: 0 16px 6px">Together</div>
+    <div style="background: #fff; border-radius: 14px; padding: 14px 16px; display: flex; align-items: center; gap: 14px">
+      <svg width="48" height="48" viewBox="0 0 84 84" role="img" aria-label="Meera 5 of 5"><g transform="rotate(-90 42 42)" fill="none" stroke-width="12" stroke-linecap="round"><circle cx="42" cy="42" r="34" stroke="rgba(123,75,122,.15)"></circle><circle cx="42" cy="42" r="34" stroke="#7B4B7A" stroke-dasharray="214 214"></circle></g></svg>
+      <span style="flex: 1"><span style="display: block; font-weight: 600">Meera finished today</span><span style="font-size: 13px; color: #8A9594">You see her status, never her details</span></span>
+      <button type="button" onClick="{{nudge}}" class="press" style="border: 0; border-radius: 999px; padding: 8px 14px; min-height: 36px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; background: {{nBg}}; color: {{nFg}}">{{nLabel}}</button>
+    </div>
+  </div>
+
+  <div style="margin: 24px 16px 0">
+    <div style="font-size: 13px; color: #5C6B6A; text-transform: uppercase; padding: 0 16px 6px">Progress</div>
+    <div style="background: #fff; border-radius: 14px; overflow: hidden">
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))">
+        <div style="padding: 14px 16px"><div style="font-size: 13px; color: #8A9594">Streak</div><div style="font-size: 26px; font-weight: 700; letter-spacing: -0.02em">14</div></div>
+        <div style="padding: 14px 16px; border-left: 1px solid rgba(0,0,0,.07)"><div style="font-size: 13px; color: #8A9594">Best</div><div style="font-size: 26px; font-weight: 700; letter-spacing: -0.02em">14</div></div>
+        <div style="padding: 14px 16px; border-left: 1px solid rgba(0,0,0,.07)"><div style="font-size: 13px; color: #8A9594">Weight</div><div style="font-size: 26px; font-weight: 700; letter-spacing: -0.02em">−2.4<span style="font-size: 14px"> kg</span></div></div>
+      </div>
+      <div style="padding: 14px 16px 16px; border-top: 1px solid rgba(0,0,0,.07)">
+        <div style="display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px" role="img" aria-label="75-day calendar: 16 days done, 1 grace day, today in progress">
+          <sc-for list="{{heat}}" as="h" hint-placeholder-count="75"><span style="aspect-ratio: 1; border-radius: 50%; background: {{h.bg}}; box-shadow: {{h.ring}}"></span></sc-for>
+        </div>
+        <div style="display: flex; gap: 14px; margin-top: 10px; font-size: 12px; color: #8A9594"><span style="display: inline-flex; gap: 5px; align-items: center"><span style="width: 9px; height: 9px; border-radius: 50%; background: #2F6F73"></span>Done</span><span style="display: inline-flex; gap: 5px; align-items: center"><span style="width: 9px; height: 9px; border-radius: 50%; background: #C9A15B"></span>Grace day</span><span style="display: inline-flex; gap: 5px; align-items: center"><span style="width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 2px #2F6F73"></span>Today</span></div>
+      </div>
+      <a href="ChallengeMobile.dc.html" class="press" style="display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-top: 1px solid rgba(0,0,0,.07); color: #1D1B19; text-decoration: none"><span style="flex: 1">Progress photos <span style="color: #8A9594">· Day 1 vs today</span></span><svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="#C4C9C8" stroke-width="2" stroke-linecap="round"></path></svg></a>
+    </div>
+    <p style="margin: 10px 16px 0; font-size: 12px; color: #8A9594">Check with a doctor before starting or changing a fitness or diet plan.</p>
+  </div>
+
+  <nav aria-label="Primary" class="glass" style="position: absolute; left: 0; right: 0; bottom: 0; height: 83px; box-sizing: border-box; padding: 8px 6px 28px; display: flex; background: rgba(244,247,246,.8); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); border-top: 1px solid rgba(0,0,0,.08); font-size: 10px; font-weight: 500">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+      <a href="{{t.href}}" class="press" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: {{t.c}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg>{{t.label}}</a>
+    </sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1560}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: { 0:1, 2:1, 3:1 }, ml: 2250, nudged: false, pop: 0 }; }
+  renderVals() {
+    const S = this.state, on = S.on;
+    const defs = [
+      ['Workout','45 min · done 7:10 AM','#2F6F73','M6 4v16M18 4v16M3 8v8M21 8v8M6 12h12'],
+      ['Outdoor workout','45 min, any weather','#5E7A4E','M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
+      ['Diet plan','No refined sugar','#B08532','M12 21c-4 0-7-3-7-8 0-3 2-6 5-6 1 0 2 1 2 1s1-1 2-1c3 0 5 3 5 6 0 5-3 8-7 8zM12 7c0-2 1-4 3-4'],
+      ['No alcohol','','#B5584A','M8 3h8l-1 8a3 3 0 0 1-6 0zM12 14v7M8 21h8M4 4l16 16'],
+      ['Read 10 pages','Atomic Habits · p. 142','#7B4B7A','M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5'],
+      ['Progress photo','Tap to open camera','#6E6963','M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6']
+    ];
+    const rules = defs.map(([label, sub, tile, icon], i) => {
+      const d = !!on[i];
+      return { label, sub, tile, icon, aria: d ? 'true' : 'false', tick: d ? 1 : 0, fill: d ? '#2F6F73' : 'transparent', ring: d ? '#2F6F73' : '#C4C9C8',
+        sep: '1px solid rgba(0,0,0,.07)',
+        tap: () => { const n = { ...this.state.on, [i]: d ? 0 : 1 }; this.setState({ on: n, pop: this.state.pop + 1 }); } };
+    });
+    const waterDone = S.ml >= 3500 ? 1 : 0;
+    const done = Object.values(on).filter(Boolean).length + waterDone;
+    const C = 2 * Math.PI * 62;
+    const all = done === 7;
+    const ic = { home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', check:'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11', flame:'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 3 3 3s1-4 0-7z', cal:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', more:'M5 12h.01M12 12h.01M19 12h.01' };
+    const tabs = [['Home','home','FluidMobile.dc.html'],['Tasks','check','FluidTasks.dc.html'],['Challenge','flame','FluidChallenge.dc.html'],['Events','cal','Events.dc.html'],['More','more','FluidHome.dc.html']]
+      .map(([label, k, href], i) => ({ label, href, icon: ic[k], c: i === 2 ? '#2F6F73' : '#8A9594' }));
+    const heat = Array.from({ length: 75 }, (_, k) => k < 16 ? { bg: k === 9 ? '#C9A15B' : '#2F6F73', ring: 'none' } : k === 16 ? { bg: '#fff', ring: 'inset 0 0 0 2px #2F6F73' } : { bg: 'rgba(47,111,115,.12)', ring: 'none' });
+    const n = S.nudged;
+    return {
+      rules, done, heat, tabs,
+      dash: (C * done / 7).toFixed(1) + ' ' + C.toFixed(1), ringC: all ? '#3F8F5A' : '#2F6F73',
+      popClass: all && S.pop ? 'pop' : '',
+      headline: all ? 'Day 17 complete' : (7 - done) + ' to go today',
+      subline: all ? 'Streak is now 15 days.' : 'Finish by midnight to keep your 14-day streak.',
+      water: (S.ml / 1000).toFixed(2).replace(/0$/, ''), waterPct: Math.min(100, Math.round(S.ml / 35)),
+      addWater: () => this.setState({ ml: Math.min(3500, this.state.ml + 250), pop: this.state.pop + 1 }),
+      lessWater: () => this.setState({ ml: Math.max(0, this.state.ml - 250) }),
+      nLabel: n ? 'Nudged' : 'Nudge', nBg: n ? 'rgba(123,75,122,.12)' : '#7B4B7A', nFg: n ? '#6A3F69' : '#fff', nudge: () => this.setState({ nudged: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

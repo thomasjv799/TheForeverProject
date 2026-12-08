@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home · fluid variant</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.press{transition:transform 120ms ease-out,background-color 120ms ease-out}.press:active{transform:scale(.97)}
+.row:hover{background:rgba(31,29,26,.03)}
+.sheet-in{animation:sheetIn 340ms cubic-bezier(.2,.9,.25,1)}
+@keyframes sheetIn{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.sheet-in{animation:fadeIn 180ms ease}@keyframes fadeIn{from{opacity:0}}.press:active{transform:none}}
+@media (prefers-reduced-transparency: reduce){.glass{background:#F7F5F1 !important;backdrop-filter:none !important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F2EFEA; color: #1D1B19; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif; font-size: 15px; line-height: 1.4; -webkit-font-smoothing: antialiased">
+
+  <div style="flex: 0 0 260px; background: rgba(248,246,242,.72)"><dc-import name="FluidSidebar" active="home" hint-size="260px,1000px"></dc-import></div>
+
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header class="glass" style="position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 12px 40px; background: rgba(242,239,234,.72); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%)">
+      <label style="flex: 0 1 340px; margin-left: auto; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 10px; background: rgba(118,118,128,.12); color: #6E6963"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg><input type="search" aria-label="Search" placeholder="Search" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 14px"></label>
+      <button type="button" aria-label="Add" class="press" style="width: 36px; height: 36px; border-radius: 50%; border: 0; background: #B5584A; color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+    </header>
+
+    <main style="padding: 8px 40px 56px; max-width: 1180px; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+      <div>
+        <div style="font-size: 13px; font-weight: 600; color: #B5584A; text-transform: uppercase; letter-spacing: .02em">Tuesday, 8 December</div>
+        <h1 style="margin: 2px 0 0; font-size: 34px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.1">Home</h1>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+        <section style="grid-column: span 2; background: #fff; border-radius: 22px; padding: 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04); display: flex; flex-direction: column; justify-content: space-between; min-height: 200px">
+          <div style="font-size: 13px; font-weight: 600; color: #8A847C">Jaipur · 14 Feb 2027</div>
+          <div style="display: flex; align-items: flex-end; gap: 12px"><span style="font-size: 96px; font-weight: 700; letter-spacing: -0.045em; line-height: .9; font-variant-numeric: tabular-nums">68</span><span style="font-size: 22px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; padding-bottom: 8px">days<br><span style="color: #B5584A">to forever</span></span></div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap"><span style="font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: rgba(122,139,111,.14); color: #3F5536">Mehendi in 64 days</span><span style="font-size: 13px; font-weight: 500; padding: 6px 12px; border-radius: 999px; background: rgba(118,118,128,.1); color: #57534E">6 functions</span></div>
+        </section>
+        <section style="background: #fff; border-radius: 22px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.04); display: flex; flex-direction: column; gap: 10px">
+          <div style="font-size: 13px; font-weight: 600; color: #8A847C">Readiness</div>
+          <div style="display: flex; align-items: center; gap: 14px">
+            <svg width="96" height="96" viewBox="0 0 120 120" role="img" aria-label="Readiness 42 percent overall"><g transform="rotate(-90 60 60)" fill="none" stroke-linecap="round" stroke-width="11"><sc-for list="{{rings}}" as="r" hint-placeholder-count="4"><circle cx="60" cy="60" r="{{r.r}}" stroke="{{r.track}}"></circle><circle cx="60" cy="60" r="{{r.r}}" stroke="{{r.c}}" stroke-dasharray="{{r.dash}}"></circle></sc-for></g></svg>
+            <div style="display: flex; flex-direction: column; gap: 3px; font-size: 12px"><sc-for list="{{rings}}" as="r" hint-placeholder-count="4"><span style="display: flex; gap: 6px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{r.c}}"></span>{{r.label}} <b style="font-weight: 600">{{r.pct}}%</b></span></sc-for></div>
+          </div>
+          <div style="font-size: 22px; font-weight: 700; letter-spacing: -0.02em">42% <span style="font-size: 13px; font-weight: 500; color: #3F5536">+6% this week</span></div>
+        </section>
+        <section style="background: #fff; border-radius: 22px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.04); display: flex; flex-direction: column; gap: 10px">
+          <div style="font-size: 13px; font-weight: 600; color: #8A847C">Forever Challenge · Day 17</div>
+          <div style="display: flex; justify-content: space-around">
+            <div style="text-align: center"><svg width="70" height="70" viewBox="0 0 84 84" role="img" aria-label="Aarav 4 of 5"><g transform="rotate(-90 42 42)" fill="none" stroke-width="10" stroke-linecap="round"><circle cx="42" cy="42" r="34" stroke="rgba(47,111,115,.15)"></circle><circle cx="42" cy="42" r="34" stroke="#2F6F73" stroke-dasharray="171 214"></circle></g></svg><div style="font-size: 12px; font-weight: 600">Aarav 4/5</div></div>
+            <div style="text-align: center"><svg width="70" height="70" viewBox="0 0 84 84" role="img" aria-label="Meera 5 of 5"><g transform="rotate(-90 42 42)" fill="none" stroke-width="10" stroke-linecap="round"><circle cx="42" cy="42" r="34" stroke="rgba(123,75,122,.15)"></circle><circle cx="42" cy="42" r="34" stroke="#7B4B7A" stroke-dasharray="214 214"></circle></g></svg><div style="font-size: 12px; font-weight: 600">Meera 5/5</div></div>
+          </div>
+          <div style="font-size: 22px; font-weight: 700; letter-spacing: -0.02em">14 <span style="font-size: 13px; font-weight: 500; color: #8A847C">day joint streak</span></div>
+        </section>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+        <div style="flex: 3 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; align-items: baseline"><h2 style="margin: 0; flex: 1; font-size: 22px; font-weight: 700; letter-spacing: -0.018em">This week</h2><span style="font-size: 13px; color: #8A847C">7–13 Dec</span></div>
+          <div role="tablist" aria-label="Day" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+            <sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+              <button type="button" role="tab" aria-selected="{{d.aria}}" onClick="{{d.pick}}" class="press" style="all: unset; box-sizing: border-box; cursor: pointer; padding: 10px 0 8px; border-radius: 14px; text-align: center; background: {{d.bg}}; color: {{d.fg}}; display: flex; flex-direction: column; align-items: center; gap: 2px">
+                <span style="font-size: 11px; font-weight: 600; opacity: .75">{{d.dow}}</span><span style="font-size: 20px; font-weight: 600; letter-spacing: -0.02em">{{d.n}}</span><span style="width: 6px; height: 6px; border-radius: 50%; background: {{d.dot}}"></span>
+              </button>
+            </sc-for>
+          </div>
+          <section style="background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.04)">
+            <sc-if value="{{noEvents}}" hint-placeholder-val="{{false}}"><div style="padding: 18px 20px; color: #8A847C; font-size: 14px">Nothing planned. Enjoy the quiet.</div></sc-if>
+            <sc-for list="{{list}}" as="e" hint-placeholder-count="3">
+              <button type="button" onClick="{{e.open}}" class="row" style="all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 18px 12px 14px">
+                <span style="width: 4px; align-self: stretch; border-radius: 2px; background: {{e.c}}"></span>
+                <span style="flex: 1; min-width: 0; border-bottom: {{e.sep}}; padding-bottom: 12px; margin-bottom: -12px"><span style="display: block; font-weight: 600; letter-spacing: -0.01em">{{e.title}}</span><span style="font-size: 13px; color: #8A847C">{{e.meta}}</span></span>
+                <span style="font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: {{e.cBg}}; color: {{e.cFg}}">{{e.when}}</span>
+                <svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="#C4BFB8" stroke-width="2" stroke-linecap="round"></path></svg>
+              </button>
+            </sc-for>
+          </section>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 18px"><h2 style="margin: 0; flex: 1; font-size: 22px; font-weight: 700; letter-spacing: -0.018em">Tasks</h2>
+            <div role="tablist" aria-label="Owner" style="position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 300px; padding: 2px; border-radius: 9px; background: rgba(118,118,128,.12)">
+              <span aria-hidden="true" style="position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / 3); border-radius: 7px; background: #fff; box-shadow: 0 3px 8px rgba(0,0,0,.08), 0 1px 1px rgba(0,0,0,.04); transform: translateX({{segX}}%); transition: transform 320ms cubic-bezier(.3,1.25,.5,1)"></span>
+              <sc-for list="{{segs}}" as="s" hint-placeholder-count="3"><button type="button" role="tab" aria-selected="{{s.aria}}" onClick="{{s.pick}}" style="position: relative; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: {{s.w}}; color: #1D1B19; padding: 6px 0; cursor: pointer">{{s.label}}</button></sc-for>
+            </div>
+          </div>
+          <section style="background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.04)">
+            <sc-for list="{{tasks}}" as="k" hint-placeholder-count="3">
+              <div class="row" style="display: flex; align-items: center; gap: 12px; padding: 0 18px">
+                <button type="button" role="checkbox" aria-checked="{{k.aria}}" aria-label="{{k.title}}" onClick="{{k.flip}}" class="press" style="flex: none; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid {{k.ring}}; background: {{k.fill}}; color: #fff; display: inline-flex; align-items: center; justify-content: center; padding: 0"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity: {{k.tick}}"><path d="M5 12l5 5 9-10"></path></svg></button>
+                <span style="flex: 1; min-width: 0; padding: 13px 0; border-bottom: {{k.sep}}; display: flex; align-items: center; gap: 10px"><span style="flex: 1; color: {{k.fg}}; text-decoration: {{k.strike}}">{{k.title}}</span><span style="font-size: 13px; color: {{k.dueC}}; font-weight: {{k.dueW}}">{{k.due}}</span></span>
+              </div>
+            </sc-for>
+          </section>
+        </div>
+
+        <div style="flex: 2 1 300px; display: flex; flex-direction: column; gap: 16px">
+          <section style="background: #fff; border-radius: 22px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.04); display: flex; flex-direction: column; gap: 10px">
+            <div style="font-size: 13px; font-weight: 600; color: #8A847C">Budget</div>
+            <div style="font-size: 30px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums">₹67,621 <span style="font-size: 14px; font-weight: 500; color: #8A847C; letter-spacing: 0">of ₹9,95,000 spent</span></div>
+            <div style="height: 8px; border-radius: 4px; background: rgba(118,118,128,.12); display: flex; overflow: hidden"><div style="width: 7%; background: #7A8B6F"></div><div style="width: 46%; background: rgba(201,161,91,.45)"></div></div>
+            <a href="FluidBudget.dc.html" class="press" style="align-self: flex-start; font-size: 14px; font-weight: 600; color: #B5584A; text-decoration: none">Open budget</a>
+          </section>
+          <section style="background: #fff; border-radius: 22px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.04); display: flex; flex-direction: column; gap: 10px">
+            <div style="font-size: 13px; font-weight: 600; color: #8A847C">Guests</div>
+            <div style="font-size: 30px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums">268 <span style="font-size: 14px; font-weight: 500; color: #8A847C; letter-spacing: 0">of 412 confirmed</span></div>
+            <div style="display: flex; gap: 4px; height: 8px"><span style="flex: 268; border-radius: 4px; background: #7A8B6F"></span><span style="flex: 96; border-radius: 4px; background: rgba(201,161,91,.55)"></span><span style="flex: 48; border-radius: 4px; background: rgba(181,88,74,.4)"></span></div>
+            <div style="font-size: 13px; color: #8A847C">96 pending · 48 declined</div>
+          </section>
+          <section style="background: #fff; border-radius: 22px; padding: 6px 0; box-shadow: 0 1px 2px rgba(0,0,0,.04)">
+            <sc-for list="{{feed}}" as="a" hint-placeholder-count="3">
+              <div style="display: flex; gap: 12px; align-items: center; padding: 0 18px"><span style="width: 30px; height: 30px; flex: none; border-radius: 50%; background: {{a.c}}; color: #fff; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">{{a.i}}</span><span style="flex: 1; padding: 12px 0; border-bottom: {{a.sep}}; font-size: 14px">{{a.t}}<span style="display: block; font-size: 12px; color: #8A847C">{{a.when}}</span></span></div>
+            </sc-for>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <sc-if value="{{sheet}}" hint-placeholder-val="{{false}}">
+    <div style="position: fixed; inset: 0; z-index: 10; background: rgba(29,27,25,.28); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 24px">
+      <section role="dialog" aria-modal="true" aria-label="Edit event" class="sheet-in" style="width: 100%; max-width: 460px; background: #F7F5F1; border-radius: 24px; box-shadow: 0 24px 64px rgba(0,0,0,.22); overflow: hidden">
+        <div style="display: flex; align-items: center; padding: 14px 18px">
+          <button type="button" onClick="{{closeSheet}}" style="border: 0; background: transparent; font: inherit; font-size: 15px; color: #B5584A; cursor: pointer; padding: 6px 0">Cancel</button>
+          <span style="flex: 1; text-align: center; font-weight: 600">Edit event</span>
+          <button type="button" onClick="{{closeSheet}}" style="border: 0; background: transparent; font: inherit; font-size: 15px; font-weight: 600; color: #B5584A; cursor: pointer; padding: 6px 0">Done</button>
+        </div>
+        <div style="padding: 0 16px 20px; display: flex; flex-direction: column; gap: 18px">
+          <div style="background: #fff; border-radius: 14px; overflow: hidden">
+            <input type="text" aria-label="Title" value="{{ed.title}}" onChange="{{ed.setTitle}}" style="display: block; width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid rgba(0,0,0,.08); padding: 13px 16px; font: inherit; font-size: 17px; font-weight: 600; outline: none">
+            <input type="text" aria-label="Place" value="{{ed.place}}" onChange="{{ed.setPlace}}" style="display: block; width: 100%; box-sizing: border-box; border: 0; padding: 13px 16px; font: inherit; outline: none">
+          </div>
+          <div style="background: #fff; border-radius: 14px; overflow: hidden">
+            <label style="display: flex; align-items: center; padding: 10px 16px; border-bottom: 1px solid rgba(0,0,0,.08)"><span style="flex: 1">Date</span><input type="date" value="{{ed.iso}}" onChange="{{ed.setDate}}" style="border: 0; border-radius: 8px; background: rgba(118,118,128,.12); padding: 6px 10px; font: inherit; font-size: 14px"></label>
+            <label style="display: flex; align-items: center; padding: 10px 16px; border-bottom: 1px solid rgba(0,0,0,.08)"><span style="flex: 1">Time</span><input type="text" value="{{ed.time}}" onChange="{{ed.setTime}}" style="width: 100px; text-align: center; border: 0; border-radius: 8px; background: rgba(118,118,128,.12); padding: 6px 10px; font: inherit; font-size: 14px"></label>
+            <label style="display: flex; align-items: center; padding: 10px 16px"><span style="flex: 1">Who</span><select value="{{ed.who}}" onChange="{{ed.setWho}}" style="border: 0; background: transparent; font: inherit; color: #8A847C"><option>Both</option><option>Aarav</option><option>Meera</option><option>Kabir</option></select></label>
+          </div>
+          <button type="button" onClick="{{ed.remove}}" class="press" style="background: #fff; border: 0; border-radius: 14px; padding: 13px; font: inherit; color: #C0392B; cursor: pointer">Delete event</button>
+        </div>
+      </section>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { day: null, seg: 0, open: null, done: {}, events: [
+      { id:1, title:'Mehendi artist meeting', iso:'2026-12-09', time:'4:00 PM', place:'Vaishali Nagar', who:'Meera' },
+      { id:2, title:'Airport pickup list due', iso:'2026-12-11', time:'', place:'Share with transport desk', who:'Aarav' },
+      { id:3, title:'Caterer tasting', iso:'2026-12-12', time:'1:00 PM', place:'Shahi Rasoi, C-Scheme', who:'Both' },
+      { id:4, title:'Lehenga fitting', iso:'2026-12-15', time:'11:00 AM', place:'Sabyasachi, Bandra', who:'Meera' }
+    ] };
+  }
+  renderVals() {
+    const S = this.state;
+    const today = new Date(2026, 11, 8);
+    const parse = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+    const tone = days => days <= 7 ? ['#B5584A','rgba(181,88,74,.12)','#8E3527'] : days <= 14 ? ['#C9A15B','rgba(201,161,91,.18)','#7A5B1E'] : ['#7A8B6F','rgba(122,139,111,.15)','#3F5536'];
+    const upd = (id, patch) => this.setState({ events: this.state.events.map(e => e.id === id ? { ...e, ...patch } : e) });
+    const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const days = [7,8,9,10,11,12,13].map(n => {
+      const iso = '2026-12-' + String(n).padStart(2, '0');
+      const has = S.events.some(e => e.iso === iso), sel = S.day === iso, isToday = n === 8;
+      return { n, dow: DOW[new Date(2026, 11, n).getDay()], aria: sel ? 'true' : 'false',
+        bg: sel ? '#1D1B19' : (isToday ? 'rgba(181,88,74,.12)' : 'rgba(255,255,255,.7)'), fg: sel ? '#fff' : (isToday ? '#8E3527' : '#1D1B19'),
+        dot: has ? (sel ? '#fff' : '#B5584A') : 'transparent', pick: () => this.setState({ day: sel ? null : iso }) };
+    });
+    const shown = S.events.filter(e => S.day ? e.iso === S.day : true).sort((a, b) => a.iso < b.iso ? -1 : 1);
+    const list = shown.map((e, i) => {
+      const d = Math.round((parse(e.iso) - today) / 864e5), c = tone(d), dt = parse(e.iso);
+      return { ...e, c: c[0], cBg: c[1], cFg: c[2], sep: i < shown.length - 1 ? '1px solid rgba(0,0,0,.07)' : '0',
+        when: d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : DOW[dt.getDay()] + ' ' + dt.getDate(),
+        meta: [e.time, e.place, e.who].filter(Boolean).join(' · '), open: () => this.setState({ open: e.id }) };
+    });
+    const ev = S.events.find(e => e.id === S.open);
+    const ed = ev ? { ...ev,
+      setTitle: x => upd(ev.id, { title: x.target.value }), setPlace: x => upd(ev.id, { place: x.target.value }),
+      setTime: x => upd(ev.id, { time: x.target.value }), setWho: x => upd(ev.id, { who: x.target.value }),
+      setDate: x => x.target.value && upd(ev.id, { iso: x.target.value }),
+      remove: () => this.setState({ events: this.state.events.filter(e => e.id !== ev.id), open: null }) } : {};
+    const T = [
+      [['Send Sangeet playlist to DJ','2 days late',1], ['Book airport pickups for elders','Fri'], ['Shortlist Bali stays','Sun']],
+      [['Finalise mehendi artist','Wed'], ["Share bride's side list v2",'Fri'], ['Pick Haldi outfit colours','Sat']],
+      [['Pay decorator 2nd instalment','1 day late',1], ['Sign off tasting menu','Sat'], ['Choose invitation design','Sun']]
+    ][S.seg];
+    const tasks = T.map(([title, due, late], i) => {
+      const key = S.seg + '-' + i, d = !!S.done[key];
+      return { title, due: d ? 'Done' : due, aria: d ? 'true' : 'false', tick: d ? 1 : 0, fill: d ? '#B5584A' : 'transparent', ring: d ? '#B5584A' : '#C4BFB8',
+        fg: d ? '#8A847C' : '#1D1B19', strike: d ? 'line-through' : 'none', dueC: late && !d ? '#C0392B' : '#8A847C', dueW: late && !d ? 600 : 400,
+        sep: i < T.length - 1 ? '1px solid rgba(0,0,0,.07)' : '0', flip: () => this.setState({ done: { ...this.state.done, [key]: !d } }) };
+    });
+    const segs = ['Mine',"Meera's",'Shared'].map((label, i) => ({ label, aria: i === S.seg ? 'true' : 'false', w: i === S.seg ? 600 : 500, pick: () => this.setState({ seg: i }) }));
+    const ring = (label, pct, c, r) => { const C = 2 * Math.PI * r; return { label, pct, c, r, track: c + '26', dash: (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) }; };
+    const feed = [['S','#8A6A2E',"Meera's mother confirmed 12 guests",'2h ago'],['M','#7B4B7A','Meera added a quote from Studio Lumière','5h ago'],['A','#2F6F73','Aarav logged ₹10,200 for November PT','Yesterday']]
+      .map(([i, c, t, when], k) => ({ i, c, t, when, sep: k < 2 ? '1px solid rgba(0,0,0,.07)' : '0' }));
+    return { days, list, noEvents: !list.length, tasks, segs, segX: S.seg * 100, feed, sheet: !!ev, ed, closeSheet: () => this.setState({ open: null }),
+      rings: [ring('Venue', 80, '#B5584A', 52), ring('Guests', 55, '#C9A15B', 39), ring('Outfits', 30, '#7B4B7A', 26), ring('Docs', 20, '#2F6F73', 13)] };
+  }
+}
+</script>
+</body>
+</html>

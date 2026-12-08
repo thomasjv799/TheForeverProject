@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Budget · fluid variant</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.press{transition:transform 120ms ease-out}.press:active{transform:scale(.97)}
+.cell{font:inherit;font-size:14px;color:#1D1B19;width:100%;box-sizing:border-box;padding:6px 8px;border:0;border-radius:8px;background:transparent}
+.cell:hover{background:rgba(118,118,128,.08)}.cell:focus{outline:none;background:rgba(181,88,74,.08);box-shadow:inset 0 0 0 1.5px #B5584A}
+.pop{animation:pop 260ms cubic-bezier(.2,.9,.25,1);transform-origin:top right}
+@keyframes pop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.press:active{transform:none}.pop{animation:fade 150ms ease}@keyframes fade{from{opacity:0}}}
+@media (prefers-reduced-transparency: reduce){.glass{background:#F7F5F1 !important;backdrop-filter:none !important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F2EFEA; color: #1D1B19; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif; font-size: 15px; line-height: 1.4; -webkit-font-smoothing: antialiased">
+  <div style="flex: 0 0 260px; background: rgba(248,246,242,.72)"><dc-import name="FluidSidebar" active="budget" hint-size="260px,1000px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 40px 56px; box-sizing: border-box; max-width: 1180px; display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; position: relative">
+      <div style="flex: 1"><div style="font-size: 13px; font-weight: 600; color: #B5584A; text-transform: uppercase">From your Google Sheet</div><h1 style="margin: 2px 0 0; font-size: 34px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.1">Budget</h1></div>
+      <button type="button" onClick="{{toggleMenu}}" aria-expanded="{{menuAria}}" class="press" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: rgba(118,118,128,.12); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Columns</button>
+      <button type="button" class="press" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: #B5584A; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Share</button>
+      <sc-if value="{{menu}}" hint-placeholder-val="{{false}}">
+        <div class="pop glass" style="position: absolute; right: 90px; top: 64px; z-index: 6; width: 270px; border-radius: 16px; background: rgba(250,249,246,.9); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: 0 18px 50px rgba(0,0,0,.16), 0 0 0 1px rgba(0,0,0,.05); padding: 8px">
+          <sc-for list="{{allCols}}" as="k" hint-placeholder-count="5">
+            <label style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 14px; cursor: pointer"><span style="flex: 1">{{k.label}}</span><input type="checkbox" checked="{{k.on}}" onChange="{{k.flip}}" style="accent-color: #B5584A; width: 18px; height: 18px"></label>
+          </sc-for>
+          <div style="display: flex; gap: 6px; padding: 8px 4px 4px; border-top: 1px solid rgba(0,0,0,.07); margin-top: 4px">
+            <input type="text" aria-label="New column name" placeholder="New column" value="{{newCol}}" onChange="{{setNewCol}}" style="flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 10px; border: 0; background: rgba(118,118,128,.12); outline: none">
+            <button type="button" onClick="{{addCol}}" class="press" style="border: 0; border-radius: 10px; padding: 0 12px; background: #1D1B19; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Add</button>
+          </div>
+        </div>
+      </sc-if>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
+      <sc-for list="{{stats}}" as="s" hint-placeholder-count="4">
+        <div style="background: #fff; border-radius: 18px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04)"><div style="font-size: 13px; font-weight: 600; color: #8A847C">{{s.label}}</div><div style="font-size: 26px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: {{s.c}}">{{s.v}}</div><div style="font-size: 13px; color: #8A847C">{{s.sub}}</div></div>
+      </sc-for>
+    </div>
+
+    <div style="overflow-x: auto">
+      <div style="min-width: 900px">
+        <div class="glass" style="position: sticky; top: 0; z-index: 2; display: flex; align-items: center; padding: 8px 16px; margin-bottom: 8px; border-radius: 12px; background: rgba(242,239,234,.8); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font-size: 12px; font-weight: 600; color: #8A847C; text-transform: uppercase; letter-spacing: .02em">
+          <span style="width: 250px; flex: none">Expense / Item</span>
+          <sc-for list="{{cols}}" as="h" hint-placeholder-count="5"><span style="flex: 1 1 0; min-width: 0; text-align: {{h.align}}; display: inline-flex; align-items: center; gap: 2px; justify-content: {{h.align}}">{{h.label}}<button type="button" onClick="{{h.remove}}" aria-label="Hide column {{h.label}}" style="width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: #B0AAA2; cursor: pointer; font-size: 15px">×</button></span></sc-for>
+        </div>
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="12">
+          <sc-if value="{{r.isCat}}" hint-placeholder-val="{{false}}">
+            <div style="margin-top: 14px; margin-bottom: {{r.mb}}; background: #fff; border-radius: {{r.rad}}; border-bottom: {{r.hsep}}; padding: 14px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; box-shadow: 0 1px 2px rgba(0,0,0,.03)">
+              <button type="button" onClick="{{r.toggle}}" aria-expanded="{{r.aria}}" class="press" style="all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 10px"><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true" style="transform: {{r.chev}}; transition: transform 260ms cubic-bezier(.3,1.2,.5,1)"><path d="M2 2l6 6-6 6" fill="none" stroke="#B5584A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg><span style="font-size: 19px; font-weight: 700; letter-spacing: -0.015em">{{r.name}}</span></button>
+              <label style="display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: #8A847C; background: rgba(118,118,128,.1); border-radius: 999px; padding: 0 4px 0 10px">Budget ₹<input class="cell" value="{{r.budget}}" onChange="{{r.setBudget}}" style="width: 90px; font-weight: 600; padding: 5px 6px"></label>
+              <div style="flex: 1 1 140px; max-width: 220px; height: 6px; border-radius: 3px; background: rgba(118,118,128,.12); display: flex; overflow: hidden"><div style="width: {{r.spentPct}}%; background: #7A8B6F"></div><div style="width: {{r.allotPct}}%; background: rgba(201,161,91,.5)"></div></div>
+              <span style="font-size: 13px; color: #8A847C; font-variant-numeric: tabular-nums">Spent <b style="color: #1D1B19; font-weight: 600">{{r.spent}}</b> · Left <b style="color: {{r.leftC}}; font-weight: 600">{{r.left}}</b></span>
+              <sc-if value="{{r.flag}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: {{r.flagBg}}; color: {{r.flagFg}}">{{r.flag}}</span></sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{r.isLine}}" hint-placeholder-val="{{true}}">
+            <div class="press-none" style="display: flex; align-items: center; background: #fff; padding: 0 16px">
+              <div style="width: 250px; flex: none; padding-left: {{r.indent}}; box-sizing: border-box">
+                <sc-if value="{{r.first}}" hint-placeholder-val="{{true}}"><div style="display: flex; align-items: center; gap: 2px; margin-left: -36px"><input class="cell" aria-label="Item" value="{{r.item}}" onChange="{{r.setItem}}" style="font-weight: 500"><button type="button" onClick="{{r.addPay}}" title="Add payment" aria-label="Add payment" style="flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: #B5584A; cursor: pointer; font-size: 18px">+</button><button type="button" onClick="{{r.del}}" title="Delete item" aria-label="Delete item" style="flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: #B0AAA2; cursor: pointer; font-size: 16px">×</button></div></sc-if>
+                <sc-if value="{{r.sub}}" hint-placeholder-val="{{false}}"><span style="font-size: 13px; color: #B0AAA2; padding-left: 8px; margin-left: -36px">Payment</span></sc-if>
+              </div>
+              <div style="flex: 1; display: flex; align-items: center; border-top: {{r.line}}">
+                <sc-for list="{{r.cells}}" as="c" hint-placeholder-count="5">
+                  <div style="flex: 1 1 0; min-width: 0; padding: 3px 2px; text-align: {{c.align}}">
+                    <sc-if value="{{c.edit}}" hint-placeholder-val="{{true}}"><input class="cell" aria-label="{{c.label}}" value="{{c.v}}" onChange="{{c.ch}}" style="text-align: {{c.align}}; font-variant-numeric: tabular-nums"></sc-if>
+                    <sc-if value="{{c.ro}}" hint-placeholder-val="{{false}}"><span style="display: block; padding: 6px 8px; font-weight: 600; font-variant-numeric: tabular-nums">{{c.v}}</span></sc-if>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{r.isTotal}}" hint-placeholder-val="{{false}}">
+            <div style="display: flex; align-items: center; background: #fff; border-radius: 0 0 16px 16px; border-top: 1px solid rgba(0,0,0,.07); padding: 0 16px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.03)">
+              <div style="width: 250px; flex: none; padding: 10px 0; display: flex; align-items: center; gap: 14px"><button type="button" onClick="{{r.addItem}}" class="press" style="border: 0; background: rgba(181,88,74,.1); color: #8E3527; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Add item</button><span style="font-size: 13px; font-weight: 600; color: #8A847C">Total</span></div>
+              <div style="flex: 1; display: flex">
+                <sc-for list="{{r.cells}}" as="c" hint-placeholder-count="5"><div style="flex: 1 1 0; min-width: 0; padding: 10px; text-align: {{c.align}}; font-weight: 700; font-variant-numeric: tabular-nums">{{c.v}}</div></sc-for>
+              </div>
+            </div>
+          </sc-if>
+        </sc-for>
+        <div style="display: flex; gap: 8px; align-items: center; margin-top: 10px">
+          <input type="text" aria-label="New category" placeholder="New category, e.g. Jewellery" value="{{newCat}}" onChange="{{setNewCat}}" style="font: inherit; font-size: 14px; padding: 9px 14px; border-radius: 999px; border: 0; background: #fff; width: 260px; outline: none; box-shadow: 0 1px 2px rgba(0,0,0,.04)">
+          <button type="button" onClick="{{addCat}}" class="press" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: #1D1B19; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Add category</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    let n = 0; const id = () => 'i' + (++n);
+    const it = (item, amount, entries) => ({ id: id(), item, amount, entries: (entries && entries.length ? entries : [{}]).map(e => ({ id: id(), spent: e.s || 0, note: e.n || '', source: e.src || '', x: {} })) });
+    this.n = 500;
+    this.state = {
+      menu: false, newCol: '', newCat: '', collapsed: {},
+      cols: [ { key:'amount', label:'Amount', on:true }, { key:'spent', label:'Amount spent', on:true }, { key:'total', label:'Total', on:true }, { key:'note', label:'Notes', on:true }, { key:'source', label:'Source', on:true } ],
+      cats: [
+        { id:'c1', name:'Fixation', budget:75000, note:'Rounded to ₹63,000', items:[
+          it('Hotel advance', 2000, [{ s:2000, n:'Per plate ₹750 agreed', src:'Salary' }]),
+          it('Approx food total', 52000, [{ n:'For 75 people' }]),
+          it('Dress', 4498, [{ n:'Shirt and pants' }]),
+          it('Family visit food', 2000), it('Grooming', 2300) ] },
+        { id:'c2', name:'Marriage Food', budget:450000, items:[] },
+        { id:'c3', name:'Auditorium and Decor', budget:300000, items:[
+          it('Poonthoppu Auditorium', 45000, [{ s:10000, n:'₹10K advance given (Chachan)' }]), it('Decoration', 250000) ] },
+        { id:'c4', name:'Photography', budget:70000, items:[ it('Photographer', 70000) ] },
+        { id:'c5', name:'Body & Grooming', budget:100000, items:[
+          it('Gym PT', 60000, [{ s:10200, n:'September PT', src:'Salary' }, { s:10200, n:'October PT', src:'Salary' }, { s:10200, n:'November PT', src:'Salary' }]),
+          it('Boxburn', 16000, [{ s:16000, n:'Valid till 11 January', src:'Salary' }]),
+          it('GroomToBe', 12000, [{ s:5000, n:'₹5K paid as of 1 Sept, on hold since 12 Sept', src:'Salary' }]),
+          it('Haircut, colour, skincare', 12000, [{ s:1688, n:'Tata 1mg', src:'Salary' }, { s:1500, n:'Till October', src:'Salary' }, { s:833, n:'Tata 1mg', src:'Salary' }]) ] }
+      ]
+    };
+  }
+  renderVals() {
+    const S = this.state;
+    const num = v => Number(String(v).replace(/[^\d]/g, '')) || 0;
+    const f = v => v ? v.toLocaleString('en-IN') : '';
+    const rs = v => '₹' + (v || 0).toLocaleString('en-IN');
+    const setCats = cats => this.setState({ cats });
+    const mapItem = (cid, iid, fn) => setCats(this.state.cats.map(c => c.id !== cid ? c : { ...c, items: c.items.map(i => i.id !== iid ? i : fn(i)) }));
+    const mapEntry = (cid, iid, eid, patch) => mapItem(cid, iid, i => ({ ...i, entries: i.entries.map(e => e.id !== eid ? e : { ...e, ...patch(e) }) }));
+    const cols = S.cols.filter(c => c.on).map(c => ({ ...c, align: ['amount','spent','total'].includes(c.key) ? 'right' : 'left',
+      w: { amount:'120px', spent:'130px', total:'120px', note:'auto', source:'120px' }[c.key] || '140px',
+      remove: () => this.setState({ cols: this.state.cols.map(x => x.key === c.key ? { ...x, on:false } : x) }) }));
+    const rows = [];
+    let tB = 0, tA = 0, tS = 0;
+    S.cats.forEach(c => {
+      const allot = c.items.reduce((a, i) => a + i.amount, 0);
+      const spent = c.items.reduce((a, i) => a + i.entries.reduce((b, e) => b + e.spent, 0), 0);
+      tB += c.budget; tA += allot; tS += spent;
+      const open = !S.collapsed[c.id], over = allot > c.budget;
+      rows.push({ isCat:true, name:c.name, budget:f(c.budget), chev: open ? 'rotate(90deg)' : 'rotate(0deg)', aria: open ? 'true' : 'false', rad: open ? '16px 16px 0 0' : '16px', mb: open ? '0' : '14px', hsep: open ? '1px solid rgba(0,0,0,.07)' : '0',
+        toggle: () => this.setState({ collapsed: { ...this.state.collapsed, [c.id]: open } }),
+        setBudget: e => setCats(this.state.cats.map(x => x.id === c.id ? { ...x, budget: num(e.target.value) } : x)),
+        allot: rs(allot), spent: rs(spent), left: rs(c.budget - spent), leftC: c.budget - spent < 0 ? '#9A4538' : '#3F5536',
+        spentPct: c.budget ? Math.min(100, Math.round(spent / c.budget * 100)) : 0,
+        allotPct: c.budget ? Math.max(0, Math.min(100, Math.round(allot / c.budget * 100)) - Math.min(100, Math.round(spent / c.budget * 100))) : 0,
+        flag: over ? 'Over by ' + rs(allot - c.budget) : (!c.items.length ? 'No items yet' : (allot === c.budget ? 'Fully allotted' : '')),
+        flagBg: over ? '#F6E3DF' : '#F6EEDC', flagFg: over ? '#9A4538' : '#7A5B1E' });
+      if (!open) return;
+      c.items.forEach(i => {
+        const sum = i.entries.reduce((b, e) => b + e.spent, 0);
+        i.entries.forEach((e, k) => {
+          const first = k === 0;
+          const cells = cols.map(col => {
+            const base = { label: col.label, align: col.align, edit:true, ro:false };
+            if (col.key === 'amount') return first ? { ...base, v: f(i.amount), ch: ev => mapItem(c.id, i.id, x => ({ ...x, amount: num(ev.target.value) })) } : { ...base, edit:false, v:'' };
+            if (col.key === 'spent') return { ...base, v: f(e.spent), ch: ev => mapEntry(c.id, i.id, e.id, () => ({ spent: num(ev.target.value) })) };
+            if (col.key === 'total') return { ...base, edit:false, ro:true, v: first && i.entries.length > 1 ? f(sum) : '' };
+            if (col.key === 'note') return { ...base, v: e.note, ch: ev => mapEntry(c.id, i.id, e.id, () => ({ note: ev.target.value })) };
+            if (col.key === 'source') return { ...base, v: e.source, ch: ev => mapEntry(c.id, i.id, e.id, () => ({ source: ev.target.value })) };
+            return { ...base, v: e.x[col.key] || '', ch: ev => mapEntry(c.id, i.id, e.id, x => ({ x: { ...x.x, [col.key]: ev.target.value } })) };
+          });
+          rows.push({ isLine:true, first, sub: !first, item: i.item, indent: first ? '36px' : '52px', line: first ? '#EEE8DE' : 'transparent', cells,
+            setItem: ev => mapItem(c.id, i.id, x => ({ ...x, item: ev.target.value })),
+            addPay: () => mapItem(c.id, i.id, x => ({ ...x, entries: [...x.entries, { id: 'e' + (++this.n), spent:0, note:'', source:'', x:{} }] })),
+            del: () => setCats(this.state.cats.map(x => x.id === c.id ? { ...x, items: x.items.filter(y => y.id !== i.id) } : x)) });
+        });
+      });
+      rows.push({ isTotal:true,
+        addItem: () => setCats(this.state.cats.map(x => x.id === c.id ? { ...x, items: [...x.items, { id: 'n' + (++this.n), item:'New item', amount:0, entries:[{ id:'e' + (++this.n), spent:0, note:'', source:'', x:{} }] }] } : x)),
+        cells: cols.map(col => ({ align: col.align, v: col.key === 'amount' ? rs(allot) : col.key === 'total' ? rs(spent) : col.key === 'note' ? (c.note || '') : '' })) });
+    });
+    const allCols = S.cols.map(c => ({ label: c.label, on: c.on, flip: () => this.setState({ cols: this.state.cols.map(x => x.key === c.key ? { ...x, on: !x.on } : x) }) }));
+    return {
+      cols, rows, allCols, span: cols.length + 1,
+      menu: S.menu, menuAria: S.menu ? 'true' : 'false', toggleMenu: () => this.setState({ menu: !this.state.menu }),
+      newCol: S.newCol, setNewCol: e => this.setState({ newCol: e.target.value }),
+      addCol: () => { const l = this.state.newCol.trim(); if (!l) return; this.setState({ newCol:'', cols: [...this.state.cols, { key:'x' + (++this.n), label:l, on:true }] }); },
+      newCat: S.newCat, setNewCat: e => this.setState({ newCat: e.target.value }),
+      addCat: () => { const l = this.state.newCat.trim(); if (!l) return; this.setState({ newCat:'', cats: [...this.state.cats, { id:'c' + (++this.n), name:l, budget:0, items:[] }] }); },
+      stats: [
+        { label:'Total budget', v: rs(tB), sub: S.cats.length + ' categories', c:'#1F1D1A' },
+        { label:'Allotted to items', v: rs(tA), sub: Math.round(tA / (tB || 1) * 100) + '% of budget', c:'#7A5B1E' },
+        { label:'Spent', v: rs(tS), sub: Math.round(tS / (tB || 1) * 100) + '% of budget', c:'#3F5536' },
+        { label:'Left to spend', v: rs(tB - tS), sub:'Budget minus spent', c:'#1F1D1A' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

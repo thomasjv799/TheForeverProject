@@ -50,6 +50,28 @@ Last updated: 7 Dec 2026
 
 Shared components: `Sidebar`, `Topbar`, `ModuleShell` (empty state).
 
+## Variant B · Fluid (Apple-style), in progress
+
+A second visual direction on its own canvas page, built on Apple's fluid-interface principles. Same data and features as Variant A.
+
+- System font (SF on Apple devices), tight tracking on large titles, bold 34px page titles.
+- Translucent sidebar, header, tab bar and popovers (`backdrop-filter`); solid fallbacks under `prefers-reduced-transparency`.
+- Grouped inset lists on a warm grey ground; no borders, hairline separators inset from the leading edge.
+- Activity-style rings for readiness and the Forever Challenge.
+- Press feedback on pointer-down (`:active` scale 0.97); sliding segmented controls.
+- Mobile "Up next" sheet: 1:1 drag with pointer capture, rubber-banding past the ends, momentum projection (`v/1000 · 0.998/(1−0.998)`), spring to the nearest detent (critically damped, slight bounce only after a flick), background scales back and dims as it opens. Snaps without animation under `prefers-reduced-motion`.
+
+| Screen | Artboard | Status |
+|---|---|---|
+| Home (desktop) | `FluidHome` | Done: widgets, week strip, edit-event sheet, tasks segmented by owner |
+| Home (mobile) | `FluidMobile` | Done: draggable Up next sheet |
+| Forever Challenge (mobile) | `FluidChallenge` | Done: daily ring, rules list, water stepper, couple, 75-day dots |
+| Tasks | `FluidTasks` | Done: smart lists, List/Board views, slide-in inspector |
+| Budget | `FluidBudget` | Done: same sheet logic as Variant A (editable cells, column menu, add items/categories) |
+| Shared sidebar | `FluidSidebar` | Component |
+
+Still in Variant A style only: Events, Guests, Logistics, Vendors, Members, Journey, AI assistant, onboarding, life after, empty states. Decide which variant to carry forward (or mix: e.g. A's editorial type, B's motion and materials).
+
 ## Feedback applied (round 1)
 
 1. Display font replaced: Fraunces → Playfair Display; "to forever" no longer italic.
