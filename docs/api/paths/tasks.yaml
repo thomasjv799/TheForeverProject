@@ -1,0 +1,230 @@
+# Paths for tasks. Each key is one path item, referenced from ../openapi.yaml.
+tasks:
+  get:
+    tags: [tasks]
+    operationId: listTasks
+    summary: List tasks with filters and groups
+    description: Helpers get only tasks they own. Coordinators get tasks they own or that belong to their functions.
+    x-access-area: tasks
+    parameters:
+      - name: filter
+        in: query
+        description: 'Smart list. partner = the other partner''s tasks; week = wedding week.'
+        schema:
+          type: string
+          enum: [all, today, overdue, mine, partner, week]
+      - name: groupBy
+        in: query
+        schema:
+          type: string
+          enum: [bucket, function, status, owner]
+          default: bucket
+      - name: functionId
+        in: query
+        schema: { $ref: '../schemas/common.yaml#/Id' }
+      - name: owner
+        in: query
+        schema: { $ref: '../schemas/common.yaml#/MemberRef' }
+      - name: status
+        in: query
+        schema: { $ref: '../schemas/events.yaml#/TaskStatus' }
+    responses:
+      '200':
+        description: List tasks with filters and groups.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/TaskList' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [tasks]
+    operationId: createTask
+    summary: Add a task
+    x-access-area: tasks
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/events.yaml#/TaskInput' }
+    responses:
+      '201':
+        description: Add a task.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/Task' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+task:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [tasks]
+    operationId: getTask
+    summary: Get a task with comments and activity
+    x-access-area: tasks
+    responses:
+      '200':
+        description: Get a task with comments and activity.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/Task' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  patch:
+    tags: [tasks]
+    operationId: updateTask
+    summary: 'Edit, tick or reopen a task'
+    description: Helpers may change only status on their own tasks.
+    x-access-area: tasks
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/events.yaml#/TaskInput' }
+    responses:
+      '200':
+        description: 'Edit, tick or reopen a task.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/Task' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [tasks]
+    operationId: deleteTask
+    summary: Delete a task
+    x-access-area: tasks
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+subtasks:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  post:
+    tags: [tasks]
+    operationId: createSubtask
+    summary: Add a subtask
+    x-access-area: tasks
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              title: { type: string, maxLength: 200 }
+              done: { type: boolean }
+    responses:
+      '201':
+        description: Add a subtask.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/Subtask' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+subtask:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+    - name: subtaskId
+      in: path
+      required: true
+      schema: { $ref: '../schemas/common.yaml#/Id' }
+  patch:
+    tags: [tasks]
+    operationId: updateSubtask
+    summary: Edit or tick a subtask
+    x-access-area: tasks
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              title: { type: string, maxLength: 200 }
+              done: { type: boolean }
+    responses:
+      '200':
+        description: Edit or tick a subtask.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/Subtask' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [tasks]
+    operationId: deleteSubtask
+    summary: Delete a subtask
+    x-access-area: tasks
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+comments:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [tasks]
+    operationId: listTaskComments
+    summary: 'A task''s comments'
+    x-access-area: tasks
+    responses:
+      '200':
+        description: 'A task''s comments.'
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/events.yaml#/Comment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  post:
+    tags: [tasks]
+    operationId: createTaskComment
+    summary: Comment on a task
+    description: '@mentions in the body are resolved to member ids.'
+    x-access-area: tasks
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [body]
+            properties:
+              body: { type: string, minLength: 1, maxLength: 4000 }
+    responses:
+      '201':
+        description: Comment on a task.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/Comment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+comment:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+    - name: commentId
+      in: path
+      required: true
+      schema: { $ref: '../schemas/common.yaml#/Id' }
+  delete:
+    tags: [tasks]
+    operationId: deleteTaskComment
+    summary: Delete your comment
+    x-access-area: tasks
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }

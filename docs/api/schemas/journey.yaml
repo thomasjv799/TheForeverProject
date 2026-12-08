@@ -1,0 +1,197 @@
+# Our Journey memories and the honeymoon.
+Memory:
+  type: object
+  x-entity: true
+  required: [id, date, datePrecision, title]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    date: { $ref: 'common.yaml#/Date', description: Sorting date; the first of the month or year when only that is known. }
+    datePrecision: { type: string, enum: [day, month, year], description: How much of date to show. }
+    place: { type: string, maxLength: 120 }
+    title: { type: string, maxLength: 120 }
+    story: { type: string, maxLength: 8000 }
+    photo:
+      oneOf:
+        - { $ref: 'common.yaml#/FileRef' }
+        - { type: 'null' }
+MemoryInput:
+  type: object
+  properties:
+    date: { $ref: 'common.yaml#/Date' }
+    datePrecision: { type: string, enum: [day, month, year] }
+    place: { type: string, maxLength: 120 }
+    title: { type: string, maxLength: 120 }
+    story: { type: string, maxLength: 8000 }
+    photoFileId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+Vote:
+  type: string
+  enum: [up, down]
+ResearchItem:
+  type: object
+  x-entity: true
+  description: A destination, stay, activity or flight under consideration. Both partners' votes are visible.
+  required: [id, title, kind, status, votes]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    title: { type: string, maxLength: 200 }
+    kind: { type: string, enum: [destination, stay, activity, flight, other] }
+    link: { type: string, format: uri, maxLength: 2000 }
+    notes: { type: string, maxLength: 4000 }
+    price:
+      oneOf:
+        - { $ref: 'common.yaml#/Money' }
+        - { type: 'null' }
+    status: { type: string, enum: [idea, shortlisted, booked, dropped] }
+    votes:
+      type: object
+      readOnly: true
+      description: memberId -> vote. Set with PUT /trip/research/{id}/vote.
+      additionalProperties: { $ref: '#/Vote' }
+ResearchItemInput:
+  type: object
+  properties:
+    title: { type: string, maxLength: 200 }
+    kind: { type: string, enum: [destination, stay, activity, flight, other] }
+    link: { type: string, format: uri, maxLength: 2000 }
+    notes: { type: string, maxLength: 4000 }
+    price:
+      oneOf:
+        - { $ref: 'common.yaml#/Money' }
+        - { type: 'null' }
+    status: { type: string, enum: [idea, shortlisted, booked, dropped] }
+VoteInput:
+  type: object
+  required: [vote]
+  properties:
+    vote:
+      description: Your vote; null clears it.
+      oneOf:
+        - { $ref: '#/Vote' }
+        - { type: 'null' }
+TripDay:
+  type: object
+  x-entity: true
+  required: [id, date, title, items]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    date: { $ref: 'common.yaml#/Date' }
+    title: { type: string, maxLength: 120 }
+    items:
+      type: array
+      items: { type: string, maxLength: 500 }
+TripDayInput:
+  type: object
+  properties:
+    date: { $ref: 'common.yaml#/Date' }
+    title: { type: string, maxLength: 120 }
+    items:
+      type: array
+      items: { type: string, maxLength: 500 }
+PackingItem:
+  type: object
+  x-entity: true
+  description: A shared item, or a personal one (owner set). Both partners see both lists.
+  required: [id, item, packed, list]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    item: { type: string, maxLength: 120 }
+    packed: { type: boolean }
+    list: { type: string, enum: [shared, personal] }
+    owner:
+      description: Set for personal items.
+      oneOf:
+        - { $ref: 'common.yaml#/MemberRef' }
+        - { type: 'null' }
+PackingItemInput:
+  type: object
+  properties:
+    item: { type: string, maxLength: 120 }
+    packed: { type: boolean }
+    list: { type: string, enum: [shared, personal] }
+TripDocument:
+  type: object
+  x-entity: true
+  required: [id, name, done]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    name: { type: string, maxLength: 200 }
+    done: { type: boolean }
+    file:
+      oneOf:
+        - { $ref: 'common.yaml#/FileRef' }
+        - { type: 'null' }
+TripDocumentInput:
+  type: object
+  properties:
+    name: { type: string, maxLength: 200 }
+    done: { type: boolean }
+    fileId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+Trip:
+  type: object
+  x-entity: true
+  description: The honeymoon (one per workspace).
+  required: [destination, decided, budget, booked, days, research, packing, documents]
+  properties:
+    destination: { type: string, maxLength: 200, example: Not decided yet }
+    decided: { type: boolean, readOnly: true, description: Set by POST /trip/decision. }
+    decidedResearchId:
+      readOnly: true
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+    from:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    to:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    budget: { $ref: 'common.yaml#/Money' }
+    booked: { $ref: 'common.yaml#/Money', readOnly: true, description: Sum of prices of research items with status booked. }
+    days:
+      type: array
+      readOnly: true
+      items: { $ref: '#/TripDay' }
+    research:
+      type: array
+      readOnly: true
+      items: { $ref: '#/ResearchItem' }
+    packing:
+      type: array
+      readOnly: true
+      items: { $ref: '#/PackingItem' }
+    documents:
+      type: array
+      readOnly: true
+      items: { $ref: '#/TripDocument' }
+TripUpdate:
+  type: object
+  properties:
+    destination: { type: string, maxLength: 200 }
+    from:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    to:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    budget: { $ref: 'common.yaml#/Money' }
+TripDecision:
+  type: object
+  description: Mark a destination as decided and set the dates. Send researchItemId null to undo.
+  required: [researchItemId]
+  properties:
+    researchItemId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+    from: { $ref: 'common.yaml#/Date' }
+    to: { $ref: 'common.yaml#/Date' }

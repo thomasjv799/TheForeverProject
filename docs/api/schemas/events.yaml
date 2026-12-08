@@ -1,0 +1,248 @@
+# Functions, calendar, run-sheets and tasks.
+WeddingFunction:
+  type: object
+  x-entity: true
+  description: A wedding function or church milestone. guestEvent = guests are invited and RSVP to it.
+  required: [id, name, date, guestEvent]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    name: { type: string, maxLength: 120, example: Holy Matrimony }
+    subtitle: { type: string, maxLength: 200, example: Wedding Mass }
+    date: { $ref: 'common.yaml#/Date' }
+    time:
+      description: Start time, or null when only a label fits (see timeNote).
+      oneOf:
+        - { $ref: 'common.yaml#/LocalTime' }
+        - { type: 'null' }
+    timeNote: { type: string, maxLength: 80, description: Free text when there is no clock time, example: Sunday Mass }
+    venue: { type: string, maxLength: 200 }
+    notes: { type: string, maxLength: 4000 }
+    color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+    dressCode: { type: string, maxLength: 120 }
+    guestEvent: { type: boolean }
+    invited: { type: integer, minimum: 0, readOnly: true, description: Headcount invited (sum of guest headcounts). }
+    confirmed: { type: integer, minimum: 0, readOnly: true, description: Headcount with RSVP yes. }
+    readiness: { type: integer, minimum: 0, maximum: 100, readOnly: true, description: Percent of linked tasks done. }
+    status: { type: string, enum: [done, upcoming], readOnly: true, description: Computed from the date. }
+WeddingFunctionInput:
+  type: object
+  required: [name, date]
+  properties:
+    name: { type: string, maxLength: 120 }
+    subtitle: { type: string, maxLength: 200 }
+    date: { $ref: 'common.yaml#/Date' }
+    time:
+      oneOf:
+        - { $ref: 'common.yaml#/LocalTime' }
+        - { type: 'null' }
+    timeNote: { type: string, maxLength: 80 }
+    venue: { type: string, maxLength: 200 }
+    notes: { type: string, maxLength: 4000 }
+    color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+    dressCode: { type: string, maxLength: 120 }
+    guestEvent: { type: boolean }
+CalendarEvent:
+  type: object
+  x-entity: true
+  description: An appointment or milestone on the shared calendar (a function's own entry is generated).
+  required: [id, title, date, who]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    title: { type: string, maxLength: 200 }
+    date: { $ref: 'common.yaml#/Date' }
+    time:
+      oneOf:
+        - { $ref: 'common.yaml#/LocalTime' }
+        - { type: 'null' }
+    timeNote: { type: string, maxLength: 80 }
+    place: { type: string, maxLength: 200 }
+    who:
+      type: array
+      items: { $ref: 'common.yaml#/MemberRef' }
+    functionId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+CalendarEventInput:
+  type: object
+  required: [title, date]
+  properties:
+    title: { type: string, maxLength: 200 }
+    date: { $ref: 'common.yaml#/Date' }
+    time:
+      oneOf:
+        - { $ref: 'common.yaml#/LocalTime' }
+        - { type: 'null' }
+    timeNote: { type: string, maxLength: 80 }
+    place: { type: string, maxLength: 200 }
+    who:
+      type: array
+      items: { $ref: 'common.yaml#/MemberRef' }
+    functionId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+CalendarEntry:
+  type: object
+  description: One row of the merged calendar.
+  required: [kind, id, title, date]
+  properties:
+    kind: { type: string, enum: [function, event, task] }
+    id: { $ref: 'common.yaml#/Id' }
+    title: { type: string }
+    date: { $ref: 'common.yaml#/Date' }
+    time:
+      oneOf:
+        - { $ref: 'common.yaml#/LocalTime' }
+        - { type: 'null' }
+    place: { type: string }
+    who:
+      type: array
+      items: { $ref: 'common.yaml#/MemberRef' }
+    functionId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+RunSheetItem:
+  type: object
+  x-entity: true
+  required: [id, functionId, time, segment, status, position]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    functionId: { $ref: 'common.yaml#/Id' }
+    time: { $ref: 'common.yaml#/LocalTime' }
+    segment: { type: string, maxLength: 200, example: Exchange of vows and rings }
+    note: { type: string, maxLength: 1000 }
+    owner:
+      type: string
+      maxLength: 120
+      description: A member id, or free text for someone outside the app (e.g. "Parish priest").
+    status: { type: string, enum: [confirmed, draft, pending] }
+    position: { type: integer, minimum: 0, description: Order within the run-sheet. }
+RunSheetItemInput:
+  type: object
+  required: [time, segment]
+  properties:
+    time: { $ref: 'common.yaml#/LocalTime' }
+    segment: { type: string, maxLength: 200 }
+    note: { type: string, maxLength: 1000 }
+    owner: { type: string, maxLength: 120 }
+    status: { type: string, enum: [confirmed, draft, pending] }
+    position: { type: integer, minimum: 0 }
+TaskStatus:
+  type: string
+  enum: [todo, doing, done]
+TaskBucket:
+  type: string
+  description: Time bucket computed from the due date relative to the wedding date.
+  enum: [6+ months, 3-6 months, 1-3 months, Final month, Wedding week]
+Subtask:
+  type: object
+  required: [id, title, done]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    title: { type: string, maxLength: 200 }
+    done: { type: boolean }
+Comment:
+  type: object
+  x-entity: true
+  required: [id, authorId, body, createdAt]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    authorId: { $ref: 'common.yaml#/MemberRef' }
+    body: { type: string, maxLength: 4000 }
+    mentions:
+      type: array
+      readOnly: true
+      description: Member ids parsed from @mentions in the body.
+      items: { $ref: 'common.yaml#/MemberRef' }
+    createdAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+TaskActivity:
+  type: object
+  required: [actorId, change, at]
+  properties:
+    actorId: { $ref: 'common.yaml#/MemberRef' }
+    change: { type: string, example: status }
+    from: { type: string }
+    to: { type: string }
+    at: { $ref: 'common.yaml#/DateTimeIST' }
+Task:
+  type: object
+  x-entity: true
+  required: [id, title, owners, status, priority, visibility]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    title: { type: string, maxLength: 200 }
+    description: { type: string, maxLength: 8000 }
+    owners:
+      type: array
+      items: { $ref: 'common.yaml#/MemberRef' }
+    functionId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+    due:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    status: { $ref: '#/TaskStatus' }
+    priority: { type: string, enum: [high, medium, low] }
+    bucket: { $ref: '#/TaskBucket', readOnly: true }
+    module: { type: string, maxLength: 40, description: 'Area the task belongs to (Vendors, Guests, Shopping...).', example: Vendors }
+    visibility: { $ref: 'common.yaml#/Visibility' }
+    subtasks:
+      type: array
+      items: { $ref: '#/Subtask' }
+    commentCount: { type: integer, minimum: 0, readOnly: true }
+    comments:
+      type: array
+      readOnly: true
+      description: Present on GET /tasks/{id}; omitted in lists.
+      items: { $ref: '#/Comment' }
+    activity:
+      type: array
+      readOnly: true
+      description: Present on GET /tasks/{id}; omitted in lists.
+      items: { $ref: '#/TaskActivity' }
+    createdAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+    updatedAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+TaskInput:
+  type: object
+  description: Helpers may only send status (and edit subtasks and comments) on their own tasks.
+  properties:
+    title: { type: string, maxLength: 200 }
+    description: { type: string, maxLength: 8000 }
+    owners:
+      type: array
+      items: { $ref: 'common.yaml#/MemberRef' }
+    functionId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+    due:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    status: { $ref: '#/TaskStatus' }
+    priority: { type: string, enum: [high, medium, low] }
+    module: { type: string, maxLength: 40 }
+    visibility: { $ref: 'common.yaml#/Visibility' }
+TaskList:
+  type: object
+  required: [items, groups]
+  properties:
+    items:
+      type: array
+      items: { $ref: '#/Task' }
+    groups:
+      type: array
+      description: Groups in display order for the requested groupBy.
+      items:
+        type: object
+        required: [key, label, taskIds]
+        properties:
+          key: { type: string, example: 1-3 months }
+          label: { type: string }
+          taskIds:
+            type: array
+            items: { $ref: 'common.yaml#/Id' }

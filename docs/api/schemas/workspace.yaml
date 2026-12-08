@@ -1,0 +1,124 @@
+# Auth, workspace, members and invites.
+Session:
+  type: object
+  description: Who is signed in, in which workspace, and what they may open.
+  required: [member, workspace, partnerId]
+  properties:
+    member: { $ref: '#/Member' }
+    workspace: { $ref: '#/Workspace' }
+    partnerId:
+      description: The other partner's member id; null for coordinators and helpers, or before the partner joins.
+      oneOf:
+        - { $ref: 'common.yaml#/MemberRef' }
+        - { type: 'null' }
+    expiresAt: { $ref: 'common.yaml#/DateTimeIST' }
+Workspace:
+  type: object
+  x-entity: true
+  description: One per couple. Created by the first partner's first sign-in.
+  required: [id, couple, weddingDate, weddingDateTime]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    couple:
+      type: array
+      description: The two partners' member ids (one until the partner accepts).
+      minItems: 1
+      maxItems: 2
+      items: { $ref: 'common.yaml#/MemberRef' }
+    weddingDate: { $ref: 'common.yaml#/Date' }
+    weddingDateTime:
+      $ref: 'common.yaml#/DateTimeIST'
+      description: Start of the wedding; drives the live countdown.
+    church: { type: string, maxLength: 200, example: St. Francis Assisi Church }
+    receptionVenue: { type: string, maxLength: 200, example: Assisi Auditorium }
+    place: { type: string, maxLength: 200, example: 'Poonthoppu, Alappuzha' }
+    tradition: { type: string, maxLength: 200, example: Kerala Christian (Latin Catholic) }
+    createdAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+WorkspaceUpdate:
+  type: object
+  description: Partners only. weddingDate is derived from weddingDateTime.
+  properties:
+    weddingDateTime: { $ref: 'common.yaml#/DateTimeIST' }
+    church: { type: string, maxLength: 200 }
+    receptionVenue: { type: string, maxLength: 200 }
+    place: { type: string, maxLength: 200 }
+    tradition: { type: string, maxLength: 200 }
+MemberScope:
+  type: object
+  description: >-
+    What a coordinator manages. Empty for partners (everything) and helpers (assigned tasks
+    only).
+  properties:
+    sides:
+      type: array
+      items: { $ref: 'common.yaml#/Side' }
+      example: [bride]
+    functionIds:
+      type: array
+      items: { $ref: 'common.yaml#/Id' }
+      example: [madhuram]
+    contribution:
+      type: boolean
+      description: Coordinator may see and edit their side's budget contribution.
+Member:
+  type: object
+  x-entity: true
+  required: [id, name, short, role, scope, scopeSummary]
+  properties:
+    id: { $ref: 'common.yaml#/MemberRef' }
+    name: { type: string, maxLength: 120, example: Thomas Varghese }
+    short: { type: string, maxLength: 40, description: Short display name, example: Thomas }
+    email: { type: string, format: email, description: Visible to partners only. }
+    avatar:
+      description: Avatar image from Google, or an uploaded file.
+      oneOf:
+        - { type: string, format: uri }
+        - { type: 'null' }
+    color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$', description: Identity colour, example: '#2F6F73' }
+    role: { $ref: 'common.yaml#/Role' }
+    scope: { $ref: '#/MemberScope' }
+    scopeSummary:
+      type: string
+      readOnly: true
+      description: Human summary of the scope, written by the server.
+      example: Bride's side guests and contribution
+    joinedAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+MemberUpdate:
+  type: object
+  description: Partners change role and scope of others; any member changes their own name, short and color.
+  properties:
+    name: { type: string, maxLength: 120 }
+    short: { type: string, maxLength: 40 }
+    color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+    role: { $ref: 'common.yaml#/Role' }
+    scope: { $ref: '#/MemberScope' }
+Invite:
+  type: object
+  x-entity: true
+  description: An email invitation. Accepted by signing in with Google as that email.
+  required: [id, email, role, status]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    email: { type: string, format: email }
+    role: { $ref: 'common.yaml#/Role' }
+    scope: { $ref: '#/MemberScope' }
+    status: { type: string, enum: [pending, accepted, revoked, expired], readOnly: true }
+    invitedBy: { $ref: 'common.yaml#/MemberRef', readOnly: true }
+    createdAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+    expiresAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+InviteCreate:
+  type: object
+  required: [email, role]
+  description: Only one partner invite can exist; a second partner invite returns 409.
+  properties:
+    email: { type: string, format: email }
+    role: { $ref: 'common.yaml#/Role' }
+    scope: { $ref: '#/MemberScope' }
+InvitePreview:
+  type: object
+  description: What the invite landing page shows before sign-in.
+  required: [coupleNames, role, status]
+  properties:
+    coupleNames: { type: string, example: Thomas & Helena }
+    role: { $ref: 'common.yaml#/Role' }
+    status: { type: string, enum: [pending, accepted, revoked, expired] }

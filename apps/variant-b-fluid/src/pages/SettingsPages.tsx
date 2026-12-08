@@ -6,14 +6,14 @@ import { useStore } from '../store';
 import { permissionModules, activityLog } from '../data/extra';
 import { Chip, pctOf } from '../components';
 
-const roleLabel = { owner: 'Owner', family_coordinator: 'Family coordinator', helper: 'Helper' } as const;
+const roleLabel = { partner: 'Partner', coordinator: 'Family coordinator', helper: 'Helper' } as const;
 export function MembersPage() {
-  const { theme, perms, settings, set } = useStore(); const [sel, setSel] = useState<M.MemberId>('amma'); const m = M.member(sel)!; const locked = m.role === 'owner';
+  const { theme, perms, settings, set } = useStore(); const [sel, setSel] = useState<M.MemberId>('amma'); const m = M.member(sel)!; const locked = m.role === 'partner';
   const toggle = (k: string, v: boolean) => set({ settings: { ...settings, [k]: v } });
   return (
     <Page title="Members & settings" eyebrow="Our space" testId="members-page">
       <GroupTitle>Members</GroupTitle>
-      <Group testId="members">{M.members.map(x => <Row key={x.id} selected={sel === x.id} onClick={() => setSel(x.id)}><Avatar id={x.id} size={36} /><div className="grow"><div className="t">{x.name}</div><div className="s">{x.scope}</div></div><Chip tone={x.role === 'owner' ? 'rose' : x.role === 'helper' ? 'sage' : 'gold'}>{roleLabel[x.role]}</Chip></Row>)}</Group>
+      <Group testId="members">{M.members.map(x => <Row key={x.id} selected={sel === x.id} onClick={() => setSel(x.id)}><Avatar id={x.id} size={36} /><div className="grow"><div className="t">{x.name}</div><div className="s">{x.scope}</div></div><Chip tone={x.role === 'partner' ? 'rose' : x.role === 'helper' ? 'sage' : 'gold'}>{roleLabel[x.role]}</Chip></Row>)}</Group>
       <GroupTitle>Access for {m.short}</GroupTitle>
       <Group testId="permissions">{permissionModules.map(p => <Row key={p}><span className="grow">{p}</span><Switch label={`${m.short} ${p}`} on={perms[sel][p]} onChange={v => !locked && set({ perms: { ...perms, [sel]: { ...perms[sel], [p]: v } } })} /></Row>)}</Group>
       {locked && <div className="tiny" style={{ margin: '6px 16px' }}>Owners always have full access to Our space.</div>}

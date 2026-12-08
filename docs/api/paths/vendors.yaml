@@ -1,0 +1,198 @@
+# Paths for vendors. Each key is one path item, referenced from ../openapi.yaml.
+vendors:
+  get:
+    tags: [vendors]
+    operationId: listVendors
+    summary: List vendors
+    x-access-area: vendors
+    parameters:
+      - name: status
+        in: query
+        schema: { $ref: '../schemas/vendors.yaml#/VendorStatus' }
+      - name: category
+        in: query
+        schema: { type: string }
+    responses:
+      '200':
+        description: List vendors.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/vendors.yaml#/Vendor' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [vendors]
+    operationId: createVendor
+    summary: Add a vendor
+    x-access-area: vendors
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/vendors.yaml#/VendorInput' }
+    responses:
+      '201':
+        description: Add a vendor.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/vendors.yaml#/Vendor' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+vendors-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [vendors]
+    operationId: getVendor
+    summary: Get a vendor
+    x-access-area: vendors
+    responses:
+      '200':
+        description: Get a vendor.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/vendors.yaml#/Vendor' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  patch:
+    tags: [vendors]
+    operationId: updateVendor
+    summary: Edit a vendor
+    x-access-area: vendors
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/vendors.yaml#/VendorInput' }
+    responses:
+      '200':
+        description: Edit a vendor.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/vendors.yaml#/Vendor' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [vendors]
+    operationId: deleteVendor
+    summary: Delete a vendor
+    x-access-area: vendors
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+summary:
+  get:
+    tags: [vendors]
+    operationId: getVendorSummary
+    summary: 'Booked, paid and balance by category'
+    x-access-area: vendors
+    responses:
+      '200':
+        description: 'Booked, paid and balance by category.'
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/vendors.yaml#/VendorCategorySummary' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+vendor-payments:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [vendors]
+    operationId: listVendorPayments
+    summary: 'A vendor''s payment schedule'
+    x-access-area: vendors
+    responses:
+      '200':
+        description: 'A vendor''s payment schedule.'
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/vendors.yaml#/VendorPayment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  post:
+    tags: [vendors]
+    operationId: createVendorPayment
+    summary: Add an instalment
+    x-access-area: vendors
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/vendors.yaml#/VendorPaymentInput' }
+    responses:
+      '201':
+        description: Add an instalment.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/vendors.yaml#/VendorPayment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+vendor-payment:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [vendors]
+    operationId: updateVendorPayment
+    summary: Edit an instalment or mark it paid
+    description: 'Marking paid with a budgetItemId also records a budget payment, so the sheet stays in step.'
+    x-access-area: vendors
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/vendors.yaml#/VendorPaymentInput' }
+    responses:
+      '200':
+        description: Edit an instalment or mark it paid.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/vendors.yaml#/VendorPayment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [vendors]
+    operationId: deleteVendorPayment
+    summary: Delete an instalment
+    x-access-area: vendors
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+upcoming:
+  get:
+    tags: [vendors]
+    operationId: listUpcomingPayments
+    summary: Vendor payments still due
+    description: Overdue ones first.
+    x-access-area: vendors
+    parameters:
+      - name: days
+        in: query
+        description: Look-ahead window.
+        schema: { type: integer, minimum: 1, default: 30 }
+    responses:
+      '200':
+        description: Vendor payments still due.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/vendors.yaml#/UpcomingPayment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }

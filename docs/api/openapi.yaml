@@ -1,0 +1,194 @@
+openapi: 3.1.0
+info:
+  title: The Forever Project API
+  version: 0.1.0
+  summary: One shared API for every UI variant of The Forever Project.
+  description: |
+    A private wedding-planning workspace for one couple. **Our space** is shared; **My space**
+    is private to each partner, and the other partner sees status only.
+
+    Conventions (see docs/api/data-model.md):
+    - The workspace comes from the session; paths never carry a workspace id.
+    - Field names are camelCase. Money is integer rupees (`Money`). Dates are ISO dates in
+      Asia/Kolkata; instants are `DateTimeIST` with a `+05:30` offset; times of day are 24h `HH:MM`.
+    - Every operation is authorised by one access-policy module. `x-access-area` names the row
+      in docs/api/access.md that decides who may call it and at what detail.
+    - Something you may not see returns 404, never 403, so private items don't reveal they exist.
+      403 means you can see it but your role may not change it.
+    - Totals, balances, headcounts, streaks and readiness are computed by the server (readOnly).
+  contact:
+    name: The Forever Project
+servers:
+  - url: /api/v1
+    description: Same origin as the app (local, dev and prod).
+security:
+  - session: []
+tags:
+  - name: auth
+    description: Google sign-in and sessions.
+  - name: workspace
+    description: Wedding details for the couple's one workspace.
+  - name: members
+    description: Members and roles.
+  - name: invites
+    description: Email invites for the partner, coordinators and helpers.
+  - name: functions
+    description: Wedding functions (engagement, banns, Holy Matrimony, reception...).
+  - name: calendar
+    description: Calendar of functions, appointments and dated tasks.
+  - name: run-sheets
+    description: Timed run-sheets for a function.
+  - name: tasks
+    description: Tasks with subtasks, comments, buckets and filters.
+  - name: budget
+    description: Budget sheet on the couple's Sheets template, with user-defined columns.
+  - name: guests
+    description: Guests, editable in full.
+  - name: households
+    description: Households group guests for RSVPs, seating and check-in.
+  - name: rsvps
+    description: RSVPs per guest event.
+  - name: guest-import
+    description: CSV import with review of duplicates and missing phones.
+  - name: logistics
+    description: Hotels, rooms and pickups.
+  - name: seating
+    description: Reception tables with capacity.
+  - name: check-in
+    description: Day-of arrival and live headcounts.
+  - name: vendors
+    description: Vendors, statuses, payments and the category summary.
+  - name: documents
+    description: Shared documents and each partner's private vault.
+  - name: shopping
+    description: Shopping items through stages, with photos, receipts and rentals.
+  - name: challenge
+    description: My space. The Forever Challenge.
+  - name: grooming
+    description: My space. Routines, appointments and outfit plans.
+  - name: goals
+    description: My space goals, plus shared couple goals.
+  - name: habits
+    description: My space habits.
+  - name: journal
+    description: My space private journal.
+  - name: partner-status
+    description: The other partner's My space as status only.
+  - name: journey
+    description: Our Journey memories.
+  - name: honeymoon
+    description: Research, votes, decision, trip plan, packing and documents.
+  - name: files
+    description: Upload and download of photos, receipts and documents.
+paths:
+  /auth/google/start: { $ref: 'paths/workspace.yaml#/auth-google-start' }
+  /auth/google/callback: { $ref: 'paths/workspace.yaml#/auth-google-callback' }
+  /auth/signout: { $ref: 'paths/workspace.yaml#/auth-signout' }
+  /session: { $ref: 'paths/workspace.yaml#/session' }
+  /workspace: { $ref: 'paths/workspace.yaml#/workspace' }
+  /members: { $ref: 'paths/workspace.yaml#/members' }
+  /members/{id}: { $ref: 'paths/workspace.yaml#/member' }
+  /invites: { $ref: 'paths/workspace.yaml#/invites' }
+  /invites/{id}: { $ref: 'paths/workspace.yaml#/invite' }
+  /invites/preview/{token}: { $ref: 'paths/workspace.yaml#/invite-preview' }
+  /functions: { $ref: 'paths/events.yaml#/functions' }
+  /functions/{id}: { $ref: 'paths/events.yaml#/functions-item' }
+  /calendar: { $ref: 'paths/events.yaml#/calendar' }
+  /calendar/events: { $ref: 'paths/events.yaml#/calendar-events' }
+  /calendar/events/{id}: { $ref: 'paths/events.yaml#/calendar-events-item' }
+  /functions/{functionId}/run-sheet: { $ref: 'paths/events.yaml#/run-sheet' }
+  /run-sheet-items/{id}: { $ref: 'paths/events.yaml#/run-sheet-item' }
+  /tasks: { $ref: 'paths/tasks.yaml#/tasks' }
+  /tasks/{id}: { $ref: 'paths/tasks.yaml#/task' }
+  /tasks/{id}/subtasks: { $ref: 'paths/tasks.yaml#/subtasks' }
+  /tasks/{id}/subtasks/{subtaskId}: { $ref: 'paths/tasks.yaml#/subtask' }
+  /tasks/{id}/comments: { $ref: 'paths/tasks.yaml#/comments' }
+  /tasks/{id}/comments/{commentId}: { $ref: 'paths/tasks.yaml#/comment' }
+  /budget: { $ref: 'paths/budget.yaml#/budget' }
+  /budget/categories: { $ref: 'paths/budget.yaml#/categories' }
+  /budget/categories/{id}: { $ref: 'paths/budget.yaml#/category' }
+  /budget/categories/{id}/items: { $ref: 'paths/budget.yaml#/items' }
+  /budget/items/{id}: { $ref: 'paths/budget.yaml#/item' }
+  /budget/items/{id}/payments: { $ref: 'paths/budget.yaml#/payments' }
+  /budget/payments/{id}: { $ref: 'paths/budget.yaml#/payment' }
+  /budget/columns: { $ref: 'paths/budget.yaml#/columns' }
+  /budget/columns/{key}: { $ref: 'paths/budget.yaml#/column' }
+  /budget/contributions: { $ref: 'paths/budget.yaml#/contributions' }
+  /budget/contributions/{id}: { $ref: 'paths/budget.yaml#/contribution' }
+  /guests: { $ref: 'paths/guests.yaml#/guests' }
+  /guests/{id}: { $ref: 'paths/guests.yaml#/guests-item' }
+  /guests/summary: { $ref: 'paths/guests.yaml#/summary' }
+  /guests/{id}/rsvp/{functionId}: { $ref: 'paths/guests.yaml#/guest-rsvp' }
+  /households: { $ref: 'paths/guests.yaml#/households' }
+  /households/{id}: { $ref: 'paths/guests.yaml#/households-item' }
+  /households/{id}/rsvp/{functionId}: { $ref: 'paths/guests.yaml#/household-rsvp' }
+  /guest-imports: { $ref: 'paths/guests.yaml#/imports' }
+  /guest-imports/{id}: { $ref: 'paths/guests.yaml#/import' }
+  /guest-imports/{id}/rows/{index}: { $ref: 'paths/guests.yaml#/import-row' }
+  /guest-imports/{id}/commit: { $ref: 'paths/guests.yaml#/import-commit' }
+  /hotels: { $ref: 'paths/logistics.yaml#/hotels' }
+  /hotels/{id}: { $ref: 'paths/logistics.yaml#/hotels-item' }
+  /pickups: { $ref: 'paths/logistics.yaml#/pickups' }
+  /pickups/{guestId}: { $ref: 'paths/logistics.yaml#/pickup' }
+  /tables: { $ref: 'paths/logistics.yaml#/tables' }
+  /tables/{id}: { $ref: 'paths/logistics.yaml#/tables-item' }
+  /tables/{id}/households/{householdId}: { $ref: 'paths/logistics.yaml#/table-household' }
+  /check-in/{functionId}: { $ref: 'paths/logistics.yaml#/checkin' }
+  /check-in/{functionId}/households/{householdId}: { $ref: 'paths/logistics.yaml#/checkin-household' }
+  /vendors: { $ref: 'paths/vendors.yaml#/vendors' }
+  /vendors/{id}: { $ref: 'paths/vendors.yaml#/vendors-item' }
+  /vendors/summary: { $ref: 'paths/vendors.yaml#/summary' }
+  /vendors/{id}/payments: { $ref: 'paths/vendors.yaml#/vendor-payments' }
+  /vendor-payments/{id}: { $ref: 'paths/vendors.yaml#/vendor-payment' }
+  /vendor-payments/upcoming: { $ref: 'paths/vendors.yaml#/upcoming' }
+  /documents: { $ref: 'paths/documents.yaml#/documents' }
+  /documents/{id}: { $ref: 'paths/documents.yaml#/documents-item' }
+  /registration: { $ref: 'paths/documents.yaml#/registration' }
+  /shopping: { $ref: 'paths/shopping.yaml#/shopping' }
+  /shopping/{id}: { $ref: 'paths/shopping.yaml#/shopping-item' }
+  /me/challenge: { $ref: 'paths/myspace.yaml#/challenge' }
+  /me/challenge/rules: { $ref: 'paths/myspace.yaml#/challenge-rules' }
+  /me/challenge/rules/{id}: { $ref: 'paths/myspace.yaml#/challenge-rule' }
+  /me/challenge/days/{date}: { $ref: 'paths/myspace.yaml#/challenge-day' }
+  /me/challenge/photos: { $ref: 'paths/myspace.yaml#/challenge-photos' }
+  /me/challenge/photos/{week}: { $ref: 'paths/myspace.yaml#/challenge-photo' }
+  /me/grooming: { $ref: 'paths/myspace.yaml#/grooming' }
+  /me/grooming/routines: { $ref: 'paths/myspace.yaml#/grooming-routines' }
+  /me/grooming/routines/{id}: { $ref: 'paths/myspace.yaml#/grooming-routines-item' }
+  /me/grooming/appointments: { $ref: 'paths/myspace.yaml#/grooming-appointments' }
+  /me/grooming/appointments/{id}: { $ref: 'paths/myspace.yaml#/grooming-appointments-item' }
+  /me/grooming/outfits: { $ref: 'paths/myspace.yaml#/grooming-outfits' }
+  /me/grooming/outfits/{id}: { $ref: 'paths/myspace.yaml#/grooming-outfits-item' }
+  /me/habits: { $ref: 'paths/myspace.yaml#/habits' }
+  /me/habits/{id}: { $ref: 'paths/myspace.yaml#/habit' }
+  /me/habits/{id}/history/{date}: { $ref: 'paths/myspace.yaml#/habit-check' }
+  /me/goals: { $ref: 'paths/myspace.yaml#/goals' }
+  /me/goals/{id}: { $ref: 'paths/myspace.yaml#/goal' }
+  /goals: { $ref: 'paths/myspace.yaml#/couple-goals' }
+  /goals/{id}: { $ref: 'paths/myspace.yaml#/couple-goal' }
+  /me/journal: { $ref: 'paths/myspace.yaml#/journal' }
+  /me/journal/{id}: { $ref: 'paths/myspace.yaml#/journal-entry' }
+  /partner/status: { $ref: 'paths/myspace.yaml#/partner-status' }
+  /memories: { $ref: 'paths/journey.yaml#/memories' }
+  /memories/{id}: { $ref: 'paths/journey.yaml#/memories-item' }
+  /trip: { $ref: 'paths/journey.yaml#/trip' }
+  /trip/decision: { $ref: 'paths/journey.yaml#/trip-decision' }
+  /trip/research: { $ref: 'paths/journey.yaml#/trip-research' }
+  /trip/research/{id}: { $ref: 'paths/journey.yaml#/trip-research-item' }
+  /trip/days: { $ref: 'paths/journey.yaml#/trip-days' }
+  /trip/days/{id}: { $ref: 'paths/journey.yaml#/trip-days-item' }
+  /trip/packing: { $ref: 'paths/journey.yaml#/trip-packing' }
+  /trip/packing/{id}: { $ref: 'paths/journey.yaml#/trip-packing-item' }
+  /trip/documents: { $ref: 'paths/journey.yaml#/trip-documents' }
+  /trip/documents/{id}: { $ref: 'paths/journey.yaml#/trip-documents-item' }
+  /trip/research/{id}/vote: { $ref: 'paths/journey.yaml#/trip-vote' }
+  /files: { $ref: 'paths/files.yaml#/files' }
+  /files/{id}: { $ref: 'paths/files.yaml#/file' }
+  /files/{id}/content: { $ref: 'paths/files.yaml#/file-content' }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: fp_session
+      description: HttpOnly session cookie set by Google sign-in. Lasts across visits until sign-out.

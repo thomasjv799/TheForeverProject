@@ -1,0 +1,648 @@
+# Paths for myspace. Each key is one path item, referenced from ../openapi.yaml.
+challenge:
+  get:
+    tags: [challenge]
+    operationId: getMyChallenge
+    summary: My Forever Challenge in full
+    x-access-area: my-space
+    responses:
+      '200':
+        description: 'The challenge; 404 if none set up.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Challenge' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  put:
+    tags: [challenge]
+    operationId: setUpMyChallenge
+    summary: Set up or change my challenge
+    description: Creates the challenge with the three mandatory rules if none exists.
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/ChallengeInput' }
+    responses:
+      '200':
+        description: Set up or change my challenge.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Challenge' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [challenge]
+    operationId: deleteMyChallenge
+    summary: End and delete my challenge
+    x-access-area: my-space
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+challenge-rules:
+  post:
+    tags: [challenge]
+    operationId: createChallengeRule
+    summary: Add my own rule
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/ChallengeRuleInput' }
+    responses:
+      '201':
+        description: Add my own rule.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/ChallengeRule' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+challenge-rule:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [challenge]
+    operationId: updateChallengeRule
+    summary: Edit my rule
+    description: '409 for a mandatory rule.'
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/ChallengeRuleInput' }
+    responses:
+      '200':
+        description: Edit my rule.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/ChallengeRule' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [challenge]
+    operationId: deleteChallengeRule
+    summary: Remove my rule
+    description: '409 for a mandatory rule.'
+    x-access-area: my-space
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+challenge-day:
+  parameters:
+    - { $ref: '../parameters.yaml#/date' }
+  get:
+    tags: [challenge]
+    operationId: getChallengeDay
+    summary: 'A day''s log'
+    x-access-area: my-space
+    responses:
+      '200':
+        description: 'A day''s log.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/ChallengeDayLog' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  put:
+    tags: [challenge]
+    operationId: logChallengeDay
+    summary: Log or correct a day
+    description: '422 for a future day.'
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/ChallengeDayLogInput' }
+    responses:
+      '200':
+        description: Log or correct a day.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/ChallengeDayLog' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+challenge-photos:
+  post:
+    tags: [challenge]
+    operationId: addWeeklyPhoto
+    summary: Attach a weekly progress photo
+    description: Upload with POST /files (purpose weekly_photo) first. The photo stays private to me.
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/WeeklyPhotoInput' }
+    responses:
+      '201':
+        description: Attach a weekly progress photo.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/WeeklyPhoto' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+challenge-photo:
+  parameters:
+    - name: week
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  delete:
+    tags: [challenge]
+    operationId: deleteWeeklyPhoto
+    summary: Remove a weekly photo
+    x-access-area: my-space
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+grooming:
+  get:
+    tags: [grooming]
+    operationId: getMyGrooming
+    summary: 'My routines, appointments and outfit plans'
+    x-access-area: my-space
+    responses:
+      '200':
+        description: 'My routines, appointments and outfit plans.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Grooming' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+grooming-routines:
+  post:
+    tags: [grooming]
+    operationId: createGroomingRoutine
+    summary: Add a routine
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/GroomingRoutineInput' }
+    responses:
+      '201':
+        description: Add a routine.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/GroomingRoutine' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+grooming-routines-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [grooming]
+    operationId: updateGroomingRoutine
+    summary: Edit a routine
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/GroomingRoutineInput' }
+    responses:
+      '200':
+        description: Edit a routine.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/GroomingRoutine' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [grooming]
+    operationId: deleteGroomingRoutine
+    summary: Delete a routine
+    x-access-area: my-space
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+grooming-appointments:
+  post:
+    tags: [grooming]
+    operationId: createGroomingAppointment
+    summary: Add a appointment
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/GroomingAppointmentInput' }
+    responses:
+      '201':
+        description: Add a appointment.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/GroomingAppointment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+grooming-appointments-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [grooming]
+    operationId: updateGroomingAppointment
+    summary: Edit a appointment
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/GroomingAppointmentInput' }
+    responses:
+      '200':
+        description: Edit a appointment.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/GroomingAppointment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [grooming]
+    operationId: deleteGroomingAppointment
+    summary: Delete a appointment
+    x-access-area: my-space
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+grooming-outfits:
+  post:
+    tags: [grooming]
+    operationId: createOutfitPlan
+    summary: Add a outfit plan
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/OutfitPlanInput' }
+    responses:
+      '201':
+        description: Add a outfit plan.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/OutfitPlan' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+grooming-outfits-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [grooming]
+    operationId: updateOutfitPlan
+    summary: Edit a outfit plan
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/OutfitPlanInput' }
+    responses:
+      '200':
+        description: Edit a outfit plan.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/OutfitPlan' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [grooming]
+    operationId: deleteOutfitPlan
+    summary: Delete a outfit plan
+    x-access-area: my-space
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+habits:
+  get:
+    tags: [habits]
+    operationId: listMyHabits
+    summary: My habits
+    x-access-area: my-space
+    responses:
+      '200':
+        description: My habits.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/myspace.yaml#/Habit' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [habits]
+    operationId: createHabit
+    summary: Add a habit
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/HabitInput' }
+    responses:
+      '201':
+        description: Add a habit.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Habit' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+habit:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [habits]
+    operationId: updateHabit
+    summary: Edit a habit
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/HabitInput' }
+    responses:
+      '200':
+        description: Edit a habit.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Habit' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [habits]
+    operationId: deleteHabit
+    summary: Delete a habit
+    x-access-area: my-space
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+habit-check:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+    - { $ref: '../parameters.yaml#/date' }
+  put:
+    tags: [habits]
+    operationId: checkHabit
+    summary: Mark a habit slot done or not
+    description: 'date is the slot''s start (day, Monday of the week, or first of the month).'
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/HabitCheck' }
+    responses:
+      '200':
+        description: Mark a habit slot done or not.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Habit' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+goals:
+  get:
+    tags: [goals]
+    operationId: listMyGoals
+    summary: My private goals
+    x-access-area: my-space
+    responses:
+      '200':
+        description: My private goals.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/myspace.yaml#/Goal' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [goals]
+    operationId: createGoal
+    summary: Add a private goal
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/GoalInput' }
+    responses:
+      '201':
+        description: Add a private goal.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Goal' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+goal:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [goals]
+    operationId: updateGoal
+    summary: Edit my goal
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/GoalInput' }
+    responses:
+      '200':
+        description: Edit my goal.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Goal' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [goals]
+    operationId: deleteGoal
+    summary: Delete my goal
+    x-access-area: my-space
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+couple-goals:
+  get:
+    tags: [goals]
+    operationId: listCoupleGoals
+    summary: Shared couple goals
+    x-access-area: couple-goals
+    responses:
+      '200':
+        description: Shared couple goals.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/myspace.yaml#/Goal' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [goals]
+    operationId: createCoupleGoal
+    summary: Add a shared couple goal
+    x-access-area: couple-goals
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/GoalInput' }
+    responses:
+      '201':
+        description: Add a shared couple goal.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Goal' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+couple-goal:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [goals]
+    operationId: updateCoupleGoal
+    summary: Edit a couple goal
+    x-access-area: couple-goals
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/GoalInput' }
+    responses:
+      '200':
+        description: Edit a couple goal.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/Goal' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [goals]
+    operationId: deleteCoupleGoal
+    summary: Delete a couple goal
+    x-access-area: couple-goals
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+journal:
+  get:
+    tags: [journal]
+    operationId: listJournal
+    summary: 'My journal, newest first'
+    x-access-area: my-space
+    parameters:
+      - { $ref: '../parameters.yaml#/from' }
+      - { $ref: '../parameters.yaml#/to' }
+    responses:
+      '200':
+        description: 'My journal, newest first.'
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/myspace.yaml#/JournalEntry' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [journal]
+    operationId: createJournalEntry
+    summary: Write an entry
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/JournalEntryInput' }
+    responses:
+      '201':
+        description: Write an entry.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/JournalEntry' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+journal-entry:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [journal]
+    operationId: getJournalEntry
+    summary: Read an entry
+    x-access-area: my-space
+    responses:
+      '200':
+        description: Read an entry.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/JournalEntry' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  patch:
+    tags: [journal]
+    operationId: updateJournalEntry
+    summary: Edit an entry
+    x-access-area: my-space
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/myspace.yaml#/JournalEntryInput' }
+    responses:
+      '200':
+        description: Edit an entry.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/JournalEntry' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [journal]
+    operationId: deleteJournalEntry
+    summary: Delete an entry
+    x-access-area: my-space
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+partner-status:
+  get:
+    tags: [partner-status]
+    operationId: getPartnerStatus
+    summary: 'My partner''s My space, status only'
+    description: 'Rings, counts and streaks only. There is no route that returns the partner''s rules, logs, photos, goals or journal. 404 for coordinators and helpers, and before the partner joins.'
+    x-access-area: partner-status
+    responses:
+      '200':
+        description: 'My partner''s My space, status only.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/myspace.yaml#/PartnerStatus' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }

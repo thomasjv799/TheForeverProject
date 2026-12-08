@@ -17,7 +17,7 @@ export function AIPage() {
   );
 }
 
-const roleLabel = { owner: 'Owner', family_coordinator: 'Family coordinator', helper: 'Helper' };
+const roleLabel = { partner: 'Partner', coordinator: 'Family coordinator', helper: 'Helper' };
 const modules = ['Guests', 'Budget', 'Tasks', 'Vendors', 'Events'];
 
 export function Settings() {
@@ -29,7 +29,7 @@ export function Settings() {
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="card"><div className="card-h"><span className="h3">Members and roles</span></div>
           {members.map(m => <div key={m.id} className="row-line" style={{ alignItems: 'flex-start' }}><Avatar id={m.id} size={32} /><div className="grow"><div className="med small">{m.name}</div><div className="tiny muted">{m.scope}</div>
-            {m.role !== 'owner' && <div className="flex g12 wrap mt8">{modules.map(mod => <label key={mod} className="flex ai-c g6 small"><Switch on={!!st.perms[m.id]?.[mod]} label={`${m.short} can access ${mod}`} onChange={v => { st.setPerm(m.id, mod, v); done(`${m.short} ${v ? 'can now see' : 'can no longer see'} ${mod}`, () => st.setPerm(m.id, mod, !v)); }} />{mod}</label>)}</div>}</div><Pill kind={m.role === 'owner' ? 'sage' : 'gold'}>{roleLabel[m.role]}</Pill></div>)}</div>
+            {m.role !== 'partner' && <div className="flex g12 wrap mt8">{modules.map(mod => <label key={mod} className="flex ai-c g6 small"><Switch on={!!st.perms[m.id]?.[mod]} label={`${m.short} can access ${mod}`} onChange={v => { st.setPerm(m.id, mod, v); done(`${m.short} ${v ? 'can now see' : 'can no longer see'} ${mod}`, () => st.setPerm(m.id, mod, !v)); }} />{mod}</label>)}</div>}</div><Pill kind={m.role === 'partner' ? 'sage' : 'gold'}>{roleLabel[m.role]}</Pill></div>)}</div>
         <div className="flex col g16">
           <div className="card"><div className="card-h"><span className="h3">Appearance</span></div><div className="flex ai-c jc-b"><span className="small">Theme</span><Seg value={st.theme} onChange={st.setTheme} options={[{ v: 'light', label: <><Sun size={13} />Light</> }, { v: 'dark', label: <><Moon size={13} />Dark</> }]} /></div>
             <div className="flex ai-c jc-b mt12"><span className="small">Dashboard layout</span><Seg value={st.dashLayout} onChange={st.setLayout} options={[{ v: 'editorial', label: 'Editorial' }, { v: 'command', label: 'Command' }, { v: 'couple', label: 'Couple' }]} /></div></div>

@@ -1,0 +1,179 @@
+# Documents vault, registration checklist and shopping.
+DocumentFolder:
+  type: string
+  enum: [Contracts, Receipts, IDs, Church, Registration, Other]
+Document:
+  type: object
+  x-entity: true
+  description: >-
+    A stored document. visibility shared = the shared vault; private = the owner's private
+    vault (no one else, not even the partner, sees it or its status).
+  required: [id, folder, name, file, added, owner, visibility]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    folder: { $ref: '#/DocumentFolder' }
+    name: { type: string, maxLength: 200 }
+    file: { $ref: 'common.yaml#/FileRef' }
+    sizeBytes: { type: integer, minimum: 0, readOnly: true }
+    added: { $ref: 'common.yaml#/Date', readOnly: true }
+    owner: { $ref: 'common.yaml#/MemberRef', readOnly: true }
+    visibility: { type: string, enum: [private, shared] }
+DocumentInput:
+  type: object
+  properties:
+    folder: { $ref: '#/DocumentFolder' }
+    name: { type: string, maxLength: 200 }
+    fileId: { $ref: 'common.yaml#/Id' }
+    visibility: { type: string, enum: [private, shared] }
+Registration:
+  type: object
+  x-entity: true
+  description: Church and civil registration checklist (one per workspace).
+  required: [route, steps, documents, witnesses]
+  properties:
+    route: { type: string, maxLength: 200 }
+    parish: { type: string, maxLength: 200 }
+    office: { type: string, maxLength: 200 }
+    steps:
+      type: array
+      items:
+        type: object
+        required: [name, done]
+        properties:
+          name: { type: string, maxLength: 200 }
+          date: { $ref: 'common.yaml#/Date' }
+          done: { type: boolean }
+          note: { type: string, maxLength: 500 }
+    documents:
+      type: array
+      items:
+        type: object
+        required: [name, uploaded]
+        properties:
+          name: { type: string, maxLength: 200 }
+          uploaded: { type: boolean, readOnly: true }
+          documentId:
+            description: Linked vault document; uploaded is true when set.
+            oneOf:
+              - { $ref: 'common.yaml#/Id' }
+              - { type: 'null' }
+    witnesses:
+      type: array
+      items: { type: string, maxLength: 120 }
+ShoppingStage:
+  type: string
+  description: idea -> ordered -> trial -> alteration -> ready (bought or collected; listed separately).
+  enum: [idea, ordered, trial, alteration, ready]
+ShoppingItem:
+  type: object
+  x-entity: true
+  description: >-
+    Something to buy or rent. hiddenFrom keeps a surprise from one partner: to them the item
+    does not exist (404, left out of lists and totals) until hiddenUntil.
+  required: [id, title, list, forMember, price, stage]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    title: { type: string, maxLength: 200 }
+    list: { type: string, enum: [Outfits, Jewellery, Gifts, Church & ceremony, Return gifts] }
+    forMember:
+      type: string
+      maxLength: 60
+      description: A member id, "both", or free text such as "Guests".
+    functionId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+    price: { $ref: 'common.yaml#/Money' }
+    stage: { $ref: '#/ShoppingStage' }
+    store: { type: string, maxLength: 200 }
+    photo:
+      oneOf:
+        - { $ref: 'common.yaml#/FileRef' }
+        - { type: 'null' }
+    hiddenFrom:
+      oneOf:
+        - { $ref: 'common.yaml#/MemberRef' }
+        - { type: 'null' }
+    hiddenUntil:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    receipt:
+      oneOf:
+        - type: object
+          required: [name]
+          properties:
+            name: { type: string, maxLength: 200 }
+            file: { $ref: 'common.yaml#/FileRef' }
+            amount: { $ref: 'common.yaml#/Money' }
+        - { type: 'null' }
+    pickupDate:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    trialDate:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    rental:
+      oneOf:
+        - type: object
+          required: [pickup, return]
+          properties:
+            pickup: { $ref: 'common.yaml#/Date' }
+            return: { $ref: 'common.yaml#/Date' }
+            deposit: { $ref: 'common.yaml#/Money' }
+            returned: { type: boolean }
+        - { type: 'null' }
+ShoppingItemInput:
+  type: object
+  properties:
+    title: { type: string, maxLength: 200 }
+    list: { type: string, enum: [Outfits, Jewellery, Gifts, Church & ceremony, Return gifts] }
+    forMember: { type: string, maxLength: 60 }
+    functionId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+    price: { $ref: 'common.yaml#/Money' }
+    stage: { $ref: '#/ShoppingStage' }
+    store: { type: string, maxLength: 200 }
+    photoFileId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+    hiddenFrom:
+      oneOf:
+        - { $ref: 'common.yaml#/MemberRef' }
+        - { type: 'null' }
+    hiddenUntil:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    receipt:
+      oneOf:
+        - type: object
+          required: [name]
+          properties:
+            name: { type: string, maxLength: 200 }
+            fileId: { $ref: 'common.yaml#/Id' }
+            amount: { $ref: 'common.yaml#/Money' }
+        - { type: 'null' }
+    pickupDate:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    trialDate:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    rental:
+      oneOf:
+        - type: object
+          required: [pickup, return]
+          properties:
+            pickup: { $ref: 'common.yaml#/Date' }
+            return: { $ref: 'common.yaml#/Date' }
+            deposit: { $ref: 'common.yaml#/Money' }
+            returned: { type: boolean }
+        - { type: 'null' }

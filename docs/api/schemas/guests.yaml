@@ -1,0 +1,315 @@
+# Guests, households, RSVPs, CSV import, logistics, seating and check-in.
+RSVP:
+  type: string
+  enum: ['yes', 'no', maybe, pending]
+Diet:
+  type: string
+  enum: [Non-veg, Veg, Vegan, No beef, No pork]
+Accommodation:
+  description: Whether the guest needs a room, and which one. Rooms come from GET /hotels.
+  oneOf:
+    - type: object
+      required: [needed]
+      properties:
+        needed: { const: false }
+    - type: object
+      required: [needed]
+      properties:
+        needed: { const: true }
+        hotelId:
+          oneOf:
+            - { $ref: 'common.yaml#/Id' }
+            - { type: 'null' }
+        room: { type: string, maxLength: 20 }
+        nights: { type: string, maxLength: 40, description: Free text, example: 28–31 Jan }
+        checkIn: { $ref: 'common.yaml#/Date' }
+        checkOut: { $ref: 'common.yaml#/Date' }
+PickupNeed:
+  description: The guest's arrival. Car, driver and status live on the Pickup (logistics).
+  oneOf:
+    - type: object
+      required: [needed]
+      properties:
+        needed: { const: false }
+    - type: object
+      required: [needed, mode]
+      properties:
+        needed: { const: true }
+        mode: { type: string, enum: [train, flight, bus, car] }
+        number: { type: string, maxLength: 40, description: Flight or train number, example: EK 530 }
+        date: { $ref: 'common.yaml#/Date' }
+        time: { $ref: 'common.yaml#/LocalTime' }
+        at: { type: string, maxLength: 120, description: 'Station, airport or address', example: Kochi airport (COK) }
+Guest:
+  type: object
+  x-entity: true
+  description: >-
+    A guest row. headcount counts the people the row stands for (a couple, a family with
+    kids). Every field is editable.
+  required: [id, name, householdId, household, headcount, side, rsvp, accommodation, pickup]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    name: { type: string, maxLength: 120 }
+    householdId: { $ref: 'common.yaml#/Id' }
+    household: { type: string, readOnly: true, description: Household name. }
+    headcount: { type: integer, minimum: 1, maximum: 50 }
+    side: { $ref: 'common.yaml#/Side' }
+    relation: { type: string, maxLength: 120 }
+    parish: { type: string, maxLength: 200 }
+    city: { type: string, maxLength: 120 }
+    tags:
+      type: array
+      description: Free tags; VIP, Elder, Kids and Clergy are suggested.
+      items: { type: string, maxLength: 30 }
+    diet: { $ref: '#/Diet' }
+    allergies: { type: string, maxLength: 500 }
+    phone: { type: string, maxLength: 30 }
+    rsvp:
+      type: object
+      description: functionId (guest events only) -> RSVP. Missing means pending.
+      additionalProperties: { $ref: '#/RSVP' }
+    accommodation: { $ref: '#/Accommodation' }
+    pickup: { $ref: '#/PickupNeed' }
+    notes: { type: string, maxLength: 2000 }
+    createdAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+    updatedAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+GuestInput:
+  type: object
+  description: For a new guest, give householdId or householdName (creates the household).
+  properties:
+    name: { type: string, maxLength: 120 }
+    householdId: { $ref: 'common.yaml#/Id' }
+    householdName: { type: string, maxLength: 120 }
+    headcount: { type: integer, minimum: 1, maximum: 50 }
+    side: { $ref: 'common.yaml#/Side' }
+    relation: { type: string, maxLength: 120 }
+    parish: { type: string, maxLength: 200 }
+    city: { type: string, maxLength: 120 }
+    tags:
+      type: array
+      items: { type: string, maxLength: 30 }
+    diet: { $ref: '#/Diet' }
+    allergies: { type: string, maxLength: 500 }
+    phone: { type: string, maxLength: 30 }
+    rsvp:
+      type: object
+      additionalProperties: { $ref: '#/RSVP' }
+    accommodation: { $ref: '#/Accommodation' }
+    pickup: { $ref: '#/PickupNeed' }
+    notes: { type: string, maxLength: 2000 }
+GuestSummary:
+  type: object
+  readOnly: true
+  description: Headcounts within what the caller may see.
+  required: [invited, confirmed, declined, pending, bySide, outOfTown, byFunction]
+  properties:
+    invited: { type: integer, minimum: 0 }
+    confirmed: { type: integer, minimum: 0 }
+    declined: { type: integer, minimum: 0 }
+    pending: { type: integer, minimum: 0 }
+    outOfTown: { type: integer, minimum: 0 }
+    bySide:
+      type: object
+      additionalProperties: { type: integer, minimum: 0 }
+    byFunction:
+      type: object
+      description: functionId -> counts.
+      additionalProperties:
+        type: object
+        properties:
+          'yes': { type: integer, minimum: 0 }
+          'no': { type: integer, minimum: 0 }
+          maybe: { type: integer, minimum: 0 }
+          pending: { type: integer, minimum: 0 }
+Household:
+  type: object
+  x-entity: true
+  description: Groups guest rows. RSVPs can be set for the whole household; seating and check-in work per household.
+  required: [id, name, side, guestIds, headcount]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    name: { type: string, maxLength: 120 }
+    side: { $ref: 'common.yaml#/Side' }
+    guestIds:
+      type: array
+      readOnly: true
+      items: { $ref: 'common.yaml#/Id' }
+    headcount: { type: integer, minimum: 0, readOnly: true }
+    tableId:
+      readOnly: true
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+HouseholdInput:
+  type: object
+  properties:
+    name: { type: string, maxLength: 120 }
+    side: { $ref: 'common.yaml#/Side' }
+RsvpUpdate:
+  type: object
+  required: [rsvp]
+  properties:
+    rsvp: { $ref: '#/RSVP' }
+GuestImportRow:
+  type: object
+  required: [index, incoming, action, issues]
+  properties:
+    index: { type: integer, minimum: 0 }
+    incoming: { $ref: '#/GuestInput' }
+    issues:
+      type: array
+      items: { type: string, enum: [possible_duplicate, missing_phone, invalid_row] }
+    duplicateOf:
+      description: The existing guest this row may duplicate.
+      oneOf:
+        - { $ref: '#/Guest' }
+        - { type: 'null' }
+    action:
+      type: string
+      enum: [create, merge, skip]
+      description: Defaults to create, or skip for a likely duplicate.
+GuestImport:
+  type: object
+  x-entity: true
+  description: A CSV import waiting for review. Nothing is saved to the guest list until commit.
+  required: [id, status, rows, counts]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    status: { type: string, enum: [review, committed, discarded], readOnly: true }
+    fileName: { type: string }
+    rows:
+      type: array
+      items: { $ref: '#/GuestImportRow' }
+    counts:
+      type: object
+      readOnly: true
+      required: [new, duplicates, missingPhone, invalid]
+      properties:
+        new: { type: integer, minimum: 0 }
+        duplicates: { type: integer, minimum: 0 }
+        missingPhone: { type: integer, minimum: 0 }
+        invalid: { type: integer, minimum: 0 }
+    createdBy: { $ref: 'common.yaml#/MemberRef', readOnly: true }
+    createdAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+GuestImportRowUpdate:
+  type: object
+  properties:
+    action: { type: string, enum: [create, merge, skip] }
+    incoming: { $ref: '#/GuestInput' }
+GuestImportResult:
+  type: object
+  required: [created, merged, skipped]
+  properties:
+    created: { type: integer, minimum: 0 }
+    merged: { type: integer, minimum: 0 }
+    skipped: { type: integer, minimum: 0 }
+Hotel:
+  type: object
+  x-entity: true
+  required: [id, name, totalRooms, rooms]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    name: { type: string, maxLength: 200 }
+    totalRooms: { type: integer, minimum: 0 }
+    rooms:
+      type: array
+      description: Room numbers held for guests.
+      items: { type: string, maxLength: 20 }
+    distance: { type: string, maxLength: 80, example: 15 min from church }
+    occupancy:
+      type: array
+      readOnly: true
+      description: Which guest is in which room (from guest accommodation).
+      items:
+        type: object
+        required: [room, guestId]
+        properties:
+          room: { type: string }
+          guestId: { $ref: 'common.yaml#/Id' }
+HotelInput:
+  type: object
+  properties:
+    name: { type: string, maxLength: 200 }
+    totalRooms: { type: integer, minimum: 0 }
+    rooms:
+      type: array
+      items: { type: string, maxLength: 20 }
+    distance: { type: string, maxLength: 80 }
+Pickup:
+  type: object
+  x-entity: true
+  description: Transport for one guest who needs a pickup. Arrival details come from the guest's pickup need.
+  required: [guestId, status]
+  properties:
+    guestId: { $ref: 'common.yaml#/Id' }
+    guestName: { type: string, readOnly: true }
+    arrival: { $ref: '#/PickupNeed', readOnly: true }
+    car: { type: string, maxLength: 60 }
+    driver: { type: string, maxLength: 60 }
+    driverPhone: { type: string, maxLength: 30 }
+    status: { type: string, enum: [unassigned, assigned, en route, done] }
+PickupUpdate:
+  type: object
+  properties:
+    car: { type: string, maxLength: 60 }
+    driver: { type: string, maxLength: 60 }
+    driverPhone: { type: string, maxLength: 30 }
+    status: { type: string, enum: [unassigned, assigned, en route, done] }
+SeatingTable:
+  type: object
+  x-entity: true
+  description: A reception table. The sum of seated households' headcounts never exceeds capacity.
+  required: [id, name, capacity, householdIds, seated]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    functionId: { $ref: 'common.yaml#/Id' }
+    name: { type: string, maxLength: 60, example: Table 4 }
+    capacity: { type: integer, minimum: 1, maximum: 100 }
+    householdIds:
+      type: array
+      readOnly: true
+      items: { $ref: 'common.yaml#/Id' }
+    seated: { type: integer, minimum: 0, readOnly: true }
+SeatingTableInput:
+  type: object
+  properties:
+    functionId: { $ref: 'common.yaml#/Id' }
+    name: { type: string, maxLength: 60 }
+    capacity: { type: integer, minimum: 1, maximum: 100 }
+CheckInState:
+  type: object
+  description: Day-of state for one function.
+  required: [functionId, households, headcount]
+  properties:
+    functionId: { $ref: 'common.yaml#/Id' }
+    households:
+      type: array
+      items:
+        type: object
+        required: [householdId, name, headcount, arrived]
+        properties:
+          householdId: { $ref: 'common.yaml#/Id' }
+          name: { type: string }
+          headcount: { type: integer, minimum: 0 }
+          arrived: { type: boolean }
+          arrivedAt:
+            oneOf:
+              - { $ref: 'common.yaml#/DateTimeIST' }
+              - { type: 'null' }
+    headcount: { $ref: '#/Headcount' }
+Headcount:
+  type: object
+  readOnly: true
+  description: Live numbers for the caterer.
+  required: [expected, arrived]
+  properties:
+    expected: { type: integer, minimum: 0, description: Headcount with RSVP yes. }
+    arrived: { type: integer, minimum: 0 }
+    byDiet:
+      type: object
+      additionalProperties: { type: integer, minimum: 0 }
+CheckInUpdate:
+  type: object
+  required: [arrived]
+  properties:
+    arrived: { type: boolean }

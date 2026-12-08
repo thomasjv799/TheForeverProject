@@ -1,0 +1,36 @@
+# Shared path and query parameters.
+id:
+  name: id
+  in: path
+  required: true
+  schema: { $ref: 'schemas/common.yaml#/Id' }
+functionId:
+  name: functionId
+  in: path
+  required: true
+  schema: { $ref: 'schemas/common.yaml#/Id' }
+householdId:
+  name: householdId
+  in: path
+  required: true
+  schema: { $ref: 'schemas/common.yaml#/Id' }
+date:
+  name: date
+  in: path
+  required: true
+  schema: { $ref: 'schemas/common.yaml#/Date' }
+from:
+  name: from
+  in: query
+  description: First date to include.
+  schema: { $ref: 'schemas/common.yaml#/Date' }
+to:
+  name: to
+  in: query
+  description: Last date to include.
+  schema: { $ref: 'schemas/common.yaml#/Date' }
+side:
+  name: side
+  in: query
+  description: Filter by side. Coordinators are always limited to their own sides.
+  schema: { $ref: 'schemas/common.yaml#/Side' }

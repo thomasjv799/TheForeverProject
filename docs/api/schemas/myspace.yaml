@@ -1,0 +1,351 @@
+# My space: private to its owner. The other partner reads PartnerStatus only.
+ChallengeMode:
+  type: string
+  description: Flexible = no restarts; Steady = grace days, then the streak resets; Hard = any miss restarts.
+  enum: [Flexible, Steady, Hard]
+ChallengeRule:
+  type: object
+  x-entity: true
+  description: >-
+    walk (30 min walk), sleep (sleep by 11 PM) and water (2.5 L) are mandatory for everyone:
+    they can't be edited or removed (409). All other rules belong to the owner.
+  required: [id, label, kind, mandatory]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    label: { type: string, maxLength: 80 }
+    detail: { type: string, maxLength: 200 }
+    kind: { type: string, enum: [check, water] }
+    mandatory: { type: boolean, readOnly: true }
+    position: { type: integer, minimum: 0 }
+ChallengeRuleInput:
+  type: object
+  properties:
+    label: { type: string, maxLength: 80 }
+    detail: { type: string, maxLength: 200 }
+    position: { type: integer, minimum: 0 }
+ChallengeDayStatus:
+  type: string
+  readOnly: true
+  enum: [done, partial, grace, missed, today, future]
+ChallengeDayLog:
+  type: object
+  x-entity: true
+  description: One day's log. Any past day can be opened and corrected.
+  required: [date, done, waterMl, status]
+  properties:
+    date: { $ref: 'common.yaml#/Date' }
+    done:
+      type: object
+      description: ruleId -> done (check rules only).
+      additionalProperties: { type: boolean }
+    waterMl: { type: integer, minimum: 0, maximum: 10000 }
+    note: { type: string, maxLength: 2000 }
+    status: { $ref: '#/ChallengeDayStatus' }
+ChallengeDayLogInput:
+  type: object
+  properties:
+    done:
+      type: object
+      additionalProperties: { type: boolean }
+    waterMl: { type: integer, minimum: 0, maximum: 10000 }
+    note: { type: string, maxLength: 2000 }
+WeeklyPhoto:
+  type: object
+  required: [week, date, uploaded]
+  properties:
+    week: { type: integer, minimum: 1 }
+    date: { $ref: 'common.yaml#/Date' }
+    uploaded: { type: boolean, readOnly: true }
+    file:
+      oneOf:
+        - { $ref: 'common.yaml#/FileRef' }
+        - { type: 'null' }
+Challenge:
+  type: object
+  x-entity: true
+  description: The owner's Forever Challenge. Only the owner can read it.
+  required: [id, owner, name, length, startDate, endDate, mode, rules, waterTargetMl, day, streak, best, restarts, graceLeft]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    owner: { $ref: 'common.yaml#/MemberRef', readOnly: true }
+    name: { type: string, maxLength: 60, example: Forever 60 }
+    length: { type: integer, minimum: 7, maximum: 365 }
+    startDate: { $ref: 'common.yaml#/Date' }
+    endDate: { $ref: 'common.yaml#/Date', readOnly: true }
+    mode: { $ref: '#/ChallengeMode' }
+    rules:
+      type: array
+      items: { $ref: '#/ChallengeRule' }
+    waterTargetMl: { type: integer, const: 2500, readOnly: true, description: Mandatory 2.5 L. }
+    day: { type: integer, minimum: 0, readOnly: true, description: Today's day number. }
+    streak: { type: integer, minimum: 0, readOnly: true }
+    best: { type: integer, minimum: 0, readOnly: true }
+    restarts: { type: integer, minimum: 0, readOnly: true }
+    graceLeft: { type: integer, minimum: 0, readOnly: true }
+    log:
+      type: array
+      readOnly: true
+      description: One entry per challenge day, from startDate to endDate.
+      items: { $ref: '#/ChallengeDayLog' }
+    weeklyPhotos:
+      type: array
+      readOnly: true
+      items: { $ref: '#/WeeklyPhoto' }
+    weightKg:
+      type: array
+      items:
+        type: object
+        required: [day, kg]
+        properties:
+          day: { type: integer, minimum: 1 }
+          kg: { type: number, minimum: 0 }
+ChallengeInput:
+  type: object
+  description: Create or change the challenge setup. Mandatory rules are added by the server.
+  properties:
+    name: { type: string, maxLength: 60 }
+    length: { type: integer, minimum: 7, maximum: 365 }
+    startDate: { $ref: 'common.yaml#/Date' }
+    mode: { $ref: '#/ChallengeMode' }
+    weightKg:
+      type: array
+      items:
+        type: object
+        required: [day, kg]
+        properties:
+          day: { type: integer, minimum: 1 }
+          kg: { type: number, minimum: 0 }
+WeeklyPhotoInput:
+  type: object
+  required: [week, fileId]
+  properties:
+    week: { type: integer, minimum: 1 }
+    fileId: { $ref: 'common.yaml#/Id' }
+GroomingRoutine:
+  type: object
+  x-entity: true
+  required: [id, title, when, owner]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    title: { type: string, maxLength: 120 }
+    when: { type: string, maxLength: 120, example: Weekly until the wedding }
+    owner: { $ref: 'common.yaml#/MemberRef', readOnly: true }
+    done: { type: boolean }
+GroomingRoutineInput:
+  type: object
+  properties:
+    title: { type: string, maxLength: 120 }
+    when: { type: string, maxLength: 120 }
+    done: { type: boolean }
+GroomingAppointment:
+  type: object
+  x-entity: true
+  required: [id, title, date, owner]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    title: { type: string, maxLength: 120 }
+    date: { $ref: 'common.yaml#/Date' }
+    time:
+      oneOf:
+        - { $ref: 'common.yaml#/LocalTime' }
+        - { type: 'null' }
+    place: { type: string, maxLength: 200 }
+    owner: { $ref: 'common.yaml#/MemberRef', readOnly: true }
+GroomingAppointmentInput:
+  type: object
+  properties:
+    title: { type: string, maxLength: 120 }
+    date: { $ref: 'common.yaml#/Date' }
+    time:
+      oneOf:
+        - { $ref: 'common.yaml#/LocalTime' }
+        - { type: 'null' }
+    place: { type: string, maxLength: 200 }
+OutfitPlan:
+  type: object
+  x-entity: true
+  required: [id, functionId, owner, outfit, status]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    functionId: { $ref: 'common.yaml#/Id' }
+    owner: { $ref: 'common.yaml#/MemberRef', readOnly: true }
+    outfit: { type: string, maxLength: 200 }
+    accessories: { type: string, maxLength: 200 }
+    fitting:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    status: { type: string, enum: [idea, ordered, trial, alteration, ready] }
+    photo:
+      oneOf:
+        - { $ref: 'common.yaml#/FileRef' }
+        - { type: 'null' }
+OutfitPlanInput:
+  type: object
+  properties:
+    functionId: { $ref: 'common.yaml#/Id' }
+    outfit: { type: string, maxLength: 200 }
+    accessories: { type: string, maxLength: 200 }
+    fitting:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    status: { type: string, enum: [idea, ordered, trial, alteration, ready] }
+    photoFileId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+Grooming:
+  type: object
+  required: [routines, appointments, outfits]
+  properties:
+    routines:
+      type: array
+      items: { $ref: '#/GroomingRoutine' }
+    appointments:
+      type: array
+      items: { $ref: '#/GroomingAppointment' }
+    outfits:
+      type: array
+      items: { $ref: '#/OutfitPlan' }
+Period:
+  type: object
+  description: The time frame a goal or habit is attached to.
+  required: [kind]
+  properties:
+    kind: { type: string, enum: [date, week, month] }
+    date: { $ref: 'common.yaml#/Date', description: For kind date. }
+    week: { type: string, pattern: '^\d{4}-W\d{2}$', description: ISO week for kind week, example: 2027-W04 }
+    month: { type: string, pattern: '^\d{4}-\d{2}$', description: For kind month, example: 2027-01 }
+Habit:
+  type: object
+  x-entity: true
+  required: [id, owner, title, cadence, startDate, streak, history]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    owner: { $ref: 'common.yaml#/MemberRef', readOnly: true }
+    title: { type: string, maxLength: 120 }
+    cadence: { type: string, enum: [daily, weekly, monthly] }
+    startDate: { $ref: 'common.yaml#/Date' }
+    period: { $ref: '#/Period' }
+    streak: { type: integer, minimum: 0, readOnly: true }
+    history:
+      type: array
+      readOnly: true
+      description: One entry per daily, weekly or monthly slot, dated by its start.
+      items:
+        type: object
+        required: [date, done]
+        properties:
+          date: { $ref: 'common.yaml#/Date' }
+          done: { type: boolean }
+HabitInput:
+  type: object
+  properties:
+    title: { type: string, maxLength: 120 }
+    cadence: { type: string, enum: [daily, weekly, monthly] }
+    startDate: { $ref: 'common.yaml#/Date' }
+    period: { $ref: '#/Period' }
+HabitCheck:
+  type: object
+  required: [done]
+  properties:
+    done: { type: boolean }
+Goal:
+  type: object
+  x-entity: true
+  description: >-
+    owner is a member id (My space, private) or "both" (a shared couple goal in Our space,
+    visibility shared).
+  required: [id, owner, title, current, target, unit, visibility, startDate, targetDate]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    owner: { type: string, maxLength: 64, description: Member id or "both". }
+    title: { type: string, maxLength: 120 }
+    current: { type: number }
+    target: { type: number }
+    unit: { type: string, maxLength: 20, example: kg }
+    visibility: { $ref: 'common.yaml#/Visibility' }
+    startDate: { $ref: 'common.yaml#/Date' }
+    targetDate: { $ref: 'common.yaml#/Date' }
+    period: { $ref: '#/Period' }
+    periodLabel: { type: string, maxLength: 60, example: Nov 2026 – Jan 2027 }
+    milestones:
+      type: array
+      items:
+        type: object
+        required: [label, date, done]
+        properties:
+          label: { type: string, maxLength: 60 }
+          date: { $ref: 'common.yaml#/Date' }
+          done: { type: boolean }
+GoalInput:
+  type: object
+  properties:
+    title: { type: string, maxLength: 120 }
+    current: { type: number }
+    target: { type: number }
+    unit: { type: string, maxLength: 20 }
+    visibility: { $ref: 'common.yaml#/Visibility' }
+    startDate: { $ref: 'common.yaml#/Date' }
+    targetDate: { $ref: 'common.yaml#/Date' }
+    period: { $ref: '#/Period' }
+    periodLabel: { type: string, maxLength: 60 }
+    milestones:
+      type: array
+      items:
+        type: object
+        required: [label, date, done]
+        properties:
+          label: { type: string, maxLength: 60 }
+          date: { $ref: 'common.yaml#/Date' }
+          done: { type: boolean }
+JournalEntry:
+  type: object
+  x-entity: true
+  description: Private to the owner, always. Never sent to the partner or to the AI assistant.
+  required: [id, owner, date, text]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    owner: { $ref: 'common.yaml#/MemberRef', readOnly: true }
+    date: { $ref: 'common.yaml#/Date' }
+    text: { type: string, maxLength: 20000 }
+    updatedAt: { $ref: 'common.yaml#/DateTimeIST', readOnly: true }
+JournalEntryInput:
+  type: object
+  properties:
+    date: { $ref: 'common.yaml#/Date' }
+    text: { type: string, maxLength: 20000 }
+PartnerStatus:
+  type: object
+  description: >-
+    The other partner's My space as status only: rings, counts and streaks. Never rules, logs,
+    notes, photos, goals' names or journal entries.
+  required: [memberId, challenge, habits, goals]
+  properties:
+    memberId: { $ref: 'common.yaml#/MemberRef' }
+    challenge:
+      description: Null when the partner has no challenge.
+      oneOf:
+        - type: object
+          required: [day, length, doneToday, totalToday, streak, mode]
+          properties:
+            day: { type: integer, minimum: 0 }
+            length: { type: integer, minimum: 1 }
+            doneToday: { type: integer, minimum: 0, description: Rules done today. }
+            totalToday: { type: integer, minimum: 0 }
+            streak: { type: integer, minimum: 0 }
+            mode: { $ref: '#/ChallengeMode' }
+        - { type: 'null' }
+    habits:
+      type: object
+      required: [doneToday, total]
+      properties:
+        doneToday: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+    goals:
+      type: object
+      required: [active, completed]
+      properties:
+        active: { type: integer, minimum: 0 }
+        completed: { type: integer, minimum: 0 }

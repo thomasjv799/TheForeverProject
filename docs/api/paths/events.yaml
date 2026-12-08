@@ -1,0 +1,259 @@
+# Paths for events. Each key is one path item, referenced from ../openapi.yaml.
+functions:
+  get:
+    tags: [functions]
+    operationId: listFunctions
+    summary: List functions
+    description: 'Coordinators see all functions (read) and edit their scoped ones; helpers see functions linked to their tasks.'
+    x-access-area: functions
+    responses:
+      '200':
+        description: List functions.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/events.yaml#/WeddingFunction' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [functions]
+    operationId: createWeddingFunction
+    summary: Add a function
+    x-access-area: functions
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/events.yaml#/WeddingFunctionInput' }
+    responses:
+      '201':
+        description: Add a function.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/WeddingFunction' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+functions-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [functions]
+    operationId: getWeddingFunction
+    summary: Get a function
+    x-access-area: functions
+    responses:
+      '200':
+        description: Get a function.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/WeddingFunction' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  patch:
+    tags: [functions]
+    operationId: updateWeddingFunction
+    summary: Edit a function
+    x-access-area: functions
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/events.yaml#/WeddingFunctionInput' }
+    responses:
+      '200':
+        description: Edit a function.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/WeddingFunction' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [functions]
+    operationId: deleteWeddingFunction
+    summary: Delete a function
+    x-access-area: functions
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+calendar:
+  get:
+    tags: [calendar]
+    operationId: getCalendar
+    summary: 'Calendar of functions, events and dated tasks'
+    description: Merged and sorted by date and time. Filtered to what the caller may see.
+    x-access-area: calendar
+    parameters:
+      - { $ref: '../parameters.yaml#/from' }
+      - { $ref: '../parameters.yaml#/to' }
+    responses:
+      '200':
+        description: 'Calendar of functions, events and dated tasks.'
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/events.yaml#/CalendarEntry' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+calendar-events:
+  get:
+    tags: [calendar]
+    operationId: listCalendarEvents
+    summary: List calendar events
+    x-access-area: calendar
+    parameters:
+      - { $ref: '../parameters.yaml#/from' }
+      - { $ref: '../parameters.yaml#/to' }
+    responses:
+      '200':
+        description: List calendar events.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/events.yaml#/CalendarEvent' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [calendar]
+    operationId: createCalendarEvent
+    summary: Add a calendar event
+    x-access-area: calendar
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/events.yaml#/CalendarEventInput' }
+    responses:
+      '201':
+        description: Add a calendar event.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/CalendarEvent' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+calendar-events-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [calendar]
+    operationId: getCalendarEvent
+    summary: Get a calendar event
+    x-access-area: calendar
+    responses:
+      '200':
+        description: Get a calendar event.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/CalendarEvent' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  patch:
+    tags: [calendar]
+    operationId: updateCalendarEvent
+    summary: Edit a calendar event
+    x-access-area: calendar
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/events.yaml#/CalendarEventInput' }
+    responses:
+      '200':
+        description: Edit a calendar event.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/CalendarEvent' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [calendar]
+    operationId: deleteCalendarEvent
+    summary: Delete a calendar event
+    x-access-area: calendar
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+run-sheet:
+  parameters:
+    - { $ref: '../parameters.yaml#/functionId' }
+  get:
+    tags: [run-sheets]
+    operationId: getRunSheet
+    summary: 'A function''s run-sheet'
+    x-access-area: run-sheets
+    responses:
+      '200':
+        description: Items in order.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/events.yaml#/RunSheetItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  post:
+    tags: [run-sheets]
+    operationId: createRunSheetItem
+    summary: Add a run-sheet item
+    x-access-area: run-sheets
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/events.yaml#/RunSheetItemInput' }
+    responses:
+      '201':
+        description: Add a run-sheet item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/RunSheetItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+run-sheet-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [run-sheets]
+    operationId: updateRunSheetItem
+    summary: Edit a run-sheet item
+    x-access-area: run-sheets
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/events.yaml#/RunSheetItemInput' }
+    responses:
+      '200':
+        description: Edit a run-sheet item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/events.yaml#/RunSheetItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [run-sheets]
+    operationId: deleteRunSheetItem
+    summary: Delete a run-sheet item
+    x-access-area: run-sheets
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
