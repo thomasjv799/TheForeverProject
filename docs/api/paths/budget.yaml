@@ -1,0 +1,328 @@
+# Paths for budget. Each key is one path item, referenced from ../openapi.yaml.
+budget:
+  get:
+    tags: [budget]
+    operationId: getBudget
+    summary: The whole budget sheet with totals
+    description: 'Categories with items and payments, the column list, contributions and server-computed totals.'
+    x-access-area: budget
+    responses:
+      '200':
+        description: The whole budget sheet with totals.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/BudgetSheet' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+categories:
+  post:
+    tags: [budget]
+    operationId: createBudgetCategory
+    summary: Add a budget category
+    x-access-area: budget
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/budget.yaml#/BudgetCategoryInput' }
+    responses:
+      '201':
+        description: Add a budget category.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/BudgetCategory' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+category:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [budget]
+    operationId: updateBudgetCategory
+    summary: Edit a budget category
+    x-access-area: budget
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/budget.yaml#/BudgetCategoryInput' }
+    responses:
+      '200':
+        description: Edit a budget category.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/BudgetCategory' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [budget]
+    operationId: deleteBudgetCategory
+    summary: Delete a category with its items and payments
+    x-access-area: budget
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+items:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  post:
+    tags: [budget]
+    operationId: createBudgetItem
+    summary: Add an item to a category
+    x-access-area: budget
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/budget.yaml#/BudgetItemInput' }
+    responses:
+      '201':
+        description: Add an item to a category.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/BudgetItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [budget]
+    operationId: updateBudgetItem
+    summary: Edit an item
+    description: Send categoryId to move it to another category.
+    x-access-area: budget
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/budget.yaml#/BudgetItemInput' }
+    responses:
+      '200':
+        description: Edit an item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/BudgetItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [budget]
+    operationId: deleteBudgetItem
+    summary: Delete an item and its payments
+    x-access-area: budget
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+payments:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  post:
+    tags: [budget]
+    operationId: createBudgetPayment
+    summary: Record a payment against an item
+    x-access-area: budget
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/budget.yaml#/BudgetPaymentInput' }
+    responses:
+      '201':
+        description: Record a payment against an item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/BudgetPayment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+payment:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [budget]
+    operationId: updateBudgetPayment
+    summary: Edit a payment
+    x-access-area: budget
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/budget.yaml#/BudgetPaymentInput' }
+    responses:
+      '200':
+        description: Edit a payment.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/BudgetPayment' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [budget]
+    operationId: deleteBudgetPayment
+    summary: Delete a payment
+    x-access-area: budget
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+columns:
+  get:
+    tags: [budget]
+    operationId: listBudgetColumns
+    summary: Sheet columns in order
+    x-access-area: budget
+    responses:
+      '200':
+        description: Sheet columns in order.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/budget.yaml#/BudgetColumn' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [budget]
+    operationId: createBudgetColumn
+    summary: Add a custom column
+    description: The server derives the key from the label.
+    x-access-area: budget
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '../schemas/budget.yaml#/BudgetColumnInput' }
+              - type: object
+                required: [label]
+    responses:
+      '201':
+        description: Add a custom column.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/BudgetColumn' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+column:
+  parameters:
+    - name: key
+      in: path
+      required: true
+      schema: { type: string }
+  patch:
+    tags: [budget]
+    operationId: updateBudgetColumn
+    summary: 'Rename, show, hide or move a column'
+    x-access-area: budget
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/budget.yaml#/BudgetColumnInput' }
+    responses:
+      '200':
+        description: 'Rename, show, hide or move a column.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/BudgetColumn' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [budget]
+    operationId: deleteBudgetColumn
+    summary: Remove a custom column and its values
+    description: Built-in columns can only be hidden (409).
+    x-access-area: budget
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+contributions:
+  get:
+    tags: [budget]
+    operationId: listContributions
+    summary: Contributions by source
+    description: 'A coordinator with contribution scope gets only their side''s row.'
+    x-access-area: contributions
+    responses:
+      '200':
+        description: Contributions by source.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/budget.yaml#/Contribution' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [budget]
+    operationId: createContribution
+    summary: Add a contribution
+    x-access-area: contributions
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/budget.yaml#/ContributionInput' }
+    responses:
+      '201':
+        description: Add a contribution.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/Contribution' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+contribution:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [budget]
+    operationId: updateContribution
+    summary: Edit a contribution
+    x-access-area: contributions
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/budget.yaml#/ContributionInput' }
+    responses:
+      '200':
+        description: Edit a contribution.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/budget.yaml#/Contribution' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [budget]
+    operationId: deleteContribution
+    summary: Delete a contribution
+    x-access-area: contributions
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }

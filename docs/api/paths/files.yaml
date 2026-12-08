@@ -1,0 +1,74 @@
+# Paths for files. Each key is one path item, referenced from ../openapi.yaml.
+files:
+  post:
+    tags: [files]
+    operationId: uploadFile
+    summary: Upload a file
+    description: 'Stores the file in object storage. Attach it to an item by sending its fileId. Unattached files are deleted after 24 hours. Max 20 MB; images, PDF and CSV only.'
+    x-access-area: files
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file, purpose]
+            properties:
+              file: { type: string, contentMediaType: application/octet-stream }
+              purpose:
+                type: string
+                enum: [document, shopping_photo, receipt, weekly_photo, outfit_photo, memory_photo, vendor_contract, trip_document, budget_receipt]
+                description: 'Decides the access rule until the file is attached: weekly_photo and outfit_photo are private to the uploader.'
+    responses:
+      '201':
+        description: Upload a file.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/common.yaml#/FileRef' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+file:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [files]
+    operationId: getFile
+    summary: File details
+    x-access-area: files
+    responses:
+      '200':
+        description: File details.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/common.yaml#/FileRef' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  delete:
+    tags: [files]
+    operationId: deleteFile
+    summary: Delete a file
+    description: Detaches it from its item.
+    x-access-area: files
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+file-content:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [files]
+    operationId: downloadFile
+    summary: Download a file
+    description: 'Allowed only if the caller may see the item the file is attached to (a private weekly photo: owner only). Returns the bytes, or 302 to a short-lived signed URL.'
+    x-access-area: files
+    responses:
+      '200':
+        description: Download a file.
+        content:
+          application/octet-stream:
+            schema: { type: string, contentMediaType: application/octet-stream }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }

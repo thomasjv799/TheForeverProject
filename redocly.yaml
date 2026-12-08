@@ -1,0 +1,6 @@
+# Lint config for the API contract (docs/api/openapi.yaml).
+extends:
+  - recommended
+rules:
+  # One private workspace; the spec is not published under a licence.
+  info-license: off

@@ -1,0 +1,127 @@
+# Paths for documents. Each key is one path item, referenced from ../openapi.yaml.
+documents:
+  get:
+    tags: [documents]
+    operationId: listDocuments
+    summary: List documents
+    x-access-area: documents
+    parameters:
+      - name: folder
+        in: query
+        schema: { $ref: '../schemas/documents.yaml#/DocumentFolder' }
+      - name: vault
+        in: query
+        description: 'shared, or private = your own private vault.'
+        schema:
+          type: string
+          enum: [shared, private]
+          default: shared
+    responses:
+      '200':
+        description: List documents.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/documents.yaml#/Document' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [documents]
+    operationId: createDocument
+    summary: Add a document
+    description: 'Upload the file with POST /files first, then create the document with its fileId.'
+    x-access-area: documents
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/documents.yaml#/DocumentInput' }
+    responses:
+      '201':
+        description: Add a document.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/documents.yaml#/Document' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+documents-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [documents]
+    operationId: getDocument
+    summary: Get a document
+    x-access-area: documents
+    responses:
+      '200':
+        description: Get a document.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/documents.yaml#/Document' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  patch:
+    tags: [documents]
+    operationId: updateDocument
+    summary: Edit a document
+    x-access-area: documents
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/documents.yaml#/DocumentInput' }
+    responses:
+      '200':
+        description: Edit a document.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/documents.yaml#/Document' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [documents]
+    operationId: deleteDocument
+    summary: Delete a document
+    x-access-area: documents
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+registration:
+  get:
+    tags: [documents]
+    operationId: getRegistration
+    summary: Marriage registration checklist
+    x-access-area: documents
+    responses:
+      '200':
+        description: Marriage registration checklist.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/documents.yaml#/Registration' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  put:
+    tags: [documents]
+    operationId: replaceRegistration
+    summary: Save the registration checklist
+    x-access-area: documents
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/documents.yaml#/Registration' }
+    responses:
+      '200':
+        description: Save the registration checklist.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/documents.yaml#/Registration' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }

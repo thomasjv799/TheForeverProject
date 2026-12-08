@@ -1,0 +1,132 @@
+# Vendors, vendor payments and the summary by category.
+VendorStatus:
+  type: string
+  description: Kanban column. quote = quote received.
+  enum: [researching, contacted, quote, booked, rejected]
+Vendor:
+  type: object
+  x-entity: true
+  required: [id, category, name, status, functions, paid, balance]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    category: { type: string, maxLength: 60, example: Photography }
+    name: { type: string, maxLength: 200 }
+    status: { $ref: '#/VendorStatus' }
+    position: { type: integer, minimum: 0, description: Order within its status column. }
+    quote:
+      oneOf:
+        - { $ref: 'common.yaml#/Money' }
+        - { type: 'null' }
+    paid: { $ref: 'common.yaml#/Money', readOnly: true, description: Sum of paid vendor payments. }
+    balance: { $ref: 'common.yaml#/MoneyDelta', readOnly: true, description: quote - paid (0 without a quote). }
+    rating: { type: integer, minimum: 0, maximum: 5, description: Our own rating. }
+    contact: { type: string, maxLength: 120 }
+    phone: { type: string, maxLength: 30 }
+    instagram: { type: string, maxLength: 60 }
+    functions:
+      type: array
+      items: { $ref: 'common.yaml#/Id' }
+    nextStep: { type: string, maxLength: 200 }
+    note: { type: string, maxLength: 2000 }
+    inclusions: { type: string, maxLength: 2000 }
+    deliverables: { type: string, maxLength: 2000 }
+    contract:
+      oneOf:
+        - { $ref: 'common.yaml#/FileRef' }
+        - { type: 'null' }
+VendorInput:
+  type: object
+  properties:
+    category: { type: string, maxLength: 60 }
+    name: { type: string, maxLength: 200 }
+    status: { $ref: '#/VendorStatus' }
+    position: { type: integer, minimum: 0 }
+    quote:
+      oneOf:
+        - { $ref: 'common.yaml#/Money' }
+        - { type: 'null' }
+    rating: { type: integer, minimum: 0, maximum: 5 }
+    contact: { type: string, maxLength: 120 }
+    phone: { type: string, maxLength: 30 }
+    instagram: { type: string, maxLength: 60 }
+    functions:
+      type: array
+      items: { $ref: 'common.yaml#/Id' }
+    nextStep: { type: string, maxLength: 200 }
+    note: { type: string, maxLength: 2000 }
+    inclusions: { type: string, maxLength: 2000 }
+    deliverables: { type: string, maxLength: 2000 }
+    contractFileId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+VendorPayment:
+  type: object
+  x-entity: true
+  description: An instalment on a vendor's payment schedule.
+  required: [id, vendorId, instalment, amount, status]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    vendorId: { $ref: 'common.yaml#/Id' }
+    instalment: { type: string, maxLength: 80, example: Advance 1 of 2 }
+    amount: { $ref: 'common.yaml#/Money' }
+    due:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    status: { type: string, enum: [due, paid] }
+    paidOn:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    budgetItemId:
+      description: Budget item that records this payment when paid, if linked.
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+VendorPaymentInput:
+  type: object
+  properties:
+    instalment: { type: string, maxLength: 80 }
+    amount: { $ref: 'common.yaml#/Money' }
+    due:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    status: { type: string, enum: [due, paid] }
+    paidOn:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    budgetItemId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+UpcomingPayment:
+  type: object
+  description: A vendor payment still due, for the upcoming payments list.
+  required: [id, vendorId, vendor, instalment, amount, due]
+  properties:
+    id: { $ref: 'common.yaml#/Id', description: The vendor payment id. }
+    vendorId: { $ref: 'common.yaml#/Id' }
+    vendor: { type: string, description: Vendor name. }
+    instalment: { type: string }
+    amount: { $ref: 'common.yaml#/Money' }
+    due: { $ref: 'common.yaml#/Date' }
+VendorCategorySummary:
+  type: object
+  readOnly: true
+  description: One row per category with its booked vendor.
+  required: [category, booked, paid, balance]
+  properties:
+    category: { type: string }
+    vendorId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+    vendorName: { type: string }
+    status: { $ref: '#/VendorStatus' }
+    booked: { $ref: 'common.yaml#/Money', description: Sum of quotes of booked vendors. }
+    paid: { $ref: 'common.yaml#/Money' }
+    balance: { $ref: 'common.yaml#/MoneyDelta' }
+    nextStep: { type: string }

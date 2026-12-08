@@ -1,0 +1,362 @@
+# Paths for journey. Each key is one path item, referenced from ../openapi.yaml.
+memories:
+  get:
+    tags: [journey]
+    operationId: listMemories
+    summary: List memorys
+    description: 'Sorted by date, oldest first.'
+    x-access-area: journey
+    responses:
+      '200':
+        description: List memorys.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/journey.yaml#/Memory' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [journey]
+    operationId: createMemory
+    summary: Add a memory
+    x-access-area: journey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/MemoryInput' }
+    responses:
+      '201':
+        description: Add a memory.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/Memory' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+memories-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [journey]
+    operationId: updateMemory
+    summary: Edit a memory
+    x-access-area: journey
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/MemoryInput' }
+    responses:
+      '200':
+        description: Edit a memory.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/Memory' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [journey]
+    operationId: deleteMemory
+    summary: Delete a memory
+    x-access-area: journey
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+trip:
+  get:
+    tags: [honeymoon]
+    operationId: getTrip
+    summary: 'The honeymoon with research, days, packing and documents'
+    x-access-area: honeymoon
+    responses:
+      '200':
+        description: 'The honeymoon with research, days, packing and documents.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/Trip' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  patch:
+    tags: [honeymoon]
+    operationId: updateTrip
+    summary: 'Edit destination, dates or budget'
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/TripUpdate' }
+    responses:
+      '200':
+        description: 'Edit destination, dates or budget.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/Trip' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+trip-decision:
+  post:
+    tags: [honeymoon]
+    operationId: decideTrip
+    summary: Mark a destination as decided and set dates
+    description: 'The research item must be a destination; it becomes the trip destination with status booked.'
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/TripDecision' }
+    responses:
+      '200':
+        description: Mark a destination as decided and set dates.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/Trip' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+trip-research:
+  post:
+    tags: [honeymoon]
+    operationId: createResearchItem
+    summary: Add a research item
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/ResearchItemInput' }
+    responses:
+      '201':
+        description: Add a research item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/ResearchItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+trip-research-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [honeymoon]
+    operationId: updateResearchItem
+    summary: Edit a research item
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/ResearchItemInput' }
+    responses:
+      '200':
+        description: Edit a research item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/ResearchItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [honeymoon]
+    operationId: deleteResearchItem
+    summary: Delete a research item
+    x-access-area: honeymoon
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+trip-days:
+  post:
+    tags: [honeymoon]
+    operationId: createTripDay
+    summary: Add a trip day
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/TripDayInput' }
+    responses:
+      '201':
+        description: Add a trip day.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/TripDay' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+trip-days-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [honeymoon]
+    operationId: updateTripDay
+    summary: Edit a trip day
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/TripDayInput' }
+    responses:
+      '200':
+        description: Edit a trip day.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/TripDay' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [honeymoon]
+    operationId: deleteTripDay
+    summary: Delete a trip day
+    x-access-area: honeymoon
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+trip-packing:
+  post:
+    tags: [honeymoon]
+    operationId: createPackingItem
+    summary: Add a packing item
+    description: Personal packing items belong to the caller.
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/PackingItemInput' }
+    responses:
+      '201':
+        description: Add a packing item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/PackingItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+trip-packing-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [honeymoon]
+    operationId: updatePackingItem
+    summary: Edit a packing item
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/PackingItemInput' }
+    responses:
+      '200':
+        description: Edit a packing item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/PackingItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [honeymoon]
+    operationId: deletePackingItem
+    summary: Delete a packing item
+    x-access-area: honeymoon
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+trip-documents:
+  post:
+    tags: [honeymoon]
+    operationId: createTripDocument
+    summary: Add a trip document
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/TripDocumentInput' }
+    responses:
+      '201':
+        description: Add a trip document.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/TripDocument' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+trip-documents-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [honeymoon]
+    operationId: updateTripDocument
+    summary: Edit a trip document
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/TripDocumentInput' }
+    responses:
+      '200':
+        description: Edit a trip document.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/TripDocument' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [honeymoon]
+    operationId: deleteTripDocument
+    summary: Delete a trip document
+    x-access-area: honeymoon
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+trip-vote:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  put:
+    tags: [honeymoon]
+    operationId: voteResearchItem
+    summary: Vote up or down (or clear my vote)
+    description: 'Sets only the caller''s vote; both partners'' votes are returned.'
+    x-access-area: honeymoon
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/journey.yaml#/VoteInput' }
+    responses:
+      '200':
+        description: Vote up or down (or clear my vote).
+        content:
+          application/json:
+            schema: { $ref: '../schemas/journey.yaml#/ResearchItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }

@@ -1,0 +1,214 @@
+# Auth, session, workspace, members and invites.
+auth-google-start:
+  get:
+    tags: [auth]
+    operationId: startGoogleSignIn
+    summary: Start Google sign-in
+    description: Redirects to Google. Pass an invite token to join a workspace on return.
+    security: []
+    x-access-area: auth
+    parameters:
+      - name: invite
+        in: query
+        schema: { type: string }
+      - name: returnTo
+        in: query
+        description: App path to return to after sign-in (same origin only).
+        schema: { type: string }
+    responses:
+      '302': { description: Redirect to Google. }
+      '400': { $ref: '../responses.yaml#/BadRequest' }
+auth-google-callback:
+  get:
+    tags: [auth]
+    operationId: finishGoogleSignIn
+    summary: Finish Google sign-in
+    description: >-
+      Google redirects here. Sets the session cookie and redirects to the app. The first
+      sign-in of someone without an invite creates a new workspace with them as partner.
+    security: []
+    x-access-area: auth
+    parameters:
+      - { name: code, in: query, required: true, schema: { type: string } }
+      - { name: state, in: query, required: true, schema: { type: string } }
+    responses:
+      '302':
+        description: Signed in; redirect to the app.
+        headers:
+          Set-Cookie: { schema: { type: string }, description: 'fp_session; HttpOnly; Secure; SameSite=Lax' }
+      '400': { $ref: '../responses.yaml#/BadRequest' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+auth-signout:
+  post:
+    tags: [auth]
+    operationId: signOut
+    summary: Sign out on this device
+    x-access-area: auth
+    responses:
+      '204': { description: Signed out; the session cookie is cleared. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+session:
+  get:
+    tags: [auth]
+    operationId: getSession
+    summary: Current member, workspace and partner
+    x-access-area: auth
+    responses:
+      '200':
+        description: The signed-in session.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/workspace.yaml#/Session' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+workspace:
+  get:
+    tags: [workspace]
+    operationId: getWorkspace
+    summary: Wedding details
+    x-access-area: workspace
+    responses:
+      '200':
+        description: The workspace.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/workspace.yaml#/Workspace' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  patch:
+    tags: [workspace]
+    operationId: updateWorkspace
+    summary: Edit wedding details
+    x-access-area: workspace
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/workspace.yaml#/WorkspaceUpdate' }
+    responses:
+      '200':
+        description: Updated workspace.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/workspace.yaml#/Workspace' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+members:
+  get:
+    tags: [members]
+    operationId: listMembers
+    summary: Members of the workspace
+    x-access-area: members
+    responses:
+      '200':
+        description: All members. Emails are omitted for non-partners.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/workspace.yaml#/Member' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+member:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [members]
+    operationId: updateMember
+    summary: Change a member's role, scope or display details
+    x-access-area: members
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/workspace.yaml#/MemberUpdate' }
+    responses:
+      '200':
+        description: Updated member.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/workspace.yaml#/Member' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+  delete:
+    tags: [members]
+    operationId: removeMember
+    summary: Remove a coordinator or helper
+    description: Partners cannot be removed (409). The removed member's sessions end.
+    x-access-area: members
+    responses:
+      '204': { description: Removed. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+invites:
+  get:
+    tags: [invites]
+    operationId: listInvites
+    summary: Pending and past invites
+    x-access-area: members
+    responses:
+      '200':
+        description: Invites.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/workspace.yaml#/Invite' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+  post:
+    tags: [invites]
+    operationId: createInvite
+    summary: Invite someone by email
+    x-access-area: members
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/workspace.yaml#/InviteCreate' }
+    responses:
+      '201':
+        description: Invite created. The link is shared by the partner; no email is sent by the API.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '../schemas/workspace.yaml#/Invite' }
+                - type: object
+                  properties:
+                    link: { type: string, format: uri, description: 'Returned once, on creation.' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+invite:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  delete:
+    tags: [invites]
+    operationId: revokeInvite
+    summary: Revoke a pending invite
+    x-access-area: members
+    responses:
+      '204': { description: Revoked. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+invite-preview:
+  get:
+    tags: [invites]
+    operationId: previewInvite
+    summary: Invite landing page details
+    security: []
+    x-access-area: auth
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    responses:
+      '200':
+        description: Who is inviting and with what role.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/workspace.yaml#/InvitePreview' }
+      '404': { $ref: '../responses.yaml#/NotFound' }

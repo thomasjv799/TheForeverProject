@@ -1,0 +1,91 @@
+# Shared building blocks used by every module.
+Id:
+  type: string
+  description: Opaque identifier. Fixture ids in shared/mock (e.g. "thomas", "t1") are valid ids.
+  minLength: 1
+  maxLength: 64
+  example: t1
+MemberRef:
+  type: string
+  description: A member id.
+  minLength: 1
+  maxLength: 64
+  example: thomas
+Date:
+  type: string
+  format: date
+  description: Calendar date in Asia/Kolkata, ISO 8601.
+  example: '2027-01-30'
+LocalTime:
+  type: string
+  description: Wall-clock time in Asia/Kolkata, 24-hour HH:MM.
+  pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+  example: '11:00'
+DateTimeIST:
+  type: string
+  format: date-time
+  description: Instant with the Asia/Kolkata offset, always +05:30.
+  pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?\+05:30$'
+  example: '2027-01-30T11:00:00+05:30'
+Money:
+  type: integer
+  format: int64
+  minimum: 0
+  description: Whole rupees (INR). Lakh formatting is the UI's job.
+  example: 995000
+MoneyDelta:
+  type: integer
+  format: int64
+  description: Whole rupees that can go negative (balances, amount left, over budget).
+  example: -12000
+Visibility:
+  type: string
+  description: >-
+    private: owner only. summary: owner full, partner status only. shared: everyone the
+    area's access rules allow.
+  enum: [private, summary, shared]
+Side:
+  type: string
+  enum: [bride, groom, friends]
+Role:
+  type: string
+  description: partner (one of the couple), coordinator (family, scoped by side and functions), helper (assigned tasks only).
+  enum: [partner, coordinator, helper]
+FileRef:
+  type: object
+  description: A stored file. Download through GET /files/{fileId}/content; access follows the owning item.
+  required: [fileId, name, contentType]
+  properties:
+    fileId: { $ref: '#/Id' }
+    name: { type: string, maxLength: 200, example: rings-invoice.pdf }
+    contentType: { type: string, example: application/pdf }
+    sizeBytes: { type: integer, minimum: 0, example: 640000 }
+FileInput:
+  type: object
+  description: Attach a file uploaded earlier with POST /files.
+  required: [fileId]
+  properties:
+    fileId: { $ref: '#/Id' }
+Timestamps:
+  type: object
+  properties:
+    createdAt: { $ref: '#/DateTimeIST', readOnly: true }
+    updatedAt: { $ref: '#/DateTimeIST', readOnly: true }
+Problem:
+  type: object
+  description: RFC 9457 problem details.
+  required: [type, title, status]
+  properties:
+    type: { type: string, example: 'https://forever.example/problems/capacity-exceeded' }
+    title: { type: string, example: Table is full }
+    status: { type: integer, example: 409 }
+    detail: { type: string }
+    errors:
+      type: array
+      description: Field errors for 422 responses.
+      items:
+        type: object
+        required: [field, message]
+        properties:
+          field: { type: string }
+          message: { type: string }

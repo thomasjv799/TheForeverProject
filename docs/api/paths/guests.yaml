@@ -1,0 +1,342 @@
+# Paths for guests. Each key is one path item, referenced from ../openapi.yaml.
+guests:
+  get:
+    tags: [guests]
+    operationId: listGuests
+    summary: List guests
+    description: 'Coordinators get only their sides'' guests; asking for another side returns an empty list.'
+    x-access-area: guests
+    parameters:
+      - { $ref: '../parameters.yaml#/side' }
+      - name: functionId
+        in: query
+        description: Only guests invited to this guest event.
+        schema: { $ref: '../schemas/common.yaml#/Id' }
+      - name: rsvp
+        in: query
+        description: 'With functionId: only this RSVP.'
+        schema: { $ref: '../schemas/guests.yaml#/RSVP' }
+      - name: q
+        in: query
+        description: 'Search name, household, city, phone.'
+        schema: { type: string }
+    responses:
+      '200':
+        description: List guests.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/guests.yaml#/Guest' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [guests]
+    operationId: createGuest
+    summary: Add a guest
+    x-access-area: guests
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/GuestInput' }
+    responses:
+      '201':
+        description: Add a guest.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Guest' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+guests-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [guests]
+    operationId: getGuest
+    summary: Get a guest
+    x-access-area: guests
+    responses:
+      '200':
+        description: Get a guest.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Guest' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  patch:
+    tags: [guests]
+    operationId: updateGuest
+    summary: Edit a guest
+    x-access-area: guests
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/GuestInput' }
+    responses:
+      '200':
+        description: Edit a guest.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Guest' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [guests]
+    operationId: deleteGuest
+    summary: Delete a guest
+    x-access-area: guests
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+summary:
+  get:
+    tags: [guests]
+    operationId: getGuestSummary
+    summary: 'Headcounts by RSVP, side and function'
+    x-access-area: guests
+    responses:
+      '200':
+        description: 'Headcounts by RSVP, side and function.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/GuestSummary' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+guest-rsvp:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+    - { $ref: '../parameters.yaml#/functionId' }
+  put:
+    tags: [rsvps]
+    operationId: setGuestRsvp
+    summary: 'Set a guest''s RSVP for a guest event'
+    description: '422 if the function is not a guest event.'
+    x-access-area: guests
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/RsvpUpdate' }
+    responses:
+      '200':
+        description: 'Set a guest''s RSVP for a guest event.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Guest' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+households:
+  get:
+    tags: [households]
+    operationId: listHouseholds
+    summary: List households
+    x-access-area: guests
+    parameters:
+      - { $ref: '../parameters.yaml#/side' }
+    responses:
+      '200':
+        description: List households.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/guests.yaml#/Household' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [households]
+    operationId: createHousehold
+    summary: Add a household
+    x-access-area: guests
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/HouseholdInput' }
+    responses:
+      '201':
+        description: Add a household.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Household' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+households-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [households]
+    operationId: getHousehold
+    summary: Get a household
+    x-access-area: guests
+    responses:
+      '200':
+        description: Get a household.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Household' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  patch:
+    tags: [households]
+    operationId: updateHousehold
+    summary: Edit a household
+    x-access-area: guests
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/HouseholdInput' }
+    responses:
+      '200':
+        description: Edit a household.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Household' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [households]
+    operationId: deleteHousehold
+    summary: Delete a household
+    x-access-area: guests
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+household-rsvp:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+    - { $ref: '../parameters.yaml#/functionId' }
+  put:
+    tags: [rsvps]
+    operationId: setHouseholdRsvp
+    summary: Set the RSVP for every guest in a household
+    x-access-area: guests
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/RsvpUpdate' }
+    responses:
+      '200':
+        description: Set the RSVP for every guest in a household.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Household' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+imports:
+  post:
+    tags: [guest-import]
+    operationId: createGuestImport
+    summary: Upload a CSV for review
+    description: Parses the file and flags possible duplicates and missing phone numbers. Nothing is saved to the guest list yet.
+    x-access-area: guest-import
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file]
+            properties:
+              file: { type: string, contentMediaType: text/csv, description: 'CSV with a header row: name, household, headcount, side, relation, city, phone, diet, tags.' }
+    responses:
+      '201':
+        description: Upload a CSV for review.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/GuestImport' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+import:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [guest-import]
+    operationId: getGuestImport
+    summary: An import under review
+    x-access-area: guest-import
+    responses:
+      '200':
+        description: An import under review.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/GuestImport' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  delete:
+    tags: [guest-import]
+    operationId: discardGuestImport
+    summary: Discard an import
+    x-access-area: guest-import
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+import-row:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+    - name: index
+      in: path
+      required: true
+      schema: { type: integer, minimum: 0 }
+  patch:
+    tags: [guest-import]
+    operationId: updateGuestImportRow
+    summary: 'Fix a row or choose create, merge or skip'
+    x-access-area: guest-import
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/GuestImportRowUpdate' }
+    responses:
+      '200':
+        description: 'Fix a row or choose create, merge or skip.'
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/GuestImportRow' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+import-commit:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  post:
+    tags: [guest-import]
+    operationId: commitGuestImport
+    summary: Save the reviewed rows to the guest list
+    description: '409 if already committed or discarded. Coordinators can only import guests on their sides.'
+    x-access-area: guest-import
+    responses:
+      '200':
+        description: Save the reviewed rows to the guest list.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/GuestImportResult' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }

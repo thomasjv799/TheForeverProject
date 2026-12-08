@@ -1,0 +1,94 @@
+# Paths for shopping. Each key is one path item, referenced from ../openapi.yaml.
+shopping:
+  get:
+    tags: [shopping]
+    operationId: listShoppingItems
+    summary: List shopping items
+    description: Items hidden from the caller are left out.
+    x-access-area: shopping
+    parameters:
+      - name: stage
+        in: query
+        schema: { $ref: '../schemas/documents.yaml#/ShoppingStage' }
+      - name: list
+        in: query
+        schema: { type: string }
+      - name: functionId
+        in: query
+        schema: { $ref: '../schemas/common.yaml#/Id' }
+    responses:
+      '200':
+        description: List shopping items.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/documents.yaml#/ShoppingItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [shopping]
+    operationId: createShoppingItem
+    summary: Add a shopping item
+    x-access-area: shopping
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/documents.yaml#/ShoppingItemInput' }
+    responses:
+      '201':
+        description: Add a shopping item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/documents.yaml#/ShoppingItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+shopping-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  get:
+    tags: [shopping]
+    operationId: getShoppingItem
+    summary: Get a shopping item
+    x-access-area: shopping
+    responses:
+      '200':
+        description: Get a shopping item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/documents.yaml#/ShoppingItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+  patch:
+    tags: [shopping]
+    operationId: updateShoppingItem
+    summary: Edit a shopping item
+    x-access-area: shopping
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/documents.yaml#/ShoppingItemInput' }
+    responses:
+      '200':
+        description: Edit a shopping item.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/documents.yaml#/ShoppingItem' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [shopping]
+    operationId: deleteShoppingItem
+    summary: Delete a shopping item
+    x-access-area: shopping
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }

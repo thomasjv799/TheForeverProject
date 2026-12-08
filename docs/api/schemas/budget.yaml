@@ -1,0 +1,167 @@
+# Budget sheet, following the couple's Google Sheets template:
+# Budget line | Budget | Expense / Item | Amount | Amount spent | Total | Notes | Source (+ user-added columns).
+BudgetPayment:
+  type: object
+  x-entity: true
+  description: One "Amount spent" entry against an item. custom holds values for user-added columns.
+  required: [id, itemId, spent]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    itemId: { $ref: 'common.yaml#/Id' }
+    spent: { $ref: 'common.yaml#/Money' }
+    paidOn:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    note: { type: string, maxLength: 1000 }
+    source: { type: string, maxLength: 120, description: Where the money came from, example: Salary }
+    custom:
+      type: object
+      description: Column key -> cell text, for custom columns only.
+      additionalProperties: { type: string, maxLength: 1000 }
+    receipt:
+      oneOf:
+        - { $ref: 'common.yaml#/FileRef' }
+        - { type: 'null' }
+BudgetPaymentInput:
+  type: object
+  properties:
+    spent: { $ref: 'common.yaml#/Money' }
+    paidOn:
+      oneOf:
+        - { $ref: 'common.yaml#/Date' }
+        - { type: 'null' }
+    note: { type: string, maxLength: 1000 }
+    source: { type: string, maxLength: 120 }
+    custom:
+      type: object
+      additionalProperties: { type: string, maxLength: 1000 }
+    receiptFileId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+BudgetItem:
+  type: object
+  x-entity: true
+  description: An expense line ("Amount" column) under a category.
+  required: [id, categoryId, name, amount, payments, spentTotal]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    categoryId: { $ref: 'common.yaml#/Id' }
+    name: { type: string, maxLength: 200 }
+    amount: { $ref: 'common.yaml#/Money' }
+    position: { type: integer, minimum: 0 }
+    custom:
+      type: object
+      additionalProperties: { type: string, maxLength: 1000 }
+    vendorId:
+      description: Optional link to a vendor.
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+    payments:
+      type: array
+      items: { $ref: '#/BudgetPayment' }
+    spentTotal: { $ref: 'common.yaml#/Money', readOnly: true, description: Sum of payments. }
+BudgetItemInput:
+  type: object
+  properties:
+    name: { type: string, maxLength: 200 }
+    amount: { $ref: 'common.yaml#/Money' }
+    position: { type: integer, minimum: 0 }
+    custom:
+      type: object
+      additionalProperties: { type: string, maxLength: 1000 }
+    vendorId:
+      oneOf:
+        - { $ref: 'common.yaml#/Id' }
+        - { type: 'null' }
+BudgetTotals:
+  type: object
+  readOnly: true
+  description: Server-computed so every variant shows the same numbers.
+  required: [budget, allotted, spent, remaining]
+  properties:
+    budget: { $ref: 'common.yaml#/Money', description: Sum of category budgets (or the category budget). }
+    allotted: { $ref: 'common.yaml#/Money', description: Sum of item amounts. }
+    spent: { $ref: 'common.yaml#/Money', description: Sum of payments. }
+    remaining: { $ref: 'common.yaml#/MoneyDelta', description: budget - allotted; negative when over plan. }
+    overBudget: { type: boolean }
+BudgetCategory:
+  type: object
+  x-entity: true
+  description: A budget line with its own budget, items and subtotal.
+  required: [id, name, budget, items, totals]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    name: { type: string, maxLength: 120 }
+    budget: { $ref: 'common.yaml#/Money' }
+    note: { type: string, maxLength: 1000, description: Note on the category's total row, example: Rounded to ₹63000 }
+    position: { type: integer, minimum: 0 }
+    items:
+      type: array
+      items: { $ref: '#/BudgetItem' }
+    totals: { $ref: '#/BudgetTotals' }
+BudgetCategoryInput:
+  type: object
+  properties:
+    name: { type: string, maxLength: 120 }
+    budget: { $ref: 'common.yaml#/Money' }
+    note: { type: string, maxLength: 1000 }
+    position: { type: integer, minimum: 0 }
+BudgetColumn:
+  type: object
+  x-entity: true
+  description: >-
+    A sheet column. Built-in keys are amount, spent, total, note and source (custom false;
+    can be renamed or hidden, not removed). Custom columns are added, renamed, hidden and removed by
+    the couple; their values live in the custom maps.
+  required: [key, label, visible, custom]
+  properties:
+    key: { type: string, pattern: '^[a-z][a-z0-9_]{0,39}$', example: method }
+    label: { type: string, maxLength: 60, example: Payment method }
+    visible: { type: boolean }
+    custom: { type: boolean, readOnly: true }
+    level:
+      type: string
+      enum: [item, payment]
+      description: Whether a custom column's cells sit on item rows or payment rows.
+    position: { type: integer, minimum: 0 }
+BudgetColumnInput:
+  type: object
+  properties:
+    label: { type: string, maxLength: 60 }
+    visible: { type: boolean }
+    level: { type: string, enum: [item, payment] }
+    position: { type: integer, minimum: 0 }
+Contribution:
+  type: object
+  x-entity: true
+  description: Who funds the wedding. A coordinator with contribution scope sees only their side's row.
+  required: [id, source, amount]
+  properties:
+    id: { $ref: 'common.yaml#/Id' }
+    source: { type: string, enum: [couple, bride_family, groom_family] }
+    amount: { $ref: 'common.yaml#/Money' }
+    note: { type: string, maxLength: 1000 }
+ContributionInput:
+  type: object
+  properties:
+    source: { type: string, enum: [couple, bride_family, groom_family] }
+    amount: { $ref: 'common.yaml#/Money' }
+    note: { type: string, maxLength: 1000 }
+BudgetSheet:
+  type: object
+  description: The whole sheet in one response.
+  required: [categories, columns, contributions, totals]
+  properties:
+    categories:
+      type: array
+      items: { $ref: '#/BudgetCategory' }
+    columns:
+      type: array
+      items: { $ref: '#/BudgetColumn' }
+    contributions:
+      type: array
+      items: { $ref: '#/Contribution' }
+    totals: { $ref: '#/BudgetTotals' }

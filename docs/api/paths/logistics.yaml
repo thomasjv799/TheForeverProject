@@ -1,0 +1,262 @@
+# Paths for logistics. Each key is one path item, referenced from ../openapi.yaml.
+hotels:
+  get:
+    tags: [logistics]
+    operationId: listHotels
+    summary: List hotels
+    x-access-area: logistics
+    responses:
+      '200':
+        description: List hotels.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/guests.yaml#/Hotel' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [logistics]
+    operationId: createHotel
+    summary: Add a hotel
+    x-access-area: logistics
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/HotelInput' }
+    responses:
+      '201':
+        description: Add a hotel.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Hotel' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+hotels-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [logistics]
+    operationId: updateHotel
+    summary: Edit a hotel
+    x-access-area: logistics
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/HotelInput' }
+    responses:
+      '200':
+        description: Edit a hotel.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Hotel' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [logistics]
+    operationId: deleteHotel
+    summary: Delete a hotel
+    x-access-area: logistics
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+pickups:
+  get:
+    tags: [logistics]
+    operationId: listPickups
+    summary: Arrivals board
+    description: 'One entry per guest whose pickup need is set, sorted by arrival.'
+    x-access-area: logistics
+    parameters:
+      - name: date
+        in: query
+        schema: { $ref: '../schemas/common.yaml#/Date' }
+    responses:
+      '200':
+        description: Arrivals board.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/guests.yaml#/Pickup' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+pickup:
+  parameters:
+    - name: guestId
+      in: path
+      required: true
+      schema: { $ref: '../schemas/common.yaml#/Id' }
+  patch:
+    tags: [logistics]
+    operationId: updatePickup
+    summary: Assign a car and driver or update status
+    x-access-area: logistics
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/PickupUpdate' }
+    responses:
+      '200':
+        description: Assign a car and driver or update status.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Pickup' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+tables:
+  get:
+    tags: [seating]
+    operationId: listTables
+    summary: List tables
+    x-access-area: seating
+    parameters:
+      - name: functionId
+        in: query
+        schema: { $ref: '../schemas/common.yaml#/Id' }
+    responses:
+      '200':
+        description: List tables.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../schemas/guests.yaml#/SeatingTable' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+  post:
+    tags: [seating]
+    operationId: createSeatingTable
+    summary: Add a table
+    x-access-area: seating
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/SeatingTableInput' }
+    responses:
+      '201':
+        description: Add a table.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/SeatingTable' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+tables-item:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+  patch:
+    tags: [seating]
+    operationId: updateSeatingTable
+    summary: Edit a table
+    x-access-area: seating
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/SeatingTableInput' }
+    responses:
+      '200':
+        description: Edit a table.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/SeatingTable' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+      '422': { $ref: '../responses.yaml#/Unprocessable' }
+  delete:
+    tags: [seating]
+    operationId: deleteSeatingTable
+    summary: Delete a table
+    x-access-area: seating
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+table-household:
+  parameters:
+    - { $ref: '../parameters.yaml#/id' }
+    - { $ref: '../parameters.yaml#/householdId' }
+  put:
+    tags: [seating]
+    operationId: seatHousehold
+    summary: Seat a household at a table
+    description: Moves the household from any other table. 409 if its headcount would exceed capacity.
+    x-access-area: seating
+    responses:
+      '200':
+        description: Seat a household at a table.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/SeatingTable' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+      '409': { $ref: '../responses.yaml#/Conflict' }
+  delete:
+    tags: [seating]
+    operationId: unseatHousehold
+    summary: Remove a household from a table
+    x-access-area: seating
+    responses:
+      '204': { description: Done. }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+checkin:
+  parameters:
+    - { $ref: '../parameters.yaml#/functionId' }
+  get:
+    tags: [check-in]
+    operationId: getCheckIn
+    summary: Households and live headcount for a function
+    x-access-area: check-in
+    parameters:
+      - name: q
+        in: query
+        schema: { type: string }
+    responses:
+      '200':
+        description: Households and live headcount for a function.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/CheckInState' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '404': { $ref: '../responses.yaml#/NotFound' }
+checkin-household:
+  parameters:
+    - { $ref: '../parameters.yaml#/functionId' }
+    - { $ref: '../parameters.yaml#/householdId' }
+  put:
+    tags: [check-in]
+    operationId: setArrived
+    summary: Mark a household arrived or not
+    x-access-area: check-in
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../schemas/guests.yaml#/CheckInUpdate' }
+    responses:
+      '200':
+        description: Updated live headcount for the function.
+        content:
+          application/json:
+            schema: { $ref: '../schemas/guests.yaml#/Headcount' }
+      '401': { $ref: '../responses.yaml#/Unauthorized' }
+      '403': { $ref: '../responses.yaml#/Forbidden' }
+      '404': { $ref: '../responses.yaml#/NotFound' }

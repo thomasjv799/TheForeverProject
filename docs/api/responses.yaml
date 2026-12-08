@@ -1,0 +1,34 @@
+# Shared error responses. Bodies are RFC 9457 problem details.
+BadRequest:
+  description: The request is malformed.
+  content:
+    application/problem+json:
+      schema: { $ref: 'schemas/common.yaml#/Problem' }
+Unauthorized:
+  description: No valid session. Sign in again.
+  content:
+    application/problem+json:
+      schema: { $ref: 'schemas/common.yaml#/Problem' }
+Forbidden:
+  description: >-
+    Signed in, but this role may not make this change (for example a helper editing the
+    budget). Reading something outside your scope returns 404 instead, so hidden items
+    don't reveal that they exist.
+  content:
+    application/problem+json:
+      schema: { $ref: 'schemas/common.yaml#/Problem' }
+NotFound:
+  description: Not found, or not visible to you (private, hidden from you, or outside your scope).
+  content:
+    application/problem+json:
+      schema: { $ref: 'schemas/common.yaml#/Problem' }
+Conflict:
+  description: The change breaks a rule (table capacity, locked mandatory rule, duplicate key, stale import).
+  content:
+    application/problem+json:
+      schema: { $ref: 'schemas/common.yaml#/Problem' }
+Unprocessable:
+  description: Validation failed; see errors[].
+  content:
+    application/problem+json:
+      schema: { $ref: 'schemas/common.yaml#/Problem' }
