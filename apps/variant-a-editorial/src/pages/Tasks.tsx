@@ -1,0 +1,124 @@
+import { useMemo, useState } from 'react';
+import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { functions, member, members, workspace } from '@mock';
+import type { Task, MemberId } from '@mock';
+import { starterChecklist } from '../data/extra';
+import { useStore } from '../store';
+import { Page, PageHead, Seg, Chip, Drawer, Avatars, Avatar, CheckBox, Vis, Field, Empty, ScrollHeading } from '../components/ui';
+import { TaskRow, MonthCalendar, fnOf, dueLabel } from '../components/shared';
+
+type View = 'list' | 'board' | 'event' | 'calendar';
+const buckets: Task['bucket'][] = ['6+ months', '3-6 months', '1-3 months', 'Final month', 'Wedding week'];
+const cols: { id: Task['status']; label: string }[] = [{ id: 'todo', label: 'To do' }, { id: 'doing', label: 'Doing' }, { id: 'done', label: 'Done' }];
+
+function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const t = useStore(s => s.tasks.find(x => x.id === id));
+  const { patchTask, toggleTask, say } = useStore();
+  const [comment, setComment] = useState(''); const [sub, setSub] = useState('');
+  if (!t) return <Drawer open={false} onClose={onClose} title="">{null}</Drawer>;
+  const f = fnOf(t.functionId);
+  return (
+    <Drawer open onClose={onClose} title={t.title} wide label="Task detail">
+      <div className="hstack"><Chip tone={t.status === 'done' ? 'sage' : t.status === 'doing' ? 'gold' : ''}>{t.status === 'todo' ? 'To do' : t.status === 'doing' ? 'Doing' : 'Done'}</Chip>{f && <Chip tone="plum">{f.name}</Chip>}<Chip>{t.module}</Chip><Vis v={t.visibility} /></div>
+      <p className="mute">{t.description ?? 'No description yet.'}</p>
+      <div className="grid2" style={{ gap: 16 }}>
+        <Field label="Status"><select className="select" value={t.status} onChange={e => patchTask(t.id, { status: e.target.value as Task['status'] })}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
+        <Field label="Due"><input type="date" className="input" value={t.due} onChange={e => patchTask(t.id, { due: e.target.value })} /></Field>
+      </div>
+      <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Owners</span><div className="hstack">{members.map(m => <Chip key={m.id} on={t.owners.includes(m.id)} onClick={() => patchTask(t.id, { owners: t.owners.includes(m.id) ? t.owners.filter(o => o !== m.id) : [...t.owners, m.id] })}>{m.short}</Chip>)}</div></div>
+      <div>
+        <div className="eyebrow">Subtasks · {t.subtasks.filter(s => s.done).length}/{t.subtasks.length}</div>
+        <div className="rows">{t.subtasks.map((s, i) => <div className="row" key={i} style={{ minHeight: 40 }}><CheckBox on={s.done} label={`Subtask ${s.title}`} onChange={() => patchTask(t.id, { subtasks: t.subtasks.map((x, j) => j === i ? { ...x, done: !x.done } : x) })} /><span style={{ textDecoration: s.done ? 'line-through' : 'none' }} className="grow">{s.title}</span></div>)}</div>
+        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (sub.trim()) { patchTask(t.id, { subtasks: [...t.subtasks, { title: sub.trim(), done: false }] }); setSub(''); } }}><input className="input" placeholder="Add a subtask" aria-label="Add a subtask" value={sub} onChange={e => setSub(e.target.value)} /><button className="btn sm" type="submit">Add</button></form>
+      </div>
+      <div>
+        <div className="eyebrow">Comments</div>
+        <div className="rows">{t.comments.map((c, i) => <div className="row" key={i} style={{ alignItems: 'flex-start' }}><Avatar id={c.by} size="sm" /><div className="grow"><div className="small"><b>{member(c.by)?.short}</b> <span className="mute">{c.ago}</span></div><div>{c.text.split(/(@\w+)/g).map((p, k) => p.startsWith('@') ? <span key={k} style={{ color: 'var(--rose)', fontWeight: 500 }}>{p}</span> : p)}</div></div></div>)}{t.comments.length === 0 && <div className="small mute" style={{ padding: '10px 0' }}>No comments yet.</div>}</div>
+        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (comment.trim()) { patchTask(t.id, { comments: [...t.comments, { by: 'aarav', text: comment.trim(), ago: 'now' }] }); setComment(''); say('Comment added'); } }}><input className="input" placeholder="Write a comment, @mention Meera" aria-label="Write a comment" value={comment} onChange={e => setComment(e.target.value)} /><button className="btn sm" type="submit">Post</button></form>
+      </div>
+      <div>
+        <div className="eyebrow">Activity</div>
+        <ul className="small mute" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{[...t.activity, 'Task created'].map((a, i) => <li key={i}>{a}</li>)}</ul>
+      </div>
+      <button className="btn" onClick={() => { toggleTask(t.id); }}>{t.status === 'done' ? 'Reopen task' : 'Mark done'}</button>
+    </Drawer>
+  );
+}
+
+export default function TasksPage() {
+  const { tasks, patchTask, addTask, say } = useStore();
+  const [view, setView] = useState<View>('list');
+  const [owner, setOwner] = useState<MemberId | 'all'>('all');
+  const [fn, setFn] = useState('all'); const [mod, setMod] = useState('all');
+  const [open, setOpen] = useState<string | null>(null);
+  const [newTitle, setNewTitle] = useState('');
+  const [day, setDay] = useState<string>(workspace.today);
+  const modules = useMemo(() => Array.from(new Set(tasks.map(t => t.module))), [tasks]);
+  const list = tasks.filter(t => (owner === 'all' || t.owners.includes(owner)) && (fn === 'all' || t.functionId === fn || (fn === 'none' && !t.functionId)) && (mod === 'all' || t.module === mod));
+  const move = (t: Task, dir: number) => { const i = cols.findIndex(c => c.id === t.status); const n = cols[Math.min(2, Math.max(0, i + dir))]; patchTask(t.id, { status: n.id }); };
+  return (
+    <Page>
+      <PageHead title="Tasks" sub="Everything on the way to 14 Feb, grouped the way you will feel it: months out, final month, wedding week.">
+        <Seg value={view} onChange={setView} label="View" options={[{ id: 'list', label: 'List' }, { id: 'board', label: 'Board' }, { id: 'event', label: 'By event' }, { id: 'calendar', label: 'Calendar' }]} />
+      </PageHead>
+      <div className="hstack" style={{ gap: 8 }} aria-label="Filters">
+        {(['all', 'aarav', 'meera', 'sushma', 'kabir'] as const).map(o => <Chip key={o} on={owner === o} onClick={() => setOwner(o)}>{o === 'all' ? 'Everyone' : member(o)?.short}</Chip>)}
+        <select className="select" style={{ width: 'auto' }} aria-label="Filter by event" value={fn} onChange={e => setFn(e.target.value)}><option value="all">All events</option>{functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}<option value="none">No event</option></select>
+        <select className="select" style={{ width: 'auto' }} aria-label="Filter by module" value={mod} onChange={e => setMod(e.target.value)}><option value="all">All modules</option>{modules.map(m => <option key={m}>{m}</option>)}</select>
+        <span className="spacer" />
+        <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (newTitle.trim()) { addTask({ title: newTitle.trim() }); setNewTitle(''); say('Task added'); } }}><input className="input" style={{ width: 220 }} aria-label="New task title" placeholder="New task" value={newTitle} onChange={e => setNewTitle(e.target.value)} /><button className="btn primary" type="submit"><Plus size={14} /> Add</button></form>
+      </div>
+
+      {view === 'list' && (
+        <div className="stack l">
+          {buckets.map(b => { const bl = list.filter(t => t.bucket === b); return bl.length === 0 ? null : (
+            <section key={b}><div className="section-title"><h2 style={{ fontSize: 20 }}>{b}</h2><span className="small mute">{bl.filter(t => t.status === 'done').length}/{bl.length} done</span></div><div className="rows">{bl.map(t => <TaskRow key={t.id} t={t} onOpen={x => setOpen(x.id)} />)}</div></section>
+          ); })}
+          {list.length === 0 && <Empty title="No tasks match" text="Try a different filter, or add a new task above." />}
+        </div>
+      )}
+
+      {view === 'board' && (
+        <div className="kanban" data-testid="board">
+          {cols.map(c => (
+            <div key={c.id} className="kcol"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{c.label}</b><span className="tiny mute">{list.filter(t => t.status === c.id).length}</span></div>
+              {list.filter(t => t.status === c.id).map(t => (
+                <div key={t.id} className="kcard" onClick={() => setOpen(t.id)}>
+                  <div className="kt" style={{ fontWeight: 500 }}>{t.title}</div>
+                  <div className="hstack" style={{ justifyContent: 'space-between', marginTop: 6 }}><span className="tiny mute">{fnOf(t.functionId)?.name ?? t.module} · {dueLabel(t.due)}</span><Avatars ids={t.owners} /></div>
+                  <div className="hstack" style={{ marginTop: 6 }}><button className="btn sm ghost" aria-label="Move left" disabled={c.id === 'todo'} onClick={e => { e.stopPropagation(); move(t, -1); }}><ChevronLeft size={13} /></button><button className="btn sm ghost" aria-label="Move right" disabled={c.id === 'done'} onClick={e => { e.stopPropagation(); move(t, 1); }}><ChevronRight size={13} /></button></div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {view === 'event' && (
+        <div className="stack l">
+          {[...functions, { id: 'none', name: 'Not linked to an event', color: 'var(--faint)' } as never].map((f: { id: string; name: string; color: string }) => { const fl = list.filter(t => (f.id === 'none' ? !t.functionId : t.functionId === f.id)); return fl.length === 0 ? null : (
+            <section key={f.id}><div className="section-title"><h2 style={{ fontSize: 20 }}><span className="dotc" style={{ background: f.color, marginRight: 8 }} />{f.name}</h2><span className="small mute">{fl.length} tasks</span></div><div className="rows">{fl.map(t => <TaskRow key={t.id} t={t} onOpen={x => setOpen(x.id)} />)}</div></section>
+          ); })}
+        </div>
+      )}
+
+      {view === 'calendar' && (
+        <div className="split">
+          <MonthCalendar selected={day} onSelect={setDay} events={list.map(t => ({ id: t.id, title: t.title, date: t.due, who: t.owners }))} />
+          <div><div className="eyebrow">Due {day}</div><div className="rows" style={{ marginTop: 6 }}>{list.filter(t => t.due === day).map(t => <TaskRow key={t.id} t={t} onOpen={x => setOpen(x.id)} />)}{list.filter(t => t.due === day).length === 0 && <div className="mute" style={{ padding: 16 }}>No tasks due.</div>}</div></div>
+        </div>
+      )}
+
+      <section>
+        <ScrollHeading title="Starter checklist" />
+        <p className="mute small" style={{ marginBottom: 8 }}>Suggested tasks by how far out you are. Add a bucket to your plan in one click.</p>
+        <div className="grid3" style={{ gap: 24 }}>
+          {starterChecklist.map(b => (
+            <div key={b.bucket} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{b.bucket}</b><button className="btn sm" onClick={() => { b.items.forEach(i => addTask({ title: i, bucket: b.bucket as Task['bucket'], due: '2027-01-20' })); say(`${b.items.length} tasks added`); }}>Add to plan</button></div>{b.items.map(i => <div key={i} className="small mute">· {i}</div>)}</div>
+          ))}
+        </div>
+      </section>
+      <TaskDetail id={open} onClose={() => setOpen(null)} />
+    </Page>
+  );
+}

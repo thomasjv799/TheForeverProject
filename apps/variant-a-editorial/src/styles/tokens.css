@@ -1,0 +1,61 @@
+/* Single tokens file: light + dark themes. Everything else reads these variables. */
+:root, [data-theme='light'] {
+  --bg: #FBF8F3;
+  --surface: #FFFFFF;
+  --surface-2: #F6F1E9;
+  --ink: #1F1D1A;
+  --mute: #6E675F;
+  --faint: #A39B90;
+  --line: #E7E0D5;
+  --line-strong: #D5CCBE;
+  --soft: #F1EBE1;
+  --rose: #B5584A;
+  --rose-soft: #F4E3DF;
+  --sage: #7A8B6F;
+  --sage-soft: #E6EBE1;
+  --gold: #C9A15B;
+  --gold-soft: #F6ECD6;
+  --aarav: #2F6F73;
+  --meera: #7B4B7A;
+  --plum-soft: #EFE2EE;
+  --teal-soft: #DDEBEB;
+  --my-tint: #F2F6F5;
+  --danger: #A8402F;
+  --ok: #3F8F5A;
+  --overlay: rgba(31, 29, 26, .38);
+  --shadow-pop: 0 12px 40px rgba(31, 29, 26, .14);
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sidebar-w: 248px;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --bg: #171513;
+  --surface: #1F1C19;
+  --surface-2: #26221E;
+  --ink: #F3EEE6;
+  --mute: #A89F93;
+  --faint: #6F675D;
+  --line: #34302B;
+  --line-strong: #463F38;
+  --soft: #2A2622;
+  --rose: #D17B6C;
+  --rose-soft: #3A2622;
+  --sage: #98AA8C;
+  --sage-soft: #29302A;
+  --gold: #D9B873;
+  --gold-soft: #3A3122;
+  --aarav: #5FB0B4;
+  --meera: #B887B7;
+  --plum-soft: #35283A;
+  --teal-soft: #1F3335;
+  --my-tint: #161C1C;
+  --danger: #E08C7C;
+  --ok: #6FBF88;
+  --overlay: rgba(0, 0, 0, .55);
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}
+@media (max-width: 1023px) { :root { --sidebar-w: 72px; } }
+@media (max-width: 640px) { :root { --sidebar-w: 0px; } }

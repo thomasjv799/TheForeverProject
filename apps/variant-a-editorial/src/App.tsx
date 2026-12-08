@@ -1,0 +1,53 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import Layout from './components/Layout';
+import Dashboard from './pages/Dashboard';
+import { EventsPage, EventDetail, Programme } from './pages/Events';
+import TasksPage from './pages/Tasks';
+import BudgetPage from './pages/Budget';
+import GuestsPage from './pages/Guests';
+import LogisticsPage, { CheckIn } from './pages/Logistics';
+import VendorsPage, { VendorDetail } from './pages/Vendors';
+import DocumentsPage from './pages/Documents';
+import ChallengePage, { ChallengeSetup } from './pages/Challenge';
+import { Grooming, Goals, Journal } from './pages/MySpace';
+import { Shopping, Inspiration, Journey, Honeymoon, Decisions } from './pages/OurSpace';
+import MembersPage, { Assistant, LifeAfter } from './pages/Members';
+import Onboarding from './pages/Onboarding';
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/onboarding" element={<Onboarding />} />
+      <Route element={<Layout />}>
+        <Route index element={<Dashboard />} />
+        <Route path="events" element={<EventsPage />} />
+        <Route path="events/:id" element={<EventDetail />} />
+        <Route path="events/:id/programme" element={<Programme />} />
+        <Route path="tasks" element={<TasksPage />} />
+        <Route path="budget" element={<BudgetPage />} />
+        <Route path="guests" element={<GuestsPage />} />
+        <Route path="logistics" element={<LogisticsPage />} />
+        <Route path="checkin" element={<CheckIn />} />
+        <Route path="vendors" element={<VendorsPage />} />
+        <Route path="vendors/:id" element={<VendorDetail />} />
+        <Route path="documents" element={<DocumentsPage />} />
+        <Route path="vault" element={<DocumentsPage vault />} />
+        <Route path="challenge" element={<ChallengePage />} />
+        <Route path="challenge/setup" element={<ChallengeSetup />} />
+        <Route path="grooming" element={<Grooming />} />
+        <Route path="goals" element={<Goals />} />
+        <Route path="journal" element={<Journal />} />
+        <Route path="shopping" element={<Shopping />} />
+        <Route path="inspiration" element={<Inspiration />} />
+        <Route path="journey" element={<Journey />} />
+        <Route path="honeymoon" element={<Honeymoon />} />
+        <Route path="decisions" element={<Decisions />} />
+        <Route path="assistant" element={<Assistant />} />
+        <Route path="members" element={<MembersPage />} />
+        <Route path="settings" element={<MembersPage />} />
+        <Route path="after" element={<LifeAfter />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}

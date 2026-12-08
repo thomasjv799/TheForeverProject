@@ -1,0 +1,138 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Printer, ArrowLeft, Plus } from 'lucide-react';
+import { functions, runSheets, guests as _g, member, inr, fmtDate, daysUntil, workspace, insights } from '@mock';
+import { runSheetsExtra } from '../data/extra';
+import { useStore } from '../store';
+import { Page, PageHead, Bar, Chip, Tabs, Avatar, Empty, SectionTitle, ScrollHeading } from '../components/ui';
+import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, fnOf } from '../components/shared';
+
+export const sheetFor = (id: string) => runSheets[id] ?? runSheetsExtra[id] ?? [];
+const statusTone = { confirmed: 'sage', draft: 'gold', pending: '' } as const;
+
+export function EventsPage() {
+  const nav = useNavigate();
+  const events = useStore(s => s.events);
+  const [sel, setSel] = useState<string>('2026-12-12');
+  const [editing, setEditing] = useState<string | null>(null);
+  const dayEv = events.filter(e => e.date === sel);
+  return (
+    <Page>
+      <PageHead title="Events & functions" sub="From the Roka in March to the Reception on 15 Feb. Click a function for its run-sheet, guests, tasks and vendors.">
+        <button className="btn primary" onClick={() => setEditing('new')}><Plus size={14} /> Add event</button>
+      </PageHead>
+      <section>
+        <div className="timeline-h" data-testid="timeline">
+          {functions.map(f => (
+            <div key={f.id} className="tl-item" style={{ ['--c' as string]: f.color }} role="link" tabIndex={0} onClick={() => nav(`/events/${f.id}`)} onKeyDown={e => e.key === 'Enter' && nav(`/events/${f.id}`)}>
+              <div className="eyebrow">{f.status === 'done' ? 'Done' : `in ${daysUntil(f.date)} days`}</div>
+              <div className="display" style={{ fontSize: 28 }}>{f.name}</div>
+              <div className="small mute">{fmtDate(f.date)} · {f.time}</div>
+              <div className="small mute trunc">{f.venue}</div>
+              <div className="hstack" style={{ justifyContent: 'space-between' }}><span className="swatches">{f.swatches.map(s => <i key={s} style={{ background: s }} />)}</span><span className="small mute">{f.confirmed}/{f.invited} guests</span></div>
+              <Bar pct={f.readiness} tone={f.readiness > 70 ? 'sage' : f.readiness < 35 ? '' : 'gold'} />
+              <div className="tiny mute">{f.readiness}% ready · {f.dressCode}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="split">
+        <div>
+          <ScrollHeading title="Calendar" />
+          <MonthCalendar events={events} selected={sel} onSelect={d => { setSel(d); setEditing(null); }} start="2027-02" min="2026-12" max="2027-02" />
+        </div>
+        <div>
+          <ScrollHeading title={dateHuman(sel).replace(/^\w+day, /, '')} />
+          {editing === 'new' && <EventEditor event={newEvent(sel)} onClose={() => setEditing(null)} />}
+          <div className="rows">
+            {dayEv.length === 0 && editing !== 'new' && <Empty title="A quiet day" text="No events on this date yet." action={<button className="btn sm" onClick={() => setEditing('new')}>Add one</button>} />}
+            {dayEv.map(e => editing === e.id ? <EventEditor key={e.id} event={e} onClose={() => setEditing(null)} /> : <button key={e.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%' }} onClick={() => e.functionId ? nav(`/events/${e.functionId}`) : setEditing(e.id)}><div className="grow"><b>{e.title}</b><div className="small mute">{[e.time, e.place].filter(Boolean).join(' · ')}</div></div></button>)}
+          </div>
+        </div>
+      </section>
+      <section>
+        <ScrollHeading title="Needs attention" />
+        {insights.filter(i => i.scope === 'events').map((i, k) => <div key={k} className="insight"><Chip tone={i.severity === 'warn' ? 'rose' : 'sage'}>{i.severity === 'warn' ? 'Attention' : 'Info'}</Chip><span>{i.text}</span></div>)}
+      </section>
+    </Page>
+  );
+}
+
+export function EventDetail() {
+  const { id = 'sangeet' } = useParams();
+  const f = fnOf(id);
+  const guests = useStore(s => s.guests); const tasks = useStore(s => s.tasks); const vendors = useStore(s => s.vendors);
+  const [tab, setTab] = useState<'run' | 'guests' | 'tasks' | 'vendors' | 'budget'>('run');
+  if (!f) return <Page><Empty title="Function not found" text="That function does not exist." action={<Link className="btn" to="/events">Back to events</Link>} /></Page>;
+  const sheet = sheetFor(f.id);
+  const rs = (v: string) => guests.filter(g => g.rsvp[f.id] === v);
+  const ft = tasks.filter(t => t.functionId === f.id);
+  const fv = vendors.filter(v => v.functions.includes(f.id) && v.status !== 'rejected');
+  return (
+    <Page>
+      <div className="stack">
+        <Link to="/events" className="small mute"><ArrowLeft size={13} style={{ verticalAlign: -2 }} /> All events</Link>
+        <PageHead eyebrow={<span style={{ color: f.color }}>{f.status === 'done' ? 'Completed' : `in ${daysUntil(f.date)} days`}</span>} title={f.name} sub={`${fmtDate(f.date)} · ${f.time} · ${f.venue} · Dress code: ${f.dressCode}`}>
+          <span className="swatches">{f.swatches.map(s => <i key={s} style={{ background: s, width: 24, height: 24 }} />)}</span>
+          {sheet.length > 0 && <Link to={`/events/${f.id}/programme`} className="btn primary" data-testid="print-programme"><Printer size={14} /> Print programme</Link>}
+        </PageHead>
+      </div>
+      <div className="grid4" style={{ gap: 24 }}>
+        <div className="stat"><b>{f.readiness}%</b><span>ready</span></div>
+        <div className="stat"><b>{f.confirmed}/{f.invited}</b><span>guests confirmed</span></div>
+        <div className="stat"><b>{ft.filter(t => t.status !== 'done').length}</b><span>open tasks</span></div>
+        <div className="stat"><b>{fv.length}</b><span>vendors</span></div>
+      </div>
+      <Tabs value={tab} onChange={setTab} options={[{ id: 'run', label: 'Run-sheet' }, { id: 'guests', label: 'Guests' }, { id: 'tasks', label: 'Tasks' }, { id: 'vendors', label: 'Vendors' }, { id: 'budget', label: 'Budget' }]} />
+      {tab === 'run' && (sheet.length ? (
+        <div className="scroll-x"><table className="table" data-testid="runsheet"><thead><tr><th>Time</th><th>Segment</th><th>Notes</th><th>Owner</th><th>Status</th></tr></thead><tbody>
+          {sheet.map(r => <tr key={r.time + r.segment}><td className="num" style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{r.time}</td><td>{r.segment}</td><td className="mute">{r.note}</td><td>{member(r.owner) ? <span className="hstack" style={{ gap: 6 }}><Avatar id={r.owner} size="sm" />{member(r.owner)?.short}</span> : r.owner}</td><td><Chip tone={statusTone[r.status]}>{r.status}</Chip></td></tr>)}
+        </tbody></table></div>
+      ) : <Empty title="No run-sheet yet" text="Add the first time slot to start the running order." />)}
+      {tab === 'guests' && (
+        <div className="grid4">
+          {(['yes', 'maybe', 'pending', 'no'] as const).map(v => <div key={v} className="stat"><b>{rs(v).length}</b><span>{v === 'yes' ? 'Yes' : v === 'no' ? 'No' : v === 'maybe' ? 'Maybe' : 'Pending'} (sample list)</span><div className="rows" style={{ marginTop: 8 }}>{rs(v).slice(0, 4).map(g => <div key={g.id} className="row small" style={{ minHeight: 34 }}>{g.name}</div>)}</div></div>)}
+        </div>
+      )}
+      {tab === 'tasks' && (ft.length ? <div className="rows">{ft.map(t => <TaskRow key={t.id} t={t} />)}</div> : <Empty title="No tasks linked" text="Tasks linked to this function will appear here." />)}
+      {tab === 'vendors' && (fv.length ? <div className="rows">{fv.map(v => <Link key={v.id} className="row click" to={`/vendors/${v.id}`}><div className="grow"><b>{v.name}</b><div className="small mute">{v.category} · {v.nextStep}</div></div><Chip tone={v.status === 'booked' ? 'sage' : 'gold'}>{v.status}</Chip><span className="num">{v.quote ? inr(v.quote) : '·'}</span></Link>)}</div> : <Empty title="No vendors yet" text="Link a booked vendor to this function." />)}
+      {tab === 'budget' && (
+        <div className="stack">
+          {fv.filter(v => v.quote).map(v => <div className="row" key={v.id}><span className="grow">{v.name}</span><span className="mute small">{v.category}</span><span className="num">{inr(v.quote!)}</span><span className="num sage">{inr(v.paid ?? 0)} paid</span></div>)}
+          {fv.filter(v => v.quote).length === 0 && <Empty title="Nothing budgeted" text="Vendor quotes for this function will total here." />}
+          <div className="small mute">Totals are across each vendor's full engagement, not split per function.</div>
+        </div>
+      )}
+    </Page>
+  );
+}
+
+export function Programme() {
+  const { id = 'sangeet' } = useParams();
+  const f = fnOf(id); const nav = useNavigate();
+  if (!f) return null;
+  const sheet = sheetFor(f.id);
+  return (
+    <div className="page">
+      <div className="hstack no-print" style={{ justifyContent: 'space-between' }}>
+        <button className="btn" onClick={() => nav(`/events/${f.id}`)}><ArrowLeft size={14} /> Back to {f.name}</button>
+        <button className="btn primary" onClick={() => window.print()}><Printer size={14} /> Print / save as PDF</button>
+      </div>
+      <article className="programme" data-testid="programme" aria-label={`${f.name} programme`}>
+        <div style={{ letterSpacing: '.3em', fontSize: 12, textTransform: 'uppercase', color: '#8A6A2E' }}>The wedding of</div>
+        <div className="mandala-rule" style={{ margin: '18px 0' }}>✦</div>
+        <h1 style={{ fontWeight: 400, fontSize: 52, lineHeight: 1.05, margin: 0 }}>Aarav &amp; Meera</h1>
+        <div style={{ fontSize: 30, marginTop: 28, color: f.color }}>{f.name}</div>
+        <div style={{ fontFamily: 'var(--font-ui)', fontSize: 13, color: '#6E675F', marginTop: 8 }}>{dateHuman(f.date)} · {f.time}<br />{f.venue}</div>
+        <div className="mandala-rule" style={{ margin: '34px 0 14px' }}>Programme</div>
+        <div style={{ textAlign: 'left' }}>
+          {sheet.map(r => <div key={r.time + r.segment} className="p-row"><span style={{ fontWeight: 600, fontSize: 13 }}>{r.time}</span><div><b>{r.segment}</b><div style={{ fontSize: 12.5, color: '#6E675F' }}>{r.note}</div></div></div>)}
+        </div>
+        <div style={{ marginTop: 36, fontSize: 14 }}>Dress code · {f.dressCode}</div>
+        <div className="swatches" style={{ justifyContent: 'center', marginTop: 10 }}>{f.swatches.map(s => <i key={s} style={{ background: s, width: 22, height: 22 }} />)}</div>
+        <div className="mandala-rule" style={{ margin: '30px 0 10px' }}>✦</div>
+        <div style={{ fontSize: 13, color: '#6E675F', fontFamily: 'var(--font-ui)' }}>With love and gratitude · Everything before forever.</div>
+      </article>
+    </div>
+  );
+}

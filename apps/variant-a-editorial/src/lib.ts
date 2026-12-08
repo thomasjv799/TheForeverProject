@@ -1,0 +1,24 @@
+import { workspace, calendar, urgency as urg, functions, daysUntil } from '@mock';
+import type { BudgetCategory, CalendarEvent } from '@mock';
+
+export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const parseISO = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const monthGrid = (year: number, month: number) => {
+  const first = new Date(year, month, 1);
+  const start = new Date(year, month, 1 - ((first.getDay() + 6) % 7)); // Monday first
+  return Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+};
+export const monthLabel = (year: number, month: number) => new Date(year, month, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+export const eventTone = (e: CalendarEvent) => e.functionId ? 'fn' : urg(e.date);
+export const toneColor: Record<string, string> = { now: 'var(--rose)', soon: 'var(--gold)', later: 'var(--sage)', fn: 'var(--meera)', past: 'var(--faint)' };
+export const daysToWedding = () => daysUntil(workspace.weddingDate);
+export const nextFunction = () => functions.filter(f => f.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
+
+export const catTotals = (c: BudgetCategory) => {
+  const allotted = c.items.reduce((s, i) => s + i.amount, 0);
+  const spent = c.items.reduce((s, i) => s + i.payments.reduce((a, p) => a + p.spent, 0), 0);
+  const flag = c.items.length === 0 ? 'No items yet' : allotted > c.budget ? 'Over-allotted' : allotted === c.budget ? 'Fully allotted' : '';
+  return { allotted, spent, left: c.budget - spent, flag };
+};
+export const parseMoney = (s: string) => Number(s.replace(/[^0-9.-]/g, '')) || 0;
+export { calendar };

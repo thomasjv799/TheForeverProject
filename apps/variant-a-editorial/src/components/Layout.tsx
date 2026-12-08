@@ -1,0 +1,233 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Flower2 } from 'lucide-react';
+import { workspace, members, notifications, guests as _g, ai, member, inr } from '@mock';
+import type { MemberId } from '@mock';
+import { useStore, uid } from '../store';
+import { ourNav, myNav, footNav, isMySpace, titleFor } from './nav';
+import { Avatar, Avatars, Drawer, Modal, Field, EASE, Chip, Skel } from './ui';
+import { daysToWedding } from '../lib';
+
+function Sidebar({ my }: { my: boolean }) {
+  const items = my ? myNav : ourNav;
+  const nav = useNavigate();
+  const openAI = useStore(s => s.set);
+  return (
+    <aside className="sidebar" aria-label="Sidebar">
+      <Link to="/" className="brand" aria-label="The Forever Project">
+        <span className="brand-mark"><Flower2 size={16} /></span>
+        <span className="brand-text"><div className="brand-name">The Forever Project</div><div className="brand-tag">Aarav &amp; Meera</div></span>
+      </Link>
+      <div className="switcher" role="tablist" aria-label="Space">
+        <NavLink to="/" role="tab" aria-selected={!my} className={!my ? 'on' : ''} data-testid="space-our"><span className="lbl">Our space</span></NavLink>
+        <NavLink to="/challenge" role="tab" aria-selected={my} className={my ? 'on' : ''} data-testid="space-my"><span className="lbl">My space</span></NavLink>
+      </div>
+      <nav className="nav" aria-label={my ? 'My space' : 'Our space'}>
+        <div className="eyebrow nav-group">{my ? 'My space · private to you' : 'Our space · shared'}</div>
+        {items.map(n => (
+          <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'on' : '')} title={n.label}>
+            <n.icon size={17} /><span className="nav-label">{n.label}</span>
+          </NavLink>
+        ))}
+      </nav>
+      <div className="nav-foot">
+        <nav className="nav" aria-label="More">
+          {footNav.map(n => n.to === '/assistant'
+            ? <a key={n.to} href="#assistant" onClick={e => { e.preventDefault(); openAI({ aiOpen: true }); }} title={n.label}><n.icon size={17} /><span className="nav-label">{n.label}</span></a>
+            : <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'on' : '')} title={n.label}><n.icon size={17} /><span className="nav-label">{n.label}</span></NavLink>)}
+        </nav>
+        <div className="hstack txt" style={{ padding: '4px 8px' }}><Avatars ids={['aarav', 'meera', 'sushma', 'kabir']} /><span className="small mute txt">4 members</span></div>
+        <button type="button" className="btn ghost sm txt" onClick={() => nav('/onboarding')} style={{ justifyContent: 'flex-start' }}>Replay onboarding</button>
+      </div>
+    </aside>
+  );
+}
+
+function Notifications() {
+  const notifs = useStore(s => s.notifs);
+  const set = useStore(s => s.set);
+  const [open, setOpen] = useState(false);
+  const unread = notifs.filter(n => !n.read).length;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!open) return; const f = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }; document.addEventListener('mousedown', f); return () => document.removeEventListener('mousedown', f); }, [open]);
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button type="button" className="icon-btn" aria-label="Notifications" onClick={() => setOpen(o => !o)}><Bell size={16} />{unread > 0 && <span className="dot" />}</button>
+      {open && (
+        <div className="popover" style={{ right: 0, top: 'calc(100% + 6px)', width: 320 }}>
+          <div className="hstack" style={{ justifyContent: 'space-between', padding: '6px 8px' }}><b>Notifications</b><button className="btn ghost sm" onClick={() => set({ notifs: notifs.map(n => ({ ...n, read: true })) })}>Mark all read</button></div>
+          {notifs.map(n => <div key={n.id} className="row" style={{ alignItems: 'flex-start', padding: '10px 8px' }}><Avatar id={n.by} size="sm" /><div className="grow"><div className="small">{member(n.by)?.short} {n.text}</div><div className="tiny mute">{n.ago}</div></div>{!n.read && <span className="dotc" style={{ background: 'var(--rose)', marginTop: 6 }} />}</div>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QuickAdd({ children }: { children?: never }) {
+  void children;
+  const open = useStore(s => s.quickOpen);
+  const set = useStore(s => s.set);
+  const [menu, setMenu] = useState(false);
+  return (
+    <div style={{ position: 'relative' }}>
+      <button type="button" className="btn primary" data-pop-trigger onClick={() => setMenu(m => !m)} aria-haspopup="menu" aria-label="Quick add"><Plus size={15} /><span className="hide-m">Add</span></button>
+      {menu && !open && (
+        <div className="popover" role="menu" style={{ right: 0, top: 'calc(100% + 6px)' }}>
+          {['Task', 'Expense', 'Guest', 'Note', 'Memory'].map(k => <button key={k} role="menuitem" className="menu-item" onClick={() => { setMenu(false); useStore.setState({ quickOpen: true }); sessionStorage.setItem('quickKind', k); window.dispatchEvent(new Event('quickkind')); }}>{k}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function QuickModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { addTask, categories, say } = useStore();
+  const [kind, setKind] = useState(sessionStorage.getItem('quickKind') ?? 'Task');
+  useEffect(() => { const f = () => setKind(sessionStorage.getItem('quickKind') ?? 'Task'); window.addEventListener('quickkind', f); return () => window.removeEventListener('quickkind', f); }, []);
+  const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState('2026-12-20');
+  const save = () => {
+    if (kind === 'Task') addTask({ title: title || 'Untitled task', due });
+    else if (kind === 'Expense') {
+      useStore.setState(s => ({ categories: s.categories.map(c => c.id === cat ? { ...c, items: [...c.items, { id: uid('i'), name: title || 'New expense', amount: Number(amount) || 0, payments: [] }] } : c) }));
+    } else if (kind === 'Guest') {
+      useStore.setState(s => ({ guests: [...s.guests, { id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: 'Jaipur', tags: [], diet: 'Veg', outOfTown: false, phone: '', rsvp: { haldi: 'pending', mehendi: 'pending', sangeet: 'pending', wedding: 'pending', reception: 'pending' } }] }));
+    }
+    say(`${kind} added`); setTitle(''); setAmount(''); onClose();
+  };
+  return (
+    <Modal open={open} onClose={onClose} title={`Quick add · ${kind}`} foot={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Add {kind.toLowerCase()}</button></>}>
+      <div className="seg" role="tablist">{['Task', 'Expense', 'Guest', 'Note', 'Memory'].map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
+      <Field label={kind === 'Note' || kind === 'Memory' ? 'Write it down' : 'Title'}><input className="input" autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={kind === 'Guest' ? 'Guest name' : kind === 'Expense' ? 'What was it for?' : 'e.g. Confirm tent colours'} /></Field>
+      {kind === 'Task' && <Field label="Due"><input className="input" type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>}
+      {kind === 'Expense' && <div className="grid2" style={{ gap: 12 }}><Field label="Amount (₹)"><input className="input" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} /></Field><Field label="Category"><select className="select" value={cat} onChange={e => setCat(e.target.value)}>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>}
+    </Modal>
+  );
+}
+
+function SearchPalette() {
+  const open = useStore(s => s.searchOpen); const set = useStore(s => s.set);
+  const tasks = useStore(s => s.tasks); const guests = useStore(s => s.guests); const vendors = useStore(s => s.vendors); const events = useStore(s => s.events);
+  const [q, setQ] = useState(''); const nav = useNavigate();
+  const index = useMemo(() => [
+    ...[...ourNav, ...myNav].map(n => ({ k: 'Module', t: n.label, to: n.to })),
+    ...tasks.map(t => ({ k: 'Task', t: t.title, to: '/tasks' })),
+    ...guests.map(g => ({ k: 'Guest', t: g.name, to: '/guests' })),
+    ...vendors.map(v => ({ k: 'Vendor', t: `${v.name} · ${v.category}`, to: `/vendors/${v.id}` })),
+    ...events.map(e => ({ k: 'Event', t: e.title, to: '/events' })),
+  ], [tasks, guests, vendors, events]);
+  const hits = (q ? index.filter(i => i.t.toLowerCase().includes(q.toLowerCase())) : index.filter(i => i.k === 'Module')).slice(0, 8);
+  const close = () => { set({ searchOpen: false }); setQ(''); };
+  return (
+    <Modal open={open} onClose={close} title="Search">
+      <input className="input" autoFocus placeholder="Search modules, guests, tasks, vendors, events" aria-label="Search everything" value={q} onChange={e => setQ(e.target.value)} />
+      <div className="rows">{hits.map((h, i) => <button key={i} className="menu-item" onClick={() => { close(); nav(h.to); }}><Chip>{h.k}</Chip><span>{h.t}</span></button>)}{hits.length === 0 && <div className="mute small">Nothing found.</div>}</div>
+    </Modal>
+  );
+}
+
+export function AIPanel() {
+  const open = useStore(s => s.aiOpen); const set = useStore(s => s.set); const addTask = useStore(s => s.addTask); const say = useStore(s => s.say);
+  const [thread, setThread] = useState<{ p: string; a: (typeof ai)[number] | null }[]>([]);
+  const [text, setText] = useState(''); const [created, setCreated] = useState<Record<number, boolean>>({}); const [draft, setDraft] = useState<Record<number, string>>({}); const [editing, setEditing] = useState<number | null>(null);
+  const ask = (p: string) => {
+    const hit = ai.find(a => a.prompt === p) ?? ai.find(a => p.toLowerCase().includes('sangeet')) ?? ai[1];
+    setThread(t => [...t, { p, a: null }]);
+    setTimeout(() => setThread(t => t.map((m, i) => i === t.length - 1 && m.a === null ? { ...m, a: hit } : m)), 700);
+    setText('');
+  };
+  return (
+    <Drawer open={open} onClose={() => set({ aiOpen: false })} title="AI planning assistant" wide label="AI assistant"
+      foot={<form style={{ display: 'flex', gap: 8, width: '100%' }} onSubmit={e => { e.preventDefault(); if (text.trim()) ask(text); }}><input className="input" aria-label="Ask the assistant" placeholder="Ask about your plan" value={text} onChange={e => setText(e.target.value)} /><button className="btn primary" type="submit" aria-label="Send"><Send size={14} /></button></form>}>
+      <div className="small mute">Reads Our space only. Private items and journal entries are never sent to the assistant.</div>
+      <div className="hstack">{ai.map(a => <Chip key={a.prompt} onClick={() => ask(a.prompt)} tone="solid">{a.prompt}</Chip>)}</div>
+      {thread.length === 0 && <div className="mute">Pick a prompt or ask your own question. I can summarise what is left, draft messages and create tasks.</div>}
+      {thread.map((m, i) => (
+        <div className="chat-msg" key={i}>
+          <div className="chat-user">{m.p}</div>
+          {m.a === null ? <div className="stack s"><Skel w="90%" /><Skel w="70%" /><Skel w="40%" /></div> : (
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="stack">
+              <p>{m.a.answer}</p>
+              {m.a.tasks && (
+                <div className="stack s" style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+                  <div className="eyebrow">Suggested tasks</div>
+                  {m.a.tasks.map(t => <div key={t.title} className="row" style={{ minHeight: 40 }}><Avatar id={t.owner} size="sm" /><span className="grow">{t.title}</span><span className="small mute">{t.due}</span></div>)}
+                  <button className="btn primary" disabled={created[i]} onClick={() => { m.a!.tasks!.forEach(t => addTask({ title: t.title, owners: [t.owner], due: t.due, functionId: 'sangeet' })); setCreated(c => ({ ...c, [i]: true })); say('3 tasks created'); }}>{created[i] ? <><Check size={14} /> Tasks created</> : 'Create these tasks'}</button>
+                </div>
+              )}
+              {m.a.draft && (
+                <div className="stack s" style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+                  <div className="eyebrow">Draft to {m.a.draft.to} · {m.a.draft.channel}</div>
+                  {editing === i ? <textarea className="textarea" value={draft[i] ?? m.a.draft.body} onChange={e => setDraft(d => ({ ...d, [i]: e.target.value }))} /> : <p style={{ background: 'var(--soft)', padding: 12, borderRadius: 12 }}>{draft[i] ?? m.a.draft.body}</p>}
+                  <div className="hstack"><button className="btn sm" onClick={() => { navigator.clipboard?.writeText(draft[i] ?? m.a!.draft!.body).catch(() => undefined); say('Copied'); }}><Copy size={13} /> Copy</button><button className="btn sm" onClick={() => setEditing(editing === i ? null : i)}><Pencil size={13} /> {editing === i ? 'Done' : 'Edit'}</button></div>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </div>
+      ))}
+    </Drawer>
+  );
+}
+
+function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const nav = useNavigate();
+  const all = [...ourNav, ...myNav, ...footNav.filter(f => f.to !== '/assistant')];
+  return (
+    <Drawer open={open} onClose={onClose} title="More">
+      <div className="rows">{all.map(n => <button key={n.to} className="menu-item" onClick={() => { onClose(); nav(n.to); }}><n.icon size={17} />{n.label}</button>)}
+        <button className="menu-item" onClick={() => { onClose(); useStore.setState({ aiOpen: true }); }}><Wand2 size={17} />AI assistant</button></div>
+    </Drawer>
+  );
+}
+
+export default function Layout() {
+  const loc = useLocation();
+  const my = isMySpace(loc.pathname);
+  const theme = useStore(s => s.theme); const setS = useStore(s => s.set);
+  const toast = useStore(s => s.toast);
+  const quickOpen = useStore(s => s.quickOpen);
+  const reduce = useReducedMotion();
+  const [more, setMore] = useState(false);
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => { document.body.dataset.space = my ? 'my' : 'our'; }, [my]);
+  useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+  useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setS({ searchOpen: true }); } }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [setS]);
+  return (
+    <div className="app">
+      <Sidebar my={my} />
+      <div className="main">
+        <header className="topbar" role="banner">
+          <span className="crumb">{titleFor(loc.pathname)}</span>
+          {my && <Chip tone="plum">My space · private</Chip>}
+          <button type="button" className="search" onClick={() => setS({ searchOpen: true })} aria-label="Open search" style={{ cursor: 'text', textAlign: 'left' }}><Search size={15} /><span className="grow">Search</span><span className="kbd"><Command size={10} style={{ verticalAlign: -1 }} /> K</span></button>
+          <span className="spacer" />
+          <span className="small mute hide-m" title="Wedding countdown">{daysToWedding()} days to go</span>
+          <QuickAdd />
+          <button type="button" className="icon-btn hide-m" aria-label="Open AI assistant" onClick={() => setS({ aiOpen: true })}><Wand2 size={16} /></button>
+          <button type="button" className="icon-btn" aria-label="Toggle theme" onClick={() => setS({ theme: theme === 'dark' ? 'light' : 'dark' })}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
+          <Notifications />
+          <span className="hide-m"><Avatars ids={['aarav', 'meera']} /></span>
+        </header>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={loc.pathname} initial={{ opacity: 0, x: reduce ? 0 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduce ? 0 : -14 }} transition={{ duration: reduce ? 0 : 0.2, ease: EASE }}>
+            <Outlet />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+      <nav className="tabbar" aria-label="Primary">
+        <NavLink to="/" end className={({ isActive }) => (isActive ? 'on' : '')}><Home size={20} />Home</NavLink>
+        <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'on' : '')}><ListChecks size={20} />Tasks</NavLink>
+        <NavLink to="/challenge" className={({ isActive }) => (isActive ? 'on' : '')}><Flame size={20} />Challenge</NavLink>
+        <NavLink to="/events" className={({ isActive }) => (isActive ? 'on' : '')}><CalendarDays size={20} />Events</NavLink>
+        <button type="button" onClick={() => setMore(true)} aria-label="More"><Menu size={20} />More</button>
+      </nav>
+      <button type="button" className="fab" aria-label="Floating quick add" onClick={() => { sessionStorage.setItem('quickKind', 'Task'); window.dispatchEvent(new Event('quickkind')); setS({ quickOpen: true }); }}><Plus size={22} /></button>
+      <MoreSheet open={more} onClose={() => setMore(false)} />
+      <AIPanel />
+      <SearchPalette />
+      <QuickModal open={quickOpen} onClose={() => setS({ quickOpen: false })} />
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </div>
+  );
+}
