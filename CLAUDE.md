@@ -4,7 +4,7 @@ Context for continuing The Forever Project in Claude Code.
 
 - What it is: a wedding-planning workspace for one couple, split into **Our space** (shared) and **My space** (private per partner). Read `docs/original-spec.md` for the full product and UI spec, and `docs/PLAN.md` for status, design tokens, feedback already applied and the backlog.
 - Architecture: one shared API (`docs/API.md`), several UI variants on top of it. Variants may look and move differently but must use only the API's data; add any new data to `docs/API.md` first.
-- Current phase: UI design. Variants live in `design/variant-a-editorial/` and `design/variant-b-fluid/` (Claude Design source, one `*.dc.html` per screen) and on the live canvas linked in the README. No app code yet.
+- Current phase: UI design. Variants live in `design/variant-a-editorial/`, `design/variant-b-fluid/` and `design/variant-c-claude-design/` (a full clickable prototype; its README lists the UX worth carrying over). All three are Claude Design source (`*.dc.html`); A and B are also on the live canvas linked in the README. No app code yet.
 - When designing new screens in Variant A, match what's there: Playfair Display for display text (no italics), Inter for UI, palette and urgency colours from `docs/PLAN.md`, flat rows with hairline dividers over boxed cards, INR lakh formatting.
 - Variant B follows Apple's fluid-interface rules: system font, translucent materials, grouped lists, springs, interruptible gestures, reduced-motion and reduced-transparency fallbacks.
 - Never show one partner's private details to the other; show status only (rings, "4/5 done").

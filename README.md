@@ -27,9 +27,10 @@ docs/
 design/
   variant-a-editorial/        Variant A: Playfair + Inter, editorial look, all screens
   variant-b-fluid/            Variant B: Apple-style fluid UI, springs and materials, in progress
+  variant-c-claude-design/    Variant C: a full clickable prototype (open The_Forever_Project.html)
 ```
 
-Each variant folder holds its own `canvas.json` (artboard layout) and a README.
+Each variant folder has a README; A and B also hold a `canvas.json` (artboard layout).
 
 ### About the `*.dc.html` files
 

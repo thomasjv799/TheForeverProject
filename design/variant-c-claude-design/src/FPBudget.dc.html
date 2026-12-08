@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:20px;max-width:1240px;margin:0 auto">
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap">
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Budget &amp; expenses</h1><div style="font-size:13.5px;color:var(--ink2);margin-top:6px">Updated by Meera 1 h ago</div></div></sc-if>
+  <button onClick="{{ openAdd }}" style="display:flex;align-items:center;gap:8px;padding:9px 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-size:13.5px;font-weight:500;cursor:pointer;min-height:40px"><i class="icon-plus" style="font-size:15px"></i>Add expense</button>
+</div>
+
+<div style="display:grid;grid-template-columns:{{ topCols }};gap:16px">
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:24px;display:flex;flex-direction:column;gap:18px">
+    <div style="display:flex;flex-wrap:wrap;gap:28px">
+      <div><div style="font-size:12px;color:var(--ink3)">Total budget</div><div style="font-family:'Cormorant Garamond',serif;font-size:40px;line-height:1.05">₹38,00,000</div></div>
+      <div><div style="font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:2px;background:var(--gold)"></span>Committed</div><div style="font-family:'Cormorant Garamond',serif;font-size:30px;line-height:1.2">₹27,40,000</div></div>
+      <div><div style="font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:2px;background:var(--sage)"></span>Paid</div><div style="font-family:'Cormorant Garamond',serif;font-size:30px;line-height:1.2">₹14,10,000</div></div>
+    </div>
+    <div>
+      <div style="display:flex;height:18px;border-radius:8px;overflow:hidden;background:var(--sunk);border:1px solid var(--line)"><div style="width:37.1%;background:var(--sage)"></div><div style="width:35%;background:var(--gold);opacity:.8"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink3);margin-top:6px"><span>37% paid</span><span>72% committed</span><span>₹10,60,000 uncommitted</span></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:var(--rose-t);font-size:13px"><i class="icon-triangle-alert" style="font-size:14px;color:var(--rose)"></i>Photography is ₹80,000 over plan after the Studio Lumière quote.</div>
+  </div>
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:24px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Contributions</span><span title="Family coordinators see only their side" style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink3)"><i class="icon-eye" style="font-size:12px"></i>Sides see own share</span></div>
+    <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+      <div style="position:relative;width:120px;height:120px;flex:none"><svg viewBox="0 0 100 100" style="width:120px;height:120px;transform:rotate(-90deg)"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--rose)" stroke-width="12" stroke-dasharray="118 133.3"></circle><circle cx="50" cy="50" r="40" fill="none" stroke="var(--meera)" stroke-width="12" stroke-dasharray="78.4 172.9" stroke-dashoffset="-120"></circle><circle cx="50" cy="50" r="40" fill="none" stroke="var(--aarav)" stroke-width="12" stroke-dasharray="51 200.3" stroke-dashoffset="-200.3"></circle></svg><div style="position:absolute;inset:0;display:grid;place-items:center;font-family:'Cormorant Garamond',serif;font-size:22px">₹38L</div></div>
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;font-size:13px;min-width:140px">
+        <div style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:3px;background:var(--rose)"></span><span style="flex:1">Couple</span><b style="font-weight:500">₹18L</b></div>
+        <div style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:3px;background:var(--meera)"></span><span style="flex:1">Bride's family</span><b style="font-weight:500">₹12L</b></div>
+        <div style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:3px;background:var(--aarav)"></span><span style="flex:1">Groom's family</span><b style="font-weight:500">₹8L</b></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:{{ midCols }};gap:16px;align-items:start">
+<div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden;min-width:0">
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap">
+    <span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">{{ tableTitle }}</span>
+    <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--sunk)"><sc-for list="{{ groupBy }}" as="g" hint-placeholder-count="2"><button onClick="{{ g.go }}" style="border:0;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;background:{{ g.bg }};color:{{ g.color }}">{{ g.l }}</button></sc-for></div>
+  </div>
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}">
+    <div style="display:grid;grid-template-columns:minmax(0,1.4fr) repeat(4,minmax(0,1fr));padding:9px 20px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);border-bottom:1px solid var(--line)"><span>Category</span><span style="text-align:right">Planned</span><span style="text-align:right">Committed</span><span style="text-align:right">Paid</span><span style="text-align:right">Balance</span></div>
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="9">
+      <div style="display:grid;grid-template-columns:minmax(0,1.4fr) repeat(4,minmax(0,1fr));padding:11px 20px;font-size:13.5px;border-bottom:1px solid var(--line);align-items:center;font-variant-numeric:tabular-nums;background:{{ r.bg }}">
+        <span style="display:flex;align-items:center;gap:10px"><span style="width:8px;height:8px;border-radius:50%;background:{{ r.c }}"></span>{{ r.n }}<sc-if value="{{ r.over }}"><span style="font-size:10.5px;color:var(--rose);border:1px solid var(--rose);border-radius:999px;padding:0 6px">Over</span></sc-if></span>
+        <span style="text-align:right">{{ r.p }}</span><span style="text-align:right">{{ r.cm }}</span><span style="text-align:right;color:var(--ink2)">{{ r.pd }}</span><span style="text-align:right;color:{{ r.balC }}">{{ r.bal }}</span>
+      </div>
+    </sc-for>
+    <div style="display:grid;grid-template-columns:minmax(0,1.4fr) repeat(4,minmax(0,1fr));padding:12px 20px;font-size:13.5px;font-weight:500;font-variant-numeric:tabular-nums"><span>Total</span><span style="text-align:right">₹38,00,000</span><span style="text-align:right">₹27,40,000</span><span style="text-align:right">₹14,10,000</span><span style="text-align:right">₹10,60,000</span></div>
+  </sc-if>
+  <sc-if value="{{ mobile }}">
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="9">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px;background:{{ r.bg }}">
+        <div style="display:flex;align-items:center;gap:8px;font-size:14px"><span style="width:8px;height:8px;border-radius:50%;background:{{ r.c }}"></span><span style="flex:1">{{ r.n }}</span><span style="font-size:12.5px;color:{{ r.balC }}">{{ r.bal }} left</span></div>
+        <div style="display:flex;height:6px;border-radius:4px;overflow:hidden;background:var(--sunk)"><div style="width:{{ r.paidW }};background:var(--sage)"></div><div style="width:{{ r.comW }};background:var(--gold);opacity:.8"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink3)"><span>Paid {{ r.pd }}</span><span>of {{ r.p }}</span></div>
+      </div>
+    </sc-for>
+  </sc-if>
+</div>
+
+<div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:4px">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Upcoming payments</span><span style="font-size:12px;color:var(--rose)">{{ dueTotal }}</span></div>
+  <sc-for list="{{ payments }}" as="p" hint-placeholder-count="4">
+    <div style="display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line);opacity:{{ p.op }}">
+      <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:500">{{ p.v }}</div><div style="font-size:12px;color:var(--ink3);margin-top:2px">{{ p.i }} · {{ p.d }}</div></div>
+      <div style="text-align:right"><div style="font-size:13.5px;font-variant-numeric:tabular-nums">{{ p.a }}</div><button onClick="{{ p.pay }}" style="margin-top:4px;border:1px solid {{ p.border }};background:{{ p.bg }};color:{{ p.color }};border-radius:7px;padding:3px 9px;font-size:11.5px;cursor:pointer">{{ p.label }}</button></div>
+    </div>
+  </sc-for>
+</div>
+</div>
+
+<sc-if value="{{ add }}">
+  <div onClick="{{ closeAdd }}" style="position:absolute;inset:0;background:rgba(23,21,19,.32);z-index:50"></div>
+  <div style="{{ sheetStyle }}">
+    <sc-if value="{{ mobile }}"><div style="width:38px;height:4px;border-radius:4px;background:var(--line2);margin:0 auto 6px"></div></sc-if>
+    <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:500">Add expense</span><button onClick="{{ closeAdd }}" style="border:0;background:transparent;cursor:pointer;padding:6px"><i class="icon-x" style="font-size:18px"></i></button></div>
+    <div style="display:flex;align-items:baseline;gap:6px;border-bottom:1px solid var(--line2);padding-bottom:8px"><span style="font-family:'Cormorant Garamond',serif;font-size:34px;color:var(--ink3)">₹</span><input value="45,000" style="flex:1;border:0;outline:none;background:transparent;font-family:'Cormorant Garamond',serif;font-size:40px;min-width:0"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <sc-for list="{{ fields }}" as="f" hint-placeholder-count="4"><label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--ink3)">{{ f.l }}<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;font-size:13.5px;color:var(--ink);background:var(--bg)">{{ f.v }}<i class="icon-chevron-down" style="font-size:14px;color:var(--ink3)"></i></div></label></sc-for>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--ink3)">Source<div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ sources }}" as="x" hint-placeholder-count="3"><button onClick="{{ x.go }}" style="border:1px solid {{ x.border }};background:{{ x.bg }};color:{{ x.color }};border-radius:999px;padding:7px 12px;font-size:12.5px;cursor:pointer">{{ x.l }}</button></sc-for></div></div>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--ink3)">Method<div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ methods }}" as="x" hint-placeholder-count="4"><button onClick="{{ x.go }}" style="border:1px solid {{ x.border }};background:{{ x.bg }};color:{{ x.color }};border-radius:999px;padding:7px 12px;font-size:12.5px;cursor:pointer">{{ x.l }}</button></sc-for></div></div>
+    <div style="border:1px dashed var(--line2);border-radius:12px;padding:16px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink2)"><i class="icon-upload" style="font-size:18px;color:var(--ink3)"></i>Upload receipt (photo or PDF)</div>
+    <button onClick="{{ save }}" style="padding:13px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);font-size:14.5px;font-weight:500;cursor:pointer">Save expense</button>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const fmt = n => '₹' + Math.abs(n).toLocaleString('en-IN');
+const CAT = [['Venue',900000,900000,700000,'#B5584A'],['Catering',800000,720000,300000,'#C9A15B'],['Decor',500000,410000,150000,'#6E8B4E'],['Outfits',450000,210000,110000,'#7B4B7A'],['Jewellery',400000,0,0,'#D4A12A'],['Photography',300000,380000,100000,'#3F5FA0'],['Gifts',150000,40000,20000,'#A0715A'],['Travel',200000,50000,20000,'#2F6F73'],['Other',100000,30000,10000,'#8C8478']];
+const EVT = [['Roka',50000,50000,50000,'#C9A15B'],['Mehendi',300000,200000,100000,'#6E8B4E'],['Sangeet',650000,490000,210000,'#3F5FA0'],['Haldi',150000,90000,40000,'#D4A12A'],['Wedding',1600000,1320000,760000,'#B5584A'],['Reception',700000,440000,150000,'#2C4A6B'],['Not event-specific',350000,150000,100000,'#8C8478']];
+const PAY = [['Studio Lumière','Instalment 2 of 3',120000,'15 Dec'],['Sabyasachi','Lehenga balance',45000,'15 Dec'],['Petal & Thread','Décor 2 of 4',80000,'20 Dec'],['Suvarna Mahal','Catering advance',75000,'2 Jan']];
+class Component extends DCLogic {
+  state = { by:'cat', paid:{}, add:false, src:'Couple', method:'UPI' };
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile;
+    const toast = m=>this.props.toast&&this.props.toast(m);
+    const sv = on=>({bg:on?'var(--surface)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    const chip = on=>({border:on?'var(--ink)':'var(--line2)',bg:on?'var(--ink)':'transparent',color:on?'var(--bg)':'var(--ink)'});
+    const src = s.by==='cat'?CAT:EVT;
+    const remaining = PAY.filter((_,i)=>!s.paid[i]).reduce((a,p)=>a+p[2],0);
+    return {
+      mobile, desktop:!mobile,
+      topCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1.6fr) minmax(0,1fr)', midCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1.7fr) minmax(0,1fr)',
+      tableTitle: s.by==='cat'?'By category':'By event',
+      groupBy: [['cat','Category'],['evt','Event']].map(([id,l])=>({l,go:()=>this.setState({by:id}),...sv(s.by===id)})),
+      rows: src.map(([n,p,cm,pd,c])=>{ const bal=p-cm, over=bal<0; return {n,c,over,p:fmt(p),cm:fmt(cm),pd:fmt(pd),bal:(over?'−':'')+fmt(bal),balC:over?'var(--rose)':'var(--ink)',bg:over?'var(--rose-t)':'transparent',paidW:Math.min(100,pd/p*100)+'%',comW:Math.max(0,Math.min(100,(cm-pd)/p*100))+'%'}; }),
+      dueTotal: fmt(remaining)+' in 30 days',
+      payments: PAY.map(([v,i,a,d],idx)=>{ const p=!!s.paid[idx]; return {v,i,a:fmt(a),d:'due '+d,op:p?.55:1,label:p?'Paid ✓':'Mark paid',border:p?'var(--sage)':'var(--line2)',bg:p?'var(--sage-t)':'transparent',color:p?'var(--sage)':'var(--ink)',pay:()=>{ this.setState(x=>({paid:{...x.paid,[idx]:!p}})); if(!p) toast(fmt(a)+' paid to '+v); }}; }),
+      add: s.add, openAdd: ()=>this.setState({add:true}), closeAdd: ()=>this.setState({add:false}),
+      save: ()=>{ this.setState({add:false}); toast('₹45,000 added to Outfits'); },
+      sheetStyle: mobile ? {position:'absolute',left:0,right:0,bottom:0,zIndex:51,background:'var(--surface)',borderRadius:'22px 22px 0 0',padding:'8px 20px 30px',maxHeight:'88%',overflow:'auto',display:'flex',flexDirection:'column',gap:14,animation:'fpUp .22s ease'} : {position:'absolute',top:0,right:0,bottom:0,width:440,zIndex:51,background:'var(--surface)',borderLeft:'1px solid var(--line)',boxShadow:'var(--shadow)',padding:'24px 26px',overflow:'auto',display:'flex',flexDirection:'column',gap:16,animation:'fpUp .2s ease'},
+      fields: [['Category','Outfits'],['Event','Wedding'],['Vendor','Sabyasachi'],['Paid by','Meera']].map(([l,v])=>({l,v})),
+      sources: ['Couple',"Bride's family","Groom's family"].map(l=>({l,go:()=>this.setState({src:l}),...chip(s.src===l)})),
+      methods: ['UPI','Card','Bank transfer','Cash'].map(l=>({l,go:()=>this.setState({method:l}),...chip(s.method===l)}))
+    };
+  }
+}
+</script>
+</body>
+</html>

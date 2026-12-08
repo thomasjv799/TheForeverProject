@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:20px;max-width:1240px;margin:0 auto">
+<sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:16px">
+    <div style="font-size:13px;color:var(--ink3)">Saturday, 7 December 2026 · Good evening, Aarav</div>
+    <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--surface)">
+      <sc-for list="{{ layouts }}" as="l" hint-placeholder-count="3">
+        <button onClick="{{ l.go }}" style="border:0;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;background:{{ l.bg }};color:{{ l.color }}">{{ l.label }}</button>
+      </sc-for>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
+    <sc-for list="{{ skeletons }}" as="k" hint-placeholder-count="6">
+      <div style="height:{{ k.h }};grid-column:{{ k.span }};border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:12px">
+        <div style="width:40%;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--sunk) 0,var(--line) 50%,var(--sunk) 100%);background-size:800px 100%;animation:fpShimmer 1.2s linear infinite"></div>
+        <div style="width:75%;height:28px;border-radius:8px;background:linear-gradient(90deg,var(--sunk) 0,var(--line) 50%,var(--sunk) 100%);background-size:800px 100%;animation:fpShimmer 1.2s linear infinite"></div>
+        <div style="width:60%;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--sunk) 0,var(--line) 50%,var(--sunk) 100%);background-size:800px 100%;animation:fpShimmer 1.2s linear infinite"></div>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+
+<sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
+<div style="{{ gridStyle }}">
+
+  <section style="grid-area:hero;min-width:0">
+    <sc-if value="{{ v.editorial }}" hint-placeholder-val="{{ true }}">
+      <div style="position:relative;border:1px solid var(--line);border-radius:20px;background:var(--surface);padding:{{ heroPad }};display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px;overflow:hidden">
+        <svg viewBox="0 0 200 200" style="position:absolute;right:-60px;top:-60px;width:300px;height:300px;opacity:.09;color:var(--gold)" fill="none" stroke="currentColor" stroke-width=".8"><circle cx="100" cy="100" r="30"></circle><circle cx="100" cy="100" r="55"></circle><circle cx="100" cy="100" r="80"></circle><path d="M100 20 Q115 60 100 100 Q85 60 100 20Z M180 100 Q140 115 100 100 Q140 85 180 100Z M100 180 Q85 140 100 100 Q115 140 100 180Z M20 100 Q60 85 100 100 Q60 115 20 100Z M157 43 Q130 80 100 100 Q120 70 157 43Z M157 157 Q120 130 100 100 Q130 120 157 157Z M43 157 Q70 120 100 100 Q80 130 43 157Z M43 43 Q80 70 100 100 Q70 80 43 43Z"></path></svg>
+        <div style="position:relative">
+          <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">The countdown</div>
+          <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-top:6px">
+            <span style="font-family:'Cormorant Garamond',serif;font-size:{{ bigNum }};font-weight:400;line-height:.85;letter-spacing:-.02em;font-variant-numeric:lining-nums">69</span>
+            <span style="font-family:'Cormorant Garamond',serif;font-style:italic;font-size:{{ bigSub }};line-height:1;color:var(--ink2)">days to forever</span>
+          </div>
+        </div>
+        <div style="position:relative;display:flex;flex-direction:column;gap:10px;min-width:220px">
+          <div style="display:flex;align-items:center;gap:10px;font-size:14px"><i class="icon-heart" style="font-size:15px;color:var(--rose)"></i><span><b style="font-weight:500">Wedding</b> · Sunday 14 Feb 2027 · Jaipur</span></div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:14px"><span style="width:10px;height:10px;border-radius:50%;background:#6E8B4E;margin:0 2px"></span><span><b style="font-weight:500">Mehendi in 65 days</b> · 10 Feb 2027</span></div>
+          <div style="height:1px;background:repeating-linear-gradient(90deg,var(--gold) 0 2px,transparent 2px 8px);opacity:.7;margin-top:4px"></div>
+        </div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ v.command }}">
+      <div style="height:100%;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between;gap:14px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink3)"><span>Countdown</span><span>14 Feb 2027</span></div>
+        <div><span style="font-family:'Cormorant Garamond',serif;font-size:72px;line-height:.8">69</span><span style="font-family:'Cormorant Garamond',serif;font-style:italic;font-size:22px;color:var(--ink2);margin-left:8px">days to forever</span></div>
+        <div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--ink2)"><div style="display:flex;justify-content:space-between"><span>Mehendi</span><span>65 days · 10 Feb</span></div><div style="height:4px;border-radius:4px;background:var(--sunk);overflow:hidden"><div style="width:76%;height:100%;background:var(--rose)"></div></div><div style="font-size:11.5px;color:var(--ink3)">76% of engagement to wedding elapsed</div></div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ v.couple }}">
+      <div style="border:1px solid var(--line);border-radius:20px;background:var(--surface);display:grid;grid-template-columns:{{ coupleCols }};overflow:hidden">
+        <div style="padding:24px;display:flex;flex-direction:column;gap:12px;border-right:1px solid var(--line);background:linear-gradient(180deg,var(--aarav-t),transparent 70%)">
+          <div style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:50%;background:var(--aarav);color:#fff;display:grid;place-items:center;font-size:14px">A</span><div><div style="font-weight:500">Aarav</div><div style="font-size:12px;color:var(--ink3)">You</div></div></div>
+          <div style="font-size:13px;color:var(--ink2);display:flex;flex-direction:column;gap:6px"><span>9 open tasks · 1 overdue</span><span>Challenge today 4/5</span><span>Next: Sherwani trial, 10 Dec</span></div>
+        </div>
+        <div style="padding:28px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px">
+          <div style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">Together in</div>
+          <div style="font-family:'Cormorant Garamond',serif;font-size:96px;line-height:.85">69</div>
+          <div style="font-family:'Cormorant Garamond',serif;font-style:italic;font-size:24px;color:var(--ink2)">days to forever</div>
+          <div style="font-size:12.5px;color:var(--ink3);margin-top:6px">14 Feb 2027 · Jaipur · Mehendi in 65 days</div>
+        </div>
+        <div style="padding:24px;display:flex;flex-direction:column;gap:12px;border-left:1px solid var(--line);background:linear-gradient(180deg,var(--meera-t),transparent 70%)">
+          <div style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:50%;background:var(--meera);color:#fff;display:grid;place-items:center;font-size:14px">M</span><div><div style="font-weight:500">Meera</div><div style="font-size:12px;color:var(--ink3)">Active now</div></div></div>
+          <div style="font-size:13px;color:var(--ink2);display:flex;flex-direction:column;gap:6px"><span>14 open tasks · 1 overdue</span><span>Challenge today 5/5</span><span>Next: Lehenga fitting, 15 Dec</span></div>
+        </div>
+      </div>
+    </sc-if>
+  </section>
+
+  <section style="grid-area:quick;min-width:0">
+    <div style="display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:8px 8px 8px 14px;flex-wrap:wrap">
+      <i class="icon-plus" style="font-size:16px;color:var(--ink3)"></i>
+      <input value="{{ qa }}" onChange="{{ setQa }}" onKeyDown="{{ qaKey }}" placeholder="Quick add: “Pay florist ₹40,000 Friday”" style="flex:1;min-width:160px;border:0;outline:none;background:transparent;font-size:14px;min-height:32px">
+      <div style="display:flex;gap:4px;flex-wrap:wrap">
+        <sc-for list="{{ qaTypes }}" as="t" hint-placeholder-count="5">
+          <button onClick="{{ t.go }}" style="border:1px solid {{ t.border }};background:{{ t.bg }};color:{{ t.color }};border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer">{{ t.label }}</button>
+        </sc-for>
+      </div>
+    </div>
+  </section>
+
+  <section style="grid-area:ring;min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Readiness</span><span style="font-size:12px;color:var(--ink3)">+6% this week</span></div>
+    <div style="display:flex;align-items:center;gap:20px">
+      <div style="position:relative;width:112px;height:112px;flex:none">
+        <svg viewBox="0 0 120 120" style="width:112px;height:112px;transform:rotate(-90deg)"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--sunk)" stroke-width="8"></circle><circle cx="60" cy="60" r="52" fill="none" stroke="var(--rose)" stroke-width="8" stroke-linecap="round" stroke-dasharray="137 327"></circle></svg>
+        <div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center"><div><div style="font-family:'Cormorant Garamond',serif;font-size:36px;line-height:1">42%</div><div style="font-size:10.5px;color:var(--ink3)">overall</div></div></div>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;min-width:0">
+        <sc-for list="{{ modules }}" as="m" hint-placeholder-count="4">
+          <div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>{{ m.n }}</span><span style="color:var(--ink3);font-variant-numeric:tabular-nums">{{ m.p }}%</span></div><div style="height:5px;border-radius:5px;background:var(--sunk);overflow:hidden"><div style="width:{{ m.w }};height:100%;border-radius:5px;background:{{ m.c }}"></div></div></div>
+        </sc-for>
+      </div>
+    </div>
+  </section>
+
+  <section style="grid-area:week;min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">This week</span><button onClick="{{ goTasks }}" style="border:0;background:transparent;font-size:12.5px;color:var(--ink2);cursor:pointer;display:flex;align-items:center;gap:4px">All tasks<i class="icon-arrow-right" style="font-size:13px"></i></button></div>
+    <sc-if value="{{ mobile }}">
+      <div style="display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--sunk)">
+        <sc-for list="{{ weekTabs }}" as="t" hint-placeholder-count="3"><button onClick="{{ t.go }}" style="flex:1;border:0;border-radius:7px;padding:8px 4px;font-size:12.5px;cursor:pointer;background:{{ t.bg }};color:{{ t.color }}">{{ t.label }}</button></sc-for>
+      </div>
+    </sc-if>
+    <div style="display:grid;grid-template-columns:{{ weekCols }};gap:18px">
+      <sc-for list="{{ weekShown }}" as="col" hint-placeholder-count="3">
+        <div style="min-width:0;display:flex;flex-direction:column;gap:2px">
+          <sc-if value="{{ desktop }}"><div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2);padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:4px"><span style="width:18px;height:18px;border-radius:50%;background:{{ col.c }};color:#fff;font-size:9.5px;display:grid;place-items:center">{{ col.i }}</span>{{ col.label }}<span style="margin-left:auto;color:var(--ink3)">{{ col.left }}</span></div></sc-if>
+          <sc-for list="{{ col.tasks }}" as="t" hint-placeholder-count="3">
+            <button onClick="{{ t.toggle }}" style="display:flex;align-items:flex-start;gap:10px;padding:8px 4px;border:0;background:transparent;text-align:left;cursor:pointer;border-radius:8px;min-height:44px" style-hover="background:var(--sunk)">
+              <span style="width:17px;height:17px;flex:none;margin-top:1px;border-radius:5px;border:1.5px solid {{ t.box }};background:{{ t.fill }};display:grid;place-items:center;color:#fff;transition:all .18s"><sc-if value="{{ t.done }}"><i class="icon-check" style="font-size:11px;animation:fpPop .25s ease"></i></sc-if></span>
+              <span style="flex:1;min-width:0"><span style="display:block;font-size:13.5px;line-height:1.35;text-decoration:{{ t.strike }};color:{{ t.ink }}">{{ t.t }}</span><span style="display:flex;gap:6px;align-items:center;margin-top:4px;font-size:11.5px;color:{{ t.dueColor }}"><span style="width:7px;height:7px;border-radius:50%;background:{{ t.ev }}"></span>{{ t.due }}</span></span>
+            </button>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+  <section style="grid-area:upcoming;min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:12px">
+    <span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Upcoming</span>
+    <sc-for list="{{ upcoming }}" as="u" hint-placeholder-count="3">
+      <div style="display:flex;gap:14px;align-items:center;padding:6px 0">
+        <div style="width:48px;flex:none;text-align:center;border:1px solid var(--line);border-radius:10px;padding:5px 0"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--rose)">{{ u.dow }}</div><div style="font-family:'Cormorant Garamond',serif;font-size:22px;line-height:1">{{ u.d }}</div><div style="font-size:10px;color:var(--ink3)">Dec</div></div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:500">{{ u.t }}</div><div style="font-size:12px;color:var(--ink3);margin-top:2px">{{ u.m }}</div></div>
+        <span style="width:22px;height:22px;border-radius:50%;background:{{ u.c }};color:#fff;font-size:9.5px;display:grid;place-items:center;flex:none">{{ u.o }}</span>
+      </div>
+    </sc-for>
+  </section>
+
+  <section style="grid-area:budget;min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Budget</span><button onClick="{{ goBudget }}" style="border:0;background:transparent;cursor:pointer;color:var(--ink3)"><i class="icon-arrow-up-right" style="font-size:15px"></i></button></div>
+    <div><div style="font-size:12px;color:var(--ink3)">Total budget</div><div style="font-family:'Cormorant Garamond',serif;font-size:34px;line-height:1.1;font-variant-numeric:lining-nums">₹38,00,000</div></div>
+    <div style="display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--sunk)"><div style="width:37%;background:var(--sage)"></div><div style="width:35%;background:var(--gold);opacity:.75"></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px">
+      <div><div style="display:flex;align-items:center;gap:6px;color:var(--ink3)"><span style="width:8px;height:8px;border-radius:2px;background:var(--sage)"></span>Paid</div><div style="font-size:14px;font-weight:500;margin-top:2px">₹14,10,000</div></div>
+      <div><div style="display:flex;align-items:center;gap:6px;color:var(--ink3)"><span style="width:8px;height:8px;border-radius:2px;background:var(--gold)"></span>Committed</div><div style="font-size:14px;font-weight:500;margin-top:2px">₹27,40,000</div></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;background:var(--rose-t);color:var(--rose);font-size:12.5px"><i class="icon-calendar-clock" style="font-size:14px"></i><span style="color:var(--ink)">₹3,20,000 due in next 30 days</span></div>
+  </section>
+
+  <section style="grid-area:guests;min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Guests</span><button onClick="{{ goGuests }}" style="border:0;background:transparent;cursor:pointer;color:var(--ink3)"><i class="icon-arrow-up-right" style="font-size:15px"></i></button></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+      <div><div style="font-family:'Cormorant Garamond',serif;font-size:30px;line-height:1">412</div><div style="font-size:11.5px;color:var(--ink3)">invited</div></div>
+      <div><div style="font-family:'Cormorant Garamond',serif;font-size:30px;line-height:1;color:var(--sage)">268</div><div style="font-size:11.5px;color:var(--ink3)">confirmed</div></div>
+      <div><div style="font-family:'Cormorant Garamond',serif;font-size:30px;line-height:1;color:var(--gold)">96</div><div style="font-size:11.5px;color:var(--ink3)">pending</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:7px">
+      <sc-for list="{{ fnBars }}" as="f" hint-placeholder-count="5">
+        <div style="display:grid;grid-template-columns:70px 1fr 56px;align-items:center;gap:8px;font-size:12px"><span style="color:var(--ink2)">{{ f.n }}</span><div style="height:6px;border-radius:6px;background:var(--sunk);overflow:hidden"><div style="width:{{ f.w }};height:100%;background:{{ f.c }};border-radius:6px"></div></div><span style="text-align:right;color:var(--ink3);font-variant-numeric:tabular-nums">{{ f.v }}</span></div>
+      </sc-for>
+    </div>
+  </section>
+
+  <section style="grid-area:challenge;min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Forever Challenge</span><span title="Shared summary: partner sees progress only" style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--ink2);border:1px solid var(--line);border-radius:999px;padding:2px 8px"><i class="icon-eye" style="font-size:11px"></i>Summary</span></div>
+    <div style="display:flex;align-items:baseline;gap:8px"><span style="font-family:'Cormorant Garamond',serif;font-size:30px;line-height:1">Day 17</span><span style="color:var(--ink3);font-size:13px">of 75 · ends 3 Feb</span></div>
+    <div style="display:flex;gap:14px;align-items:center">
+      <sc-for list="{{ partners }}" as="p" hint-placeholder-count="2">
+        <div style="display:flex;align-items:center;gap:10px;flex:1">
+          <div style="position:relative;width:52px;height:52px"><svg viewBox="0 0 52 52" style="width:52px;height:52px;transform:rotate(-90deg)"><circle cx="26" cy="26" r="22" fill="none" stroke="var(--sunk)" stroke-width="4"></circle><circle cx="26" cy="26" r="22" fill="none" stroke="{{ p.c }}" stroke-width="4" stroke-linecap="round" stroke-dasharray="{{ p.dash }}"></circle></svg><span style="position:absolute;inset:0;display:grid;place-items:center;font-size:12px;font-weight:500">{{ p.v }}</span></div>
+          <div><div style="font-size:13px;font-weight:500">{{ p.n }}</div><div style="font-size:11.5px;color:var(--ink3)">{{ p.s }}</div></div>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;padding-top:12px;border-top:1px solid var(--line);font-size:13px"><i class="icon-flame" style="font-size:16px;color:var(--rose)"></i><span><b style="font-weight:500">14-day</b> joint streak</span><button onClick="{{ goChallenge }}" style="margin-left:auto;border:1px solid var(--line2);background:transparent;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer">Check in</button></div>
+  </section>
+
+  <section style="grid-area:activity;min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:4px">
+    <span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500;margin-bottom:8px">Activity</span>
+    <sc-for list="{{ activity }}" as="a" hint-placeholder-count="4">
+      <div style="display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.45">
+        <span style="width:26px;height:26px;flex:none;border-radius:50%;background:{{ a.c }};color:#fff;font-size:10px;display:grid;place-items:center">{{ a.i }}</span>
+        <div style="flex:1;min-width:0"><div>{{ a.t }}</div><div style="font-size:11.5px;color:var(--ink3);margin-top:2px">{{ a.w }}</div></div>
+      </div>
+    </sc-for>
+  </section>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const EV = {haldi:'#D4A12A',mehendi:'#6E8B4E',sangeet:'#3F5FA0',wedding:'#B5584A',reception:'#2C4A6B',roka:'#C9A15B'};
+const TASKS = {
+  mine:[['Call pandit to fix muhurat','Overdue · 5 Dec',EV.wedding,true],['Shortlist sherwani at Raghavendra','Thu 10 Dec',EV.wedding],['Pay decorator advance','Fri 11 Dec',EV.sangeet],['Finalise caterer menu','Sat 12 Dec',EV.reception]],
+  meera:[['Book Sangeet choreographer','Overdue · 6 Dec',EV.sangeet,true],['Finalise mehendi artist','Wed 9 Dec',EV.mehendi],['Lehenga fitting','Tue 15 Dec',EV.wedding]],
+  shared:[['Approve invite design','Overdue · 4 Dec',EV.wedding,true],['Caterer tasting','Sat 12 Dec',EV.reception],['Seating draft for Wedding','Sun 13 Dec',EV.wedding]]
+};
+const AREAS = {
+  editorial:{cols:'minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr)',areas:'"hero hero hero" "quick quick quick" "week week ring" "upcoming budget guests" "challenge activity activity"'},
+  command:{cols:'repeat(4,minmax(0,1fr))',areas:'"hero ring budget guests" "quick quick quick quick" "week week week upcoming" "challenge activity activity activity"'},
+  couple:{cols:'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)',areas:'"hero hero hero" "week week week" "challenge ring upcoming" "budget guests activity" "quick quick quick"'}
+};
+class Component extends DCLogic {
+  state = { variant:null, loading: !window.__fpDashLoaded, done:{}, tab:'mine', qa:'', qaType:'Task' };
+  componentDidMount(){ if (this.state.loading){ this._t = setTimeout(()=>{ window.__fpDashLoaded = true; this.setState({loading:false}); }, 1100); } }
+  componentWillUnmount(){ clearTimeout(this._t); }
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile, desktop = !mobile;
+    const variant = s.variant || this.props.variant || 'editorial';
+    const go = (id)=>()=>this.props.go && this.props.go(id);
+    const toast = (m)=>this.props.toast && this.props.toast(m);
+    const a = AREAS[variant];
+    const gridStyle = mobile
+      ? {display:'grid',gridTemplateColumns:'minmax(0,1fr)',gridTemplateAreas:'"hero" "quick" "challenge" "week" "upcoming" "ring" "budget" "guests" "activity"',gap:14}
+      : this.props.narrow ? {display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gridTemplateAreas:'"hero hero" "quick quick" "week week" "ring upcoming" "budget guests" "challenge activity"',gap:16}
+      : {display:'grid',gridTemplateColumns:a.cols,gridTemplateAreas:a.areas,gap:variant==='command'?14:18,alignItems:'stretch'};
+    const mk = (key,label,i,c) => {
+      const list = TASKS[key].map(([t,due,ev,over],idx)=>{ const id=key+idx, done=!!s.done[id];
+        return {t,due,ev,done,toggle:()=>{ this.setState(x=>({done:{...x.done,[id]:!x.done[id]}})); if(!done) toast('Nice. “'+t+'” done'); },
+          box: done?'var(--sage)':(over?'var(--rose)':'var(--line2)'), fill: done?'var(--sage)':'transparent', strike: done?'line-through':'none', ink: done?'var(--ink3)':'var(--ink)', dueColor: over&&!done?'var(--rose)':'var(--ink3)'}; });
+      return {key,label,i,c,tasks:list,left:list.filter(t=>!t.done).length+' open'};
+    };
+    const cols = [mk('mine','Mine','A','var(--aarav)'), mk('meera',"Meera's",'M','var(--meera)'), mk('shared','Shared','A+M','var(--rose)')];
+    const tab = (on)=>({bg:on?'var(--surface)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    return {
+      mobile, desktop, loading: s.loading, ready: !s.loading,
+      v: {editorial:variant==='editorial',command:variant==='command',couple:variant==='couple'},
+      layouts: [['editorial','Editorial'],['command','Command'],['couple','Couple']].map(([id,label])=>({label,go:()=>this.setState({variant:id}),bg:variant===id?'var(--sunk)':'transparent',color:variant===id?'var(--ink)':'var(--ink3)'})),
+      skeletons: [{h:'200px',span:'1 / -1'},{h:'60px',span:'1 / -1'},{h:'240px',span:'auto'},{h:'240px',span:'auto'},{h:'240px',span:'auto'},{h:'180px',span:'auto'}],
+      gridStyle, heroPad: mobile?'26px 22px':'40px 44px', bigNum: mobile?'104px':this.props.narrow?'128px':'168px', bigSub: mobile?'28px':'44px', coupleCols: (mobile||this.props.narrow)?'1fr':'1fr 1.4fr 1fr',
+      qa: s.qa, setQa: e=>this.setState({qa:e.target.value}),
+      qaKey: e=>{ if(e.key==='Enter' && s.qa.trim()){ toast(s.qaType+' added: '+s.qa.trim()); this.setState({qa:''}); } },
+      qaTypes: ['Task','Expense','Guest','Note','Memory'].map(l=>({label:l,go:()=>this.setState({qaType:l}),bg:s.qaType===l?'var(--ink)':'transparent',color:s.qaType===l?'var(--bg)':'var(--ink2)',border:s.qaType===l?'var(--ink)':'var(--line)'})),
+      modules: [['Venue & vendors',80,'var(--sage)'],['Guests',55,'var(--gold)'],['Outfits',30,'var(--meera)'],['Documents',20,'var(--rose)']].map(([n,p,c])=>({n,p,c,w:p+'%'})),
+      weekTabs: [['mine','Mine'],['meera',"Meera's"],['shared','Shared']].map(([id,label])=>({label,go:()=>this.setState({tab:id}),...tab(s.tab===id)})),
+      weekShown: mobile ? cols.filter(c=>c.key===s.tab) : cols,
+      weekCols: mobile ? '1fr' : this.props.narrow ? 'repeat(auto-fit,minmax(200px,1fr))' : 'repeat(3,minmax(0,1fr))',
+      upcoming: [{dow:'Sat',d:'12',t:'Caterer tasting',m:'Suvarna Mahal kitchen · 1:00 PM',o:'A+M',c:'var(--rose)'},{dow:'Tue',d:'15',t:'Lehenga fitting',m:'Sabyasachi, Lodhi Rd · 4:30 PM',o:'M',c:'var(--meera)'},{dow:'Sun',d:'20',t:'Sangeet rehearsal',m:'Community hall, Malviya Nagar · 6 PM',o:'K',c:'var(--sage)'}],
+      fnBars: [['Haldi',142,180,EV.haldi],['Mehendi',198,260,EV.mehendi],['Sangeet',241,340,EV.sangeet],['Wedding',268,412,EV.wedding],['Reception',230,390,EV.reception]].map(([n,a2,b,c])=>({n,c,w:Math.round(a2/b*100)+'%',v:a2+'/'+b})),
+      partners: [{n:'Aarav',s:'4 of 5 today',v:'4/5',c:'var(--aarav)',dash:(138.2*0.8).toFixed(1)+' 138.2'},{n:'Meera',s:'All done',v:'5/5',c:'var(--meera)',dash:'138.2 138.2'}],
+      activity: [{i:'SK',c:'var(--gold)',t:"Meera's mother confirmed 12 guests",w:'Wedding · 12 min ago'},{i:'M',c:'var(--meera)',t:'Meera added a quote from Studio Lumière',w:'Photography · 1 h ago'},{i:'K',c:'var(--sage)',t:'Kabir completed “Sound vendor shortlist”',w:'Sangeet · Yesterday'},{i:'A',c:'var(--aarav)',t:'You paid ₹1,50,000 to Rambagh Palace',w:'Venue · 2 days ago'}],
+      goTasks: go('tasks'), goBudget: go('budget'), goGuests: go('guests'), goChallenge: go('challenge')
+    };
+  }
+}
+</script>
+</body>
+</html>

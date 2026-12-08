@@ -54,3 +54,26 @@ POST   /challenge/me/checkins
 ```
 
 Totals (allotted, spent, left; readiness; headcounts) are computed by the API, so every variant shows the same numbers.
+
+## Additions from Variant C
+
+Variant C uses data the first draft didn't cover. These belong to the shared API so every variant can use them:
+
+| Resource or field | Shape | Why |
+|---|---|---|
+| `visibility.hidden_from` | `member_id[]`, optional `until` date | Items hidden from the partner (shopping, an inspiration board) until a reveal date |
+| `contribution` | `source (couple, bride_family, groom_family), amount_inr`; each family coordinator sees only their side | Budget contributions |
+| `insight` | `scope (event, budget, guests), severity, text, links[]` | "Needs attention" and over-plan callouts, computed server-side |
+| `presence` | `member_id, module, at` | "Meera is in Budget" |
+| `notification` | `id, actor_id, text, at, read` | Notifications popover |
+| `search` | `GET /search?q=` returning modules, guests, tasks, vendors, events | ⌘K palette |
+| `reaction` | `target (image), member_id, value (heart, maybe, no)`; images with majority hearts are pinned to their event | Inspiration |
+| `board` / `image` | `board: title, event_id?, visibility` · `image: url, source_link, board_id` | Inspiration |
+| `shopping_item` | `title, for_member_id, event_id, price_inr, status (idea, shortlisted, ordered, bought, altered), photo, visibility` | Shopping |
+| `decision` | `question, options[], chosen, decided_by, date, reason, linked{}` | Decisions |
+| `trip` | `destination, dates, budget_inr, booked_inr, itinerary[], packing{member_id: items[]}, documents[]` | Honeymoon |
+| `habit` / `goal` / `journal_entry` | private to the owner; couple goals are `shared` | Goals & habits, Journal |
+| `registration` | `route (special, hindu, other), steps[{name, date, status}], documents[{name, uploaded}], witnesses[]` | Documents |
+| `import_job` | `POST /guests/import` returning `{new, duplicates[{incoming, existing}], missing_phone}`, then `POST /guests/import/:id/commit` | CSV import with duplicate review |
+| `activity` on tasks | `{actor_id, change, from, to, at}` | Task history |
+| AI scope | the assistant reads Our space only; `private` items and journal entries are never sent to it | Matches the copy in every variant |

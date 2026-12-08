@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:18px;max-width:1180px;margin:0 auto">
+<sc-if value="{{ isJourney }}" hint-placeholder-val="{{ true }}">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">Since March 2022</div><h1 style="margin:6px 0 0;font-family:'Cormorant Garamond',serif;font-weight:400;font-size:56px;line-height:1">Our <i>Journey</i></h1></div></sc-if>
+    <button onClick="{{ addMemory }}" style="display:flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-size:13px;cursor:pointer"><i class="icon-plus" style="font-size:14px"></i>Add memory</button>
+  </div>
+  <div style="border:1px solid var(--gold);border-radius:16px;background:var(--gold-t);padding:18px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><i class="icon-calendar-heart" style="font-size:22px;color:var(--gold)"></i><div style="flex:1;min-width:200px"><div style="font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)">On this day · 2024</div><div style="font-family:'Cormorant Garamond',serif;font-size:22px;margin-top:2px">Two years ago you met each other's parents for the first time, over filter coffee in Jayanagar.</div></div></div>
+  <div style="position:relative;padding-left:{{ tlPad }}">
+    <div style="position:absolute;left:{{ lineLeft }};top:8px;bottom:8px;width:1px;background:var(--line2)"></div>
+    <sc-for list="{{ moments }}" as="m" hint-placeholder-count="6">
+      <div style="position:relative;display:grid;grid-template-columns:{{ momCols }};gap:24px;padding-bottom:40px">
+        <span style="position:absolute;left:{{ dotLeft }};top:8px;width:13px;height:13px;border-radius:50%;background:var(--canvas);border:2px solid {{ m.c }}"></span>
+        <div style="padding-top:2px"><div style="font-family:'Cormorant Garamond',serif;font-size:20px;color:var(--ink2)">{{ m.date }}</div><div style="font-size:12px;color:var(--ink3)">{{ m.place }}</div></div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <h3 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:34px;line-height:1.05">{{ m.t }}</h3>
+          <sc-if value="{{ m.photo }}"><div style="aspect-ratio:{{ m.ratio }};max-width:560px;border-radius:12px;background:repeating-linear-gradient(135deg,var(--sunk) 0 10px,var(--bg) 10px 20px);border:1px solid var(--line);display:grid;place-items:center;font-size:12px;color:var(--ink3)">{{ m.ph }}</div></sc-if>
+          <p style="margin:0;font-size:15px;line-height:1.7;color:var(--ink2);max-width:560px;text-wrap:pretty">{{ m.s }}</p>
+          <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink3)"><span style="width:16px;height:16px;border-radius:50%;background:{{ m.byC }};color:#fff;font-size:8px;display:grid;place-items:center">{{ m.by }}</span>Added by {{ m.byN }}</div>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isHoneymoon }}">
+  <div style="border:1px solid var(--line);border-radius:20px;background:var(--surface);overflow:hidden;display:grid;grid-template-columns:{{ tripCols }}">
+    <div style="min-height:220px;background:linear-gradient(160deg,rgba(122,139,111,.35),rgba(47,111,115,.25)),repeating-linear-gradient(135deg,var(--sunk) 0 10px,var(--bg) 10px 20px);display:flex;align-items:flex-end;padding:14px;font-size:11.5px;color:var(--ink2)">Trip cover photo</div>
+    <div style="padding:{{ tripPad }};display:flex;flex-direction:column;gap:10px;justify-content:center">
+      <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">Honeymoon</div>
+      <div style="font-family:'Cormorant Garamond',serif;font-size:52px;font-weight:400;line-height:1">Bali</div>
+      <div style="font-size:14px;color:var(--ink2)">18–26 Feb 2027 · 8 nights · Ubud, Uluwatu, Nusa Penida</div>
+      <div style="display:flex;gap:22px;margin-top:8px;flex-wrap:wrap"><div><div style="font-size:11.5px;color:var(--ink3)">Budget</div><div style="font-family:'Cormorant Garamond',serif;font-size:24px">₹3,50,000</div></div><div><div style="font-size:11.5px;color:var(--ink3)">Booked</div><div style="font-family:'Cormorant Garamond',serif;font-size:24px">₹2,15,000</div></div><div><div style="font-size:11.5px;color:var(--ink3)">Countdown</div><div style="font-family:'Cormorant Garamond',serif;font-size:24px">73 days</div></div></div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:{{ twoCols }};gap:16px;align-items:start">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500;margin-bottom:12px">Itinerary</div>
+      <sc-for list="{{ days }}" as="d" hint-placeholder-count="6">
+        <div style="display:grid;grid-template-columns:64px 1fr;gap:14px;padding:11px 0;border-top:1px solid var(--line)"><div><div style="font-size:11px;color:var(--ink3);text-transform:uppercase">{{ d.dow }}</div><div style="font-family:'Cormorant Garamond',serif;font-size:20px;line-height:1">{{ d.d }}</div></div><div style="display:flex;flex-direction:column;gap:4px"><sc-for list="{{ d.items }}" as="i" hint-placeholder-count="2"><div style="display:flex;gap:8px;align-items:center;font-size:13px"><i class="{{ i.icon }}" style="font-size:14px;color:var(--ink3)"></i>{{ i.t }}</div></sc-for></div></div>
+      </sc-for>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Packing</span></div>
+        <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--sunk)"><sc-for list="{{ packTabs }}" as="t" hint-placeholder-count="3"><button onClick="{{ t.go }}" style="flex:1;border:0;border-radius:6px;padding:6px;font-size:12.5px;cursor:pointer;background:{{ t.bg }};color:{{ t.color }}">{{ t.l }}</button></sc-for></div>
+        <sc-if value="{{ meeraPack }}"><div style="padding:18px 0;display:flex;align-items:center;gap:14px"><div style="position:relative;width:60px;height:60px"><svg viewBox="0 0 60 60" style="width:60px;height:60px;transform:rotate(-90deg)"><circle cx="30" cy="30" r="25" fill="none" stroke="var(--sunk)" stroke-width="5"></circle><circle cx="30" cy="30" r="25" fill="none" stroke="var(--meera)" stroke-width="5" stroke-dasharray="117.8 157" stroke-linecap="round"></circle></svg></div><div><div style="font-size:14px">18 of 24 packed</div><div style="font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:4px"><i class="icon-eye" style="font-size:12px"></i>Meera shares progress only</div></div></div></sc-if>
+        <sc-for list="{{ pack }}" as="p" hint-placeholder-count="5"><button onClick="{{ p.go }}" style="display:flex;align-items:center;gap:10px;padding:7px 0;border:0;background:transparent;cursor:pointer;text-align:left;font-size:13.5px"><span style="width:16px;height:16px;border-radius:4px;border:1.5px solid {{ p.b }};background:{{ p.bg }};display:grid;place-items:center;color:#fff"><sc-if value="{{ p.on }}"><i class="icon-check" style="font-size:10px"></i></sc-if></span><span style="text-decoration:{{ p.strike }};color:{{ p.ink }}">{{ p.t }}</span></button></sc-for>
+      </div>
+      <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px">
+        <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500;margin-bottom:8px">Travel documents</div>
+        <sc-for list="{{ docs }}" as="d" hint-placeholder-count="4"><div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px"><i class="{{ d.icon }}" style="font-size:15px;color:{{ d.c }}"></i><span style="flex:1">{{ d.t }}</span><span style="font-size:11.5px;color:{{ d.c }}">{{ d.s }}</span></div></sc-for>
+      </div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isDecisions }}">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Decisions</h1><div style="font-size:13.5px;color:var(--ink2);margin-top:6px">What you chose, and why. 12 logged.</div></div></sc-if>
+    <button style="display:flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-size:13px;cursor:pointer"><i class="icon-plus" style="font-size:14px"></i>Log decision</button>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax({{ decMin }},1fr));gap:16px">
+    <sc-for list="{{ decisions }}" as="d" hint-placeholder-count="4">
+      <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink3)"><span style="display:flex;align-items:center;gap:5px"><span style="width:7px;height:7px;border-radius:50%;background:{{ d.c }}"></span>{{ d.area }}</span><span>{{ d.date }}</span></div>
+        <div style="font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:500;line-height:1.15">{{ d.q }}</div>
+        <div style="display:flex;flex-direction:column;gap:6px"><sc-for list="{{ d.opts }}" as="o" hint-placeholder-count="3"><div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;border:1px solid {{ o.b }};background:{{ o.bg }};font-size:13px;color:{{ o.color }}"><i class="{{ o.icon }}" style="font-size:14px"></i>{{ o.t }}</div></sc-for></div>
+        <div style="font-size:13px;line-height:1.55;color:var(--ink2)">{{ d.why }}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--ink3)"><span style="display:flex;align-items:center;gap:6px"><span style="display:flex"><sc-for list="{{ d.by }}" as="b" hint-placeholder-count="2"><span style="width:20px;height:20px;border-radius:50%;background:{{ b.c }};color:#fff;font-size:8.5px;display:grid;place-items:center;border:1.5px solid var(--surface);margin-left:-5px">{{ b.i }}</span></sc-for></span>{{ d.byL }}</span><span style="display:flex;align-items:center;gap:4px"><i class="icon-link" style="font-size:12px"></i>{{ d.link }}</span></div>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const A = {i:'A',c:'var(--aarav)'}, M = {i:'M',c:'var(--meera)'}, F = {i:'SK',c:'var(--gold)'};
+class Component extends DCLogic {
+  state = { pack:'mine', packed:{0:true,1:true,5:true} };
+  renderVals(){
+    const v = this.props.view||'journey', mobile = !!this.props.mobile, s = this.state;
+    const toast = m=>this.props.toast&&this.props.toast(m);
+    const sv = on=>({bg:on?'var(--surface)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    const PACK = {mine:['Passport','Swimwear ×2','Linen shirts ×4','Sunscreen SPF 50','Underwater camera','Adapter (Type C/F)'],shared:['Travel insurance printout','Forex card','Wedding album proof (for parents)','First-aid kit']};
+    return {
+      mobile, desktop:!mobile, isJourney:v==='journey', isHoneymoon:v==='honeymoon', isDecisions:v==='decisions',
+      addMemory: ()=>toast('New memory draft · Our Journey'),
+      tlPad: mobile?'22px':'0', lineLeft: mobile?'5px':'186px', dotLeft: mobile?'-23px':'180px', momCols: mobile?'1fr':'160px 1fr',
+      moments: [
+        ['Mar 2022','Bengaluru','First met','A friend’s terrace in Indiranagar, a power cut, and a forty-minute argument about whether filter coffee counts as dessert.',false,'','A','Aarav','var(--rose)'],
+        ['Apr 2022','Bengaluru','First date','Toit, then a long walk to Cubbon Park because neither of us wanted to call a cab.',true,'4/3','M','Meera','var(--gold)'],
+        ['Dec 2024','Coorg','Proposal','At the viewpoint at 6:10 AM. The ring was in a coffee tin. She said yes before I finished the sentence.',true,'3/2','A','Aarav','var(--rose)'],
+        ['8 Sep 2026','Bengaluru','Roka','Both families, one very long lunch, and Nani blessing us in three languages.',true,'16/9','M','Meera','var(--gold)'],
+        ['14 Feb 2027','Jaipur','Wedding','Coming soon.',false,'','A','Aarav','var(--line2)']
+      ].map(([date,place,t,s2,photo,ratio,by,byN,c])=>({date,place,t,s:s2,photo,ratio,ph:'Photo: '+t,by,byN,byC:by==='A'?'var(--aarav)':'var(--meera)',c})),
+      tripCols: (mobile||this.props.narrow)?'1fr':'1fr 1.2fr', tripPad: mobile?'20px':'32px', twoCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1.3fr) minmax(0,1fr)',
+      days: [['Thu','18',[['icon-plane-takeoff','6E 1605 JAI → DEL → DPS, lands 7:40 PM'],['icon-bed','Bambu Indah, Ubud · 3 nights']]],['Fri','19',[['icon-sun','Sunrise trek, Mt Batur'],['icon-utensils','Dinner at Locavore NXT']]],['Sat','20',[['icon-leaf','Tegallalang rice terraces'],['icon-sparkles','Couples spa, 4 PM']]],['Sun','21',[['icon-car','Transfer to Uluwatu'],['icon-bed','Six Senses Uluwatu · 3 nights']]],['Wed','24',[['icon-ship','Fast boat to Nusa Penida'],['icon-waves','Snorkel with mantas']]],['Fri','26',[['icon-plane-landing','DPS → DEL → JAI, home 11:50 PM']]]].map(([dow,d,items])=>({dow,d,items:items.map(([icon,t])=>({icon,t}))})),
+      packTabs: [['mine','Mine'],['meera',"Meera's"],['shared','Shared']].map(([id,l])=>({l,go:()=>this.setState({pack:id}),...sv(s.pack===id)})),
+      meeraPack: s.pack==='meera',
+      pack: (PACK[s.pack]||[]).map((t,i)=>{ const k=s.pack+i, on = s.packed[k]!==undefined ? s.packed[k] : (s.pack==='mine' && [0,1].includes(i)); return {t,on,b:on?'var(--sage)':'var(--line2)',bg:on?'var(--sage)':'transparent',strike:on?'line-through':'none',ink:on?'var(--ink3)':'var(--ink)',go:()=>this.setState(x=>({packed:{...x.packed,[k]:!on}}))}; }),
+      docs: [['Passports (both)','Valid to 2031','icon-circle-check','var(--sage)'],['Indonesia e-VOA','Apply after 4 Feb','icon-circle-dashed','var(--gold)'],['Travel insurance','Not bought','icon-circle-alert','var(--rose)'],['Flight e-tickets','Uploaded','icon-circle-check','var(--sage)']].map(([t,s2,icon,c])=>({t,s:s2,icon,c})),
+      decMin: mobile?'260px':'340px',
+      decisions: [
+        ['Venue','#B5584A','2 Sep','Where do we hold the wedding?',['Rambagh Palace, Jaipur','Leela, Udaipur','Home city, Bengaluru'],0,'Both families can reach Jaipur in a day, and Rambagh had the 14 Feb muhurat free.',[A,M],'Together','Rambagh contract'],
+        ['Photography','#3F5FA0','5 Dec','Which photographer?',['Studio Lumière','Pixel Pandit','House on the Clouds'],0,'Candid style we both loved. ₹80k over plan, covered by cutting the cocktail night.',[M],'Meera, Aarav agreed','Quote comparison'],
+        ['Registration','#C9A15B','28 Nov','How do we register?',['Special Marriage Act','Hindu Marriage Act after ceremony'],0,'Lets us register before the wedding and sort passport names for Bali.',[A,M],'Together','Registration checklist'],
+        ['Guests','#7B4B7A','30 Nov','How many from the Kanpur side?',['All 46','12 families (~40)','6 families (~20)'],2,'Papa chose the six families who matter most. Others get a reception invite.',[A,F],'Aarav with Papa','Guest list']
+      ].map(([area,c,date,q,opts,pick,why,by,byL,link])=>({area,c,date,q,why,by,byL,link,opts:opts.map((t,i)=>({t,icon:i===pick?'icon-circle-check':'icon-circle',b:i===pick?'var(--sage)':'var(--line)',bg:i===pick?'var(--sage-t)':'transparent',color:i===pick?'var(--ink)':'var(--ink3)'}))}))
+    };
+  }
+}
+</script>
+</body>
+</html>

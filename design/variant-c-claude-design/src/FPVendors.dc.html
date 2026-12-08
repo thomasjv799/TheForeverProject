@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:18px;max-width:1320px;margin:0 auto">
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Vendors</h1><div style="font-size:13.5px;color:var(--ink2);margin-top:6px">18 vendors · 7 booked · ₹21,30,000 contracted</div></div></sc-if>
+  <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface)"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3"><button onClick="{{ t.go }}" style="border:0;border-radius:7px;padding:7px 12px;font-size:13px;cursor:pointer;background:{{ t.bg }};color:{{ t.color }};display:flex;align-items:center;gap:6px;white-space:nowrap"><i class="{{ t.icon }}" style="font-size:14px"></i>{{ t.l }}</button></sc-for></div>
+</div>
+
+<sc-if value="{{ isBoard }}" hint-placeholder-val="{{ true }}">
+  <div style="overflow-x:auto;padding-bottom:6px">
+    <div style="display:grid;grid-template-columns:repeat(5,minmax(230px,1fr));gap:12px;min-width:1180px">
+      <sc-for list="{{ cols }}" as="c" hint-placeholder-count="5">
+        <div style="background:var(--sunk);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:center;gap:8px;padding:4px 6px 6px;font-size:13px;font-weight:500"><span style="width:8px;height:8px;border-radius:50%;background:{{ c.c }}"></span>{{ c.l }}<span style="color:var(--ink3);font-weight:400">{{ c.n }}</span></div>
+          <sc-for list="{{ c.items }}" as="v" hint-placeholder-count="3">
+            <div onClick="{{ v.open }}" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;cursor:pointer;opacity:{{ v.op }}" style-hover="border-color:var(--line2)">
+              <div style="display:flex;align-items:center;gap:10px"><span style="width:30px;height:30px;border-radius:8px;border:1px solid var(--line);display:grid;place-items:center;color:var(--ink2)"><i class="{{ v.icon }}" style="font-size:15px"></i></span><div style="min-width:0"><div style="font-size:13.5px;font-weight:500">{{ v.n }}</div><div style="font-size:11.5px;color:var(--ink3)">{{ v.cat }}</div></div></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px"><span style="font-variant-numeric:tabular-nums">{{ v.q }}</span><span style="color:var(--gold);letter-spacing:1px">{{ v.stars }}</span></div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isCompare }}">
+  <div style="font-size:13.5px;color:var(--ink2)">Photography · 3 quotes · planned ₹3,00,000</div>
+  <div style="overflow-x:auto"><div style="display:grid;grid-template-columns:{{ cmpCols }};border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden;min-width:{{ cmpMin }}">
+    <div style="border-right:1px solid var(--line)"></div>
+    <sc-for list="{{ photogs }}" as="p" hint-placeholder-count="3">
+      <div style="padding:18px;border-right:1px solid var(--line);border-top:3px solid {{ p.top }};display:flex;flex-direction:column;gap:6px"><span style="font-family:'Cormorant Garamond',serif;font-size:23px;font-weight:500">{{ p.n }}</span><span style="font-size:12px;color:var(--ink3)">{{ p.ig }}</span><sc-if value="{{ p.pick }}"><span style="align-self:flex-start;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--sage-t);color:var(--sage)">Our pick</span></sc-if></div>
+    </sc-for>
+    <sc-for list="{{ cmpRows }}" as="r" hint-placeholder-count="6">
+      <div style="padding:12px 16px;border-top:1px solid var(--line);border-right:1px solid var(--line);font-size:12px;color:var(--ink3);text-transform:uppercase;letter-spacing:.05em">{{ r.l }}</div>
+      <sc-for list="{{ r.v }}" as="x" hint-placeholder-count="3"><div style="padding:12px 16px;border-top:1px solid var(--line);border-right:1px solid var(--line);font-size:13px;line-height:1.5;color:{{ x.c }}">{{ x.t }}</div></sc-for>
+    </sc-for>
+  </div></div>
+</sc-if>
+
+<sc-if value="{{ isDetail }}">
+  <div style="display:grid;grid-template-columns:{{ detCols }};gap:16px;align-items:start">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:24px;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;gap:14px;align-items:center"><span style="width:52px;height:52px;border-radius:12px;border:1px solid var(--line);display:grid;place-items:center"><i class="icon-camera" style="font-size:22px;color:var(--ink2)"></i></span><div><div style="font-family:'Cormorant Garamond',serif;font-size:30px;font-weight:500;line-height:1">Studio Lumière</div><div style="font-size:12.5px;color:var(--ink3);margin-top:4px">Photography &amp; film · Quote received</div></div></div>
+      <div style="display:grid;grid-template-columns:90px 1fr;gap:8px 12px;font-size:13px"><span style="color:var(--ink3)">Contact</span><span>Rohan Desai · +91 98201 55410</span><span style="color:var(--ink3)">Instagram</span><a href="#" style="text-decoration:none">@studiolumiere.in</a><span style="color:var(--ink3)">Events</span><span style="display:flex;gap:6px;flex-wrap:wrap"><span style="font-size:11.5px;padding:1px 8px;border-radius:999px;border:1px solid var(--line)">● Sangeet</span><span style="font-size:11.5px;padding:1px 8px;border-radius:999px;border:1px solid var(--line)">● Wedding</span><span style="font-size:11.5px;padding:1px 8px;border-radius:999px;border:1px solid var(--line)">● Reception</span></span></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:13px"><i class="icon-file-text" style="font-size:17px;color:var(--rose)"></i><span style="flex:1">Contract_StudioLumiere_v2.pdf</span><span style="font-size:11.5px;color:var(--ink3)">Awaiting signature</span></div>
+      <div style="font-size:13.5px;line-height:1.6;color:var(--ink2)">Meera's note: candid style is exactly what we want. Ask if the drone fee can be waived since Rambagh restricts drones on the Sawai lawn anyway.</div>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:4px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Payment schedule</span><span style="font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:4px"><i class="icon-link" style="font-size:12px"></i>Budget · Photography</span></div>
+      <sc-for list="{{ schedule }}" as="p" hint-placeholder-count="3"><div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13px"><span style="width:18px;height:18px;border-radius:50%;border:1.5px solid {{ p.c }};background:{{ p.bg }};display:grid;place-items:center;color:#fff"><sc-if value="{{ p.done }}"><i class="icon-check" style="font-size:10px"></i></sc-if></span><span style="flex:1">{{ p.l }}<span style="display:block;font-size:11.5px;color:var(--ink3)">{{ p.d }}</span></span><span style="font-variant-numeric:tabular-nums">{{ p.a }}</span></div></sc-for>
+      <div style="display:flex;justify-content:space-between;padding-top:12px;border-top:1px solid var(--line);font-size:13.5px;font-weight:500"><span>Total</span><span>₹3,80,000</span></div>
+    </div>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const COLS = [['Researching','var(--line2)',[['Bloom Theory','Florals','icon-flower-2','—',0],['Taal Collective','Live music','icon-music','—',0],['Mehendi by Ritu','Mehendi','icon-hand','—',0]]],['Contacted','var(--gold)',[['House on the Clouds','Photography','icon-camera','Awaiting',0],['Sweets of Jaipur','Mithai & favours','icon-gift','Awaiting',0]]],['Quote received','#3F5FA0',[['Studio Lumière','Photography','icon-camera','₹3,80,000',5],['Pixel Pandit','Photography','icon-camera','₹2,95,000',4],['Shaadi Cabs','Transport','icon-car','₹1,40,000',3]]],['Booked','var(--sage)',[['Rambagh Palace','Venue','icon-landmark','₹9,00,000',5],['Suvarna Mahal','Catering','icon-utensils','₹7,20,000',5],['Petal & Thread','Décor','icon-flower','₹4,10,000',4],['DJ Arjun','Sound & DJ','icon-music','₹1,20,000',4]]],['Rejected','var(--rose)',[['Glamour Lens','Photography','icon-camera','₹2,40,000',2]]]];
+class Component extends DCLogic {
+  state = { tab:'board' };
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile;
+    const sv = on=>({bg:on?'var(--sunk)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    const P = [['Studio Lumière','@studiolumiere.in',true],['Pixel Pandit','@pixelpandit',false],['House on the Clouds','@houseontheclouds',false]];
+    const rows = [['Price',['₹3,80,000','₹2,95,000','₹4,60,000 (est.)']],['Coverage',['Sangeet, Wedding, Reception','Wedding, Reception','All 5 functions']],['Team',['2 photo + 2 film','2 photo + 1 film','3 photo + 2 film']],['Deliverables',['600 edited, 2 films, album','450 edited, 1 film','800 edited, 3 films, 2 albums']],['Turnaround',['8 weeks','10 weeks','12 weeks']],['Notes',['Candid, warm grading. Drone ₹25k extra.','Good value; reels feel templated.','Stunning but over budget.']]];
+    return {
+      mobile, desktop:!mobile,
+      tabs: [['board','Pipeline','icon-columns-3'],['compare','Compare','icon-scale'],['detail','Studio Lumière','icon-camera']].map(([id,l,icon])=>({l,icon,go:()=>this.setState({tab:id}),...sv(s.tab===id)})),
+      isBoard:s.tab==='board', isCompare:s.tab==='compare', isDetail:s.tab==='detail',
+      cols: COLS.map(([l,c,items])=>({l,c,n:items.length,items:items.map(([n,cat,icon,q,r])=>({n,cat,icon,q,stars:r?'★'.repeat(r)+'☆'.repeat(5-r):'',op:l==='Rejected'?.6:1,open:()=>this.setState({tab:n==='Studio Lumière'?'detail':'compare'})}))})),
+      cmpCols: '140px repeat(3,minmax(0,1fr))', cmpMin: mobile?'720px':'0',
+      photogs: P.map(([n,ig,pick])=>({n,ig,pick,top:pick?'var(--sage)':'transparent'})),
+      cmpRows: rows.map(([l,v])=>({l,v:v.map((t,i)=>({t,c:l==='Price'&&i===2?'var(--rose)':'var(--ink)'}))})),
+      detCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1.3fr) minmax(0,1fr)',
+      schedule: [['Booking advance','Paid 20 Nov by Aarav · UPI','₹1,00,000',true],['Instalment 2','Due 15 Dec','₹1,20,000',false],['Final payment','Due 1 Mar, on delivery','₹1,60,000',false]].map(([l,d,a,done])=>({l,d,a,done,c:done?'var(--sage)':'var(--line2)',bg:done?'var(--sage)':'transparent'}))
+    };
+  }
+}
+</script>
+</body>
+</html>

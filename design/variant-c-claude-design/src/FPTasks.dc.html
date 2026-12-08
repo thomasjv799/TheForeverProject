@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:18px;max-width:1280px;margin:0 auto">
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap">
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Tasks</h1><div style="font-size:13.5px;color:var(--ink2);margin-top:6px">{{ summary }}</div></div></sc-if>
+  <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow-x:auto;max-width:100%">
+    <sc-for list="{{ views }}" as="v" hint-placeholder-count="4"><button onClick="{{ v.go }}" style="border:0;border-radius:7px;padding:7px 11px;font-size:13px;cursor:pointer;background:{{ v.bg }};color:{{ v.color }};display:flex;align-items:center;gap:6px;white-space:nowrap"><i class="{{ v.icon }}" style="font-size:14px"></i>{{ v.label }}</button></sc-for>
+  </div>
+</div>
+
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+  <span style="font-size:12px;color:var(--ink3);margin-right:2px">Owner</span>
+  <sc-for list="{{ owners }}" as="o" hint-placeholder-count="5"><button onClick="{{ o.go }}" style="display:flex;align-items:center;gap:6px;border:1px solid {{ o.border }};background:{{ o.bg }};border-radius:999px;padding:4px 10px 4px 5px;font-size:12.5px;cursor:pointer;min-height:32px"><span style="width:20px;height:20px;border-radius:50%;background:{{ o.c }};color:#fff;font-size:9px;display:grid;place-items:center">{{ o.i }}</span>{{ o.l }}</button></sc-for>
+  <span style="width:1px;height:20px;background:var(--line);margin:0 4px"></span>
+  <span style="font-size:12px;color:var(--ink3);margin-right:2px">Event</span>
+  <sc-for list="{{ evFilters }}" as="o" hint-placeholder-count="5"><button onClick="{{ o.go }}" style="display:flex;align-items:center;gap:6px;border:1px solid {{ o.border }};background:{{ o.bg }};border-radius:999px;padding:4px 10px;font-size:12.5px;cursor:pointer;min-height:32px"><span style="width:8px;height:8px;border-radius:50%;background:{{ o.c }}"></span>{{ o.l }}</button></sc-for>
+</div>
+
+<div style="display:grid;grid-template-columns:{{ mainCols }};gap:18px;align-items:start">
+<div style="min-width:0">
+
+<sc-if value="{{ empty }}">
+  <div style="border:1px dashed var(--line2);border-radius:16px;padding:48px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px">
+    <svg viewBox="0 0 120 40" style="width:140px;color:var(--gold);opacity:.7" fill="none" stroke="currentColor" stroke-width="1"><path d="M0 20 H44"></path><path d="M76 20 H120"></path><circle cx="60" cy="20" r="6"></circle><circle cx="60" cy="20" r="12" stroke-dasharray="2 3"></circle><circle cx="50" cy="20" r="1.5" fill="currentColor"></circle><circle cx="70" cy="20" r="1.5" fill="currentColor"></circle></svg>
+    <div style="font-family:'Cormorant Garamond',serif;font-size:26px">Nothing here, and that's fine</div>
+    <div style="font-size:13.5px;color:var(--ink2);max-width:360px;line-height:1.55">No tasks match these filters. Try another owner or event, or add one for this combination.</div>
+    <button onClick="{{ clearFilters }}" style="border:1px solid var(--line2);background:transparent;border-radius:10px;padding:8px 14px;font-size:13px;cursor:pointer">Clear filters</button>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden">
+    <sc-for list="{{ listTasks }}" as="t" hint-placeholder-count="10">
+      <div onClick="{{ t.open }}" style="display:flex;align-items:center;gap:12px;padding:{{ rowPad }};border-bottom:1px solid var(--line);cursor:pointer;background:{{ t.rowBg }}" style-hover="background:var(--sunk)">
+        <button onClick="{{ t.toggle }}" style="width:18px;height:18px;flex:none;border-radius:5px;border:1.5px solid {{ t.box }};background:{{ t.fill }};display:grid;place-items:center;color:#fff;cursor:pointer;padding:0;transition:all .18s"><sc-if value="{{ t.done }}"><i class="icon-check" style="font-size:11px;animation:fpPop .25s ease"></i></sc-if></button>
+        <span style="width:7px;height:7px;border-radius:50%;background:{{ t.pri }};flex:none" title="Priority"></span>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;text-decoration:{{ t.strike }};color:{{ t.ink }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ t.t }}</div><sc-if value="{{ mobile }}"><div style="display:flex;gap:8px;margin-top:4px;font-size:11.5px;color:{{ t.dueColor }}"><span style="color:{{ t.evC }}">● {{ t.ev }}</span>{{ t.due }}</div></sc-if></div>
+        <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}">
+          <span style="display:flex;align-items:center;gap:5px;font-size:11.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink2);white-space:nowrap"><span style="width:7px;height:7px;border-radius:50%;background:{{ t.evC }}"></span>{{ t.ev }}</span>
+          <span style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--ink3);width:34px"><sc-if value="{{ t.cm }}"><i class="icon-message-circle" style="font-size:13px"></i>{{ t.cm }}</sc-if></span>
+          <span style="font-size:12px;color:{{ t.dueColor }};width:92px;text-align:right;white-space:nowrap">{{ t.due }}</span>
+        </sc-if>
+        <span style="display:flex;flex:none"><sc-for list="{{ t.av }}" as="a" hint-placeholder-count="1"><span style="width:24px;height:24px;border-radius:50%;background:{{ a.c }};color:#fff;font-size:9.5px;display:grid;place-items:center;border:2px solid var(--surface);margin-left:-6px">{{ a.i }}</span></sc-for></span>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isBoard }}">
+  <div style="display:grid;grid-template-columns:{{ boardCols }};gap:14px;overflow-x:auto">
+    <sc-for list="{{ board }}" as="col" hint-placeholder-count="3">
+      <div style="background:var(--sunk);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0">
+        <div style="display:flex;align-items:center;gap:8px;padding:4px 6px 6px;font-size:13px;font-weight:500"><span style="width:8px;height:8px;border-radius:50%;background:{{ col.c }}"></span>{{ col.label }}<span style="color:var(--ink3);font-weight:400">{{ col.n }}</span></div>
+        <sc-for list="{{ col.tasks }}" as="t" hint-placeholder-count="3">
+          <div onClick="{{ t.open }}" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;cursor:pointer" style-hover="border-color:var(--line2)">
+            <div style="font-size:13.5px;line-height:1.4;text-decoration:{{ t.strike }}">{{ t.t }}</div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:11.5px"><span style="display:flex;align-items:center;gap:4px;color:var(--ink2)"><span style="width:7px;height:7px;border-radius:50%;background:{{ t.evC }}"></span>{{ t.ev }}</span><span style="color:{{ t.dueColor }};margin-left:auto">{{ t.due }}</span><span style="display:flex"><sc-for list="{{ t.av }}" as="a" hint-placeholder-count="1"><span style="width:20px;height:20px;border-radius:50%;background:{{ a.c }};color:#fff;font-size:8.5px;display:grid;place-items:center;border:1.5px solid var(--surface);margin-left:-5px">{{ a.i }}</span></sc-for></span></div>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isGrouped }}">
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <sc-for list="{{ groups }}" as="g" hint-placeholder-count="4">
+      <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden">
+        <div style="display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)"><span style="width:10px;height:10px;border-radius:50%;background:{{ g.c }}"></span><span style="font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:500">{{ g.label }}</span><span style="font-size:12px;color:var(--ink3)">{{ g.sub }}</span><span style="margin-left:auto;font-size:12px;color:var(--ink3)">{{ g.prog }}</span></div>
+        <sc-for list="{{ g.tasks }}" as="t" hint-placeholder-count="3">
+          <div onClick="{{ t.open }}" style="display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px" style-hover="background:var(--sunk)">
+            <button onClick="{{ t.toggle }}" style="width:17px;height:17px;flex:none;border-radius:5px;border:1.5px solid {{ t.box }};background:{{ t.fill }};display:grid;place-items:center;color:#fff;cursor:pointer;padding:0"><sc-if value="{{ t.done }}"><i class="icon-check" style="font-size:11px"></i></sc-if></button>
+            <span style="flex:1;min-width:0;text-decoration:{{ t.strike }};color:{{ t.ink }}">{{ t.t }}</span>
+            <span style="font-size:12px;color:{{ t.dueColor }};white-space:nowrap">{{ t.due }}</span>
+            <span style="display:flex"><sc-for list="{{ t.av }}" as="a" hint-placeholder-count="1"><span style="width:22px;height:22px;border-radius:50%;background:{{ a.c }};color:#fff;font-size:9px;display:grid;place-items:center;border:2px solid var(--surface);margin-left:-6px">{{ a.i }}</span></sc-for></span>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+</div>
+
+<sc-if value="{{ panelDesk }}" hint-placeholder-val="{{ true }}">
+  <aside style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:18px;position:sticky;top:0">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span style="display:flex;align-items:center;gap:6px;font-size:11.5px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--ink2)"><span style="width:7px;height:7px;border-radius:50%;background:{{ sel.evC }}"></span>{{ sel.ev }}</span><span title="Shared" style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink3)"><span style="display:inline-flex"><span style="width:9px;height:9px;border-radius:50%;border:1.3px solid currentColor"></span><span style="width:9px;height:9px;border-radius:50%;border:1.3px solid currentColor;margin-left:-4px"></span></span>Shared</span></div>
+    <div style="font-family:'Cormorant Garamond',serif;font-size:28px;font-weight:500;line-height:1.1">{{ sel.t }}</div>
+    <div style="display:grid;grid-template-columns:90px 1fr;gap:10px 12px;font-size:13px;align-items:center">
+      <span style="color:var(--ink3)">Owner</span><span style="display:flex;align-items:center;gap:8px"><span style="width:22px;height:22px;border-radius:50%;background:{{ sel.ownerC }};color:#fff;font-size:9.5px;display:grid;place-items:center">{{ sel.ownerI }}</span>{{ sel.ownerN }}</span>
+      <span style="color:var(--ink3)">Due</span><span style="color:{{ sel.dueColor }}">{{ sel.due }}</span>
+      <span style="color:var(--ink3)">Priority</span><span style="display:flex;align-items:center;gap:6px"><span style="width:7px;height:7px;border-radius:50%;background:{{ sel.pri }}"></span>{{ sel.priL }}</span>
+    </div>
+    <p style="margin:0;font-size:13.5px;line-height:1.6;color:var(--ink2)">Three family dances need a choreographer: cousins' Bollywood medley, the parents' surprise, and our couple performance. Budget ₹60,000 for 6 sessions.</p>
+    <div><div style="font-size:12px;color:var(--ink3);margin-bottom:6px">Subtasks · 1 of 3</div>
+      <sc-for list="{{ subtasks }}" as="x" hint-placeholder-count="3"><button onClick="{{ x.go }}" style="display:flex;align-items:center;gap:10px;width:100%;padding:6px 0;border:0;background:transparent;cursor:pointer;text-align:left;font-size:13px"><span style="width:15px;height:15px;border-radius:4px;border:1.5px solid {{ x.box }};background:{{ x.fill }};display:grid;place-items:center;color:#fff"><sc-if value="{{ x.done }}"><i class="icon-check" style="font-size:10px"></i></sc-if></span><span style="text-decoration:{{ x.strike }};color:{{ x.ink }}">{{ x.t }}</span></button></sc-for>
+    </div>
+    <div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:12px;color:var(--ink3)">Comments</div>
+      <div style="display:flex;gap:10px;font-size:13px;line-height:1.5"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:var(--meera);color:#fff;font-size:9.5px;display:grid;place-items:center">M</span><div><b style="font-weight:500">Meera</b> <span style="color:var(--ink3);font-size:11.5px">2 h</span><div><span style="color:var(--aarav)">@Aarav</span> Nidhi from Step Up quoted ₹55k. Can you call her tomorrow?</div></div></div>
+      <div style="display:flex;gap:10px;font-size:13px;line-height:1.5"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:var(--aarav);color:#fff;font-size:9.5px;display:grid;place-items:center">A</span><div><b style="font-weight:500">Aarav</b> <span style="color:var(--ink3);font-size:11.5px">1 h</span><div>Yes, after 11. Adding <span style="color:var(--sage)">@Kabir</span> for rehearsal dates.</div></div></div>
+      <div style="display:flex;gap:8px;border:1px solid var(--line2);border-radius:10px;padding:6px 6px 6px 10px"><input placeholder="Comment, @ to mention" style="flex:1;border:0;outline:none;background:transparent;font-size:13px"><button style="border:0;background:var(--ink);color:var(--bg);border-radius:7px;width:28px;height:28px;cursor:pointer"><i class="icon-arrow-up" style="font-size:14px"></i></button></div>
+      <div style="font-size:11.5px;color:var(--ink3);line-height:1.6">Activity · Meera created this 28 Nov · due date moved from 1 Dec to 6 Dec</div>
+    </div>
+  </aside>
+</sc-if>
+</div>
+
+<sc-if value="{{ panelSheet }}">
+  <div onClick="{{ closePanel }}" style="position:absolute;inset:0;background:rgba(23,21,19,.32);z-index:50"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;z-index:51;background:var(--surface);border-radius:22px 22px 0 0;padding:8px 20px 32px;max-height:75%;overflow:auto;animation:fpUp .22s ease;display:flex;flex-direction:column;gap:14px">
+    <div style="width:38px;height:4px;border-radius:4px;background:var(--line2);margin:0 auto 4px"></div>
+    <span style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink2)"><span style="width:7px;height:7px;border-radius:50%;background:{{ sel.evC }}"></span>{{ sel.ev }} · <span style="color:{{ sel.dueColor }}">{{ sel.due }}</span></span>
+    <div style="font-family:'Cormorant Garamond',serif;font-size:27px;font-weight:500;line-height:1.1">{{ sel.t }}</div>
+    <div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:24px;height:24px;border-radius:50%;background:{{ sel.ownerC }};color:#fff;font-size:9.5px;display:grid;place-items:center">{{ sel.ownerI }}</span>{{ sel.ownerN }}</div>
+    <sc-for list="{{ subtasks }}" as="x" hint-placeholder-count="3"><button onClick="{{ x.go }}" style="display:flex;align-items:center;gap:10px;width:100%;padding:8px 0;border:0;background:transparent;cursor:pointer;text-align:left;font-size:14px;min-height:44px"><span style="width:18px;height:18px;border-radius:5px;border:1.5px solid {{ x.box }};background:{{ x.fill }};display:grid;place-items:center;color:#fff"><sc-if value="{{ x.done }}"><i class="icon-check" style="font-size:11px"></i></sc-if></span><span style="text-decoration:{{ x.strike }}">{{ x.t }}</span></button></sc-for>
+    <button onClick="{{ closePanel }}" style="padding:12px;border-radius:12px;border:1px solid var(--line2);background:transparent;font-size:14px;cursor:pointer">Close</button>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const EVC = {Mehendi:'#6E8B4E',Sangeet:'#3F5FA0',Haldi:'#D4A12A',Wedding:'#B5584A',Reception:'#2C4A6B',General:'#8C8478'};
+const P = {A:['A','var(--aarav)','Aarav'],M:['M','var(--meera)','Meera'],SK:['SK','var(--gold)',"Meera's mother"],K:['K','var(--sage)','Kabir']};
+const T = [
+  ['Book Sangeet choreographer','Sangeet',['M'],'6 Dec',true,'h',4,'doing','1–3 months'],
+  ['Call pandit to fix muhurat','Wedding',['A'],'5 Dec',true,'h',2,'todo','1–3 months'],
+  ['Approve invite design','Wedding',['A','M'],'4 Dec',true,'m',6,'doing','3–6 months'],
+  ['Finalise mehendi artist','Mehendi',['M'],'9 Dec',false,'m',1,'todo','1–3 months'],
+  ['Shortlist sherwani at Raghavendra','Wedding',['A'],'10 Dec',false,'m',0,'todo','1–3 months'],
+  ['Pay decorator advance','Sangeet',['A'],'11 Dec',false,'h',0,'todo','1–3 months'],
+  ['Caterer tasting','Reception',['A','M'],'12 Dec',false,'m',3,'todo','1–3 months'],
+  ['Seating draft for Wedding','Wedding',['A','M'],'13 Dec',false,'l',0,'todo','Final month'],
+  ['Rehearsal space for 20 Dec','Sangeet',['K'],'15 Dec',false,'m',1,'doing','1–3 months'],
+  ['Collect RSVPs: bride’s side elders','Wedding',['SK'],'20 Dec',false,'m',2,'doing','1–3 months'],
+  ['Haldi flower order (marigold, 40 kg)','Haldi',['M'],'15 Jan',false,'l',0,'todo','Final month'],
+  ['Book Rambagh Palace','Wedding',['A','M'],'2 Sep',false,'h',8,'done','6+ months'],
+  ['Shortlist photographers','General',['M'],'20 Oct',false,'m',5,'done','6+ months'],
+  ['Send save-the-dates','General',['A','M'],'1 Nov',false,'m',2,'done','3–6 months'],
+  ['Confirm baraat horse & band','Wedding',['A'],'8 Feb',false,'l',0,'todo','Wedding week']
+];
+const SUB = ['Shortlist 3 choreographers','Video call with Nidhi (Step Up)','Fix 6 session dates'];
+class Component extends DCLogic {
+  state = { view:'list', owner:'All', ev:'All', done:{}, sel:0, sheet:false, sub:{0:true} };
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile;
+    const sv = (on)=>({bg:on?'var(--sunk)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    const toast = m=>this.props.toast&&this.props.toast(m);
+    const priC = {h:'var(--rose)',m:'var(--gold)',l:'var(--line2)'};
+    const all = T.map((r,idx)=>{ const [t,ev,own,due,over,pri,cm,status,bucket]=r; const done = s.done[idx]!==undefined ? s.done[idx] : status==='done';
+      return {idx,t,ev,evC:EVC[ev],own,due:over&&!done?'Overdue · '+due:due,over,cm,status:done?'done':status,bucket,done,
+        pri:priC[pri], av:own.map(o=>({i:P[o][0],c:P[o][1]})),
+        box:done?'var(--sage)':(over?'var(--rose)':'var(--line2)'), fill:done?'var(--sage)':'transparent', strike:done?'line-through':'none', ink:done?'var(--ink3)':'var(--ink)', dueColor:over&&!done?'var(--rose)':'var(--ink3)',
+        rowBg: s.sel===idx&&!mobile?'var(--sunk)':'transparent',
+        toggle:(e)=>{ e.stopPropagation(); this.setState(x=>({done:{...x.done,[idx]:!done}})); if(!done) toast('Done: '+t); },
+        open:()=>this.setState({sel:idx,sheet:true}) };
+    });
+    const ownerOk = t => s.owner==='All' || (s.owner==='Both' ? t.own.length>1 : s.owner==='Family' ? t.own.some(o=>o==='SK'||o==='K') : t.own.includes(s.owner==='Aarav'?'A':'M') && t.own.length===1);
+    const f = all.filter(t=>ownerOk(t) && (s.ev==='All'||t.ev===s.ev));
+    const listTasks = [...f.filter(t=>!t.done), ...f.filter(t=>t.done)];
+    const sel = all[s.sel] || all[0]; const so = P[sel.own[0]];
+    const chip = (on)=>({border:on?'var(--ink)':'var(--line)',bg:on?'var(--surface)':'transparent'});
+    const buckets = ['6+ months','3–6 months','1–3 months','Final month','Wedding week'];
+    const open = all.filter(t=>!t.done).length, over = all.filter(t=>t.over&&!t.done).length;
+    return {
+      mobile, desktop: !mobile, summary: open+' open · '+over+' overdue · 4 people',
+      views: [['list','List','icon-list'],['board','Board','icon-columns-3'],['event','By event','icon-calendar-heart'],['check','Checklist','icon-list-tree']].map(([id,label,icon])=>({label,icon,go:()=>this.setState({view:id}),...sv(s.view===id)})),
+      owners: [['All','∗','var(--ink3)'],['Aarav','A','var(--aarav)'],['Meera','M','var(--meera)'],['Both','A+M','var(--rose)'],['Family','SK','var(--gold)']].map(([l,i,c])=>({l,i,c,go:()=>this.setState({owner:l}),...chip(s.owner===l)})),
+      evFilters: ['All','Mehendi','Sangeet','Wedding','Reception'].map(l=>({l,c:EVC[l]||'var(--ink3)',go:()=>this.setState({ev:l}),...chip(s.ev===l)})),
+      clearFilters: ()=>this.setState({owner:'All',ev:'All'}),
+      empty: f.length===0,
+      isList: s.view==='list' && f.length>0, isBoard: s.view==='board' && f.length>0, isGrouped: (s.view==='event'||s.view==='check') && f.length>0,
+      rowPad: mobile?'12px 14px':'11px 18px', listTasks,
+      boardCols: mobile?'repeat(3,260px)':'repeat(3,minmax(0,1fr))',
+      board: [['todo','To do','var(--line2)'],['doing','Doing','var(--gold)'],['done','Done','var(--sage)']].map(([k,label,c])=>{ const ts=f.filter(t=>t.status===k); return {label,c,n:ts.length,tasks:ts}; }),
+      groups: s.view==='event'
+        ? ['Mehendi','Sangeet','Haldi','Wedding','Reception','General'].map(ev=>{ const ts=f.filter(t=>t.ev===ev); return {label:ev,c:EVC[ev],sub:'',prog:ts.filter(t=>t.done).length+' / '+ts.length+' done',tasks:ts}; }).filter(g=>g.tasks.length)
+        : buckets.map(b=>{ const ts=f.filter(t=>t.bucket===b); return {label:b,c:'var(--gold)',sub:b==='1–3 months'?'You are here':'',prog:ts.filter(t=>t.done).length+' / '+ts.length+' done',tasks:ts}; }).filter(g=>g.tasks.length),
+      mainCols: (mobile||this.props.narrow) ? 'minmax(0,1fr)' : 'minmax(0,1fr) 360px',
+      panelDesk: !mobile, panelSheet: mobile && s.sheet, closePanel: ()=>this.setState({sheet:false}),
+      sel: {...sel, ownerI:so[0], ownerC:so[1], ownerN: sel.own.map(o=>P[o][2]).join(' & '), priL: sel.pri==='var(--rose)'?'High':sel.pri==='var(--gold)'?'Medium':'Low'},
+      subtasks: SUB.map((t,i)=>{ const d=!!s.sub[i]; return {t,done:d,go:()=>this.setState(x=>({sub:{...x.sub,[i]:!d}})),box:d?'var(--sage)':'var(--line2)',fill:d?'var(--sage)':'transparent',strike:d?'line-through':'none',ink:d?'var(--ink3)':'var(--ink)'}; })
+    };
+  }
+}
+</script>
+</body>
+</html>

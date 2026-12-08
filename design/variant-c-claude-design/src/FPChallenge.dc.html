@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:18px;max-width:1240px;margin:0 auto">
+<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--meera)"><i class="icon-lock" style="font-size:12px"></i>My space · Meera sees only your daily ring, never details</div>
+
+<div style="border:1px solid var(--line);border-radius:20px;background:var(--surface);padding:{{ heroPad }};display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;justify-content:space-between">
+  <div>
+    <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">Forever Challenge</div>
+    <div style="display:flex;align-items:baseline;gap:12px;margin-top:6px;flex-wrap:wrap"><span style="font-family:'Cormorant Garamond',serif;font-size:{{ dayNum }};line-height:.9">Day 17</span><span style="font-family:'Cormorant Garamond',serif;font-style:italic;font-size:26px;color:var(--ink2)">of 75</span></div>
+    <div style="font-size:13px;color:var(--ink2);margin-top:8px">Ends 3 Feb 2027 · one week before the Mehendi</div>
+  </div>
+  <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--sunk)">
+    <sc-for list="{{ modes }}" as="m" hint-placeholder-count="2"><button onClick="{{ m.go }}" style="border:0;border-radius:7px;padding:7px 12px;font-size:12.5px;cursor:pointer;background:{{ m.bg }};color:{{ m.color }};text-align:left"><span style="display:block;font-weight:500">{{ m.l }}</span><span style="display:block;font-size:11px;color:var(--ink3)">{{ m.d }}</span></button></sc-for>
+  </div>
+</div>
+
+<div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface);align-self:flex-start;overflow-x:auto;max-width:100%"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4"><button onClick="{{ t.go }}" style="border:0;border-radius:7px;padding:7px 12px;font-size:13px;cursor:pointer;background:{{ t.bg }};color:{{ t.color }};white-space:nowrap">{{ t.l }}</button></sc-for></div>
+
+<sc-if value="{{ isToday }}" hint-placeholder-val="{{ true }}">
+<div style="display:grid;grid-template-columns:{{ todayCols }};gap:16px;align-items:start">
+  <div style="position:relative;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:18px;display:flex;flex-direction:column;gap:10px;overflow:hidden">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;padding:2px 4px 6px"><span style="font-family:'Cormorant Garamond',serif;font-size:23px;font-weight:500">Today's check-in</span><span style="font-size:13px;color:{{ countColor }};font-weight:500">{{ countLabel }}</span></div>
+    <sc-for list="{{ rules }}" as="r" hint-placeholder-count="7">
+      <button onClick="{{ r.go }}" style="display:flex;align-items:center;gap:14px;padding:14px;border-radius:14px;border:1px solid {{ r.border }};background:{{ r.bg }};cursor:pointer;text-align:left;min-height:60px;transition:all .2s ease">
+        <span style="width:38px;height:38px;flex:none;border-radius:50%;border:1.5px solid {{ r.ring }};background:{{ r.fill }};display:grid;place-items:center;color:{{ r.ic }};transition:all .2s"><i class="{{ r.icon }}" style="font-size:17px"></i></span>
+        <span style="flex:1;min-width:0"><span style="display:block;font-size:14.5px;font-weight:500">{{ r.t }}</span><span style="display:block;font-size:12px;color:var(--ink3);margin-top:2px">{{ r.d }}</span>
+          <sc-if value="{{ r.water }}"><span style="display:flex;gap:3px;margin-top:7px"><sc-for list="{{ r.glasses }}" as="g" hint-placeholder-count="14"><span style="width:12px;height:16px;border-radius:2px 2px 4px 4px;border:1px solid var(--aarav);background:{{ g.bg }};transition:background .15s"></span></sc-for></span></sc-if>
+        </span>
+        <span style="font-size:12px;color:{{ r.statusC }};white-space:nowrap">{{ r.status }}</span>
+      </button>
+    </sc-for>
+    {{ confetti }}
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Couple mode</span><span style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink2);border:1px solid var(--line);border-radius:999px;padding:2px 8px"><i class="icon-eye" style="font-size:11px"></i>Summary only</span></div>
+      <div style="display:flex;justify-content:space-around;gap:12px">
+        <sc-for list="{{ rings }}" as="p" hint-placeholder-count="2">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><div style="position:relative;width:88px;height:88px"><svg viewBox="0 0 88 88" style="width:88px;height:88px;transform:rotate(-90deg)"><circle cx="44" cy="44" r="38" fill="none" stroke="var(--sunk)" stroke-width="6"></circle><circle cx="44" cy="44" r="38" fill="none" stroke="{{ p.c }}" stroke-width="6" stroke-linecap="round" stroke-dasharray="{{ p.dash }}" style="transition:stroke-dasharray .4s ease"></circle></svg><span style="position:absolute;inset:0;display:grid;place-items:center;font-family:'Cormorant Garamond',serif;font-size:24px">{{ p.v }}</span></div><span style="font-size:13px">{{ p.n }}</span></div>
+        </sc-for>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;padding-top:14px;border-top:1px solid var(--line)"><i class="icon-flame" style="font-size:22px;color:var(--rose)"></i><div style="flex:1"><div style="font-family:'Cormorant Garamond',serif;font-size:24px;line-height:1">14 days</div><div style="font-size:11.5px;color:var(--ink3)">joint streak · both completed</div></div><button onClick="{{ nudge }}" style="border:1px solid var(--line2);background:transparent;border-radius:10px;padding:8px 12px;font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:6px;min-height:40px"><i class="icon-hand" style="font-size:14px"></i>{{ nudgeLabel }}</button></div>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:12px">
+      <span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">75 days</span>
+      <div style="display:grid;grid-template-columns:repeat(15,1fr);gap:4px">
+        <sc-for list="{{ heat }}" as="h" hint-placeholder-count="75"><span title="{{ h.t }}" style="aspect-ratio:1;border-radius:3px;background:{{ h.bg }};border:1px solid {{ h.b }}"></span></sc-for>
+      </div>
+      <div style="display:flex;gap:14px;font-size:11.5px;color:var(--ink3);flex-wrap:wrap"><span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:var(--rose)"></span>Complete</span><span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:var(--gold-t);border:1px solid var(--gold)"></span>Grace day</span><span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;border:1px solid var(--line2)"></span>Ahead</span></div>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isProgress }}">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+    <sc-for list="{{ stats }}" as="x" hint-placeholder-count="4"><div style="border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:16px"><div style="font-size:12px;color:var(--ink3)">{{ x.l }}</div><div style="font-family:'Cormorant Garamond',serif;font-size:32px;line-height:1.1">{{ x.v }}</div><div style="font-size:11.5px;color:var(--ink3)">{{ x.s }}</div></div></sc-for>
+  </div>
+  <div style="display:grid;grid-template-columns:{{ progCols }};gap:16px">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Weight</span><span style="font-size:12px;color:var(--sage)">−2.8 kg since Day 1</span></div>
+      <svg viewBox="0 0 400 160" style="width:100%;height:180px;margin-top:10px" preserveAspectRatio="none">
+        <line x1="0" y1="40" x2="400" y2="40" stroke="var(--line)" stroke-width="1"></line><line x1="0" y1="80" x2="400" y2="80" stroke="var(--line)" stroke-width="1"></line><line x1="0" y1="120" x2="400" y2="120" stroke="var(--line)" stroke-width="1"></line>
+        <polyline points="0,38 25,42 50,46 75,44 100,55 125,60 150,58 175,70 200,74 225,72 250,84 275,90 300,88 325,96 350,102 375,100 400,108" fill="none" stroke="var(--aarav)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+        <line x1="0" y1="150" x2="400" y2="60" stroke="var(--line2)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"></line>
+      </svg>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink3)"><span>21 Nov · 81.4 kg</span><span>Today · 78.6 kg</span></div>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:8px">
+      <span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Restart history</span>
+      <sc-for list="{{ restarts }}" as="r" hint-placeholder-count="2"><div style="display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:13px"><i class="icon-rotate-ccw" style="font-size:14px;color:var(--ink3);margin-top:2px"></i><div><div>{{ r.t }}</div><div style="font-size:11.5px;color:var(--ink3)">{{ r.d }}</div></div></div></sc-for>
+      <div style="font-size:12px;color:var(--ink3);line-height:1.5;margin-top:4px">Waist −4 cm · Chest −1 cm · Arms +0.5 cm</div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isPhotos }}">
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Day 1 vs today</span><span style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink3)"><i class="icon-lock" style="font-size:12px"></i>Private gallery</span></div>
+    <div style="position:relative;max-width:520px;width:100%;aspect-ratio:3/4;border-radius:14px;overflow:hidden;border:1px solid var(--line);align-self:center">
+      <div style="position:absolute;inset:0;background:repeating-linear-gradient(135deg,var(--sunk) 0 10px,var(--bg) 10px 20px);display:grid;place-items:center;font-size:12px;color:var(--ink3)">Today · Day 17 photo</div>
+      <div style="position:absolute;inset:0;width:{{ split }};overflow:hidden;border-right:2px solid var(--surface)"><div style="position:absolute;inset:0;width:520px;max-width:none;background:repeating-linear-gradient(45deg,var(--aarav-t) 0 10px,var(--bg) 10px 20px);display:grid;place-items:center;font-size:12px;color:var(--ink3)">Day 1 · 21 Nov</div></div>
+      <span style="position:absolute;left:12px;top:12px;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface)">Day 1</span><span style="position:absolute;right:12px;top:12px;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface)">Day 17</span>
+    </div>
+    <input type="range" min="5" max="95" value="{{ splitVal }}" onChange="{{ setSplit }}" style="max-width:520px;width:100%;align-self:center;accent-color:var(--rose)">
+  </div>
+</sc-if>
+
+<sc-if value="{{ isSetup }}">
+  <div style="display:grid;grid-template-columns:{{ progCols }};gap:16px;align-items:start">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:18px">
+      <div><div style="font-size:12.5px;color:var(--ink3);margin-bottom:8px">Length</div><div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ lengths }}" as="x" hint-placeholder-count="4"><button onClick="{{ x.go }}" style="border:1px solid {{ x.border }};background:{{ x.bg }};color:{{ x.color }};border-radius:999px;padding:8px 14px;font-size:13px;cursor:pointer;min-height:40px">{{ x.l }}</button></sc-for></div></div>
+      <div><div style="font-size:12.5px;color:var(--ink3);margin-bottom:8px">Rules · preset “Forever 75”</div>
+        <sc-for list="{{ ruleSetup }}" as="x" hint-placeholder-count="7"><div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px"><i class="{{ x.icon }}" style="font-size:15px;color:var(--ink3)"></i><span style="flex:1">{{ x.t }}</span><span style="width:34px;height:20px;border-radius:999px;background:var(--rose);position:relative"><span style="position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff"></span></span></div></sc-for>
+        <button style="margin-top:8px;border:1px dashed var(--line2);background:transparent;border-radius:10px;padding:8px 12px;font-size:12.5px;cursor:pointer;color:var(--ink2)">+ Custom rule</button>
+      </div>
+    </div>
+    <div style="border:1px solid var(--gold);border-radius:16px;background:var(--gold-t);padding:20px;display:flex;gap:12px;font-size:13.5px;line-height:1.6"><i class="icon-stethoscope" style="font-size:18px;color:var(--gold)"></i><div><b style="font-weight:500">Check with a doctor first.</b> Two daily workouts and a strict diet are demanding. If you have a health condition, are on medication, or feel unwell, adjust the rules or choose Steady mode.</div></div>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const RULES = [['workout','Workout 1','45 min, any kind','icon-dumbbell'],['outdoor','Outdoor workout','45 min outside','icon-sun'],['diet','Diet plan followed','No cheat meals','icon-salad'],['alcohol','No alcohol','','icon-wine-off'],['water','Water 3.5 L','Tap to add 250 ml','icon-glass-water'],['read','Read 10 pages','Non-fiction','icon-book-open'],['photo','Progress photo','Private','icon-camera']];
+class Component extends DCLogic {
+  state = { tab:'today', mode:'steady', done:{workout:true,diet:true,alcohol:true,read:true}, water:10, nudged:false, celebrate:0, split:50, len:'75 days' };
+  componentWillUnmount(){ clearTimeout(this._c); }
+  tick(id){
+    const s = this.state;
+    if (id==='water'){ const w = s.water>=14 ? 0 : s.water+1; return this.setState({water:w}, ()=>this.check()); }
+    if (id==='photo' && !s.done.photo) this.props.toast && this.props.toast('Photo saved to private gallery');
+    this.setState(x=>({done:{...x.done,[id]:!x.done[id]}}), ()=>this.check());
+  }
+  check(){ const n = this.count(); if (n===7 && !this._was){ this._was=true; this.setState({celebrate:Date.now()}); this.props.toast&&this.props.toast('Day 17 complete. Streak: 15 days'); clearTimeout(this._c); this._c=setTimeout(()=>this.setState({celebrate:0}),2200); } if (n<7) this._was=false; }
+  count(){ const s=this.state; return RULES.filter(r=>r[0]==='water'?s.water>=14:!!s.done[r[0]]).length; }
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile, n = this.count();
+    const sv = on=>({bg:on?'var(--sunk)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    const C = 2*Math.PI*38;
+    let confetti = null;
+    if (s.celebrate){ const cols=['#B5584A','#C9A15B','#7A8B6F','#7B4B7A','#2F6F73']; confetti = React.createElement('div',{key:s.celebrate,style:{position:'absolute',inset:0,pointerEvents:'none',overflow:'hidden'}}, Array.from({length:36}).map((_,i)=>React.createElement('span',{key:i,style:{position:'absolute',left:(i*137%100)+'%',top:-10,width:i%3?6:8,height:i%3?10:8,borderRadius:i%3?1:'50%',background:cols[i%5],animation:`fpFall ${1.2+(i%5)*.2}s ease-in ${(i%7)*.06}s forwards`}}))); }
+    const heat = Array.from({length:75}).map((_,i)=>{ const d=i+1; let bg='transparent', b='var(--line2)'; if (d<17){ bg = d===9?'var(--gold-t)':'var(--rose)'; b = d===9?'var(--gold)':'var(--rose)'; } if (d===17){ bg = n===7?'var(--rose)':'var(--rose-t)'; b='var(--rose)'; } return {bg,b,t:'Day '+d}; });
+    return {
+      mobile, heroPad: mobile?'22px':'30px 34px', dayNum: mobile?'60px':'84px',
+      modes: [['hard','Hard','Miss a rule: restart'],['steady','Steady','3 grace days left']].map(([id,l,d])=>({l,d,go:()=>this.setState({mode:id}),bg:s.mode===id?'var(--surface)':'transparent',color:s.mode===id?'var(--ink)':'var(--ink3)'})),
+      tabs: [['today','Today'],['progress','Progress'],['photos','Photos'],['setup','Setup']].map(([id,l])=>({l,go:()=>this.setState({tab:id}),...sv(s.tab===id)})),
+      isToday:s.tab==='today', isProgress:s.tab==='progress', isPhotos:s.tab==='photos', isSetup:s.tab==='setup',
+      todayCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1.3fr) minmax(0,1fr)', progCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1.4fr) minmax(0,1fr)',
+      countLabel: n+' of 7', countColor: n===7?'var(--sage)':'var(--ink2)',
+      rules: RULES.map(([id,t,d,icon])=>{ const isW=id==='water', on = isW? s.water>=14 : !!s.done[id];
+        return {t,icon,d: isW ? (s.water*0.25).toFixed(2).replace(/0$/,'')+' L of 3.5 L' : d, water:isW, glasses: Array.from({length:14}).map((_,i)=>({bg:i<s.water?'var(--aarav)':'transparent'})),
+          border:on?'var(--sage)':'var(--line)', bg:on?'var(--sage-t)':'var(--bg)', ring:on?'var(--sage)':'var(--line2)', fill:on?'var(--sage)':'transparent', ic:on?'#fff':'var(--ink2)', status:on?'Done':(isW?'+250 ml':(id==='photo'?'Open camera':'Tap')), statusC:on?'var(--sage)':'var(--ink3)', go:()=>this.tick(id)}; }),
+      confetti,
+      rings: [{n:'You',v:n+'/7',c:'var(--aarav)',dash:(C*n/7).toFixed(1)+' '+C.toFixed(1)},{n:'Meera',v:'7/7',c:'var(--meera)',dash:C.toFixed(1)+' '+C.toFixed(1)}],
+      nudge: ()=>{ this.setState({nudged:true}); this.props.toast&&this.props.toast('Nudge sent to Meera'); }, nudgeLabel: s.nudged?'Nudged':'Nudge Meera',
+      heat,
+      stats: [['Current streak','16','days'],['Best streak','16','days'],['Restarts','1','in Hard mode'],['Grace days used','1 of 4','Steady mode']].map(([l,v,s2])=>({l,v,s:s2})),
+      restarts: [{t:'Restarted on Day 4 (Hard mode)',d:'Missed outdoor workout · 20 Nov'},{t:'Switched to Steady mode',d:'21 Nov · 4 grace days'}],
+      split: s.split+'%', splitVal: s.split, setSplit: e=>this.setState({split:+e.target.value}),
+      lengths: ['21 days','45 days','75 days','Custom'].map(l=>({l,go:()=>this.setState({len:l}),border:s.len===l?'var(--ink)':'var(--line2)',bg:s.len===l?'var(--ink)':'transparent',color:s.len===l?'var(--bg)':'var(--ink)'})),
+      ruleSetup: RULES.map(([,t,,icon])=>({t,icon}))
+    };
+  }
+}
+</script>
+</body>
+</html>

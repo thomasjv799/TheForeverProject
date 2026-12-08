@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:18px;max-width:1280px;margin:0 auto">
+<sc-if value="{{ isShopping }}" hint-placeholder-val="{{ true }}">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Shopping</h1><div style="font-size:13.5px;color:var(--ink2);margin-top:6px">46 items · ₹8,20,000 estimated · 14 bought</div></div></sc-if>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ lists }}" as="l" hint-placeholder-count="5"><button onClick="{{ l.go }}" style="border:1px solid {{ l.border }};background:{{ l.bg }};color:{{ l.color }};border-radius:999px;padding:6px 13px;font-size:12.5px;cursor:pointer">{{ l.l }}</button></sc-for></div>
+  </div>
+  <div style="display:flex;gap:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-x:auto">
+    <sc-for list="{{ stages }}" as="st" hint-placeholder-count="5"><div style="flex:1;min-width:110px;padding:10px 14px;border-right:1px solid var(--line);font-size:12.5px;display:flex;justify-content:space-between;gap:8px"><span style="color:var(--ink2)">{{ st.l }}</span><span style="font-weight:500">{{ st.n }}</span></div></sc-for>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax({{ minCard }},1fr));gap:14px">
+    <sc-for list="{{ items }}" as="it" hint-placeholder-count="8">
+      <div style="border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden;display:flex;flex-direction:column">
+        <div style="aspect-ratio:1;background:repeating-linear-gradient(135deg,var(--sunk) 0 8px,var(--bg) 8px 16px);display:grid;place-items:center;font-size:11px;color:var(--ink3);position:relative">Product photo<sc-if value="{{ it.priv }}"><span style="position:absolute;top:8px;left:8px;font-size:10.5px;padding:2px 7px;border-radius:999px;background:var(--surface);display:flex;align-items:center;gap:4px"><i class="icon-lock" style="font-size:10px"></i>Hidden from Meera</span></sc-if></div>
+        <div style="padding:12px;display:flex;flex-direction:column;gap:6px;flex:1">
+          <div style="font-size:13.5px;font-weight:500;line-height:1.3">{{ it.t }}</div>
+          <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink3)"><span style="width:16px;height:16px;border-radius:50%;background:{{ it.wc }};color:#fff;font-size:8px;display:grid;place-items:center">{{ it.wi }}</span>{{ it.who }} · <span style="color:{{ it.ec }}">●</span> {{ it.ev }}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:6px"><span style="font-size:13px;font-variant-numeric:tabular-nums">{{ it.p }}</span><button onClick="{{ it.adv }}" title="Advance status" style="font-size:11px;padding:2px 9px;border-radius:999px;border:1px solid {{ it.sc }};color:{{ it.sc }};background:transparent;cursor:pointer">{{ it.st }} →</button></div>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isInspo }}">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Inspiration</h1><div style="font-size:13.5px;color:var(--ink2);margin-top:6px">React with ♥, maybe or no. Majority hearts get pinned to the event.</div></div></sc-if>
+  </div>
+  <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px"><sc-for list="{{ boards }}" as="b" hint-placeholder-count="4"><button onClick="{{ b.go }}" style="display:flex;align-items:center;gap:6px;border:1px solid {{ b.border }};background:{{ b.bg }};border-radius:12px;padding:8px 14px;font-size:13px;cursor:pointer;white-space:nowrap"><sc-if value="{{ b.lock }}"><i class="icon-lock" style="font-size:12px;color:var(--meera)"></i></sc-if>{{ b.l }}<span style="color:var(--ink3);font-size:12px">{{ b.n }}</span></button></sc-for><button style="display:flex;align-items:center;gap:6px;border:1px dashed var(--line2);background:transparent;border-radius:12px;padding:8px 14px;font-size:13px;cursor:pointer;white-space:nowrap;color:var(--ink3)"><i class="icon-plus" style="font-size:13px"></i>New board</button></div>
+  <sc-if value="{{ privBoard }}"><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--meera);border-radius:12px;background:var(--meera-t);font-size:13px"><i class="icon-eye-off" style="font-size:15px;color:var(--meera)"></i>Outfit reveal: hidden from Aarav. Meera is keeping these 9 images private until 14 Feb.</div></sc-if>
+  <sc-if value="{{ emptyBoard }}">
+    <div style="border:1px dashed var(--line2);border-radius:16px;padding:56px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px">
+      <svg viewBox="0 0 160 24" style="width:180px;color:var(--gold);opacity:.75" fill="none" stroke="currentColor" stroke-width="1"><path d="M0 12 H60 M100 12 H160"></path><circle cx="80" cy="12" r="5"></circle><circle cx="68" cy="12" r="3"></circle><circle cx="92" cy="12" r="3"></circle><circle cx="80" cy="12" r="10" stroke-dasharray="1.5 3"></circle></svg>
+      <div style="font-family:'Cormorant Garamond',serif;font-size:26px">A fresh board for the Reception</div>
+      <div style="font-size:13.5px;color:var(--ink2);max-width:360px;line-height:1.55">Paste an Instagram or Pinterest link, or upload screenshots. Meera gets a quiet notification to react.</div>
+      <button style="border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:10px;padding:9px 16px;font-size:13px;cursor:pointer">Add images</button>
+    </div>
+  </sc-if>
+  <div style="columns:{{ masonryCols }};column-gap:14px">
+    <sc-for list="{{ pins }}" as="p" hint-placeholder-count="9">
+      <div style="break-inside:avoid;margin-bottom:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden">
+        <div style="height:{{ p.h }};background:{{ p.bg }};display:flex;align-items:flex-end;padding:10px;font-size:11px;color:var(--ink2)">{{ p.cap }}</div>
+        <div style="display:flex;align-items:center;gap:6px;padding:8px 10px">
+          <sc-for list="{{ p.reacts }}" as="r" hint-placeholder-count="3"><button onClick="{{ r.go }}" title="{{ r.l }}" style="display:flex;align-items:center;gap:4px;border:1px solid {{ r.border }};background:{{ r.bg }};color:{{ r.color }};border-radius:999px;padding:3px 8px;font-size:11.5px;cursor:pointer;transition:all .15s"><i class="{{ r.icon }}" style="font-size:12px"></i></button></sc-for>
+          <span style="margin-left:auto;display:flex;align-items:center;gap:4px;font-size:11px;color:var(--ink3)"><span style="width:16px;height:16px;border-radius:50%;background:var(--meera);color:#fff;font-size:8px;display:grid;place-items:center">M</span>{{ p.mr }}</span>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const ST = ['Idea','Shortlisted','Ordered','Bought','Altered'];
+const STC = {Idea:'var(--ink3)',Shortlisted:'var(--gold)',Ordered:'#3F5FA0',Bought:'var(--sage)',Altered:'var(--sage)'};
+const EVC = {Mehendi:'#6E8B4E',Sangeet:'#3F5FA0',Wedding:'#B5584A',Reception:'#2C4A6B',Haldi:'#D4A12A',All:'#8C8478'};
+const ITEMS = [['Bridal lehenga, red & gold','Meera','Wedding','₹3,20,000','Altered','Outfits'],['Surprise: vintage watch for Meera','Meera','Wedding','₹85,000','Ordered','Gifts',true],['Emerald lehenga','Meera','Sangeet','₹1,10,000','Ordered','Outfits'],['Ivory sherwani','Aarav','Wedding','₹1,40,000','Altered','Outfits'],['Polki choker set','Meera','Wedding','₹2,40,000','Shortlisted','Jewellery'],['Kundan maang tikka','Meera','Mehendi','₹18,000','Idea','Jewellery'],['Silver puja thalis ×12','Family','All','₹36,000','Ordered','Gifts'],['Mithai boxes ×400','Guests','Wedding','₹1,20,000','Shortlisted','Return gifts'],['Pashmina for Nani','Nani','Reception','₹22,000','Bought','Gifts'],['Silk saree ×3 (trousseau)','Meera','All','₹75,000','Idea','Trousseau'],['Brass diya favours ×200','Guests','Sangeet','₹30,000','Idea','Return gifts']];
+const WHO = {Meera:['M','var(--meera)'],Aarav:['A','var(--aarav)'],Family:['F','var(--gold)'],Guests:['G','var(--sage)'],Nani:['N','var(--gold)']};
+const BOARDS = [['mehendi','Mehendi decor',14],['jewel','Bridal jewellery',22],['stage','Sangeet stage',18],['reveal','Outfit reveal',9,true],['reception','Reception',0]];
+const TONES = ['rgba(110,139,78,.22)','rgba(201,161,91,.25)','rgba(181,88,74,.18)','rgba(63,95,160,.18)','rgba(123,75,122,.18)','rgba(212,161,42,.22)'];
+class Component extends DCLogic {
+  state = { list:'All', st:{}, board:'mehendi', reacts:{} };
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile, v = this.props.view||'shopping';
+    const chip = on=>({border:on?'var(--ink)':'var(--line2)',bg:on?'var(--ink)':'transparent',color:on?'var(--bg)':'var(--ink)'});
+    const items = ITEMS.map((r,i)=>({r,i})).filter(({r})=>s.list==='All'||r[5]===s.list).map(({r,i})=>{ const [t,who,ev,p,st0,,priv]=r; const st=s.st[i]||st0; return {t,who,ev,p,st,priv:!!priv,ec:EVC[ev],wi:WHO[who][0],wc:WHO[who][1],sc:STC[st],adv:()=>this.setState(x=>({st:{...x.st,[i]:ST[(ST.indexOf(st)+1)%ST.length]}}))}; });
+    const all = ITEMS.map((r,i)=>s.st[i]||r[4]);
+    const b = BOARDS.find(x=>x[0]===s.board);
+    const caps = {mehendi:['Marigold canopy','Floor seating, low cushions','Hanging glass lanterns','Mehendi swing','Brass urli with petals','Yellow drapes, haveli arch','Bangle station','Mirror-work backdrop','Live dhol corner'],jewel:['Polki choker','Layered rani haar','Jadau jhumkas','Passa, side tikka','Kaleere','Nath with chain','Haathphool','Temple gold set','Emerald drops'],stage:['Mirror ceiling','LED arch, warm','Floral chandelier','Fairy-light curtain','Velvet stage riser','Monogram backdrop','Moon set piece','Brass instruments','Smoke entry'],reveal:['Lehenga silhouette','Dupatta drape','Back-blouse detail','Veil embroidery','Colour swatch','Kaleere','Bridal entry','Footwear','Hair accessories'],reception:[]};
+    const heights = ['180px','240px','150px','210px','260px','170px','220px','160px','200px'];
+    const pins = (caps[s.board]||[]).map((cap,i)=>{ const key=s.board+i, my=s.reacts[key]; return {cap,h:heights[i],bg:'linear-gradient(160deg,'+TONES[i%6]+',var(--sunk))',mr:['♥','Maybe','♥','No','♥','♥','Maybe','♥','♥'][i],
+      reacts:[['heart','icon-heart','Love','var(--rose)','var(--rose-t)'],['maybe','icon-circle-help','Maybe','var(--gold)','var(--gold-t)'],['no','icon-x','No','var(--ink2)','var(--sunk)']].map(([id,icon,l,c,bg])=>{ const on=my===id; return {icon,l,border:on?c:'var(--line)',bg:on?bg:'transparent',color:on?c:'var(--ink3)',go:()=>this.setState(x=>({reacts:{...x.reacts,[key]:on?null:id}}))}; })}; });
+    return {
+      mobile, desktop:!mobile, isShopping:v==='shopping', isInspo:v==='inspiration',
+      lists: ['All','Outfits','Jewellery','Gifts','Trousseau','Return gifts'].map(l=>({l,go:()=>this.setState({list:l}),...chip(s.list===l)})),
+      stages: ST.map(l=>({l,n:all.filter(x=>x===l).length})),
+      minCard: mobile?'150px':'200px', items,
+      boards: BOARDS.map(([id,l,n,lock])=>({l,n,lock:!!lock,go:()=>this.setState({board:id}),border:s.board===id?'var(--ink)':'var(--line)',bg:s.board===id?'var(--surface)':'transparent'})),
+      privBoard: !!(b&&b[3]), emptyBoard: pins.length===0 && !(b&&b[3]), pins: (b&&b[3]) ? pins.map(p=>({...p,cap:'',bg:'var(--sunk)',reacts:[],mr:'Hidden'})) : pins, masonryCols: mobile?'2':'4'
+    };
+  }
+}
+</script>
+</body>
+</html>

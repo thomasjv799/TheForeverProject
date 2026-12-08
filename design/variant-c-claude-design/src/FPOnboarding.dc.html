@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="min-height:100%;display:flex;background:var(--bg);color:var(--ink)">
+<sc-if value="{{ desktopSide }}" hint-placeholder-val="{{ true }}">
+  <aside style="width:360px;flex:none;border-right:1px solid var(--line);padding:40px 36px;display:flex;flex-direction:column;gap:28px;position:relative;overflow:hidden">
+    <svg viewBox="0 0 200 200" style="position:absolute;left:-80px;bottom:-80px;width:320px;height:320px;opacity:.1;color:var(--gold)" fill="none" stroke="currentColor" stroke-width=".8"><circle cx="100" cy="100" r="30"></circle><circle cx="100" cy="100" r="58"></circle><circle cx="100" cy="100" r="86"></circle><path d="M100 14 Q116 58 100 100 Q84 58 100 14Z M186 100 Q142 116 100 100 Q142 84 186 100Z M100 186 Q84 142 100 100 Q116 142 100 186Z M14 100 Q58 84 100 100 Q58 116 14 100Z"></path></svg>
+    <div style="display:flex;align-items:center;gap:10px"><div style="width:30px;height:30px;border-radius:50%;border:1px solid var(--rose);display:grid;place-items:center;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:19px;color:var(--rose)">f</div><span style="font-family:'Cormorant Garamond',serif;font-size:19px;font-weight:500">The Forever Project</span></div>
+    <div style="display:flex;flex-direction:column;gap:2px;position:relative">
+      <sc-for list="{{ stepList }}" as="st" hint-placeholder-count="6">
+        <button onClick="{{ st.go }}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border:0;background:transparent;cursor:pointer;text-align:left;color:{{ st.color }}">
+          <span style="width:26px;height:26px;flex:none;border-radius:50%;border:1px solid {{ st.ring }};background:{{ st.fill }};color:{{ st.numColor }};display:grid;place-items:center;font-size:11.5px">{{ st.mark }}</span>
+          <span style="font-size:14px;font-weight:{{ st.weight }}">{{ st.label }}</span>
+          <sc-if value="{{ st.lock }}"><i class="icon-lock" style="font-size:12px;color:var(--ink3)"></i></sc-if>
+        </button>
+      </sc-for>
+    </div>
+    <div style="margin-top:auto;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:20px;color:var(--ink2);line-height:1.3;position:relative">Plan together.<br>Prepare individually.<br>Grow together.</div>
+  </aside>
+</sc-if>
+
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+  <sc-if value="{{ showProgress }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;align-items:center;gap:12px;padding:{{ topPad }}">
+      <button onClick="{{ back }}" style="width:36px;height:36px;border:1px solid var(--line);border-radius:50%;background:var(--surface);cursor:pointer;display:grid;place-items:center"><i class="icon-arrow-left" style="font-size:16px"></i></button>
+      <div style="flex:1;display:flex;gap:4px">
+        <sc-for list="{{ bars }}" as="b" hint-placeholder-count="6"><div style="flex:1;height:3px;border-radius:3px;background:{{ b.c }};transition:background .25s"></div></sc-for>
+      </div>
+      <span style="font-size:12px;color:var(--ink3);white-space:nowrap">{{ stepCount }}</span>
+      <button onClick="{{ next }}" style="border:0;background:transparent;font-size:13px;color:var(--ink3);cursor:pointer">Skip</button>
+    </div>
+  </sc-if>
+
+  <div style="flex:1;display:flex;justify-content:center;padding:{{ bodyPad }}">
+  <div style="width:100%;max-width:620px;display:flex;flex-direction:column;gap:24px;animation:fpUp .25s ease">
+
+  <sc-if value="{{ s0 }}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;flex-direction:column;gap:22px;padding-top:{{ welcomeTop }}">
+      <div style="width:56px;height:56px;border-radius:50%;border:1px solid var(--rose);display:grid;place-items:center;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:32px;color:var(--rose)">f</div>
+      <div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--rose)">The Forever Project</div>
+      <h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:400;font-size:{{ h1 }};line-height:.95;letter-spacing:-.01em">Everything<br><i>before forever.</i></h1>
+      <p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:460px">A private workspace for the two of you. Plan the wedding together, prepare on your own terms, and keep it all after the day itself.</p>
+      <div style="height:1px;background:repeating-linear-gradient(90deg,var(--gold) 0 2px,transparent 2px 8px);opacity:.6;max-width:320px"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button onClick="{{ next }}" style="padding:13px 22px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);font-size:15px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:8px">Begin<i class="icon-arrow-right" style="font-size:16px"></i></button><button style="padding:13px 18px;border-radius:12px;border:1px solid var(--line2);background:transparent;font-size:14px;cursor:pointer">I have an invite link</button></div>
+      <div style="font-size:12.5px;color:var(--ink3)">Takes about 4 minutes. Every step can be skipped.</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ s1 }}">
+    <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">Step 1 · The two of you</div><h2 style="margin:8px 0 0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:38px;line-height:1.05">Who's getting married?</h2></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">
+      <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:18px;display:flex;gap:14px;align-items:center"><div style="width:60px;height:60px;border-radius:50%;background:var(--aarav-t);border:1px dashed var(--aarav);display:grid;place-items:center;color:var(--aarav)"><i class="icon-camera" style="font-size:20px"></i></div><div style="flex:1"><div style="font-size:11.5px;color:var(--ink3)">Your name</div><input value="Aarav Mehta" style="width:100%;border:0;border-bottom:1px solid var(--line2);background:transparent;font-size:16px;padding:4px 0;outline:none"></div></div>
+      <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:18px;display:flex;gap:14px;align-items:center"><div style="width:60px;height:60px;border-radius:50%;background:var(--meera-t);border:1px dashed var(--meera);display:grid;place-items:center;color:var(--meera)"><i class="icon-camera" style="font-size:20px"></i></div><div style="flex:1"><div style="font-size:11.5px;color:var(--ink3)">Partner's name</div><input value="Meera Iyer" style="width:100%;border:0;border-bottom:1px solid var(--line2);background:transparent;font-size:16px;padding:4px 0;outline:none"></div></div>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px;font-weight:500"><i class="icon-link" style="font-size:16px;color:var(--rose)"></i>Invite Meera as an equal owner</div>
+      <div style="display:flex;gap:8px"><div style="flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">forever.app/join/aarav-meera-7Kq2</div><button onClick="{{ copyLink }}" style="padding:0 14px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:10px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:6px"><i class="{{ copyIcon }}" style="font-size:14px"></i>{{ copyLabel }}</button></div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink2)"><span style="width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px var(--gold-t)"></span>Waiting for Meera to join…</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ s2 }}">
+    <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">Step 2 · The day</div><h2 style="margin:8px 0 0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:38px;line-height:1.05">When and where?</h2></div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-family:'Cormorant Garamond',serif;font-size:22px">February 2027</span><div style="display:flex;gap:4px"><i class="icon-chevron-left" style="font-size:18px;color:var(--ink3);padding:4px"></i><i class="icon-chevron-right" style="font-size:18px;color:var(--ink3);padding:4px"></i></div></div>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px">
+        <sc-for list="{{ dows }}" as="d" hint-placeholder-count="7"><span style="font-size:11px;color:var(--ink3);padding:4px 0">{{ d }}</span></sc-for>
+        <sc-for list="{{ cal }}" as="c" hint-placeholder-count="28"><button onClick="{{ c.go }}" style="aspect-ratio:1;max-height:44px;border:1px solid {{ c.border }};border-radius:10px;background:{{ c.bg }};color:{{ c.color }};cursor:pointer;font-size:13px;opacity:{{ c.op }}">{{ c.d }}</button></sc-for>
+      </div>
+      <label style="display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--ink2);cursor:pointer"><input type="checkbox" checked="{{ notFixed }}" onChange="{{ toggleNotFixed }}" style="accent-color:var(--rose);width:16px;height:16px">Not fixed yet: just pick a month</label>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12.5px;color:var(--ink3)">City</span><div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;background:var(--surface)"><i class="icon-map-pin" style="font-size:16px;color:var(--rose)"></i><input value="Jaipur, Rajasthan" style="flex:1;border:0;outline:none;background:transparent;font-size:15px"></div></div>
+  </sc-if>
+
+  <sc-if value="{{ s3 }}">
+    <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">Step 3 · Functions</div><h2 style="margin:8px 0 0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:38px;line-height:1.05">Which functions are you hosting?</h2></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px">
+      <sc-for list="{{ fns }}" as="f" hint-placeholder-count="9">
+        <div onClick="{{ f.toggle }}" style="border:1px solid {{ f.border }};border-radius:14px;background:var(--surface);padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:10px;transition:border-color .18s;min-height:72px">
+          <div style="display:flex;align-items:center;gap:10px"><span style="width:12px;height:12px;border-radius:50%;background:{{ f.c }}"></span><span style="flex:1;font-size:14.5px;font-weight:500">{{ f.n }}</span><span style="width:18px;height:18px;border-radius:50%;border:1.5px solid {{ f.border }};background:{{ f.fill }};display:grid;place-items:center;color:#fff"><sc-if value="{{ f.on }}"><i class="icon-check" style="font-size:11px"></i></sc-if></span></div>
+          <sc-if value="{{ f.on }}"><div style="font-size:12px;color:var(--ink3);border-top:1px solid var(--line);padding-top:8px;display:flex;align-items:center;gap:6px"><i class="icon-calendar" style="font-size:12px"></i>{{ f.date }}</div></sc-if>
+        </div>
+      </sc-for>
+      <div style="border:1px dashed var(--line2);border-radius:14px;padding:14px;display:flex;align-items:center;gap:10px;color:var(--ink3);font-size:14px;cursor:pointer;min-height:72px"><i class="icon-plus" style="font-size:16px"></i>Add your own</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ s4 }}">
+    <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">Step 4 · Guests &amp; budget</div><h2 style="margin:8px 0 0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:38px;line-height:1.05">How big, roughly?</h2></div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:13.5px;color:var(--ink2)">Guest count</span><span style="font-family:'Cormorant Garamond',serif;font-size:34px;line-height:1">{{ guests }}</span></div>
+      <input type="range" min="50" max="1000" step="10" value="{{ guests }}" onChange="{{ setGuests }}" style="width:100%;accent-color:var(--rose)">
+      <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink3)"><span>50</span><span>1000</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px"><span style="font-size:13.5px;color:var(--ink2)">Budget range</span><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ budgets }}" as="b" hint-placeholder-count="4"><button onClick="{{ b.go }}" style="padding:10px 16px;border-radius:999px;border:1px solid {{ b.border }};background:{{ b.bg }};color:{{ b.color }};cursor:pointer;font-size:14px;min-height:44px">{{ b.l }}</button></sc-for></div></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><span style="font-size:13.5px;color:var(--ink2)">Who is contributing?</span><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ contribs }}" as="b" hint-placeholder-count="3"><button onClick="{{ b.go }}" style="padding:10px 16px;border-radius:12px;border:1px solid {{ b.border }};background:{{ b.bg }};color:var(--ink);cursor:pointer;font-size:14px;display:flex;align-items:center;gap:8px;min-height:44px"><i class="{{ b.icon }}" style="font-size:15px;color:var(--rose)"></i>{{ b.l }}</button></sc-for></div></div>
+  </sc-if>
+
+  <sc-if value="{{ s5 }}">
+    <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">Step 5 · Registration</div><h2 style="margin:8px 0 0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:38px;line-height:1.05">How will you register the marriage?</h2><p style="margin:8px 0 0;font-size:14px;color:var(--ink2)">We'll build the right document checklist and timeline.</p></div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <sc-for list="{{ routes }}" as="r" hint-placeholder-count="4">
+        <button onClick="{{ r.go }}" style="display:flex;gap:14px;align-items:flex-start;text-align:left;padding:16px 18px;border-radius:14px;border:1px solid {{ r.border }};background:var(--surface);cursor:pointer">
+          <span style="width:18px;height:18px;flex:none;margin-top:2px;border-radius:50%;border:1.5px solid {{ r.border }};display:grid;place-items:center"><span style="width:8px;height:8px;border-radius:50%;background:{{ r.dot }}"></span></span>
+          <span><span style="display:block;font-size:15px;font-weight:500">{{ r.n }}</span><span style="display:block;font-size:13px;color:var(--ink2);margin-top:3px;line-height:1.45">{{ r.d }}</span></span>
+        </button>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ s6 }}">
+    <div><div style="display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--meera)"><i class="icon-lock" style="font-size:12px"></i>Step 6 · Just for you</div><h2 style="margin:8px 0 0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:38px;line-height:1.05">Your personal prep</h2><p style="margin:8px 0 0;font-size:14px;color:var(--ink2);line-height:1.55">This lives in My space. Meera won't see your choices, only an optional progress summary later.</p></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">
+      <sc-for list="{{ focus }}" as="f" hint-placeholder-count="5">
+        <button onClick="{{ f.go }}" style="display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:16px;border-radius:14px;border:1px solid {{ f.border }};background:{{ f.bg }};cursor:pointer;text-align:left;min-height:96px"><i class="{{ f.icon }}" style="font-size:20px;color:var(--meera)"></i><span style="font-size:14.5px;font-weight:500">{{ f.n }}</span></button>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ s7 }}">
+    <div style="display:flex;flex-direction:column;gap:20px;padding-top:{{ welcomeTop }}">
+      <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--rose)">All set</div>
+      <h2 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:400;font-size:{{ h1 }};line-height:.95">Your plan<br><i>is ready.</i></h2>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden">
+        <sc-for list="{{ summary }}" as="x" hint-placeholder-count="4">
+          <div style="padding:18px 20px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 -1px -1px 0"><div style="font-family:'Cormorant Garamond',serif;font-size:{{ x.size }};line-height:1">{{ x.v }}</div><div style="font-size:12.5px;color:var(--ink2);margin-top:6px">{{ x.l }}</div></div>
+        </sc-for>
+      </div>
+      <button onClick="{{ done }}" style="align-self:flex-start;padding:13px 22px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);font-size:15px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:8px">Go to dashboard<i class="icon-arrow-right" style="font-size:16px"></i></button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ showNext }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:8px"><button onClick="{{ next }}" style="padding:12px 22px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);font-size:14.5px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:44px">Continue<i class="icon-arrow-right" style="font-size:15px"></i></button></div>
+  </sc-if>
+  </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const FNS = [['Roka','#C9A15B','8 Sep 2026'],['Engagement','#A0715A','Add date'],['Haldi','#D4A12A','13 Feb 2027'],['Mehendi','#6E8B4E','10 Feb 2027'],['Sangeet','#3F5FA0','12 Feb 2027'],['Cocktail','#7A6A8E','Add date'],['Wedding','#B5584A','14 Feb 2027'],['Reception','#2C4A6B','15 Feb 2027']];
+const STEPS = ['The two of you','When & where','Functions','Guests & budget','Registration','Personal prep'];
+class Component extends DCLogic {
+  state = { step:0, copied:false, day:14, notFixed:false, fns:{Roka:1,Haldi:1,Mehendi:1,Sangeet:1,Wedding:1,Reception:1}, guests:420, budget:'₹25–50L', contrib:{Couple:1,"Bride's family":1,"Groom's family":1}, route:'Special Marriage Act', focus:{Fitness:1,Skin:1} };
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile, step = s.step;
+    const set = (k,v)=>()=>this.setState({[k]:v});
+    const flip = (k,v)=>()=>this.setState(x=>({[k]:{...x[k],[v]:!x[k][v]}}));
+    const chip = (on)=>({border:on?'var(--ink)':'var(--line2)',bg:on?'var(--ink)':'transparent',color:on?'var(--bg)':'var(--ink)'});
+    const cal = []; for (let i=0;i<28;i++){ const d=i+1, on=!s.notFixed && d===s.day, fn=[10,12,13,15].includes(d); cal.push({d,go:set('day',d),border:on?'var(--rose)':(fn?'var(--line2)':'transparent'),bg:on?'var(--rose)':'transparent',color:on?'#fff':'var(--ink)',op:s.notFixed?.35:1}); }
+    const nFns = Object.values(s.fns).filter(Boolean).length;
+    return {
+      desktopSide: !mobile, showProgress: step>0 && step<7, showNext: step>0 && step<7,
+      topPad: mobile?'12px 16px':'24px 48px', bodyPad: mobile?'8px 18px 40px':'24px 48px 56px', welcomeTop: mobile?'40px':'9vh', h1: mobile?'54px':'84px',
+      s0:step===0,s1:step===1,s2:step===2,s3:step===3,s4:step===4,s5:step===5,s6:step===6,s7:step===7,
+      next: ()=>this.setState({step:Math.min(7,step+1)}), back: ()=>this.setState({step:Math.max(0,step-1)}),
+      done: ()=>this.props.onDone && this.props.onDone(),
+      stepCount: step+' of 6',
+      bars: STEPS.map((_,i)=>({c:i<step?'var(--rose)':'var(--line)'})),
+      stepList: STEPS.map((label,i)=>{ const n=i+1, cur=n===step, past=n<step; return {label,lock:n===6,go:set('step',n),mark:past?'✓':String(n),color:cur||past?'var(--ink)':'var(--ink3)',weight:cur?500:400,ring:cur?'var(--rose)':(past?'var(--sage)':'var(--line2)'),fill:past?'var(--sage)':'transparent',numColor:past?'#fff':(cur?'var(--rose)':'var(--ink3)')}; }),
+      copyLink: ()=>this.setState({copied:true}), copyLabel: s.copied?'Copied':'Copy link', copyIcon: s.copied?'icon-check':'icon-copy',
+      dows: ['Mo','Tu','We','Th','Fr','Sa','Su'], cal, notFixed: s.notFixed, toggleNotFixed: ()=>this.setState({notFixed:!s.notFixed}),
+      fns: FNS.map(([n,c,date])=>{ const on=!!s.fns[n]; return {n,c,date,on,toggle:flip('fns',n),border:on?'var(--ink)':'var(--line)',fill:on?'var(--ink)':'transparent'}; }),
+      guests: s.guests, setGuests: e=>this.setState({guests:+e.target.value}),
+      budgets: ['₹10–25L','₹25–50L','₹50L–1Cr','₹1Cr+'].map(l=>({l,go:set('budget',l),...chip(s.budget===l)})),
+      contribs: [['Couple','icon-heart-handshake'],["Bride's family",'icon-users'],["Groom's family",'icon-users']].map(([l,icon])=>({l,icon,go:flip('contrib',l),border:s.contrib[l]?'var(--ink)':'var(--line2)',bg:s.contrib[l]?'var(--sunk)':'transparent'})),
+      routes: [['Hindu Marriage Act','For a Hindu ceremony already performed; register afterwards with the Sub-Registrar.'],['Special Marriage Act','A civil marriage for any faith; 30-day public notice before registration.'],['Other','Muslim, Christian, Parsi or other personal laws, or registering abroad.'],['Not sure','We’ll explain the routes and help you decide later.']].map(([n,d])=>{const on=s.route===n; return {n,d,go:set('route',n),border:on?'var(--rose)':'var(--line)',dot:on?'var(--rose)':'transparent'};}),
+      focus: [['Fitness','icon-dumbbell'],['Skin','icon-sparkles'],['Hair','icon-scissors'],['Mindfulness','icon-leaf'],['Other','icon-plus']].map(([n,icon])=>{const on=!!s.focus[n]; return {n,icon,go:flip('focus',n),border:on?'var(--meera)':'var(--line)',bg:on?'var(--meera-t)':'var(--surface)'};}),
+      summary: [[String(nFns),'events on your timeline','40px'],['84','tasks scheduled','40px'],['12','budget categories','40px'],['21 Nov','Forever Challenge starts','40px']].map(([v,l,size])=>({v,l,size}))
+    };
+  }
+}
+</script>
+</body>
+</html>

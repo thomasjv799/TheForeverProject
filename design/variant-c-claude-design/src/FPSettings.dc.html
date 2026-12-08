@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:18px;max-width:1180px;margin:0 auto">
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Members &amp; settings</h1></sc-if>
+  <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface)"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="2"><button onClick="{{ t.go }}" style="border:0;border-radius:7px;padding:7px 14px;font-size:13px;cursor:pointer;background:{{ t.bg }};color:{{ t.color }}">{{ t.l }}</button></sc-for></div>
+</div>
+
+<sc-if value="{{ isMembers }}" hint-placeholder-val="{{ true }}">
+<div style="display:grid;grid-template-columns:{{ cols }};gap:16px;align-items:start">
+  <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden">
+      <sc-for list="{{ members }}" as="m" hint-placeholder-count="4">
+        <button onClick="{{ m.go }}" style="display:flex;align-items:center;gap:12px;padding:14px 18px;border:0;border-bottom:1px solid var(--line);width:100%;text-align:left;cursor:pointer;background:{{ m.bg }}" style-hover="background:var(--sunk)">
+          <span style="width:38px;height:38px;border-radius:50%;background:{{ m.c }};color:#fff;font-size:13px;display:grid;place-items:center;flex:none">{{ m.i }}</span>
+          <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:500">{{ m.n }}</div><div style="font-size:12px;color:var(--ink3)">{{ m.scope }}</div></div>
+          <span style="font-size:11.5px;padding:2px 9px;border-radius:999px;border:1px solid {{ m.rc }};color:{{ m.rc }};white-space:nowrap">{{ m.role }}</span>
+        </button>
+      </sc-for>
+      <div style="padding:12px 18px"><button style="border:1px dashed var(--line2);background:transparent;border-radius:10px;padding:8px 12px;font-size:13px;cursor:pointer;color:var(--ink2);display:flex;align-items:center;gap:6px"><i class="icon-user-plus" style="font-size:14px"></i>Invite family member</button></div>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500;margin-bottom:8px">Activity log</div>
+      <sc-for list="{{ log }}" as="l" hint-placeholder-count="4"><div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px"><span style="color:var(--ink3);width:70px;flex:none">{{ l.w }}</span><span>{{ l.t }}</span></div></sc-for>
+    </div>
+  </div>
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:44px;border-radius:50%;background:{{ cur.c }};color:#fff;font-size:14px;display:grid;place-items:center">{{ cur.i }}</span><div><div style="font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:500;line-height:1.05">{{ cur.n }}</div><div style="font-size:12.5px;color:var(--ink3)">{{ cur.role }}</div></div></div>
+    <sc-if value="{{ cur.owner }}"><div style="font-size:13px;color:var(--ink2);line-height:1.55;padding:12px 14px;border-radius:10px;background:var(--sunk)">Owners have full access to Our space. Each owner's My space stays private to them.</div></sc-if>
+    <sc-if value="{{ cur.limited }}">
+      <div style="font-size:12px;color:var(--ink3)">Modules</div>
+      <sc-for list="{{ perms }}" as="p" hint-placeholder-count="7">
+        <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px"><i class="{{ p.icon }}" style="font-size:15px;color:var(--ink3)"></i><span style="flex:1">{{ p.l }}</span><span style="font-size:11.5px;color:var(--ink3)">{{ p.note }}</span><button onClick="{{ p.go }}" style="width:36px;height:21px;border-radius:999px;border:0;background:{{ p.bg }};position:relative;cursor:pointer;transition:background .18s;padding:0"><span style="position:absolute;top:2.5px;left:{{ p.x }};width:16px;height:16px;border-radius:50%;background:#fff;transition:left .18s"></span></button></div>
+      </sc-for>
+      <div style="font-size:12px;color:var(--ink3);margin-top:6px">Events</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ evPerms }}" as="e" hint-placeholder-count="5"><button onClick="{{ e.go }}" style="display:flex;align-items:center;gap:6px;border:1px solid {{ e.border }};background:{{ e.bg }};border-radius:999px;padding:5px 11px;font-size:12.5px;cursor:pointer"><span style="width:7px;height:7px;border-radius:50%;background:{{ e.c }}"></span>{{ e.l }}</button></sc-for></div>
+    </sc-if>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isSettings }}">
+<div style="display:grid;grid-template-columns:{{ setCols }};gap:16px;align-items:start">
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:14px">
+    <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Wedding details</div>
+    <sc-for list="{{ details }}" as="d" hint-placeholder-count="4"><label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--ink3)">{{ d.l }}<input value="{{ d.v }}" style="padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);font-size:14px;outline:none"></label></sc-for>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:4px">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500;margin-bottom:6px">Notifications</div>
+      <sc-for list="{{ notifs }}" as="p" hint-placeholder-count="4"><div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px"><span style="flex:1">{{ p.l }}<span style="display:block;font-size:11.5px;color:var(--ink3)">{{ p.d }}</span></span><button onClick="{{ p.go }}" style="width:36px;height:21px;border-radius:999px;border:0;background:{{ p.bg }};position:relative;cursor:pointer;padding:0"><span style="position:absolute;top:2.5px;left:{{ p.x }};width:16px;height:16px;border-radius:50%;background:#fff;transition:left .18s"></span></button></div></sc-for>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:12px">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Visibility defaults</div>
+      <sc-for list="{{ vis }}" as="v" hint-placeholder-count="3"><div style="display:flex;align-items:center;gap:10px;font-size:13px;flex-wrap:wrap"><span style="flex:1;min-width:140px">{{ v.l }}</span><span style="display:flex;align-items:center;gap:5px;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line2)"><i class="{{ v.icon }}" style="font-size:12px"></i>{{ v.v }}</span></div></sc-for>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:12px">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Appearance &amp; data</div>
+      <div style="display:flex;gap:8px"><sc-for list="{{ themes }}" as="t" hint-placeholder-count="2"><button onClick="{{ t.go }}" style="flex:1;display:flex;align-items:center;gap:8px;padding:12px;border-radius:12px;border:1px solid {{ t.border }};background:{{ t.sw }};color:{{ t.ink }};cursor:pointer;font-size:13px"><i class="{{ t.icon }}" style="font-size:15px"></i>{{ t.l }}</button></sc-for></div>
+      <button onClick="{{ exportData }}" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border-radius:10px;border:1px solid var(--line2);background:transparent;font-size:13px;cursor:pointer"><i class="icon-download" style="font-size:14px"></i>Export all data (CSV + PDFs)</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const MEM = [['A','Aarav Mehta','var(--aarav)','Owner','Full access · you','owner'],['M','Meera Iyer','var(--meera)','Owner','Full access','owner'],['SK','Sunita Iyer (Meera’s mother)','var(--gold)','Family coordinator',"Bride's side guests · can see side contribution",'coord'],['K','Kabir Mehta','var(--sage)','Helper','Sangeet tasks assigned to him','helper']];
+const MODS = [['guests','Guests','icon-users'],['budget','Budget','icon-wallet'],['tasks','Tasks','icon-list-checks'],['vendors','Vendors','icon-store'],['logistics','Guest logistics','icon-bed-double'],['documents','Documents','icon-folder'],['inspiration','Inspiration','icon-image']];
+const DEF = {coord:{guests:1,budget:1,logistics:1},helper:{tasks:1,logistics:1}};
+const NOTE = {coord:{guests:"Bride's side only",budget:'Own side’s share'},helper:{tasks:'Assigned only'}};
+const EVTS = {coord:{Mehendi:1,Sangeet:1,Haldi:1,Wedding:1,Reception:1},helper:{Sangeet:1}};
+class Component extends DCLogic {
+  state = { tab:'members', cur:2, perm:{}, ev:{}, n:{email:true,digest:true,quiet:true,push:false} };
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile;
+    const sv = on=>({bg:on?'var(--sunk)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    const m = MEM[s.cur], kind = m[5];
+    const tog = on=>({bg:on?'var(--rose)':'var(--line2)',x:on?'17.5px':'2.5px'});
+    const theme = this.props.theme||'light';
+    return {
+      mobile, desktop:!mobile,
+      tabs: [['members','Members & roles'],['settings','Settings']].map(([id,l])=>({l,go:()=>this.setState({tab:id}),...sv(s.tab===id)})),
+      isMembers: s.tab==='members', isSettings: s.tab==='settings',
+      cols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1.2fr) minmax(0,1fr)', setCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1fr) minmax(0,1fr)',
+      members: MEM.map(([i,n,c,role,scope,k],idx)=>({i,n,c,role,scope,go:()=>this.setState({cur:idx}),bg:s.cur===idx?'var(--sunk)':'transparent',rc:k==='owner'?'var(--rose)':k==='coord'?'var(--gold)':'var(--sage)'})),
+      cur: {i:m[0],n:m[1],c:m[2],role:m[3],owner:kind==='owner',limited:kind!=='owner'},
+      perms: kind==='owner'?[]:MODS.map(([id,l,icon])=>{ const k=kind+id, on = s.perm[k]!==undefined ? s.perm[k] : !!DEF[kind][id]; return {l,icon,note:on?(NOTE[kind][id]||'View & edit'):'No access',go:()=>this.setState(x=>({perm:{...x.perm,[k]:!on}})),...tog(on)}; }),
+      evPerms: kind==='owner'?[]:[['Mehendi','#6E8B4E'],['Sangeet','#3F5FA0'],['Haldi','#D4A12A'],['Wedding','#B5584A'],['Reception','#2C4A6B']].map(([l,c])=>{ const k=kind+l, on = s.ev[k]!==undefined ? s.ev[k] : !!EVTS[kind][l]; return {l,c,go:()=>this.setState(x=>({ev:{...x.ev,[k]:!on}})),border:on?'var(--ink)':'var(--line)',bg:on?'var(--surface)':'transparent'}; }),
+      log: [['12 min','Sunita confirmed 12 guests (Wedding)'],['1 h','Meera added Studio Lumière quote'],['Yesterday','Kabir completed “Sound vendor shortlist”'],['5 Dec','Aarav changed Kabir’s access: + Guest logistics']].map(([w,t])=>({w,t})),
+      details: [['Couple','Aarav Mehta & Meera Iyer'],['Wedding date','14 Feb 2027'],['City','Jaipur, Rajasthan'],['Main venue','Rambagh Palace']].map(([l,v])=>({l,v})),
+      notifs: [['email','Email','Payments, RSVPs, mentions'],['digest','Daily digest','8:00 AM, what’s next today'],['quiet','Quiet hours','10 PM – 7 AM'],['push','Every comment','Off: mentions only']].map(([id,l,d])=>{ const on=s.n[id]; return {l,d,go:()=>this.setState(x=>({n:{...x.n,[id]:!on}})),...tog(on)}; }),
+      vis: [['New tasks','Shared','icon-users'],['Challenge & grooming','Shared summary','icon-eye'],['Journal & vault','Private','icon-lock']].map(([l,v,icon])=>({l,v,icon})),
+      themes: [['light','Light','icon-sun','#FBF8F3','#1F1D1A'],['dark','Dark','icon-moon','#171513','#F2EDE6']].map(([id,l,icon,sw,ink])=>({l,icon,sw,ink,border:theme===id?'var(--rose)':'var(--line)',go:()=>this.props.setTheme&&this.props.setTheme(id)})),
+      exportData: ()=>this.props.toast&&this.props.toast('Export started · we’ll email a link')
+    };
+  }
+}
+</script>
+</body>
+</html>

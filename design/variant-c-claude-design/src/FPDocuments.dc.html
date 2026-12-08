@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:18px;max-width:1240px;margin:0 auto">
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Documents</h1><div style="font-size:13.5px;color:var(--ink2);margin-top:6px">{{ sub }}</div></div></sc-if>
+  <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface)"><sc-for list="{{ modes }}" as="t" hint-placeholder-count="2"><button onClick="{{ t.go }}" style="border:0;border-radius:7px;padding:7px 12px;font-size:13px;cursor:pointer;background:{{ t.bg }};color:{{ t.color }};display:flex;align-items:center;gap:6px"><i class="{{ t.icon }}" style="font-size:14px"></i>{{ t.l }}</button></sc-for></div>
+</div>
+
+<div style="display:grid;grid-template-columns:{{ cols }};gap:16px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">
+    <sc-for list="{{ folders }}" as="f" hint-placeholder-count="5">
+      <button onClick="{{ f.go }}" style="text-align:left;border:1px solid {{ f.border }};border-radius:14px;background:var(--surface);padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:12px"><i class="{{ f.icon }}" style="font-size:20px;color:{{ f.ic }}"></i><span><span style="display:block;font-size:14px;font-weight:500">{{ f.n }}</span><span style="display:block;font-size:12px;color:var(--ink3);margin-top:2px">{{ f.c }}</span></span></button>
+    </sc-for>
+  </div>
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden">
+    <sc-for list="{{ files }}" as="d" hint-placeholder-count="5">
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13.5px">
+        <i class="{{ d.icon }}" style="font-size:17px;color:var(--ink3)"></i>
+        <div style="flex:1;min-width:0"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ d.n }}</div><div style="font-size:11.5px;color:var(--ink3)">{{ d.m }}</div></div>
+        <span title="{{ d.vis }}" style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--ink3)"><i class="{{ d.visIcon }}" style="font-size:12px"></i>{{ d.vis }}</span>
+      </div>
+    </sc-for>
+    <sc-if value="{{ empty }}">
+      <div style="padding:48px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px">
+        <svg viewBox="0 0 80 80" style="width:72px;height:72px;color:var(--gold);opacity:.7" fill="none" stroke="currentColor" stroke-width="1"><circle cx="40" cy="40" r="10"></circle><circle cx="40" cy="40" r="22" stroke-dasharray="2 4"></circle><circle cx="40" cy="40" r="34"></circle><path d="M40 6 Q46 22 40 30 Q34 22 40 6Z M74 40 Q58 46 50 40 Q58 34 74 40Z M40 74 Q34 58 40 50 Q46 58 40 74Z M6 40 Q22 34 30 40 Q22 46 6 40Z"></path></svg>
+        <div style="font-family:'Cormorant Garamond',serif;font-size:24px">Nothing filed here yet</div>
+        <div style="font-size:13px;color:var(--ink2);max-width:320px;line-height:1.55">Drop in anything that doesn't fit the other folders: hotel confirmations, pandit's samagri list, notes from the family meeting.</div>
+        <button style="border:1px solid var(--line2);background:transparent;border-radius:10px;padding:8px 14px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px"><i class="icon-upload" style="font-size:14px"></i>Upload</button>
+      </div>
+    </sc-if>
+  </div>
+</div>
+
+<div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:16px">
+  <div><div style="font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--rose)">Marriage registration</div><div style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:500;margin-top:4px">Special Marriage Act</div><div style="font-size:12.5px;color:var(--ink3)">Sub-Registrar office, Jaipur</div></div>
+  <div style="display:flex;flex-direction:column">
+    <sc-for list="{{ steps }}" as="st" hint-placeholder-count="3">
+      <div style="display:flex;gap:12px"><div style="display:flex;flex-direction:column;align-items:center"><span style="width:14px;height:14px;border-radius:50%;border:2px solid {{ st.c }};background:{{ st.bg }};margin-top:3px"></span><span style="flex:1;width:1px;background:var(--line2);min-height:18px"></span></div><div style="padding-bottom:14px"><div style="font-size:13.5px;font-weight:500">{{ st.t }}</div><div style="font-size:12px;color:var(--ink3)">{{ st.d }}</div></div></div>
+    </sc-for>
+  </div>
+  <div><div style="font-size:12px;color:var(--ink3);margin-bottom:6px">Required documents</div>
+    <sc-for list="{{ reqs }}" as="r" hint-placeholder-count="5"><div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px"><i class="{{ r.icon }}" style="font-size:15px;color:{{ r.c }}"></i><span style="flex:1">{{ r.n }}</span><span style="font-size:11.5px;color:{{ r.c }}">{{ r.s }}</span></div></sc-for>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px;font-size:13px;border-top:1px solid var(--line);padding-top:12px"><i class="icon-users" style="font-size:15px;color:var(--ink3)"></i><span style="flex:1">Witnesses · 2 of 3</span><span style="font-size:12px;color:var(--ink3)">Kabir, Rhea, +1</span></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const SH = {Contracts:[['Rambagh_Palace_agreement.pdf','Signed 2 Sep · 14 pages','icon-file-signature'],['SuvarnaMahal_catering.pdf','Signed 18 Oct','icon-file-signature'],['Petal&Thread_decor_v3.pdf','Signed 4 Nov','icon-file-signature'],['StudioLumiere_v2.pdf','Awaiting signature','icon-file-clock']],Receipts:[['Rambagh advance ₹5,00,000','UPI · 2 Sep','icon-receipt'],['Rambagh 2nd ₹2,00,000','Bank transfer · 1 Nov','icon-receipt'],['Studio Lumière ₹1,00,000','UPI · 20 Nov','icon-receipt']],IDs:[['Aarav · Aadhaar (masked)','Shared for registration','icon-id-card'],['Meera · Passport','Shared for honeymoon','icon-id-card']],Registration:[['SMA Notice Form (Form I)','Filed 1 Dec','icon-file-check'],['Age proof · both','Uploaded','icon-file-check']],Other:[]};
+const MY = {Contracts:[],Receipts:[['Sherwani deposit ₹40,000','Card · 28 Nov','icon-receipt']],IDs:[['PAN card','Private','icon-id-card'],['Medical report','Private','icon-file-heart']],Registration:[],Other:[['Letter to Meera (draft)','Private · do not share','icon-mail']]};
+class Component extends DCLogic {
+  state = { vault:false, folder:'Contracts' };
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile, src = s.vault?MY:SH;
+    const sv = on=>({bg:on?'var(--sunk)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    const icons = {Contracts:'icon-file-signature',Receipts:'icon-receipt',IDs:'icon-id-card',Registration:'icon-stamp',Other:'icon-folder'};
+    const files = src[s.folder]||[];
+    return {
+      mobile, desktop:!mobile, sub: s.vault?'My private vault · only you can see these':'Shared with Meera · 11 files',
+      modes: [[false,'Shared','icon-users'],[true,'My vault','icon-lock']].map(([v,l,icon])=>({l,icon,go:()=>this.setState({vault:v}),...sv(s.vault===v)})),
+      cols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1.5fr) minmax(0,1fr)',
+      folders: Object.keys(src).map(n=>({n,c:src[n].length+' files',icon:s.vault?'icon-folder-lock':icons[n],ic:s.vault?'var(--meera)':'var(--rose)',border:s.folder===n?'var(--ink)':'var(--line)',go:()=>this.setState({folder:n})})),
+      files: files.map(([n,m,icon])=>({n,m,icon,vis:s.vault?'Private':'Shared',visIcon:s.vault?'icon-lock':'icon-users'})),
+      empty: files.length===0,
+      steps: [['Notice filed','1 Dec 2026','var(--sage)','var(--sage)'],['30-day notice period ends','31 Dec 2026 · 24 days left','var(--gold)','var(--gold-t)'],['Registration appointment','Book for 4–8 Jan 2027','var(--line2)','transparent']].map(([t,d,c,bg])=>({t,d,c,bg})),
+      reqs: [['Age proof (both)','Uploaded','icon-circle-check','var(--sage)'],['Address proof (both)','Uploaded','icon-circle-check','var(--sage)'],['Passport photos ×4','Uploaded','icon-circle-check','var(--sage)'],['Affidavit of marital status','Needed','icon-circle-dashed','var(--rose)'],['Witness IDs (3)','2 of 3','icon-circle-dot','var(--gold)']].map(([n,s2,icon,c])=>({n,s:s2,icon,c}))
+    };
+  }
+}
+</script>
+</body>
+</html>

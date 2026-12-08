@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:22px;max-width:1240px;margin:0 auto">
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap">
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Events &amp; functions</h1><div style="font-size:13.5px;color:var(--ink2);margin-top:6px">Six functions · 8 Sep 2026 to 15 Feb 2027 · Jaipur</div></div></sc-if>
+  <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface)">
+    <sc-for list="{{ views }}" as="v" hint-placeholder-count="3"><button onClick="{{ v.go }}" style="border:0;border-radius:7px;padding:7px 12px;font-size:13px;cursor:pointer;background:{{ v.bg }};color:{{ v.color }};display:flex;align-items:center;gap:6px"><i class="{{ v.icon }}" style="font-size:14px"></i>{{ v.label }}</button></sc-for>
+  </div>
+</div>
+
+<sc-if value="{{ isOverview }}" hint-placeholder-val="{{ true }}">
+  <div style="position:relative;overflow-x:auto;padding-bottom:8px">
+    <div style="position:absolute;left:24px;right:24px;top:21px;height:1px;background:var(--line2)"></div>
+    <div style="display:flex;gap:16px;min-width:max-content;position:relative">
+      <sc-for list="{{ events }}" as="e" hint-placeholder-count="6">
+        <div style="width:{{ cardW }};display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;align-items:center;gap:8px;height:42px"><span style="width:14px;height:14px;border-radius:50%;border:2px solid {{ e.c }};background:{{ e.dot }};box-shadow:0 0 0 4px var(--canvas)"></span><span style="font-size:12px;color:var(--ink3);background:var(--canvas);padding-right:6px">{{ e.date }}</span></div>
+          <button onClick="{{ e.open }}" style="text-align:left;cursor:pointer;border:1px solid var(--line);border-top:3px solid {{ e.c }};border-radius:14px;background:var(--surface);padding:18px;display:flex;flex-direction:column;gap:12px;opacity:{{ e.op }}" style-hover="border-color:var(--line2)">
+            <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:500;line-height:1">{{ e.n }}</span><span style="font-size:11.5px;color:{{ e.statusC }}">{{ e.status }}</span></div>
+            <div style="font-size:12.5px;color:var(--ink2);display:flex;align-items:center;gap:6px"><i class="icon-map-pin" style="font-size:13px"></i>{{ e.venue }}</div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink2)"><span style="display:flex"><span style="width:14px;height:14px;border-radius:50%;background:{{ e.s1 }};border:1.5px solid var(--surface)"></span><span style="width:14px;height:14px;border-radius:50%;background:{{ e.s2 }};border:1.5px solid var(--surface);margin-left:-5px"></span><span style="width:14px;height:14px;border-radius:50%;background:{{ e.s3 }};border:1.5px solid var(--surface);margin-left:-5px"></span></span>{{ e.dress }}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px"><span style="display:flex;align-items:center;gap:6px;color:var(--ink2)"><i class="icon-users" style="font-size:13px"></i>{{ e.head }}</span><span style="display:flex;align-items:center;gap:6px"><span style="width:40px;height:4px;border-radius:4px;background:var(--sunk);overflow:hidden"><span style="display:block;width:{{ e.rw }};height:100%;background:{{ e.c }}"></span></span>{{ e.ready }}</span></div>
+          </button>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px"><div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500;margin-bottom:10px">Next up: Mehendi</div><div style="font-size:13.5px;color:var(--ink2);line-height:1.6">10 Feb 2027 · Samode Haveli courtyard · 260 invited. 6 open tasks, the mehendi artist still needs confirming (Meera, due 9 Dec).</div></div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px"><div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500;margin-bottom:10px">Needs attention</div><div style="font-size:13.5px;color:var(--ink2);line-height:1.6">The Sangeet is at 48% readiness with the choreographer task overdue. The Reception has no décor vendor booked yet.</div></div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isDetail }}">
+  <div style="border:1px solid var(--line);border-radius:20px;background:var(--surface);overflow:hidden">
+    <div style="padding:{{ heroPad }};border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:flex-end;background:linear-gradient(135deg,rgba(63,95,160,.10),transparent 60%)">
+      <div>
+        <button onClick="{{ toOverview }}" style="border:0;background:transparent;color:var(--ink3);font-size:12.5px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;margin-bottom:10px"><i class="icon-arrow-left" style="font-size:13px"></i>All events</button>
+        <div style="display:flex;align-items:center;gap:10px"><span style="width:12px;height:12px;border-radius:50%;background:#3F5FA0"></span><span style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)">Friday · 12 Feb 2027</span></div>
+        <h2 style="margin:6px 0 0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:52px;line-height:1">Sangeet</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:10px;font-size:13px;color:var(--ink2)"><span style="display:flex;align-items:center;gap:6px"><i class="icon-map-pin" style="font-size:14px"></i>Rambagh Palace lawns</span><span style="display:flex;align-items:center;gap:6px"><span style="display:flex"><span style="width:13px;height:13px;border-radius:50%;background:#1E5B4F"></span><span style="width:13px;height:13px;border-radius:50%;background:#7A2340;margin-left:-4px"></span><span style="width:13px;height:13px;border-radius:50%;background:#26407A;margin-left:-4px"></span></span>Jewel tones</span><span style="display:flex;align-items:center;gap:6px"><i class="icon-users" style="font-size:14px"></i>241 of 340 confirmed</span></div>
+      </div>
+      <div style="display:flex;gap:18px;align-items:center"><div style="text-align:right"><div style="font-family:'Cormorant Garamond',serif;font-size:40px;line-height:1">48%</div><div style="font-size:11.5px;color:var(--ink3)">ready · 67 days</div></div></div>
+    </div>
+    <div style="display:flex;gap:2px;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto">
+      <sc-for list="{{ dtabs }}" as="t" hint-placeholder-count="7"><button onClick="{{ t.go }}" style="border:0;background:transparent;padding:12px 12px;font-size:13px;cursor:pointer;color:{{ t.color }};border-bottom:2px solid {{ t.line }};margin-bottom:-1px;white-space:nowrap">{{ t.label }}</button></sc-for>
+    </div>
+    <div style="padding:{{ bodyPad }}">
+      <sc-if value="{{ tabRun }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;flex-direction:column">
+          <sc-for list="{{ runsheet }}" as="r" hint-placeholder-count="7">
+            <div style="display:grid;grid-template-columns:{{ runCols }};gap:14px;align-items:center;padding:13px 4px;border-bottom:1px solid var(--line)">
+              <span style="font-family:'Cormorant Garamond',serif;font-size:20px;font-variant-numeric:tabular-nums">{{ r.time }}</span>
+              <div style="min-width:0"><div style="font-size:14px;font-weight:500">{{ r.t }}</div><div style="font-size:12px;color:var(--ink3);margin-top:2px">{{ r.d }}</div></div>
+              <span style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)"><span style="width:22px;height:22px;border-radius:50%;background:{{ r.c }};color:#fff;font-size:9.5px;display:grid;place-items:center">{{ r.i }}</span>{{ r.o }}</span>
+            </div>
+          </sc-for>
+          <button style="align-self:flex-start;margin-top:14px;border:1px dashed var(--line2);background:transparent;border-radius:10px;padding:8px 14px;font-size:13px;color:var(--ink2);cursor:pointer;display:flex;align-items:center;gap:6px"><i class="icon-plus" style="font-size:14px"></i>Add time slot</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ tabGuests }}">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px">
+          <sc-for list="{{ rsvp }}" as="r" hint-placeholder-count="4"><div style="border:1px solid var(--line);border-radius:12px;padding:16px"><div style="font-family:'Cormorant Garamond',serif;font-size:34px;line-height:1;color:{{ r.c }}">{{ r.v }}</div><div style="font-size:12.5px;color:var(--ink2);margin-top:4px">{{ r.l }}</div></div></sc-for>
+        </div>
+      </sc-if>
+      <sc-if value="{{ tabOther }}">
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <sc-for list="{{ otherRows }}" as="r" hint-placeholder-count="4"><div style="display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);font-size:13.5px"><i class="{{ r.icon }}" style="font-size:15px;color:var(--ink3)"></i><span style="flex:1">{{ r.t }}</span><span style="font-size:12.5px;color:var(--ink3)">{{ r.m }}</span></div></sc-for>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isCal }}">
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)"><span style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:500">{{ monthLabel }}</span><div style="display:flex;gap:6px"><button onClick="{{ prevMonth }}" style="width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:transparent;cursor:pointer"><i class="icon-chevron-left" style="font-size:16px"></i></button><button onClick="{{ nextMonth }}" style="width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:transparent;cursor:pointer"><i class="icon-chevron-right" style="font-size:16px"></i></button></div></div>
+    <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr))">
+      <sc-for list="{{ dows }}" as="d" hint-placeholder-count="7"><div style="padding:8px 10px;font-size:11px;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--line)">{{ d }}</div></sc-for>
+      <sc-for list="{{ cells }}" as="c" hint-placeholder-count="35">
+        <div style="min-height:{{ cellH }};padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:3px;background:{{ c.bg }}">
+          <span style="font-size:12px;color:{{ c.color }};font-weight:{{ c.w }}">{{ c.d }}</span>
+          <sc-for list="{{ c.items }}" as="it" hint-placeholder-count="0"><span style="font-size:10.5px;line-height:1.25;padding:2px 5px;border-radius:4px;background:{{ it.bg }};color:var(--ink);border-left:2px solid {{ it.c }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ it.t }}</span></sc-for>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const EVENTS = [
+  ['Roka','#C9A15B','8 Sep 2026','Iyer residence, Bengaluru','Pastels','#E9D3C3','#C9DCCB','#F1E6C8','45 guests','100%','Done'],
+  ['Mehendi','#6E8B4E','10 Feb 2027','Samode Haveli courtyard','Greens & yellows','#6E8B4E','#D4A12A','#A8C08A','198 / 260','62%','65 days'],
+  ['Sangeet','#3F5FA0','12 Feb 2027','Rambagh Palace lawns','Jewel tones','#1E5B4F','#7A2340','#26407A','241 / 340','48%','67 days'],
+  ['Haldi','#D4A12A','13 Feb 2027','Rambagh Palace, poolside','Yellow & white','#E6B93A','#F4E7B5','#FFFFFF','142 / 180','70%','68 days'],
+  ['Wedding','#B5584A','14 Feb 2027','Rambagh Palace, Sawai Lawn','Reds & ivory','#9E2B2B','#E9D9C2','#C9A15B','268 / 412','55%','69 days'],
+  ['Reception','#2C4A6B','15 Feb 2027','ITC Rajputana ballroom','Black tie, midnight','#1C2A3D','#3A3A3A','#C0C0C0','230 / 390','30%','70 days']
+];
+const RUN = [['6:00 PM','Guest arrival','Welcome drinks, dhol at the gate','K','Kabir','var(--sage)'],['6:45 PM','Couple entry','Song: “Kesariya”, petal shower','M','Meera','var(--meera)'],['7:00 PM','Family performances','8 acts, 4 min each · MC: Rhea','K','Kabir','var(--sage)'],['8:15 PM','Couple performance','Rehearsed with choreographer','A','Aarav','var(--aarav)'],['8:30 PM','Open dance floor','DJ Arjun takes over','A','Aarav','var(--aarav)'],['9:00 PM','Dinner','Live counters by Suvarna Mahal','SK',"Meera's mother",'var(--gold)'],['11:30 PM','Close','Shuttle to ITC Rajputana','K','Kabir','var(--sage)']];
+const MONTHS = {
+  dec:{label:'December 2026',start:1,days:31,items:{7:[['Today','var(--rose)']],9:[['Mehendi artist call','#6E8B4E']],10:[['Sherwani trial','var(--aarav)']],12:[['Caterer tasting','#B5584A']],15:[['Lehenga fitting','var(--meera)']],18:[['Dermatologist','var(--meera)']],20:[['Sangeet rehearsal','#3F5FA0']],24:[['Venue walk-through','#B5584A']],31:[['SMA notice ends','var(--gold)']]}},
+  feb:{label:'February 2027',start:0,days:28,items:{3:[['Challenge ends','var(--rose)']],10:[['Mehendi','#6E8B4E']],12:[['Sangeet','#3F5FA0']],13:[['Haldi','#D4A12A']],14:[['Wedding','#B5584A']],15:[['Reception','#2C4A6B']],18:[['Fly to Bali','var(--sage)']]}}
+};
+class Component extends DCLogic {
+  state = { view:'overview', tab:'Run-sheet', month:'dec' };
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile;
+    const sv = (on)=>({bg:on?'var(--sunk)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    const M = MONTHS[s.month], cells=[];
+    for (let i=0;i<M.start;i++) cells.push({d:'',items:[],bg:'var(--sunk)',color:'var(--ink3)',w:400});
+    for (let d=1; d<=M.days; d++){ const its=(M.items[d]||[]).map(([t,c])=>({t:mobile?'':t,c,bg:'var(--sunk)'})); const today = s.month==='dec'&&d===7; cells.push({d,items:its,bg:'transparent',color:today?'var(--rose)':'var(--ink)',w:today?600:400}); }
+    while (cells.length%7) cells.push({d:'',items:[],bg:'var(--sunk)',color:'var(--ink3)',w:400});
+    const tabs = ['Run-sheet','Guests','Tasks','Vendors','Budget','Shopping','Inspiration'];
+    const others = {Tasks:[['icon-square','Book choreographer for 3 family dances','Meera · overdue'],['icon-square','Share song list with DJ Arjun','Aarav · 22 Dec'],['icon-square','Rehearsal space for 20 Dec','Kabir · 15 Dec']],Vendors:[['icon-music','DJ Arjun · Sound & DJ','Booked · ₹1,20,000'],['icon-lamp','Studio Lumière · Lighting','Quote received'],['icon-flower-2','Petal & Thread · Décor','Booked · ₹2,80,000']],Budget:[['icon-wallet','Planned','₹6,50,000'],['icon-wallet','Committed','₹4,90,000'],['icon-wallet','Paid','₹2,10,000']],Shopping:[['icon-shirt','Meera · emerald lehenga','Ordered'],['icon-shirt','Aarav · bandhgala, midnight blue','Shortlisted']],Inspiration:[['icon-image','Sangeet stage board','24 images · 9 hearts']]};
+    return {
+      desktop: !mobile, mobile,
+      views: [['overview','Timeline','icon-git-commit-horizontal'],['detail','Sangeet','icon-music'],['cal','Calendar','icon-calendar']].map(([id,label,icon])=>({label,icon,go:()=>this.setState({view:id}),...sv(s.view===id)})),
+      isOverview: s.view==='overview', isDetail: s.view==='detail', isCal: s.view==='cal',
+      cardW: mobile?'250px':'260px',
+      events: EVENTS.map(([n,c,date,venue,dress,s1,s2,s3,head,ready,status])=>({n,c,date,venue,dress,s1,s2,s3,head,ready,rw:ready,status,statusC:status==='Done'?'var(--sage)':'var(--ink3)',dot:status==='Done'?c:'var(--surface)',op:1,open:()=>this.setState({view:'detail'})})),
+      toOverview: ()=>this.setState({view:'overview'}), heroPad: mobile?'20px':'28px 32px', bodyPad: mobile?'8px 16px 20px':'12px 28px 28px',
+      dtabs: tabs.map(t=>({label:t,go:()=>this.setState({tab:t}),color:s.tab===t?'var(--ink)':'var(--ink3)',line:s.tab===t?'#3F5FA0':'transparent'})),
+      tabRun: s.tab==='Run-sheet', tabGuests: s.tab==='Guests', tabOther: !['Run-sheet','Guests'].includes(s.tab),
+      runCols: mobile?'72px minmax(0,1fr)':'96px minmax(0,1fr) 180px',
+      runsheet: RUN.map(([time,t,d,i,o,c])=>({time,t,d,i,o:mobile?'':o,c})),
+      rsvp: [['241','Confirmed','var(--sage)'],['18','Declined','var(--rose)'],['81','Pending','var(--gold)'],['63','Need pickup','var(--ink)']].map(([v,l,c])=>({v,l,c})),
+      otherRows: (others[s.tab]||[]).map(([icon,t,m])=>({icon,t,m})),
+      monthLabel: M.label, dows:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], cells, cellH: mobile?'48px':'96px',
+      prevMonth: ()=>this.setState({month:'dec'}), nextMonth: ()=>this.setState({month:'feb'})
+    };
+  }
+}
+</script>
+</body>
+</html>

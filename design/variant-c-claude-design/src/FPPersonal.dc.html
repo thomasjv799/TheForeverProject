@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:18px;max-width:1240px;margin:0 auto">
+<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--meera)"><i class="icon-lock" style="font-size:12px"></i>{{ lockNote }}</div>
+
+<sc-if value="{{ isGrooming }}" hint-placeholder-val="{{ true }}">
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Grooming &amp; personal prep</h1></sc-if>
+  <div style="display:grid;grid-template-columns:{{ cols }};gap:16px;align-items:start">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500;margin-bottom:14px">Countdown routines</div>
+      <sc-for list="{{ routines }}" as="r" hint-placeholder-count="5">
+        <div style="display:flex;gap:14px"><div style="display:flex;flex-direction:column;align-items:center"><span style="width:12px;height:12px;border-radius:50%;border:2px solid {{ r.c }};background:{{ r.bg }};margin-top:4px"></span><span style="flex:1;width:1px;background:var(--line);min-height:22px"></span></div><div style="flex:1;padding-bottom:16px"><div style="display:flex;justify-content:space-between;gap:8px"><span style="font-size:14px;font-weight:500">{{ r.t }}</span><span style="font-size:12px;color:var(--ink3);white-space:nowrap">{{ r.when }}</span></div><div style="font-size:12.5px;color:var(--ink2);margin-top:2px">{{ r.d }}</div></div></div>
+      </sc-for>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:4px">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500;margin-bottom:10px">Appointments</div>
+      <sc-for list="{{ appts }}" as="a" hint-placeholder-count="4">
+        <div style="display:flex;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)"><div style="width:46px;text-align:center;border:1px solid var(--line);border-radius:10px;padding:4px 0"><div style="font-size:10px;color:var(--meera);text-transform:uppercase">{{ a.m }}</div><div style="font-family:'Cormorant Garamond',serif;font-size:21px;line-height:1">{{ a.d }}</div></div><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:500">{{ a.t }}</div><div style="font-size:12px;color:var(--ink3)">{{ a.w }}</div></div><i class="{{ a.icon }}" style="font-size:16px;color:var(--ink3)"></i></div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:500;margin-top:6px">Outfit plan</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px">
+    <sc-for list="{{ outfits }}" as="o" hint-placeholder-count="5">
+      <div style="border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden">
+        <div style="aspect-ratio:4/5;background:repeating-linear-gradient(135deg,var(--sunk) 0 8px,var(--bg) 8px 16px);display:grid;place-items:center;font-size:11.5px;color:var(--ink3);border-bottom:3px solid {{ o.c }}">{{ o.ph }}</div>
+        <div style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:5px"><span style="width:7px;height:7px;border-radius:50%;background:{{ o.c }}"></span>{{ o.ev }}</span><span style="font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid {{ o.sc }};color:{{ o.sc }}">{{ o.st }}</span></div><div style="font-size:14px;font-weight:500">{{ o.t }}</div><div style="font-size:12px;color:var(--ink2)">{{ o.acc }}</div><div style="font-size:11.5px;color:var(--ink3)">{{ o.fit }}</div></div>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isGoals }}">
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Goals &amp; habits</h1></sc-if>
+  <div style="display:grid;grid-template-columns:{{ cols }};gap:16px;align-items:start">
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Habits</span><span style="font-size:11.5px;color:var(--ink3);display:flex;gap:10px">M T W T F S S</span></div>
+      <sc-for list="{{ habits }}" as="h" hint-placeholder-count="4">
+        <div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)"><div style="flex:1;min-width:0"><div style="font-size:13.5px">{{ h.t }}</div><div style="font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:4px"><i class="icon-flame" style="font-size:11px;color:var(--rose)"></i>{{ h.s }}</div></div><div style="display:flex;gap:5px"><sc-for list="{{ h.week }}" as="d" hint-placeholder-count="7"><button onClick="{{ d.go }}" style="width:16px;height:16px;border-radius:50%;border:1.5px solid {{ d.b }};background:{{ d.bg }};padding:0;cursor:pointer"></button></sc-for></div></div>
+      </sc-for>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:14px">
+      <span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Personal goals</span>
+      <sc-for list="{{ goals }}" as="g" hint-placeholder-count="2">
+        <div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13.5px"><span>{{ g.t }}</span><span style="color:var(--ink3)">{{ g.p }}</span></div><div style="height:6px;border-radius:6px;background:var(--sunk);overflow:hidden"><div style="width:{{ g.p }};height:100%;background:var(--meera)"></div></div><div style="font-size:11.5px;color:var(--ink3)">{{ g.m }}</div></div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:500">Couple goals</span><span style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink3)"><span style="display:inline-flex"><span style="width:9px;height:9px;border-radius:50%;border:1.3px solid currentColor"></span><span style="width:9px;height:9px;border-radius:50%;border:1.3px solid currentColor;margin-left:-4px"></span></span>Our space · shared</span></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
+      <div style="border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px"><div style="font-size:14px;font-weight:500">Save ₹5L for home</div><div style="font-family:'Cormorant Garamond',serif;font-size:28px;line-height:1">₹3,20,000 <span style="font-size:16px;color:var(--ink3)">of ₹5,00,000</span></div><div style="height:6px;border-radius:6px;background:var(--sunk);overflow:hidden;display:flex"><div style="width:36%;background:var(--aarav)"></div><div style="width:28%;background:var(--meera)"></div></div><div style="font-size:11.5px;color:var(--ink3)">Aarav ₹1.8L · Meera ₹1.4L · target Jun 2027</div></div>
+      <div style="border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px"><div style="font-size:14px;font-weight:500">Learn our first dance</div><div style="font-family:'Cormorant Garamond',serif;font-size:28px;line-height:1">4 <span style="font-size:16px;color:var(--ink3)">of 8 sessions</span></div><div style="height:6px;border-radius:6px;background:var(--sunk);overflow:hidden"><div style="width:50%;height:100%;background:var(--rose)"></div></div><div style="font-size:11.5px;color:var(--ink3)">Next: Thu 10 Dec, 8 PM</div></div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isJournal }}">
+  <div style="display:grid;grid-template-columns:{{ jCols }};gap:16px;align-items:start">
+    <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:2px">
+      <sc-for list="{{ entries }}" as="e" hint-placeholder-count="4"><div style="padding:10px 12px;border-radius:10px;background:{{ e.bg }};cursor:pointer"><div style="font-size:13.5px">{{ e.t }}</div><div style="font-size:11.5px;color:var(--ink3)">{{ e.d }}</div></div></sc-for>
+    </div></sc-if>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:{{ jPad }};display:flex;flex-direction:column;gap:14px;min-height:460px">
+      <div style="font-size:12px;color:var(--ink3)">Monday, 7 December 2026 · Day 17</div>
+      <input value="The first fight about the guest list" style="border:0;outline:none;background:transparent;font-family:'Cormorant Garamond',serif;font-size:34px;font-weight:500">
+      <textarea style="flex:1;border:0;outline:none;background:transparent;resize:none;font-family:'Cormorant Garamond',serif;font-size:20px;line-height:1.6;color:var(--ink);min-height:280px">Papa wants to add forty more people from the old Kanpur side and I said no before I'd even heard him out. Meera handled it better than me: she asked who actually mattered to him and it was really six families.
+
+Note to self: listen first. The number was never the point.</textarea>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink3);border-top:1px solid var(--line);padding-top:10px"><span style="display:flex;align-items:center;gap:5px"><i class="icon-lock" style="font-size:12px"></i>Only you · never shared with the AI</span><span>Saved</span></div>
+    </div>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { hab:{} };
+  renderVals(){
+    const v = this.props.view || 'grooming', mobile = !!this.props.mobile, s = this.state;
+    const HAB = [['Sleep by 11:30','12 days','1111110'],['10 min meditation','5 days','0111110'],['No phone after 10','3 days','1010110'],['Skincare AM + PM','17 days','1111110']];
+    return {
+      mobile, desktop:!mobile, isGrooming:v==='grooming', isGoals:v==='goals', isJournal:v==='journal',
+      lockNote: v==='journal' ? 'Private journal · only Aarav can read this' : 'My space · private to Aarav unless shared',
+      cols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1.2fr) minmax(0,1fr)', jCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'240px minmax(0,1fr)', jPad: mobile?'20px':'32px 40px',
+      routines: [['Hair spa','Weekly until wedding','Every Saturday · Looks salon','Weekly','var(--sage)','var(--sage)'],['Beard shape trial','Done 30 Nov','Keep it short, not sculpted','Done','var(--sage)','var(--sage)'],['Facial','10 days before Mehendi','31 Jan · gold facial','31 Jan','var(--gold)','transparent'],['Manicure & pedicure','3 days before Mehendi','7 Feb','7 Feb','var(--line2)','transparent'],['Final haircut','4 days before Wedding','10 Feb, morning','10 Feb','var(--line2)','transparent']].map(([t,_,d,when,c,bg])=>({t,d,when,c,bg})),
+      appts: [['Dec','10','Sherwani trial','Raghavendra, MI Road · 5 PM','icon-shirt'],['Dec','18','Dermatologist','Dr. Kapoor, Skin Studio · 11 AM','icon-stethoscope'],['Jan','09','Groom makeup trial','Studio Glow · 3 PM','icon-sparkles'],['Jan','23','Sherwani final fitting','Raghavendra · 6 PM','icon-ruler']].map(([m,d,t,w,icon])=>({m,d,t,w,icon})),
+      outfits: [['Mehendi','#6E8B4E','Sage kurta with Nehru jacket','Kolhapuris, pocket square','Fitting 18 Jan','Ordered','var(--gold)'],['Sangeet','#3F5FA0','Midnight blue bandhgala','Brooch, velvet loafers','Fitting 20 Jan','Shortlisted','var(--ink3)'],['Haldi','#D4A12A','White chikankari kurta','—','Ready','Bought','var(--sage)'],['Wedding','#B5584A','Ivory sherwani, gold zari','Safa, kalgi, mojaris, haar','Fittings 10 Dec · 23 Jan','Altered','var(--sage)'],['Reception','#2C4A6B','Black tuxedo, shawl lapel','Cufflinks from Nanaji','Fitting 2 Feb','Ordered','var(--gold)']].map(([ev,c,t,acc,fit,st,sc])=>({ev,c,t,acc,fit,st,sc,ph:'Outfit photo'})),
+      habits: HAB.map(([t,st,w],hi)=>({t,s:st,week:w.split('').map((x,i)=>{ const k=hi+'-'+i, on = s.hab[k]!==undefined ? s.hab[k] : x==='1'; const today=i===6; return {b:on?'var(--meera)':(today?'var(--meera)':'var(--line2)'),bg:on?'var(--meera)':'transparent',go:()=>this.setState(z=>({hab:{...z.hab,[k]:!on}}))}; })})),
+      goals: [['Run a 10K before the wedding','70%','Milestones: 5K ✓ · 8K ✓ · 10K on 24 Jan'],['Read 6 books this season','50%','3 of 6 · now: “The Art of Loving”']].map(([t,p,m])=>({t,p,m})),
+      entries: [['The first fight about the guest list','Today'],['Why I said yes to Jaipur','2 Dec'],['Dad’s speech idea','26 Nov'],['Day 1 of the challenge','21 Nov']].map(([t,d],i)=>({t,d,bg:i===0?'var(--sunk)':'transparent'}))
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<div style="display:flex;flex-direction:column;gap:18px;max-width:1280px;margin:0 auto">
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div><h1 style="margin:0;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:40px;line-height:1">Guest logistics</h1><div style="font-size:13.5px;color:var(--ink2);margin-top:6px">186 out-of-town guests · 3 hotels · 14 cars</div></div></sc-if>
+  <div style="display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface)"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3"><button onClick="{{ t.go }}" style="border:0;border-radius:7px;padding:7px 12px;font-size:13px;cursor:pointer;background:{{ t.bg }};color:{{ t.color }};display:flex;align-items:center;gap:6px"><i class="{{ t.icon }}" style="font-size:14px"></i>{{ t.l }}</button></sc-for></div>
+</div>
+
+<sc-if value="{{ isRooms }}" hint-placeholder-val="{{ true }}">
+<div style="display:grid;grid-template-columns:{{ roomCols }};gap:16px;align-items:start">
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:500">Unassigned</span><span style="font-size:12px;color:var(--ink3)">{{ unCount }}</span></div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.5">Drag onto a room, or tap a guest then tap an empty room.</div>
+    <sc-for list="{{ unassigned }}" as="u" hint-placeholder-count="5">
+      <div draggable="true" onDragStart="{{ u.drag }}" onClick="{{ u.pick }}" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid {{ u.border }};border-radius:10px;background:{{ u.bg }};cursor:grab;font-size:13px;min-height:44px"><i class="icon-grip-vertical" style="font-size:14px;color:var(--ink3)"></i><span style="flex:1">{{ u.n }}</span><span style="font-size:11.5px;color:var(--ink3)">{{ u.p }}</span></div>
+    </sc-for>
+    <sc-if value="{{ allDone }}"><div style="font-size:13px;color:var(--sage);padding:8px 0">Everyone has a room.</div></sc-if>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+    <sc-for list="{{ hotels }}" as="h" hint-placeholder-count="2">
+      <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:18px;display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:500">{{ h.n }}</span><span style="font-size:12.5px;color:var(--ink3)">{{ h.meta }}</span><span style="margin-left:auto;font-size:12px;color:var(--ink2)">{{ h.fill }}</span></div>
+        <div style="height:4px;border-radius:4px;background:var(--sunk);overflow:hidden"><div style="width:{{ h.w }};height:100%;background:var(--sage)"></div></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px">
+          <sc-for list="{{ h.rooms }}" as="r" hint-placeholder-count="12">
+            <div onDragOver="{{ r.over }}" onDrop="{{ r.drop }}" onClick="{{ r.place }}" style="border:1px {{ r.style }} {{ r.border }};border-radius:10px;padding:9px 10px;min-height:62px;display:flex;flex-direction:column;gap:3px;background:{{ r.bg }};cursor:{{ r.cursor }};transition:background .15s">
+              <span style="font-size:11px;color:var(--ink3);display:flex;justify-content:space-between">{{ r.no }}<span>{{ r.type }}</span></span>
+              <span style="font-size:12.5px;line-height:1.3;color:{{ r.ink }}">{{ r.g }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isTransport }}">
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ days }}" as="d" hint-placeholder-count="3"><button onClick="{{ d.go }}" style="border:1px solid {{ d.border }};background:{{ d.bg }};color:{{ d.color }};border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer">{{ d.l }}</button></sc-for></div>
+  <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden">
+    <sc-for list="{{ arrivals }}" as="a" hint-placeholder-count="6">
+      <div style="display:grid;grid-template-columns:{{ arrCols }};gap:12px;align-items:center;padding:13px 18px;border-bottom:1px solid var(--line);font-size:13px">
+        <span style="font-family:'Cormorant Garamond',serif;font-size:21px;font-variant-numeric:tabular-nums">{{ a.time }}</span>
+        <div style="min-width:0"><div style="font-weight:500">{{ a.g }}</div><div style="font-size:11.5px;color:var(--ink3);display:flex;align-items:center;gap:5px;margin-top:2px"><i class="{{ a.icon }}" style="font-size:12px"></i>{{ a.no }} · {{ a.at }}</div></div>
+        <sc-if value="{{ desktop }}" hint-placeholder-val="{{ true }}"><div style="font-size:12.5px;color:var(--ink2)">{{ a.car }}</div></sc-if>
+        <button onClick="{{ a.go }}" style="justify-self:end;border:1px solid {{ a.b }};background:{{ a.bg }};color:{{ a.c }};border-radius:999px;padding:4px 10px;font-size:11.5px;cursor:pointer;white-space:nowrap">{{ a.st }}</button>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isCheckin }}">
+  <div style="display:grid;grid-template-columns:{{ ciCols }};gap:16px;align-items:start">
+    <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+      <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line2);border-radius:14px;background:var(--surface)"><i class="icon-search" style="font-size:20px;color:var(--ink3)"></i><input value="{{ q }}" onChange="{{ setQ }}" placeholder="Search guest or household" style="flex:1;border:0;outline:none;background:transparent;font-size:18px;min-height:32px"></div>
+      <sc-for list="{{ ciGuests }}" as="g" hint-placeholder-count="6">
+        <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid {{ g.border }};border-radius:14px;background:var(--surface);transition:border-color .2s">
+          <span style="width:40px;height:40px;border-radius:50%;border:1.5px solid {{ g.sc }};color:{{ g.sc }};display:grid;place-items:center;font-size:13px;flex:none">{{ g.ini }}</span>
+          <div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:500">{{ g.n }}</div><div style="font-size:12px;color:var(--ink3)">{{ g.meta }}</div></div>
+          <button onClick="{{ g.go }}" style="display:flex;align-items:center;gap:6px;border:1px solid {{ g.bb }};background:{{ g.bg }};color:{{ g.bc }};border-radius:12px;padding:0 14px;min-height:44px;font-size:13.5px;cursor:pointer;transition:all .18s"><i class="{{ g.icon }}" style="font-size:15px"></i>{{ g.l }}</button>
+        </div>
+      </sc-for>
+    </div>
+    <div style="border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:20px;display:flex;flex-direction:column;gap:14px;position:sticky;top:0">
+      <div style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:50%;background:var(--sage);box-shadow:0 0 0 4px var(--sage-t)"></span><span style="font-size:12px;color:var(--ink2)">Live · shared with Suvarna Mahal</span></div>
+      <div><div style="font-size:12px;color:var(--ink3)">Sangeet headcount now</div><div style="font-family:'Cormorant Garamond',serif;font-size:56px;line-height:1">{{ arrived }}</div><div style="font-size:12.5px;color:var(--ink3)">of 241 confirmed</div></div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <sc-for list="{{ counters }}" as="c" hint-placeholder-count="3"><div style="display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-top:1px solid var(--line)"><span>{{ c.l }}</span><span style="font-variant-numeric:tabular-nums">{{ c.v }}</span></div></sc-for>
+      </div>
+    </div>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const HOTELS = [['ITC Rajputana','40 rooms held · 11–16 Feb',['201','202','203','204','205','206','207','208','209','210','211','212']],['Hotel Narain Niwas','16 rooms held · 11–15 Feb',['1','2','3','4','5','6','7','8']]];
+const START = {'ITC Rajputana-201':'Nani + attendant','ITC Rajputana-202':'Kapoors (3)','ITC Rajputana-203':'Vikram Iyer (5)','ITC Rajputana-204':'Vikram Iyer (cont.)','ITC Rajputana-206':'Rhea & Ishaan','ITC Rajputana-207':'Subramanians','ITC Rajputana-209':'Dr. Menon (2)','ITC Rajputana-212':'Bua’s in-laws','Hotel Narain Niwas-1':'Nikhil & Sara','Hotel Narain Niwas-2':'Sid & Ananya','Hotel Narain Niwas-4':'College group (3)'};
+const UN = [['Dev Malhotra','1'],['Pillai family','4'],['Aunty Lata','2'],['Karan & Mitali','2'],['Rajan Uncle','1']];
+const ARR = {
+  '11 Feb':[['6:40 AM','Kamla Sharma (Nani) + 1','icon-train-front','12634 Chennai Exp','Jaipur Jn','Innova · Ramesh','Picked up'],['9:20 AM','Vikram Iyer family (5)','icon-train-front','12956','Jaipur Jn','Tempo · Suresh','On the way'],['2:05 PM','Subramanians (2)','icon-plane-landing','6E 6142','JAI T2','Dzire · Mohan','Scheduled'],['7:50 PM','Rhea & Ishaan','icon-plane-landing','UK 821','JAI T2','Unassigned','Needs car']],
+  '12 Feb':[['1:15 PM','Nikhil & Sara Rao','icon-plane-landing','AI 471','JAI T2','Dzire · Mohan','Scheduled'],['4:10 PM','Dev Malhotra','icon-plane-landing','6E 2131','JAI T2','Innova · Ramesh','Scheduled'],['5:30 PM','College group (3)','icon-bus','Volvo, Delhi','Sindhi Camp','Unassigned','Needs car']],
+  '13 Feb':[['8:00 AM','Pillai family (4)','icon-train-front','12916','Jaipur Jn','Innova · Ramesh','Scheduled']]
+};
+const ST = {'Picked up':['var(--sage)','var(--sage-t)'],'On the way':['var(--gold)','var(--gold-t)'],'Scheduled':['var(--ink2)','transparent'],'Needs car':['var(--rose)','var(--rose-t)']};
+const CI = [['Kamla Sharma (Nani)','B','Household of 2 · Table 4','KS'],['Rohit & Tanvi Kapoor','G','Household of 3 · Table 9','RK'],['Dev Malhotra','F','1 guest · Table 14','DM'],['Vikram Iyer (Mama)','B','Household of 5 · Table 4','VI'],['Anjali Mehta (Bua)','G','Household of 4 · Table 2','AM'],['Nikhil & Sara Rao','F','Household of 2 · Table 14','NR']];
+const SC = {B:'var(--meera)',G:'var(--aarav)',F:'var(--gold)'};
+class Component extends DCLogic {
+  state = { tab:'rooms', rooms:{...START}, picked:null, drag:null, day:'11 Feb', arr:{}, q:'', inn:{0:true,4:true} };
+  place(key){ const g = this.state.drag || this.state.picked; if (!g || this.state.rooms[key]) return; this.setState(x=>({rooms:{...x.rooms,[key]:g},picked:null,drag:null})); this.props.toast&&this.props.toast(g+' → room '+key.split('-').pop()); }
+  renderVals(){
+    const s = this.state, mobile = !!this.props.mobile;
+    const sv = on=>({bg:on?'var(--sunk)':'transparent',color:on?'var(--ink)':'var(--ink3)'});
+    const placed = new Set(Object.values(s.rooms));
+    const un = UN.filter(u=>!placed.has(u[0]));
+    const hotels = HOTELS.map(([n,meta,nums])=>{ const rooms = nums.map(no=>{ const key=n+'-'+no, g=s.rooms[key]; const target = !g && (s.picked||s.drag);
+      return {no:'Room '+no,type:+no%4===1?'Suite':'Twin',g:g||'Empty',ink:g?'var(--ink)':'var(--ink3)',border:g?'var(--line)':(target?'var(--rose)':'var(--line2)'),style:g?'solid':'dashed',bg:g?'var(--bg)':(target?'var(--rose-t)':'transparent'),cursor:g?'default':'pointer',
+        over:e=>{ if(!g) e.preventDefault(); }, drop:e=>{ e.preventDefault(); this.place(key); }, place:()=>this.place(key)}; });
+      const f = rooms.filter(r=>r.g!=='Empty').length; return {n,meta,rooms,fill:f+' / '+nums.length+' shown assigned',w:(f/nums.length*100)+'%'}; });
+    const arrivals = (ARR[s.day]||[]).map(([time,g,icon,no,at,car,st0],i)=>{ const k=s.day+i, st=s.arr[k]||st0, c=ST[st]; return {time,g,icon,no,at,car,st,c:c[0],b:c[0],bg:c[1],go:()=>{ const order=['Scheduled','On the way','Picked up']; const nx = st==='Needs car'?'Scheduled':order[(order.indexOf(st)+1)%3]; this.setState(x=>({arr:{...x.arr,[k]:nx}})); }}; });
+    const q = s.q.toLowerCase();
+    const ciGuests = CI.map((g,i)=>({g,i})).filter(({g})=>!q||g[0].toLowerCase().includes(q)).map(({g,i})=>{ const on=!!s.inn[i]; return {n:g[0],meta:g[2],ini:g[3],sc:SC[g[1]],border:on?'var(--sage)':'var(--line)',bb:on?'var(--sage)':'var(--line2)',bg:on?'var(--sage)':'transparent',bc:on?'#fff':'var(--ink)',icon:on?'icon-check':'icon-log-in',l:on?'Arrived':'Mark arrived',go:()=>this.setState(x=>({inn:{...x.inn,[i]:!on}}))}; });
+    const extra = Object.values(s.inn).filter(Boolean).length;
+    return {
+      mobile, desktop:!mobile,
+      tabs: [['rooms','Rooms','icon-bed-double'],['transport','Transport','icon-car'],['checkin','Check-in','icon-scan-line']].map(([id,l,icon])=>({l,icon,go:()=>this.setState({tab:id}),...sv(s.tab===id)})),
+      isRooms:s.tab==='rooms', isTransport:s.tab==='transport', isCheckin:s.tab==='checkin',
+      roomCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'260px minmax(0,1fr)',
+      unCount: un.length+' parties', allDone: un.length===0,
+      unassigned: un.map(([n,p])=>{ const on=s.picked===n; return {n,p:p+(p==='1'?' guest':' guests'),border:on?'var(--rose)':'var(--line)',bg:on?'var(--rose-t)':'var(--bg)',pick:()=>this.setState({picked:on?null:n}),drag:e=>{ e.dataTransfer.setData('text/plain',n); this.setState({drag:n}); }}; }),
+      hotels,
+      days: Object.keys(ARR).map(d=>({l:d,go:()=>this.setState({day:d}),border:s.day===d?'var(--ink)':'var(--line2)',bg:s.day===d?'var(--ink)':'transparent',color:s.day===d?'var(--bg)':'var(--ink)'})),
+      arrivals, arrCols: mobile?'70px minmax(0,1fr) auto':'90px minmax(0,1.4fr) minmax(0,1fr) auto',
+      ciCols: (mobile||this.props.narrow)?'minmax(0,1fr)':'minmax(0,1fr) 300px',
+      q:s.q, setQ:e=>this.setState({q:e.target.value}), ciGuests,
+      arrived: 176 + extra*2,
+      counters: [['Vegetarian plates',String(112+extra)],['Jain plates','14'],['Kids meals','9'],['Still expected',String(65-extra*2)]].map(([l,v])=>({l,v}))
+    };
+  }
+}
+</script>
+</body>
+</html>
