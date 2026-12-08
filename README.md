@@ -18,6 +18,10 @@ Three clickable front-end wireframes for Thomas & Helena's Kerala Christian wedd
 
 Each app covers all 20 screens in the spec on desktop and mobile, in light and dark, and has a Playwright smoke test (`python3 tests/smoke.py` after `npm run build`) that visits every route at 1440×900 and 390×844 and exercises the key interactions. Edits are kept in the browser (localStorage). Each app's README lists its routes and unique features.
 
+## Backend credentials
+
+Before the backend can deploy, run `./scripts/setup-credentials.sh` once. It walks you through the Cloudflare and Google setup and saves the values to `.env` and to GitHub Actions secrets. See [`docs/setup-credentials.md`](docs/setup-credentials.md).
+
 ## Status
 
 Design phase. High-fidelity UI mockups exist for most core screens; several modules are still empty states. See [`docs/PLAN.md`](docs/PLAN.md) for what's done, the feedback applied so far, and what's next.
