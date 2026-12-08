@@ -3015,6 +3015,7 @@ components:
         title: { type: string }
         date: { type: string, format: date }
         time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
+        timeNote: { type: string }
         place: { type: string }
         who: { type: array, items: { type: string } }
         functionId: { type: [string, 'null'] }
@@ -3181,7 +3182,7 @@ components:
     ContributionInput:
       type: object
       properties:
-        source: { type: string, enum: [Couple, "Bride's family", "Groom's family"], description: '"A bride''s-side coordinator manages Bride''s family; groom''s side, Groom''s family."' }
+        source: { type: string, enum: [Couple, "Bride's family", "Groom's family"], description: 'A bride''s-side coordinator manages Bride''s family; groom''s side, Groom''s family.' }
         amount: { $ref: '#/components/schemas/Money' }
         note: { type: string }
 
@@ -3247,7 +3248,7 @@ components:
           properties:
             id: { $ref: '#/components/schemas/Id' }
             household: { type: string, readOnly: true, description: 'Household name, for display.' }
-            side: { allOf: [{ $ref: '#/components/schemas/Side' }], readOnly: true, description: '"The household''s side."' }
+            side: { allOf: [{ $ref: '#/components/schemas/Side' }], readOnly: true, description: 'The household''s side.' }
     GuestInput:
       type: object
       description: A guest is one invitation line (a person or a couple, with headcount). Every field is editable.
