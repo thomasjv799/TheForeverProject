@@ -22,6 +22,8 @@ A coordinator's scope is `Member.scope`: `sides[]`, `functionIds[]` and `contrib
 | status | Only counts, rings and streaks; never the entries behind them |
 | none | Nothing. Lists leave the items out and direct requests return 404 |
 
+In the ticket's terms (full / status-only / none): `scoped` is full inside the member's scope and none outside it, `read` is full visibility without changes, and `status` is status-only.
+
 ## Access table
 
 Each area is one `x-access-area` value.
@@ -30,7 +32,8 @@ Each area is one `x-access-area` value.
 |---|---|---|---|---|
 | `auth` | full | full | full | Own session only. Sign-in, sign-out, invite preview. |
 | `workspace` | full | read | read | Wedding date and time, church, venue, place, tradition. Only partners edit. |
-| `members` | full | read | read | Coordinators and helpers see names, avatars, colours and roles, not emails, and can't see invites. Only partners invite, change roles or remove. Partners can't be removed. Anyone may edit their own name, short name and colour. |
+| `members` | full | read | read | Coordinators and helpers see names, avatars, colours and roles, not emails. Only partners change roles or remove members. Partners can't be removed. Anyone may edit their own name, short name and colour. |
+| `invites` | full | none | none | List, create and revoke invites. Only one partner invite can exist. The public invite preview is under `auth`. |
 | `functions` | full | scoped | scoped | Coordinator: reads every function, edits the ones in `functionIds`. Helper: reads functions linked to their tasks. |
 | `calendar` | full | scoped | scoped | Coordinator: their functions, events they're in, their tasks. Helper: their tasks' dates and the linked functions. Coordinators may add calendar events for their functions. |
 | `run-sheets` | full | scoped | scoped | Coordinator: reads and edits run-sheets of their functions. Helper: reads run-sheets of functions linked to their tasks; no edits. |

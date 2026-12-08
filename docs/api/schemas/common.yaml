@@ -61,6 +61,25 @@ FileRef:
     name: { type: string, maxLength: 200, example: rings-invoice.pdf }
     contentType: { type: string, example: application/pdf }
     sizeBytes: { type: integer, minimum: 0, example: 640000 }
+    purpose:
+      type: string
+      readOnly: true
+      description: Set on upload; decides access until the file is attached.
+      enum: [document, shopping_photo, receipt, weekly_photo, outfit_photo, memory_photo, vendor_contract, trip_document, budget_receipt]
+    uploadedBy: { $ref: '#/MemberRef', readOnly: true }
+    attachedTo:
+      readOnly: true
+      description: The item the file belongs to; downloads are authorised against it. Null until attached.
+      oneOf:
+        - type: object
+          required: [kind, id]
+          properties:
+            kind:
+              type: string
+              enum: [document, shopping_item, budget_payment, challenge, outfit_plan, memory, vendor, trip_document]
+            id: { $ref: '#/Id' }
+        - { type: 'null' }
+    createdAt: { $ref: '#/DateTimeIST', readOnly: true }
 Problem:
   type: object
   description: RFC 9457 problem details.

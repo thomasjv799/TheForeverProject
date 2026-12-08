@@ -147,7 +147,7 @@ invites:
     tags: [invites]
     operationId: listInvites
     summary: Pending and past invites
-    x-access-area: members
+    x-access-area: invites
     responses:
       '200':
         description: Invites.
@@ -162,7 +162,7 @@ invites:
     tags: [invites]
     operationId: createInvite
     summary: Invite someone by email
-    x-access-area: members
+    x-access-area: invites
     requestBody:
       required: true
       content:
@@ -190,7 +190,7 @@ invite:
     tags: [invites]
     operationId: revokeInvite
     summary: Revoke a pending invite
-    x-access-area: members
+    x-access-area: invites
     responses:
       '204': { description: Revoked. }
       '401': { $ref: '../responses.yaml#/Unauthorized' }

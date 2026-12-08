@@ -63,6 +63,7 @@ erDiagram
   Trip ||--o{ PackingItem : packing
   Trip ||--o{ TripDocument : documents
   FileRef }o--|| Member : "uploaded by"
+  FileRef }o--o| Document : "attached to (one item of any kind)"
 ```
 
 In words:
@@ -76,7 +77,7 @@ In words:
 - A **Document** is in the shared vault or its owner's private vault. **Registration** is one checklist per workspace. A **ShoppingItem** may be for a function and may be hidden from one partner.
 - Each partner has their own My space: one **Challenge** (rules, day logs, weekly photos), **GroomingRoutine**, **GroomingAppointment**, **OutfitPlan**, **Habit**, private **Goal** and **JournalEntry**. A Goal with `owner: both` is a shared couple goal in Our space.
 - **Memory** items make up Our Journey. The **Trip** has research (with one vote per partner), days, packing items and documents.
-- **FileRef** points to a stored file, attached to at most one item.
+- **FileRef** points to a stored file, uploaded by a member and attached to at most one item (`attachedTo {kind, id}`: a document, shopping item, budget payment, challenge weekly photo, outfit plan, memory, vendor contract or trip document). Downloads are authorised against that item.
 
 ### Session
 
@@ -144,6 +145,10 @@ A stored file. Download through GET /files/{fileId}/content; access follows the 
 | `name` | string | required |
 | `contentType` | string | required |
 | `sizeBytes` | integer |  |
+| `purpose` | document / shopping_photo / receipt / weekly_photo / outfit_photo / memory_photo / vendor_contract / trip_document / budget_receipt | computed by server; Set on upload; decides access until the file is attached. |
+| `uploadedBy` | MemberRef | computed by server |
+| `attachedTo` | object or null | computed by server; The item the file belongs to; downloads are authorised against it. Null until attached. |
+| `createdAt` | DateTimeIST | computed by server |
 
 ### Functions, calendar, run-sheets and tasks
 
