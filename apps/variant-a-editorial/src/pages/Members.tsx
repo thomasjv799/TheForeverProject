@@ -7,7 +7,7 @@ import { useStore } from '../store';
 import { Page, PageHead, Chip, Avatar, ScrollHeading, Seg, Bar, CheckBox } from '../components/ui';
 import { useState } from 'react';
 
-const roleLabel = { owner: 'Owner', family_coordinator: 'Family coordinator', helper: 'Helper' } as const;
+const roleLabel = { partner: 'Partner', coordinator: 'Family coordinator', helper: 'Helper' } as const;
 export default function MembersPage() {
   const { permissions, theme, viewer, say } = useStore();
   const set = useStore(s => s.set);
@@ -18,8 +18,8 @@ export default function MembersPage() {
     <Page>
       <PageHead title="Members & settings" sub="Who can see what. Owners see everything in Our space; family members see only their slice." />
       <section><ScrollHeading title="Members" />
-        <div className="rows">{members.map(m => <div key={m.id} className="row"><Avatar id={m.id} size="lg" /><div className="grow"><b>{m.name}</b><div className="small mute">{m.scope}</div></div><Chip tone={m.role === 'owner' ? 'sage' : 'gold'}>{roleLabel[m.role]}</Chip></div>)}</div></section>
-      <section><ScrollHeading title="Role editor" aside={<Seg value={sel} onChange={setSel} options={members.filter(m => m.role !== 'owner').map(m => ({ id: m.id, label: m.short }))} />} />
+        <div className="rows">{members.map(m => <div key={m.id} className="row"><Avatar id={m.id} size="lg" /><div className="grow"><b>{m.name}</b><div className="small mute">{m.scope}</div></div><Chip tone={m.role === 'partner' ? 'sage' : 'gold'}>{roleLabel[m.role]}</Chip></div>)}</div></section>
+      <section><ScrollHeading title="Role editor" aside={<Seg value={sel} onChange={setSel} options={members.filter(m => m.role !== 'partner').map(m => ({ id: m.id, label: m.short }))} />} />
         <div className="grid4" style={{ gap: 0 }}>{permissionModules.map(mod => <div key={mod} className="row" style={{ borderRight: '1px solid var(--line)', padding: '12px 16px' }}><span className="grow">{mod}</span>
           <button role="switch" aria-checked={permissions[sel][mod]} aria-label={`${member(sel)?.short} can access ${mod}`} onClick={() => set({ permissions: { ...permissions, [sel]: { ...permissions[sel], [mod]: !permissions[sel][mod] } } })} style={{ width: 46, height: 26, borderRadius: 13, border: 0, background: permissions[sel][mod] ? 'var(--sage)' : 'var(--line-strong)', position: 'relative', transition: 'background .2s' }}><span style={{ position: 'absolute', top: 3, left: permissions[sel][mod] ? 23 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .2s' }} /></button></div>)}</div>
       </section>

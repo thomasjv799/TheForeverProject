@@ -1,4 +1,5 @@
-// Shared types for every UI variant. Mirrors docs/API.md.
+// Shared types for every UI variant. Mirror the API contract in docs/api/ (openapi.yaml);
+// docs/api/data-model.md lists where these mock shapes still differ from it.
 // No backend yet: each app imports the mock data in ./data.ts and keeps its own client state.
 
 export type ID = string;
@@ -14,7 +15,7 @@ export interface Member {
   short: string;
   initials: string;
   color: string;
-  role: 'owner' | 'family_coordinator' | 'helper';
+  role: 'partner' | 'coordinator' | 'helper';
   scope: string;
 }
 
