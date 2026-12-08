@@ -24,7 +24,7 @@ export default function Onboarding() {
       <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', duration: 0.8, bounce: 0.3 }} className="logo" style={{ width: 92, height: 92, borderRadius: 24, fontSize: 48 }}>F</motion.div>
       <div className="hstack" style={{ gap: 10 }}><LilyMark size={20} /><ArchMark size={26} /><LilyMark size={20} /></div>
       <div className="num" style={{ fontSize: 44, lineHeight: 1.05, letterSpacing: '-0.035em' }}>Everything<br />before forever.</div>
-      <div className="sub" data-testid="verse" style={{ maxWidth: 320, fontSize: 15 }}>“{M.workspace.verse.text}” <span className="tiny">{M.workspace.verse.ref}</span></div>
+      <div className="sub" data-testid="verse" style={{ maxWidth: 320, fontSize: 15 }}>Plan together. Prepare individually. Grow together.</div>
       <div className="sub" style={{ maxWidth: 320, fontSize: 16 }}>Plan together. Prepare individually. Grow together. Let's set up your space for the Wedding Mass at {M.workspace.church} in six quick steps.</div>
     </div>,
     <div key="1" className="stack">

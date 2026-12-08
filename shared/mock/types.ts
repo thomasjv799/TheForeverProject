@@ -28,7 +28,6 @@ export interface Workspace {
   place: string;                // "Poonthoppu, Alappuzha"
   today: ISODate;               // fixed "now" for date maths in the mockups
   tagline: string;
-  verse: { text: string; ref: string };
   tradition: string;            // "Kerala Christian (Latin Catholic)"
 }
 

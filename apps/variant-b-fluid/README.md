@@ -1,6 +1,6 @@
 # The Forever Project · Variant B · Fluid (Apple-style)
 
-A complete, clickable front-end wireframe of the wedding-planning workspace, built on Apple's fluid-interface principles. Round 2: Thomas & Helena's Kerala Christian (Latin Catholic) wedding, 30 Jan 2027, 11:00 at St. Francis Assisi Church, Poonthoppu; reception at Assisi Auditorium. Palette is white, ivory, kasavu gold `#B08D57` and sage; scripture verse on Home and onboarding; no Sangeet, Mehendi, Haldi, Roka or marigold. Mock data only, no backend. All user edits live in client state and persist to `localStorage` (`forever-b-v2`; Settings has "Reset demo data").
+A complete, clickable front-end wireframe of the wedding-planning workspace, built on Apple's fluid-interface principles. Round 2: Thomas & Helena's Kerala Christian (Latin Catholic) wedding, 30 Jan 2027, 11:00 at St. Francis Assisi Church, Poonthoppu; reception at Assisi Auditorium. Palette is white, ivory, kasavu gold `#B08D57` and sage; no scripture verse; no Sangeet, Mehendi, Haldi, Roka or marigold. Mock data only, no backend. All user edits live in client state and persist to `localStorage` (`forever-b-v2`; Settings has "Reset demo data").
 
 Stack: Vite, React 18, TypeScript (strict), react-router-dom, `motion` (springs, layout animations, drag), zustand, lucide-react. System font stack, no CDNs.
 
@@ -40,7 +40,7 @@ AI assistant is a slide-over (desktop) or bottom sheet (mobile), opened from the
 
 ## Round 2 changes
 
-1. **Christian styling**: ivory/kasavu/sage tokens in `styles.css` (dark variants too), kasavu rule dividers, verse, correct terms (Mass, pre-marriage course, Minnu, manthrakodi, church, parish).
+1. **Christian styling**: ivory/kasavu/sage tokens in `styles.css` (dark variants too), kasavu rule dividers, correct terms (Mass, pre-marriage course, Minnu, manthrakodi, church, parish).
 2. **Live countdown** (`countdown.tsx`): days, hours, minutes and seconds tick every second with a digit roll (instant under reduced motion); after the date it reads "Married · N days ago".
 3. **Everything editable** through sheets (`EditSheet`, `useDraft`, generic `upsert/remove` in `store.ts`) with swipe-to-delete rows (`EditableRow`): events, tasks, decisions, documents, guests, vendors, shopping, memories, research, habits, goals, grooming, challenge rules.
 4. **Challenge**: Flexible / Steady / Hard segmented control with `modeHelp`; three locked mandatory rules (walk, sleep, water stepper); editable custom rules; weekly private photo upload (downscaled to ~1200px); tappable day dots open a day-log sheet (editable for today, "Not started" for future days); partner shown as status only.

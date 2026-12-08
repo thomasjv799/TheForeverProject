@@ -26,7 +26,7 @@ export function Hero({ children }: { children?: ReactNode }) {
   const ok = hasWebGL() && !reduced;
   const fb = <div className="flex ai-c jc-c" style={{ height: '100%' }}><StaticRings /></div>;
   return (
-    // The 3D rings sit in the right part of the hero so they never cover the countdown, names or verse.
+    // The 3D rings sit in the right part of the hero so they never cover the countdown and names.
     <div className="hero-bg" style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 'min(46%, 560px)' }} data-3d={ok ? 'webgl' : 'static'}>
       {ok ? <Boundary fallback={fb}><Suspense fallback={fb}><Hero3D /></Suspense></Boundary> : fb}
       {children}

@@ -78,7 +78,7 @@ Still in Variant A style only: Events, Guests, Logistics, Vendors, Members, Jour
 
 Given while reviewing Variant A; applied to all three apps, each in its own style.
 
-1. **Kerala Christian wedding.** The data is now Thomas & Helena: Holy Matrimony (Wedding Mass) at St. Francis Assisi Church, Poonthoppu, Alappuzha on Sat 30 Jan 2027, 11:00 AM; reception lunch at Assisi Auditorium. Functions: Engagement (Manasammatham, done), pre-marriage course, banns on three Sundays, Madhuram Vaikkal, Holy Matrimony, Reception. Christian touch in look and copy (verse, white/ivory/kasavu gold, lilies, candles, church arches) instead of North Indian motifs (no mandalas, marigolds, mehendi, sangeet, haldi).
+1. **Kerala Christian wedding.** The data is now Thomas & Helena: Holy Matrimony (Wedding Mass) at St. Francis Assisi Church, Poonthoppu, Alappuzha on Sat 30 Jan 2027, 11:00 AM; reception lunch at Assisi Auditorium. Functions: Engagement (Manasammatham, done), pre-marriage course, banns on three Sundays, Madhuram Vaikkal, Holy Matrimony, Reception. Christian touch in look and copy (white/ivory/kasavu gold, lilies, candles; no Bible verse and no church graphic behind the countdown, per later feedback) instead of North Indian motifs (no mandalas, marigolds, mehendi, sangeet, haldi).
 2. **Scale.** Variant A looked too small; type and spacing go up.
 3. **Live countdown.** Replace "N days to forever" with a ticking timer (days, hours, minutes, seconds) to 30 Jan 2027 11:00 IST, with the date and church below.
 4. **Everything editable.** Every page can add, edit and delete its own items: decisions, grooming routines/appointments/outfits, vendors, guests, shopping, memories, honeymoon plans, documents.

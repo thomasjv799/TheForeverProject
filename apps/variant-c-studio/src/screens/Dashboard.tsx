@@ -8,7 +8,6 @@ import { Avatar, AvatarStack, Bar, InsightCard, PageHeader, Pill, Ring, Seg } fr
 import { budgetTotals, isOverdue, urgencyColor, pct } from '../lib';
 
 const nextFn = () => functions.find(f => f.status === 'upcoming' && daysUntil(f.date) >= 0)!;
-const Verse = () => <div className="verse" data-testid="verse">“{workspace.verse.text}” <span className="tiny muted" style={{ fontFamily: 'var(--ui)' }}>· {workspace.verse.ref}</span></div>;
 
 function useDash() {
   const { tasks, budget, guests, ch, vendors } = useStore();
@@ -102,7 +101,6 @@ function Editorial() {
           <div style={{ marginTop: 14 }}><Countdown size="lg" /></div>
           <div className="mt12 disp" style={{ fontSize: 26 }}>Thomas &amp; Helena</div>
           <div className="mt4"><WeddingLine /></div>
-          <div className="mt16" style={{ maxWidth: 440 }}><Verse /></div>
           <div className="mt12 small ink2">Next up: <b>{nf.name}</b> in {daysUntil(nf.date)} days ({fmtDate(nf.date)}) · {d.week.length} tasks this week</div>
         </div>
       </div>
@@ -123,7 +121,7 @@ function Command() {
   const regDone = useStore.getState().regSteps.filter(Boolean).length;
   return (
     <>
-      <div className="flex ai-c g16 mb16 wrap card" style={{ padding: '12px 18px' }}><Countdown size="md" /><div><div className="med">Thomas &amp; Helena · Sat 30 Jan 2027, 11:00 AM</div><div className="tiny muted">{workspace.church}, {workspace.place} · Next: {nf.name} in {daysUntil(nf.date)}d</div><div className="small ink2 mt4" style={{ maxWidth: 520 }}><Verse /></div></div><div className="grow" /><Ring pct={readiness.overall} size={48} stroke={5} color="var(--rose)"><b className="tiny">{readiness.overall}%</b></Ring></div>
+      <div className="flex ai-c g16 mb16 wrap card" style={{ padding: '12px 18px' }}><Countdown size="md" /><div><div className="med">Thomas &amp; Helena · Sat 30 Jan 2027, 11:00 AM</div><div className="tiny muted">{workspace.church}, {workspace.place} · Next: {nf.name} in {daysUntil(nf.date)}d</div></div><div className="grow" /><Ring pct={readiness.overall} size={48} stroke={5} color="var(--rose)"><b className="tiny">{readiness.overall}%</b></Ring></div>
       <div className="grid g4c mb16" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px,1fr))', gap: 12 }}>
         <Tile icon={ListChecks} label="Tasks" value={String(d.open.length)} sub={`${d.open.filter(isOverdue).length} overdue · ${d.week.length} this week`} to="/tasks" bad={d.open.some(isOverdue)} />
         <Tile icon={Wallet} label="Budget spent" value={inr(d.bt.spent)} sub={`of ${lakh(d.bt.budget)} planned`} to="/budget" />
@@ -161,7 +159,6 @@ function Couple() {
         <div className="small ink2 mt12">30 Jan 2027<br />{workspace.church}</div>
         <div className="mt12 flex jc-c"><Ring pct={readiness.overall} size={60} stroke={5} color="var(--gold)"><b className="tiny">{readiness.overall}%</b></Ring></div>
         <div className="tiny muted mt8">ready</div><div className="mt12 small">{inr(d.bt.spent)} spent</div>
-        <div className="mt16"><Verse /></div>
       </div>
       <div className="card" style={{ borderTop: '3px solid var(--helena)' }}>
         <div className="flex ai-c g12 mb12"><Avatar id="helena" size={42} live /><div><div className="h2">Helena</div><div className="tiny muted flex ai-c g4"><span className="live-dot" />In Budget now</div></div></div>

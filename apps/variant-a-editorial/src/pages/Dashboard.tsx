@@ -49,12 +49,10 @@ function Hero() {
   const n = nextFunction();
   return (
     <div ref={ref} className="hero">
-      <Arch className="arch-bg" size={300} />
       <div className="eyebrow">Thomas &amp; Helena · {workspace.place}</div>
       <motion.div style={{ scale, y, opacity: op }}><Countdown /></motion.div>
       <div className="mute" style={{ fontSize: 18 }} data-testid="wedding-line">{dateHuman(workspace.weddingDate)} · {workspace.church}, Poonthoppu</div>
       <KasavuRule style={{ width: 'min(360px, 70%)' }} />
-      <p className="verse" data-testid="verse" style={{ maxWidth: 520 }}>“{workspace.verse.text}”<small>{workspace.verse.ref}</small></p>
       <div className="hstack" style={{ justifyContent: 'center' }}>
         <Chip tone="gold"><span className="dotc" style={{ background: 'var(--ok)' }} />Next: {n.name} in {daysUntil(n.date)} days · {fmtDate(n.date)}</Chip>
         <Link className="btn" to="/events">View all {functions.length} functions</Link>

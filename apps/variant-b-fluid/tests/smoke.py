@@ -89,7 +89,7 @@ try:
         page.goto(URL + '/', wait_until='networkidle'); page.wait_for_timeout(400)
         # Christian wedding content on Home
         home = page.inner_text('[data-testid=countdown]')
-        check('home shows church, verse and no North Indian terms', 'St. Francis Assisi Church' in home and "I am my beloved's" in home and 'Song of Solomon 6:3' in home)
+        check('home shows church, no verse and no North Indian terms', 'St. Francis Assisi Church' in home and "beloved" not in home and 'Song of Solomon' not in home)
         # live countdown ticks
         s1 = page.get_attribute('[data-testid=cd-seconds]', 'aria-label'); page.wait_for_timeout(2300); s2 = page.get_attribute('[data-testid=cd-seconds]', 'aria-label')
         check('countdown seconds tick', s1 != s2, f'{s1} -> {s2}')
@@ -398,7 +398,7 @@ try:
         page.keyboard.press('Escape'); page.wait_for_timeout(500)
         # onboarding flow
         page.goto(URL + '/onboarding', wait_until='networkidle')
-        check('onboarding welcome shows the verse', "I am my beloved's" in page.inner_text('[data-testid=onboarding]'))
+        check('onboarding welcome has no verse', "beloved" not in page.inner_text('[data-testid=onboarding]'))
         for _ in range(7): page.click('[data-testid=ob-next]'); page.wait_for_timeout(450)
         check('onboarding reaches "Your plan is ready"', 'Your plan is ready' in page.inner_text('[data-testid=ob-title]'))
         shot(page, 'desktop_onboarding_ready.png')

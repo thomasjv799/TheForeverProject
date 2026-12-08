@@ -76,12 +76,12 @@ def main():
 
             def countdown():
                 page.goto(BASE + '/'); page.wait_for_selector('[data-testid=cd-sec]')
-                t = page.get_by_test_id('countdown'); expect(t).to_have_attribute('aria-label', re.compile(r'days, .* hours, .* minutes, .* seconds')); expect(page.get_by_test_id('verse').first).to_contain_text('I am my beloved')
+                t = page.get_by_test_id('countdown'); expect(t).to_have_attribute('aria-label', re.compile(r'days, .* hours, .* minutes, .* seconds')); expect(page.get_by_test_id('verse')).to_have_count(0)
                 a = page.get_by_test_id('cd-sec').inner_text(); page.wait_for_timeout(2300); b = page.get_by_test_id('cd-sec').inner_text(); assert a != b, f'seconds did not tick {a} {b}'
                 expect(page.get_by_text('St. Francis Assisi Church').first).to_be_visible()
                 for name in ('Command', 'Couple', 'Editorial'):
                     page.get_by_role('tab', name=name).click(); expect(page.get_by_test_id('cd-sec')).to_be_visible()
-            check('countdown: days/hours/min/sec tick, verse, church, all 3 layouts', countdown)
+            check('countdown: days/hours/min/sec tick, church, no verse, all 3 layouts', countdown)
 
             def cmdk():
                 page.keyboard.press('Control+k'); inp = page.get_by_placeholder(re.compile('Search guests')); expect(inp).to_be_visible()
@@ -328,10 +328,10 @@ def main():
             check('notifications popover', notif)
 
             def onboarding():
-                page.goto(BASE + '/onboarding'); expect(page.get_by_test_id('verse')).to_contain_text('beloved'); page.get_by_role('button', name='Begin').click()
+                page.goto(BASE + '/onboarding'); expect(page.get_by_test_id('verse')).to_have_count(0); page.get_by_role('button', name='Begin').click()
                 for _ in range(6): page.get_by_role('button', name=re.compile('Continue|Finish')).click()
                 expect(page.get_by_text('Your plan is ready')).to_be_visible(); page.get_by_role('button', name='Go to my dashboard').click(); page.wait_for_url(BASE + '/')
-            check('onboarding 6 steps -> plan ready (verse on welcome)', onboarding)
+            check('onboarding 6 steps -> plan ready (no verse)', onboarding)
             ctx.close()
 
             # ---------- static fallback: no WebGL + reduced motion ----------

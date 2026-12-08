@@ -80,9 +80,9 @@ def interactions(browser):
         assert page.locator('[data-testid=countdown]').is_visible()
         txt = page.locator('[data-testid=wedding-line]').inner_text()
         assert '30' in txt and 'St. Francis Assisi' in txt, txt
-        assert "I am my beloved's" in page.locator('[data-testid=verse]').inner_text()
+        assert page.locator('[data-testid=verse]').count() == 0 and "beloved" not in page.inner_text('body')
         page.screenshot(path=str(SHOTS / 'desktop-dashboard.png'))
-    check('dashboard: hero, verse, wedding line', dash)
+    check('dashboard: hero, wedding line, no verse', dash)
     def tick_cd():
         page.goto(BASE + '/'); settle(page)
         sec = page.locator('[data-testid=countdown] [data-unit=seconds]')
@@ -309,7 +309,7 @@ def interactions(browser):
     check('switch to My space', myspace)
     def onboarding():
         page.goto(BASE + '/onboarding'); settle(page)
-        expect(page.get_by_test_id('verse').first).to_be_attached()
+        expect(page.get_by_test_id('verse')).to_have_count(0)
         page.get_by_test_id('onb-start').click()
         for _ in range(6):
             page.get_by_test_id('onb-next').click(); page.wait_for_timeout(350)

@@ -56,7 +56,7 @@ python3 tests/smoke.py   # Playwright smoke test, 88 checks, 0 console errors (o
 
 ## Round 2 (Kerala Christian wedding, Thomas & Helena)
 
-- **Theme**: white, ivory, kasavu gold `#B08D57`, sage; the wedding verse on the dashboard and onboarding; functions are engagement, course, banns, madhuram, wedding, reception (RSVPs only for madhuram, wedding, reception; run-sheets for wedding and reception).
+- **Theme**: white, ivory, kasavu gold `#B08D57`, sage; no scripture verse; functions are engagement, course, banns, madhuram, wedding, reception (RSVPs only for madhuram, wedding, reception; run-sheets for wedding and reception).
 - **Everything editable**: add, edit and delete on every list page, palette create actions, and delete toasts with Undo.
 - **Forever Challenge**: Flexible / Steady / Hard with help text, three locked rules (walk, sleep, water 2.5 L stepper), editable custom rules, private weekly progress photo upload, clickable heatmap with a per-day log panel, partner status only.
 - **Goals and habits**: cadence, dated history, period, start to target dates, days left, dated milestones.

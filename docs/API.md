@@ -80,7 +80,7 @@ Variant C uses data the first draft didn't cover. These belong to the shared API
 
 ## Changes from feedback round 2
 
-- `workspace`: `weddingDateTime` (live countdown), `church`, `receptionVenue`, `place`, `verse`, `tradition`.
+- `workspace`: `weddingDateTime` (live countdown), `church`, `receptionVenue`, `place`, `tradition`.
 - `function`: `subtitle`, `guestEvent` (only guest events carry RSVPs: Madhuram Vaikkal, Holy Matrimony, Reception).
 - `guest`: `accommodation {needed, hotelId?, room?, nights?}`, `pickup {needed, mode, number?, date?, time?, at?}`, `parish?`, `allergies?`, `notes?`; all fields writable (`PATCH /guests/:id`, `POST /guests`, `DELETE /guests/:id`).
 - `challenge`: rules carry `mandatory` (walk, sleep, water are fixed); `mode` Flexible / Steady / Hard; `log[]` one entry per day (`GET /challenge/me/days/:date`); `weeklyPhotos[]` (`POST /challenge/me/photos`).

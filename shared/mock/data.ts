@@ -15,7 +15,6 @@ export const workspace: T.Workspace = {
   place: 'Poonthoppu, Alappuzha',
   today: '2026-12-08',
   tagline: 'Everything before forever.',
-  verse: { text: "I am my beloved's, and my beloved is mine.", ref: 'Song of Solomon 6:3' },
   tradition: 'Kerala Christian (Latin Catholic)',
 };
 

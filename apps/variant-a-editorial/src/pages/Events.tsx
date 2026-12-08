@@ -131,7 +131,6 @@ export function Programme() {
         </div>
         <div style={{ marginTop: 36, fontSize: 15 }}>Dress code · {f.dressCode}</div>
         <div className="swatches" style={{ justifyContent: 'center', marginTop: 10 }}>{f.swatches.map(s => <i key={s} style={{ background: s, width: 24, height: 24 }} />)}</div>
-        <div style={{ marginTop: 34, fontSize: 19, lineHeight: 1.5 }}>“{workspace.verse.text}”<div style={{ fontFamily: 'var(--font-ui)', fontSize: 12.5, letterSpacing: '.14em', textTransform: 'uppercase', color: '#6E675F', marginTop: 4 }}>{workspace.verse.ref}</div></div>
         <div className="kasavu-rule" style={{ margin: '30px auto 12px', width: 220 }} />
         <div style={{ fontSize: 14, color: '#6E675F', fontFamily: 'var(--font-ui)' }}>With love and gratitude · Everything before forever.</div>
       </article>

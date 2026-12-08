@@ -18,7 +18,7 @@ Persistence: localStorage key `tfp-variant-a-v2` (version 2; the old v1 key and 
 My space (tinted, private): `/challenge`, `/challenge/setup`, `/grooming`, `/goals`, `/journal`, `/vault`.
 
 ## Features (round 2)
-- Look and copy: ivory and white, kasavu gold hairlines, sage, gothic arch line motif (hero, empty states, programme), lilies, candle, a small cross used sparingly. Terms: Wedding Mass, banns, parish, minnu, manthrakodi, Madhuram Vaikkal. `workspace.verse` shows on the hero and onboarding. Playfair never italic.
+- Look and copy: ivory and white, kasavu gold hairlines, sage, gothic arch line motif (empty states only; none behind the countdown), lilies, candle, a small cross used sparingly. Terms: Wedding Mass, banns, parish, minnu, manthrakodi, Madhuram Vaikkal. Playfair never italic.
 - Scale: 16px base, 17px rows, larger headings, 44px minimum targets, 1480px max width. Checked at 1440 and 390.
 - Hero: live countdown (days, hours, minutes, seconds, 1s tick against the real clock to `weddingDateTime`); after the date it reads "Married · N days ago".
 - Decisions, Grooming (routines, appointments, outfit plans with status), Goals and habits (cadence, dated 14-period history strip, goal period and dated milestones), Journal, Documents (upload to a folder, rename, delete, private/shared), Journey (memories with photos), Inspiration (boards and images): add, edit, delete everywhere.

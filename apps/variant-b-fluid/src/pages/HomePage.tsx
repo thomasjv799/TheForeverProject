@@ -39,7 +39,6 @@ function DesktopHome() {
           <Countdown size={54} />
           <div className="kasavu-rule" style={{ margin: '14px 0 10px' }} />
           <div className="hstack" style={{ gap: 8, alignItems: 'flex-start' }}><ArchMark size={22} /><div><div style={{ fontWeight: 600 }}>{M.workspace.church}</div><div className="sub">{M.workspace.place} · Holy Matrimony, Wedding Mass</div></div></div>
-          <div className="sub" style={{ marginTop: 10, fontStyle: 'normal' }} data-testid="verse">“{M.workspace.verse.text}” <span className="tiny">{M.workspace.verse.ref}</span></div>
           <div style={{ marginTop: 10 }}><Chip tone="sage">{nextFn.name} in {M.daysUntil(nextFn.date)} days · {M.fmtShort(nextFn.date)}</Chip></div>
         </Widget>
         <Widget title="Readiness" style={{ gridColumn: 'span 3' }} testId="readiness">
@@ -149,7 +148,6 @@ function MobileHome() {
             <div style={{ marginTop: 8 }}><Countdown size={38} /></div>
             <div className="kasavu-rule" style={{ margin: '12px 0 8px' }} />
             <div style={{ fontWeight: 600, fontSize: 14 }}>{M.workspace.church}</div><div className="tiny">{M.workspace.place}</div>
-            <div className="sub" style={{ marginTop: 8, fontSize: 13 }} data-testid="verse">“{M.workspace.verse.text}” <span className="tiny">{M.workspace.verse.ref}</span></div>
           </section>
           <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Readiness</div><div style={{ display: 'grid', placeItems: 'center', margin: '6px 0' }}><Rings size={92} rings={[{ pct: M.readiness.overall, color: '#B08D57' }, { pct: M.readiness.modules[1].pct, color: '#7A8B6F' }, { pct: M.readiness.modules[3].pct, color: '#C9A15B' }]}><b style={{ fontSize: 17 }}>{M.readiness.overall}%</b></Rings></div></section>
