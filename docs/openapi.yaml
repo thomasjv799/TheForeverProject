@@ -1,0 +1,3780 @@
+openapi: 3.1.0
+info:
+  title: The Forever Project API
+  version: 0.1.0
+  summary: The one API every UI variant reads and writes.
+  description: |
+    Contract for the backend described in issue #1. Every UI variant uses only
+    what is defined here; new data is added here first.
+
+    Read with:
+    - `docs/data-model.md`: every entity, its fields and relationships.
+    - `docs/access.md`: what partner, coordinator and helper may see and change,
+      and the My space rule.
+
+    Conventions:
+    - JSON with camelCase field names, matching `shared/mock/types.ts`.
+    - Money is integer rupees. Lakh formatting is the UI's job.
+    - Dates are ISO `YYYY-MM-DD`; instants are ISO 8601 with the
+      Asia/Kolkata offset (`2027-01-30T11:00:00+05:30`).
+    - The workspace comes from the session. No route takes a workspace id.
+    - `POST` creates and returns the item (201). `PATCH` takes any subset of
+      the writable fields and returns the updated item. `DELETE` returns 204.
+    - Access is enforced by the server. A route returns 404 for an item the
+      caller may not see (so its existence does not leak) and 403 for an
+      item they may see but not change.
+    - Errors are `application/problem+json` (RFC 9457).
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api/v1
+    description: Same origin as the app.
+security:
+  - session: []
+tags:
+  - name: Auth
+    description: Google sign-in and sessions.
+  - name: Workspace
+    description: The couple's workspace, members, roles and invites.
+  - name: Home
+    description: Dashboard bundle and activity feed.
+  - name: Functions
+    description: Wedding functions, calendar entries and run-sheets.
+  - name: Tasks
+    description: Tasks with subtasks, comments, owners, buckets and filters.
+  - name: Budget
+    description: Budget laid out like the couple's Sheets template, with user columns and server totals.
+  - name: Guests
+    description: Households, guests, RSVPs and CSV import with review.
+  - name: Logistics
+    description: Hotels, pickups, reception seating and day-of check-in.
+  - name: Vendors
+    description: Vendors, their status board, payments and the category summary.
+  - name: Files
+    description: Uploads to object storage, authorised by the owning item.
+  - name: Documents
+    description: Documents vault and church registration checklist.
+  - name: Shopping
+    description: Outfits, jewellery and gifts with stages, photos, receipts and rentals.
+  - name: My space
+    description: Private per-partner areas. Owner sees everything; the partner gets status only.
+  - name: Journey
+    description: Our Journey memories.
+  - name: Honeymoon
+    description: Research with votes, the decided trip, days, packing and travel documents.
+
+paths:
+  # ───────────────────────────── Auth ─────────────────────────────
+  /auth/google/start:
+    get:
+      tags: [Auth]
+      operationId: startGoogleSignIn
+      summary: Redirect to Google sign-in
+      security: []
+      parameters:
+        - name: returnTo
+          in: query
+          description: App path to land on after sign-in. Must be a relative path.
+          schema: { type: string, default: / }
+      responses:
+        '302':
+          description: Redirect to Google's consent page, with a signed `state`.
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /auth/google/callback:
+    get:
+      tags: [Auth]
+      operationId: finishGoogleSignIn
+      summary: Google redirect target; starts a session
+      description: |
+        Exchanges the code, then:
+        - a person with a pending invite for their verified Google email joins
+          that workspace in the invited role;
+        - a person already a member signs in;
+        - anyone else creates a new workspace and becomes its first partner.
+        Sets the session cookie and redirects to `returnTo`.
+      security: []
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        '302':
+          description: Signed in; redirect to the app.
+          headers:
+            Set-Cookie:
+              description: The `forever_session` cookie (HttpOnly, Secure, SameSite=Lax).
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /auth/signout:
+    post:
+      tags: [Auth]
+      operationId: signOut
+      summary: End this device's session
+      responses:
+        '204': { description: 'Signed out; the session cookie is cleared.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: The signed-in member, their workspace and what they may do
+      responses:
+        '200':
+          description: Current member.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ─────────────────────────── Workspace ──────────────────────────
+  /workspace:
+    get:
+      tags: [Workspace]
+      operationId: getWorkspace
+      summary: Workspace details
+      responses:
+        '200':
+          description: Workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Workspace]
+      operationId: updateWorkspace
+      summary: Edit wedding date and time, church, venue, place, tradition (partner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceInput' }
+      responses:
+        '200':
+          description: Updated workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /members:
+    get:
+      tags: [Workspace]
+      operationId: listMembers
+      summary: Members of the workspace
+      responses:
+        '200':
+          description: Members.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Member' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /members/{memberId}:
+    parameters: [{ $ref: '#/components/parameters/memberId' }]
+    patch:
+      tags: [Workspace]
+      operationId: updateMember
+      summary: Change a member's role or scope (partner), or your own display details
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemberInput' }
+      responses:
+        '200':
+          description: Updated member.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Workspace]
+      operationId: removeMember
+      summary: Remove a member (partner). The two partners cannot be removed.
+      responses:
+        '204': { description: 'Removed; their sessions end.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /invites:
+    get:
+      tags: [Workspace]
+      operationId: listInvites
+      summary: Pending invites (partner)
+      responses:
+        '200':
+          description: Pending invites.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Invite' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Workspace]
+      operationId: createInvite
+      summary: Invite someone by email as partner, coordinator or helper (partner)
+      description: Only one more partner can be invited; a workspace has at most two.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/InviteInput'
+                - required: [email, role]
+      responses:
+        '201':
+          description: Invite created. The person joins by signing in with Google using this email.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invite' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /invites/{inviteId}:
+    parameters: [{ $ref: '#/components/parameters/inviteId' }]
+    delete:
+      tags: [Workspace]
+      operationId: revokeInvite
+      summary: Revoke a pending invite (partner)
+      responses:
+        '204': { description: 'Revoked; that email can no longer join.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── Home ─────────────────────────────
+  /home:
+    get:
+      tags: [Home]
+      operationId: getHome
+      summary: Dashboard bundle, filtered to what the caller may see
+      responses:
+        '200':
+          description: Home bundle.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Home' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /activity:
+    get:
+      tags: [Home]
+      operationId: listActivity
+      summary: Recent activity about things the caller may see
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: before, in: query, description: 'Return entries older than this instant.', schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Activity, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ActivityEntry' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ─────────────────────────── Functions ──────────────────────────
+  /functions:
+    get:
+      tags: [Functions]
+      operationId: listFunctions
+      summary: Wedding functions with readiness and RSVP counts
+      responses:
+        '200':
+          description: Functions, by date.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/WeddingFunction' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Functions]
+      operationId: createFunction
+      summary: Add a function (partner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/WeddingFunctionInput'
+                - required: [name, date]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeddingFunction' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /functions/{functionId}:
+    parameters: [{ $ref: '#/components/parameters/functionId' }]
+    get:
+      tags: [Functions]
+      operationId: getFunction
+      summary: One function
+      responses:
+        '200':
+          description: Function.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeddingFunction' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Functions]
+      operationId: updateFunction
+      summary: Edit a function (partner; coordinator for functions in scope)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WeddingFunctionInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeddingFunction' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Functions]
+      operationId: deleteFunction
+      summary: Delete a function (partner). Its tasks and calendar entries lose the link; its run-sheet and RSVPs are deleted.
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /functions/{functionId}/run-sheet:
+    parameters: [{ $ref: '#/components/parameters/functionId' }]
+    get:
+      tags: [Functions]
+      operationId: listRunSheet
+      summary: Run-sheet for a function, by time
+      responses:
+        '200':
+          description: Run-sheet items.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/RunSheetItem' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Functions]
+      operationId: createRunSheetItem
+      summary: Add a timed item (partner; coordinator for functions in scope)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RunSheetItemInput'
+                - required: [time, segment]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunSheetItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /run-sheet-items/{itemId}:
+    parameters: [{ $ref: '#/components/parameters/itemId' }]
+    patch:
+      tags: [Functions]
+      operationId: updateRunSheetItem
+      summary: Edit a run-sheet item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RunSheetItemInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunSheetItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Functions]
+      operationId: deleteRunSheetItem
+      summary: Delete a run-sheet item
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /calendar:
+    get:
+      tags: [Functions]
+      operationId: getCalendar
+      summary: Functions, appointments and dated tasks between two dates
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Calendar entries, by date then time.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/CalendarEntry' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /events:
+    post:
+      tags: [Functions]
+      operationId: createEvent
+      summary: Add an appointment to the calendar (meeting, trial, tasting)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CalendarEventInput'
+                - required: [title, date]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarEvent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /events/{eventId}:
+    parameters: [{ $ref: '#/components/parameters/eventId' }]
+    patch:
+      tags: [Functions]
+      operationId: updateEvent
+      summary: Edit an appointment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarEventInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarEvent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Functions]
+      operationId: deleteEvent
+      summary: Delete an appointment
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── Tasks ────────────────────────────
+  /tasks:
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      summary: Tasks the caller may see, filtered
+      description: Helpers only ever receive tasks assigned to them, whatever the filter.
+      parameters:
+        - name: list
+          in: query
+          description: |
+            Smart list. `today`: due today; `overdue`: past due and not done;
+            `mine`: caller is an owner; `partner`: the other partner is an owner;
+            `week`: due in wedding week. Omit for all.
+          schema: { type: string, enum: [today, overdue, mine, partner, week] }
+        - { name: functionId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TaskStatus' } }
+        - { name: ownerId, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Tasks, by due date. Each carries its `bucket` for grouping.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Create a task (partner; coordinator within scope)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TaskInput'
+                - required: [title]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /tasks/{taskId}:
+    parameters: [{ $ref: '#/components/parameters/taskId' }]
+    get:
+      tags: [Tasks]
+      operationId: getTask
+      summary: One task with subtasks and comments
+      responses:
+        '200':
+          description: Task.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Tasks]
+      operationId: updateTask
+      summary: Edit a task, tick it done or reopen it
+      description: A helper may change only `status` on tasks assigned to them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Tasks]
+      operationId: deleteTask
+      summary: Delete a task
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tasks/{taskId}/subtasks:
+    parameters: [{ $ref: '#/components/parameters/taskId' }]
+    post:
+      tags: [Tasks]
+      operationId: createSubtask
+      summary: Add a subtask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SubtaskInput'
+                - required: [title]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subtask' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tasks/{taskId}/subtasks/{subtaskId}:
+    parameters:
+      - { $ref: '#/components/parameters/taskId' }
+      - { name: subtaskId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Tasks]
+      operationId: updateSubtask
+      summary: Rename or tick a subtask (a helper may tick)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubtaskInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subtask' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Tasks]
+      operationId: deleteSubtask
+      summary: Delete a subtask
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tasks/{taskId}/comments:
+    parameters: [{ $ref: '#/components/parameters/taskId' }]
+    post:
+      tags: [Tasks]
+      operationId: createTaskComment
+      summary: Comment on a task (anyone who can see it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommentInput' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tasks/{taskId}/comments/{commentId}:
+    parameters:
+      - { $ref: '#/components/parameters/taskId' }
+      - { name: commentId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Tasks]
+      operationId: deleteTaskComment
+      summary: Delete your own comment
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ──────────────────────────── Budget ────────────────────────────
+  /budget:
+    get:
+      tags: [Budget]
+      operationId: getBudget
+      summary: The whole sheet with columns, contributions and server-computed totals (partner)
+      description: A coordinator receives only `contributions` for their side; everything else is empty.
+      responses:
+        '200':
+          description: Budget sheet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Budget' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /budget/categories:
+    post:
+      tags: [Budget]
+      operationId: createBudgetCategory
+      summary: Add a budget line
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/BudgetCategoryInput'
+                - required: [name]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetCategory' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /budget/categories/{categoryId}:
+    parameters: [{ $ref: '#/components/parameters/categoryId' }]
+    patch:
+      tags: [Budget]
+      operationId: updateBudgetCategory
+      summary: Rename or re-budget a line
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BudgetCategoryInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetCategory' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Budget]
+      operationId: deleteBudgetCategory
+      summary: Delete a line with its items and payments
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /budget/categories/{categoryId}/items:
+    parameters: [{ $ref: '#/components/parameters/categoryId' }]
+    post:
+      tags: [Budget]
+      operationId: createBudgetItem
+      summary: Add an expense item to a line
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/BudgetItemInput'
+                - required: [name]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /budget/items/{itemId}:
+    parameters: [{ $ref: '#/components/parameters/itemId' }]
+    patch:
+      tags: [Budget]
+      operationId: updateBudgetItem
+      summary: Edit an expense item, or move it to another line
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BudgetItemInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Budget]
+      operationId: deleteBudgetItem
+      summary: Delete an expense item with its payments
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /budget/items/{itemId}/payments:
+    parameters: [{ $ref: '#/components/parameters/itemId' }]
+    post:
+      tags: [Budget]
+      operationId: createPayment
+      summary: Record money spent against an item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PaymentInput'
+                - required: [spent]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /budget/payments/{paymentId}:
+    parameters: [{ $ref: '#/components/parameters/paymentId' }]
+    patch:
+      tags: [Budget]
+      operationId: updatePayment
+      summary: Edit a payment, including custom-column values
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Budget]
+      operationId: deletePayment
+      summary: Delete a payment
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /budget/columns:
+    post:
+      tags: [Budget]
+      operationId: createBudgetColumn
+      summary: Add a custom column
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/BudgetColumnInput'
+                - required: [label]
+      responses:
+        '201':
+          description: Created; `key` is generated and `custom` is true.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetColumn' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /budget/columns/{columnId}:
+    parameters: [{ $ref: '#/components/parameters/columnId' }]
+    patch:
+      tags: [Budget]
+      operationId: updateBudgetColumn
+      summary: Rename, show, hide or reorder a column
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BudgetColumnInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetColumn' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Budget]
+      operationId: deleteBudgetColumn
+      summary: Remove a custom column and its values (template columns can only be hidden)
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /budget/contributions:
+    post:
+      tags: [Budget]
+      operationId: createContribution
+      summary: Record a contribution (partner; coordinator for their side)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ContributionInput'
+                - required: [source, amount]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contribution' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /budget/contributions/{contributionId}:
+    parameters: [{ $ref: '#/components/parameters/contributionId' }]
+    patch:
+      tags: [Budget]
+      operationId: updateContribution
+      summary: Edit a contribution
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContributionInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contribution' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Budget]
+      operationId: deleteContribution
+      summary: Delete a contribution
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ──────────────────────────── Guests ────────────────────────────
+  /households:
+    get:
+      tags: [Guests]
+      operationId: listHouseholds
+      summary: Households with computed headcount and seat (coordinator gets their side only)
+      parameters:
+        - { name: side, in: query, schema: { $ref: '#/components/schemas/Side' } }
+      responses:
+        '200':
+          description: Households.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Household' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Guests]
+      operationId: createHousehold
+      summary: Add a household
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/HouseholdInput'
+                - required: [name, side]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /households/{householdId}:
+    parameters: [{ $ref: '#/components/parameters/householdId' }]
+    patch:
+      tags: [Guests]
+      operationId: updateHousehold
+      summary: Edit a household
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HouseholdInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Guests]
+      operationId: deleteHousehold
+      summary: Delete a household and its guests
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /households/{householdId}/seat:
+    parameters: [{ $ref: '#/components/parameters/householdId' }]
+    put:
+      tags: [Logistics]
+      operationId: seatHousehold
+      summary: Seat a household at a reception table, or unseat it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SeatAssignment' }
+      responses:
+        '200':
+          description: Seated; returns the table with its new fill.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeatingTable' }
+        '204': { description: 'Unseated (`tableId` was null).' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The table does not have enough free seats for the household's headcount.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/CapacityProblem' }
+  /guests:
+    get:
+      tags: [Guests]
+      operationId: listGuests
+      summary: Guests, filtered (coordinator gets their side only)
+      parameters:
+        - { name: side, in: query, schema: { $ref: '#/components/schemas/Side' } }
+        - { name: functionId, in: query, description: 'Only guests invited to this guest function.', schema: { type: string } }
+        - { name: rsvp, in: query, schema: { $ref: '#/components/schemas/RSVP' } }
+        - { name: tag, in: query, schema: { type: string } }
+        - { name: q, in: query, description: 'Search name, household, city or relation.', schema: { type: string } }
+      responses:
+        '200':
+          description: Guests.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Guest' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Guests]
+      operationId: createGuest
+      summary: Add a guest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/GuestInput'
+                - required: [name, householdId]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /guests/summary:
+    get:
+      tags: [Guests]
+      operationId: getGuestSummary
+      summary: Headcounts by RSVP, side and function, computed by the server
+      responses:
+        '200':
+          description: Summary over the guests the caller may see.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuestSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /guests/{guestId}:
+    parameters: [{ $ref: '#/components/parameters/guestId' }]
+    get:
+      tags: [Guests]
+      operationId: getGuest
+      summary: One guest
+      responses:
+        '200':
+          description: Guest.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Guests]
+      operationId: updateGuest
+      summary: Edit any guest field, including accommodation and pickup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuestInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Guests]
+      operationId: deleteGuest
+      summary: Delete a guest
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /guests/{guestId}/rsvp/{functionId}:
+    parameters:
+      - { $ref: '#/components/parameters/guestId' }
+      - { $ref: '#/components/parameters/functionId' }
+    put:
+      tags: [Guests]
+      operationId: setRsvp
+      summary: Set a guest's RSVP for one guest function
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rsvp]
+              properties:
+                rsvp: { $ref: '#/components/schemas/RSVP' }
+      responses:
+        '200':
+          description: Updated guest.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The function is not a guest function, so it takes no RSVPs.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /guests/import:
+    post:
+      tags: [Guests]
+      operationId: startGuestImport
+      summary: Upload a CSV; nothing is saved until the import is committed
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string }
+      responses:
+        '201':
+          description: Parsed rows with possible duplicates and missing phone numbers for review.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportJob' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /guests/import/{jobId}:
+    parameters: [{ $ref: '#/components/parameters/jobId' }]
+    get:
+      tags: [Guests]
+      operationId: getGuestImport
+      summary: An import awaiting review
+      responses:
+        '200':
+          description: Import job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportJob' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Guests]
+      operationId: discardGuestImport
+      summary: Discard an import without saving
+      responses:
+        '204': { description: 'Discarded.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /guests/import/{jobId}/commit:
+    parameters: [{ $ref: '#/components/parameters/jobId' }]
+    post:
+      tags: [Guests]
+      operationId: commitGuestImport
+      summary: Save the reviewed rows
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ImportCommit' }
+      responses:
+        '200':
+          description: Counts of rows created, merged and skipped.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ─────────────────────────── Logistics ──────────────────────────
+  /hotels:
+    get:
+      tags: [Logistics]
+      operationId: listHotels
+      summary: Hotels with rooms and occupancy
+      responses:
+        '200':
+          description: Hotels.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Hotel' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Logistics]
+      operationId: createHotel
+      summary: Add a hotel block
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/HotelInput'
+                - required: [name]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hotel' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /hotels/{hotelId}:
+    parameters: [{ $ref: '#/components/parameters/hotelId' }]
+    patch:
+      tags: [Logistics]
+      operationId: updateHotel
+      summary: Edit a hotel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HotelInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hotel' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Logistics]
+      operationId: deleteHotel
+      summary: Delete a hotel; guests staying there lose their room
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /pickups:
+    get:
+      tags: [Logistics]
+      operationId: listPickups
+      summary: Every guest who needs a pickup, with car and driver assignment
+      responses:
+        '200':
+          description: Pickups by date and time.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PickupAssignment' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /pickups/{guestId}:
+    parameters: [{ $ref: '#/components/parameters/guestId' }]
+    patch:
+      tags: [Logistics]
+      operationId: updatePickup
+      summary: Assign a car and driver, or update the pickup status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PickupAssignmentInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickupAssignment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The guest has no pickup needed.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /tables:
+    get:
+      tags: [Logistics]
+      operationId: listTables
+      summary: Reception tables with seated households and fill
+      responses:
+        '200':
+          description: Tables.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SeatingTable' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Logistics]
+      operationId: createTable
+      summary: Add a table
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SeatingTableInput'
+                - required: [number, capacity]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeatingTable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /tables/{tableId}:
+    parameters: [{ $ref: '#/components/parameters/tableId' }]
+    patch:
+      tags: [Logistics]
+      operationId: updateTable
+      summary: Rename or resize a table (cannot shrink below the seated headcount)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SeatingTableInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeatingTable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: New capacity is below the seated headcount.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/CapacityProblem' }
+    delete:
+      tags: [Logistics]
+      operationId: deleteTable
+      summary: Delete a table; its households become unseated
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /checkin/{functionId}:
+    parameters: [{ $ref: '#/components/parameters/functionId' }]
+    get:
+      tags: [Logistics]
+      operationId: getCheckin
+      summary: Day-of check-in for a guest function, with live headcount
+      responses:
+        '200':
+          description: Check-in status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckinStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /checkin/{functionId}/households/{householdId}:
+    parameters:
+      - { $ref: '#/components/parameters/functionId' }
+      - { $ref: '#/components/parameters/householdId' }
+    put:
+      tags: [Logistics]
+      operationId: setArrived
+      summary: Mark a household arrived (or not) and get the new headcount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [arrived]
+              properties:
+                arrived: { type: boolean }
+                headcount:
+                  type: integer
+                  minimum: 0
+                  description: How many actually came, if different from the household's headcount.
+      responses:
+        '200':
+          description: Updated check-in status for the function.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckinStatus' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ──────────────────────────── Vendors ───────────────────────────
+  /vendors:
+    get:
+      tags: [Vendors]
+      operationId: listVendors
+      summary: Vendors with quote, paid and balance
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/VendorStatus' } }
+        - { name: category, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Vendors.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Vendor' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Vendors]
+      operationId: createVendor
+      summary: Add a vendor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/VendorInput'
+                - required: [name, category]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vendor' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /vendors/summary:
+    get:
+      tags: [Vendors]
+      operationId: getVendorSummary
+      summary: Booked, paid and balance by category
+      responses:
+        '200':
+          description: One row per category with booked vendors, plus totals.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VendorSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /vendors/{vendorId}:
+    parameters: [{ $ref: '#/components/parameters/vendorId' }]
+    get:
+      tags: [Vendors]
+      operationId: getVendor
+      summary: One vendor with payments
+      responses:
+        '200':
+          description: Vendor.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vendor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Vendors]
+      operationId: updateVendor
+      summary: Edit a vendor or move it to another status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VendorInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vendor' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Vendors]
+      operationId: deleteVendor
+      summary: Delete a vendor with its payments
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /vendors/{vendorId}/payments:
+    parameters: [{ $ref: '#/components/parameters/vendorId' }]
+    post:
+      tags: [Vendors]
+      operationId: createVendorPayment
+      summary: Add a payment instalment (paid or due)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/VendorPaymentInput'
+                - required: [amount, due]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VendorPayment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /vendor-payments/{paymentId}:
+    parameters: [{ $ref: '#/components/parameters/paymentId' }]
+    patch:
+      tags: [Vendors]
+      operationId: updateVendorPayment
+      summary: Edit an instalment or mark it paid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VendorPaymentInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VendorPayment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Vendors]
+      operationId: deleteVendorPayment
+      summary: Delete an instalment
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── Files ────────────────────────────
+  /files:
+    post:
+      tags: [Files]
+      operationId: uploadFile
+      summary: Upload a file to object storage
+      description: |
+        An uploaded file is visible only to its uploader until an item refers to
+        it (a document, shopping photo or receipt, memory photo, weekly
+        challenge photo). From then on it follows that item's access rules.
+        Unattached files are deleted after 24 hours.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream }
+      responses:
+        '201':
+          description: Stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileRef' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413':
+          description: File larger than 20 MB.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /files/{fileId}:
+    parameters: [{ $ref: '#/components/parameters/fileId' }]
+    get:
+      tags: [Files]
+      operationId: downloadFile
+      summary: Download a file the caller may see through its owning item
+      responses:
+        '200':
+          description: File bytes.
+          content:
+            application/octet-stream:
+              schema: { type: string, contentMediaType: application/octet-stream }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Files]
+      operationId: deleteFile
+      summary: Delete an unattached file you uploaded
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ─────────────────────────── Documents ──────────────────────────
+  /documents:
+    get:
+      tags: [Documents]
+      operationId: listDocuments
+      summary: Documents in the vault the caller may see
+      parameters:
+        - { name: folder, in: query, schema: { $ref: '#/components/schemas/DocumentFolder' } }
+      responses:
+        '200':
+          description: Documents.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Document' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Documents]
+      operationId: createDocument
+      summary: File an uploaded file in the vault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/DocumentInput'
+                - required: [name, folder, fileId]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /documents/{documentId}:
+    parameters: [{ $ref: '#/components/parameters/documentId' }]
+    patch:
+      tags: [Documents]
+      operationId: updateDocument
+      summary: Rename, move or change the visibility of a document (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocumentInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Documents]
+      operationId: deleteDocument
+      summary: Delete a document and its file (owner)
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /registration:
+    get:
+      tags: [Documents]
+      operationId: getRegistration
+      summary: Church and civil registration checklist
+      responses:
+        '200':
+          description: Registration.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Registration' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [Documents]
+      operationId: replaceRegistration
+      summary: Save the registration checklist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Registration' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Registration' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ─────────────────────────── Shopping ───────────────────────────
+  /shopping:
+    get:
+      tags: [Shopping]
+      operationId: listShopping
+      summary: Shopping items the caller may see (items hidden from them are left out)
+      parameters:
+        - { name: stage, in: query, schema: { $ref: '#/components/schemas/ShoppingStage' } }
+        - { name: list, in: query, schema: { $ref: '#/components/schemas/ShoppingList' } }
+      responses:
+        '200':
+          description: Shopping items.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ShoppingItem' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Shopping]
+      operationId: createShoppingItem
+      summary: Add a shopping item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ShoppingItemInput'
+                - required: [title, list]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShoppingItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /shopping/{shoppingItemId}:
+    parameters: [{ $ref: '#/components/parameters/shoppingItemId' }]
+    patch:
+      tags: [Shopping]
+      operationId: updateShoppingItem
+      summary: Edit an item, move its stage, attach photo or receipt, set rental dates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShoppingItemInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShoppingItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Shopping]
+      operationId: deleteShoppingItem
+      summary: Delete a shopping item
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ─────────────────────────── My space ───────────────────────────
+  /me/challenge:
+    get:
+      tags: [My space]
+      operationId: getMyChallenge
+      summary: Your Forever Challenge in full (owner only)
+      responses:
+        '200':
+          description: Challenge.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Challenge' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [My space]
+      operationId: updateMyChallenge
+      summary: Rename, pick a mode, change length or start date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChallengeInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Challenge' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/challenge/rules:
+    post:
+      tags: [My space]
+      operationId: createChallengeRule
+      summary: Add your own rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ChallengeRuleInput'
+                - required: [label]
+      responses:
+        '201':
+          description: Created (never mandatory).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChallengeRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/challenge/rules/{ruleId}:
+    parameters: [{ $ref: '#/components/parameters/ruleId' }]
+    patch:
+      tags: [My space]
+      operationId: updateChallengeRule
+      summary: Edit one of your own rules (mandatory rules are locked)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChallengeRuleInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChallengeRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [My space]
+      operationId: deleteChallengeRule
+      summary: Remove one of your own rules (mandatory rules cannot be removed)
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /me/challenge/days/{date}:
+    parameters: [{ $ref: '#/components/parameters/date' }]
+    get:
+      tags: [My space]
+      operationId: getChallengeDay
+      summary: The log for any challenge day
+      responses:
+        '200':
+          description: Day log.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DayLog' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [My space]
+      operationId: logChallengeDay
+      summary: Log a day (today or a past day); status and streak are recomputed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DayLogInput' }
+      responses:
+        '200':
+          description: Saved day log.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DayLog' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The date is in the future or outside the challenge.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /me/challenge/photos/{week}:
+    parameters:
+      - { name: week, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    put:
+      tags: [My space]
+      operationId: setWeeklyPhoto
+      summary: Attach an uploaded file as this week's private progress photo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileId]
+              properties:
+                fileId: { type: string }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeeklyPhoto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [My space]
+      operationId: deleteWeeklyPhoto
+      summary: Remove this week's photo and its file
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/grooming:
+    get:
+      tags: [My space]
+      operationId: listGrooming
+      summary: Your grooming and prep plan
+      responses:
+        '200':
+          description: Routines and appointments.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/GroomingItem' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [My space]
+      operationId: createGroomingItem
+      summary: Add a routine or appointment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/GroomingItemInput'
+                - required: [kind, title]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroomingItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/grooming/{groomingId}:
+    parameters: [{ $ref: '#/components/parameters/groomingId' }]
+    patch:
+      tags: [My space]
+      operationId: updateGroomingItem
+      summary: Edit or tick a routine or appointment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GroomingItemInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroomingItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [My space]
+      operationId: deleteGroomingItem
+      summary: Delete a routine or appointment
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/goals:
+    get:
+      tags: [My space]
+      operationId: listMyGoals
+      summary: Your private goals plus the couple's shared goals
+      responses:
+        '200':
+          description: Goals.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Goal' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [My space]
+      operationId: createGoal
+      summary: Add a goal with a date, month or week
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/GoalInput'
+                - required: [title, period]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Goal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/goals/{goalId}:
+    parameters: [{ $ref: '#/components/parameters/goalId' }]
+    patch:
+      tags: [My space]
+      operationId: updateGoal
+      summary: Edit a goal, its progress or milestones
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoalInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Goal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [My space]
+      operationId: deleteGoal
+      summary: Delete a goal
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/habits:
+    get:
+      tags: [My space]
+      operationId: listHabits
+      summary: Your habits with history
+      responses:
+        '200':
+          description: Habits.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Habit' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [My space]
+      operationId: createHabit
+      summary: Add a habit with a cadence and start date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/HabitInput'
+                - required: [title, cadence]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Habit' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/habits/{habitId}:
+    parameters: [{ $ref: '#/components/parameters/habitId' }]
+    patch:
+      tags: [My space]
+      operationId: updateHabit
+      summary: Edit a habit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HabitInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Habit' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [My space]
+      operationId: deleteHabit
+      summary: Delete a habit
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/habits/{habitId}/history/{date}:
+    parameters:
+      - { $ref: '#/components/parameters/habitId' }
+      - { $ref: '#/components/parameters/date' }
+    put:
+      tags: [My space]
+      operationId: logHabit
+      summary: Tick or untick a habit for a date; streak is recomputed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [done]
+              properties:
+                done: { type: boolean }
+      responses:
+        '200':
+          description: Updated habit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Habit' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/journal:
+    get:
+      tags: [My space]
+      operationId: listJournal
+      summary: Your private journal, newest first
+      responses:
+        '200':
+          description: Journal entries.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/JournalEntry' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [My space]
+      operationId: createJournalEntry
+      summary: Write an entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/JournalEntryInput'
+                - required: [text]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JournalEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/journal/{entryId}:
+    parameters: [{ $ref: '#/components/parameters/entryId' }]
+    patch:
+      tags: [My space]
+      operationId: updateJournalEntry
+      summary: Edit an entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JournalEntryInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JournalEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [My space]
+      operationId: deleteJournalEntry
+      summary: Delete an entry
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /partner/status:
+    get:
+      tags: [My space]
+      operationId: getPartnerStatus
+      summary: The other partner's My space as status only (partner)
+      description: |
+        The only way to see anything of the other partner's My space. Returns
+        counts, rings and streaks; never titles, logs, notes, photos or journal
+        text. Coordinators and helpers get 403.
+      responses:
+        '200':
+          description: Partner status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PartnerStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ──────────────────────────── Journey ───────────────────────────
+  /memories:
+    get:
+      tags: [Journey]
+      operationId: listMemories
+      summary: Our Journey timeline, oldest first
+      responses:
+        '200':
+          description: Memories.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Memory' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Journey]
+      operationId: createMemory
+      summary: Add a memory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/MemoryInput'
+                - required: [title, date]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Memory' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /memories/{memoryId}:
+    parameters: [{ $ref: '#/components/parameters/memoryId' }]
+    patch:
+      tags: [Journey]
+      operationId: updateMemory
+      summary: Edit a memory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemoryInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Memory' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Journey]
+      operationId: deleteMemory
+      summary: Delete a memory and its photo
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ─────────────────────────── Honeymoon ──────────────────────────
+  /trip:
+    get:
+      tags: [Honeymoon]
+      operationId: getTrip
+      summary: The honeymoon with research, days, packing and documents
+      responses:
+        '200':
+          description: Trip.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trip' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Honeymoon]
+      operationId: updateTrip
+      summary: Decide a destination, set dates and budget
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TripInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trip' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /trip/research:
+    post:
+      tags: [Honeymoon]
+      operationId: createResearchItem
+      summary: Add a destination, stay, activity or flight to compare
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ResearchItemInput'
+                - required: [title, kind]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResearchItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /trip/research/{researchId}:
+    parameters: [{ $ref: '#/components/parameters/researchId' }]
+    patch:
+      tags: [Honeymoon]
+      operationId: updateResearchItem
+      summary: Edit a research item or its status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResearchItemInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResearchItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Honeymoon]
+      operationId: deleteResearchItem
+      summary: Delete a research item
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /trip/research/{researchId}/vote:
+    parameters: [{ $ref: '#/components/parameters/researchId' }]
+    put:
+      tags: [Honeymoon]
+      operationId: voteResearchItem
+      summary: Vote up or down, or clear your vote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vote]
+              properties:
+                vote:
+                  oneOf:
+                    - { $ref: '#/components/schemas/Vote' }
+                    - { type: 'null' }
+      responses:
+        '200':
+          description: Updated item with both partners' votes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResearchItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /trip/days:
+    post:
+      tags: [Honeymoon]
+      operationId: createTripDay
+      summary: Add a day to the itinerary
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TripDayInput'
+                - required: [date, title]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripDay' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /trip/days/{dayId}:
+    parameters: [{ $ref: '#/components/parameters/dayId' }]
+    patch:
+      tags: [Honeymoon]
+      operationId: updateTripDay
+      summary: Edit a day
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TripDayInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripDay' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Honeymoon]
+      operationId: deleteTripDay
+      summary: Delete a day
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /trip/packing:
+    post:
+      tags: [Honeymoon]
+      operationId: createPackingItem
+      summary: Add to the shared list or your own list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PackingItemInput'
+                - required: [item, list]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackingItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /trip/packing/{packingId}:
+    parameters: [{ $ref: '#/components/parameters/packingId' }]
+    patch:
+      tags: [Honeymoon]
+      operationId: updatePackingItem
+      summary: Edit or tick a packing item (personal items by their owner only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PackingItemInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PackingItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Honeymoon]
+      operationId: deletePackingItem
+      summary: Delete a packing item
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /trip/documents:
+    post:
+      tags: [Honeymoon]
+      operationId: createTripDocument
+      summary: Add a travel document to the checklist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TripDocumentInput'
+                - required: [name]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /trip/documents/{tripDocumentId}:
+    parameters: [{ $ref: '#/components/parameters/tripDocumentId' }]
+    patch:
+      tags: [Honeymoon]
+      operationId: updateTripDocument
+      summary: Tick or attach a travel document
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TripDocumentInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Honeymoon]
+      operationId: deleteTripDocument
+      summary: Delete a travel document
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: forever_session
+      description: Opaque session id set by the Google callback. Lasts 30 days, renewed on use.
+
+  parameters:
+    memberId: { name: memberId, in: path, required: true, schema: { type: string } }
+    inviteId: { name: inviteId, in: path, required: true, schema: { type: string } }
+    functionId: { name: functionId, in: path, required: true, schema: { type: string } }
+    eventId: { name: eventId, in: path, required: true, schema: { type: string } }
+    itemId: { name: itemId, in: path, required: true, schema: { type: string } }
+    taskId: { name: taskId, in: path, required: true, schema: { type: string } }
+    categoryId: { name: categoryId, in: path, required: true, schema: { type: string } }
+    paymentId: { name: paymentId, in: path, required: true, schema: { type: string } }
+    columnId: { name: columnId, in: path, required: true, schema: { type: string } }
+    contributionId: { name: contributionId, in: path, required: true, schema: { type: string } }
+    householdId: { name: householdId, in: path, required: true, schema: { type: string } }
+    guestId: { name: guestId, in: path, required: true, schema: { type: string } }
+    jobId: { name: jobId, in: path, required: true, schema: { type: string } }
+    hotelId: { name: hotelId, in: path, required: true, schema: { type: string } }
+    tableId: { name: tableId, in: path, required: true, schema: { type: string } }
+    vendorId: { name: vendorId, in: path, required: true, schema: { type: string } }
+    fileId: { name: fileId, in: path, required: true, schema: { type: string } }
+    documentId: { name: documentId, in: path, required: true, schema: { type: string } }
+    shoppingItemId: { name: shoppingItemId, in: path, required: true, schema: { type: string } }
+    ruleId: { name: ruleId, in: path, required: true, schema: { type: string } }
+    groomingId: { name: groomingId, in: path, required: true, schema: { type: string } }
+    goalId: { name: goalId, in: path, required: true, schema: { type: string } }
+    habitId: { name: habitId, in: path, required: true, schema: { type: string } }
+    entryId: { name: entryId, in: path, required: true, schema: { type: string } }
+    memoryId: { name: memoryId, in: path, required: true, schema: { type: string } }
+    researchId: { name: researchId, in: path, required: true, schema: { type: string } }
+    dayId: { name: dayId, in: path, required: true, schema: { type: string } }
+    packingId: { name: packingId, in: path, required: true, schema: { type: string } }
+    tripDocumentId: { name: tripDocumentId, in: path, required: true, schema: { type: string } }
+    date: { name: date, in: path, required: true, schema: { type: string, format: date } }
+
+  responses:
+    BadRequest:
+      description: The request is malformed or fails validation.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: No valid session.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: The caller may see this but not change it, or their role has no access to this area.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: No such item, or the caller may not see it.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: The change breaks a rule (e.g. removing a partner, deleting a mandatory rule, a duplicate invite).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    # ── shared ──
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type: { type: string, description: 'URI naming the problem, e.g. `/problems/capacity-exceeded`.' }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errors:
+          type: array
+          description: Field errors for 400 responses.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+    CapacityProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [capacity, seated, needed]
+          properties:
+            capacity: { type: integer }
+            seated: { type: integer }
+            needed: { type: integer }
+    Id: { type: string, readOnly: true, description: 'Opaque server-generated id.' }
+    Money: { type: integer, minimum: 0, description: 'Integer rupees.' }
+    Side: { type: string, enum: [bride, groom, friends] }
+    RSVP: { type: string, enum: [yes, no, maybe, pending] }
+    Visibility:
+      type: string
+      enum: [shared, private]
+      description: '`shared`: everyone with access to the area; `private`: the item''s owner only.'
+    Role:
+      type: string
+      enum: [partner, coordinator, helper]
+
+    # ── workspace ──
+    Workspace:
+      allOf:
+        - $ref: '#/components/schemas/WorkspaceInput'
+        - type: object
+          required: [id, partnerIds, weddingDateTime]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            partnerIds:
+              type: array
+              readOnly: true
+              minItems: 1
+              maxItems: 2
+              items: { type: string }
+    WorkspaceInput:
+      type: object
+      properties:
+        weddingDateTime: { type: string, format: date-time, description: 'Holy Matrimony start, with offset; drives the live countdown.' }
+        church: { type: string }
+        receptionVenue: { type: string }
+        place: { type: string }
+        tradition: { type: string }
+        tagline: { type: string }
+    MemberScope:
+      type: object
+      description: What a coordinator is responsible for. Ignored for partners; helpers are scoped by task assignment instead.
+      properties:
+        sides: { type: array, items: { $ref: '#/components/schemas/Side' } }
+        functionIds: { type: array, items: { type: string } }
+        note: { type: string, description: 'Shown in the members list, e.g. "Bride''s side guests and contribution".' }
+    Member:
+      allOf:
+        - $ref: '#/components/schemas/MemberInput'
+        - type: object
+          required: [id, name, email, role, initials, color]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            email: { type: string, format: email, readOnly: true }
+            avatarUrl: { type: [string, 'null'], readOnly: true, description: 'From Google.' }
+            joinedAt: { type: string, format: date-time, readOnly: true }
+    MemberInput:
+      type: object
+      properties:
+        name: { type: string }
+        short: { type: string, description: 'Short display name.' }
+        initials: { type: string, maxLength: 2 }
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        role: { $ref: '#/components/schemas/Role' }
+        scope: { $ref: '#/components/schemas/MemberScope' }
+    Invite:
+      allOf:
+        - $ref: '#/components/schemas/InviteInput'
+        - type: object
+          required: [id, email, role, invitedBy, createdAt]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            invitedBy: { type: string, readOnly: true }
+            createdAt: { type: string, format: date-time, readOnly: true }
+    InviteInput:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        scope: { $ref: '#/components/schemas/MemberScope' }
+    Me:
+      type: object
+      required: [member, workspace, can]
+      properties:
+        member: { $ref: '#/components/schemas/Member' }
+        workspace: { $ref: '#/components/schemas/Workspace' }
+        can:
+          type: object
+          description: Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md.
+          additionalProperties: { type: string, enum: [full, edit-scoped, read, status, none] }
+
+    # ── home ──
+    Home:
+      type: object
+      required: [workspace, readiness, upNext, myTasks, activity]
+      properties:
+        workspace: { $ref: '#/components/schemas/Workspace' }
+        readiness:
+          type: object
+          required: [overall, modules]
+          properties:
+            overall: { type: integer, minimum: 0, maximum: 100 }
+            modules:
+              type: array
+              items:
+                type: object
+                required: [module, pct]
+                properties:
+                  module: { type: string }
+                  pct: { type: integer, minimum: 0, maximum: 100 }
+        upNext: { type: array, items: { $ref: '#/components/schemas/CalendarEntry' } }
+        myTasks: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        budget: { $ref: '#/components/schemas/BudgetTotals' }
+        guests: { $ref: '#/components/schemas/GuestSummary' }
+        upcomingPayments: { type: array, items: { $ref: '#/components/schemas/VendorPayment' } }
+        partner: { $ref: '#/components/schemas/PartnerStatus' }
+        activity: { type: array, items: { $ref: '#/components/schemas/ActivityEntry' } }
+    ActivityEntry:
+      type: object
+      required: [id, actorId, verb, object, at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        actorId: { type: string }
+        verb: { type: string, description: 'e.g. created, completed, moved, commented.' }
+        object:
+          type: object
+          required: [type, id, label]
+          properties:
+            type: { type: string, description: 'e.g. task, vendor, guest.' }
+            id: { type: string }
+            label: { type: string }
+        change:
+          type: object
+          properties:
+            field: { type: string }
+            from: {}
+            to: {}
+        at: { type: string, format: date-time }
+
+    # ── functions ──
+    WeddingFunction:
+      allOf:
+        - $ref: '#/components/schemas/WeddingFunctionInput'
+        - type: object
+          required: [id, name, date, guestEvent, invited, confirmed, readiness, status]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            invited: { type: integer, readOnly: true, description: 'Headcount invited (guest functions only).' }
+            confirmed: { type: integer, readOnly: true, description: 'Headcount with RSVP yes.' }
+            readiness: { type: integer, minimum: 0, maximum: 100, readOnly: true, description: 'Share of this function''s tasks done.' }
+            status: { type: string, enum: [done, upcoming], readOnly: true, description: 'From the date.' }
+    WeddingFunctionInput:
+      type: object
+      properties:
+        name: { type: string }
+        subtitle: { type: string }
+        date: { type: string, format: date }
+        time: { type: string, description: 'Display time, e.g. "11:00 AM".' }
+        venue: { type: string }
+        notes: { type: string }
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        dressCode: { type: string }
+        swatches: { type: array, items: { type: string }, maxItems: 3 }
+        guestEvent: { type: boolean, description: 'Guests are invited and RSVP.' }
+    RunSheetItem:
+      allOf:
+        - $ref: '#/components/schemas/RunSheetItemInput'
+        - type: object
+          required: [id, functionId, time, segment, status]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            functionId: { type: string, readOnly: true }
+    RunSheetItemInput:
+      type: object
+      properties:
+        time: { type: string }
+        segment: { type: string }
+        note: { type: string }
+        ownerMemberId: { type: [string, 'null'], description: 'Set when a member owns it.' }
+        ownerLabel: { type: [string, 'null'], description: 'Free-text owner when not a member, e.g. "Grace Caterers".' }
+        status: { type: string, enum: [confirmed, draft, pending] }
+    CalendarEvent:
+      allOf:
+        - $ref: '#/components/schemas/CalendarEventInput'
+        - type: object
+          required: [id, title, date, who]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+    CalendarEventInput:
+      type: object
+      properties:
+        title: { type: string }
+        date: { type: string, format: date }
+        time: { type: string }
+        place: { type: string }
+        who: { type: array, items: { type: string }, description: 'Member ids.' }
+        functionId: { type: [string, 'null'] }
+    CalendarEntry:
+      type: object
+      description: One row in the calendar, from a function, an appointment or a dated task.
+      required: [kind, id, title, date]
+      properties:
+        kind: { type: string, enum: [function, event, task] }
+        id: { type: string }
+        title: { type: string }
+        date: { type: string, format: date }
+        time: { type: string }
+        place: { type: string }
+        who: { type: array, items: { type: string } }
+        functionId: { type: [string, 'null'] }
+
+    # ── tasks ──
+    TaskStatus: { type: string, enum: [todo, doing, done] }
+    Bucket:
+      type: string
+      enum: [6+ months, 3-6 months, 1-3 months, Final month, Wedding week]
+    Task:
+      allOf:
+        - $ref: '#/components/schemas/TaskInput'
+        - type: object
+          required: [id, title, owners, status, priority, bucket, subtasks, comments, visibility, createdBy]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            bucket: { $ref: '#/components/schemas/Bucket' }
+            subtasks: { type: array, readOnly: true, items: { $ref: '#/components/schemas/Subtask' } }
+            comments: { type: array, readOnly: true, items: { $ref: '#/components/schemas/Comment' } }
+            activity: { type: array, readOnly: true, items: { $ref: '#/components/schemas/ActivityEntry' } }
+            createdBy: { type: string, readOnly: true }
+            completedAt: { type: [string, 'null'], format: date-time, readOnly: true }
+    TaskInput:
+      type: object
+      properties:
+        title: { type: string }
+        description: { type: string }
+        owners: { type: array, items: { type: string }, description: 'Member ids.' }
+        functionId: { type: [string, 'null'] }
+        due: { type: [string, 'null'], format: date }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+        priority: { type: string, enum: [high, medium, low] }
+        bucket:
+          allOf: [{ $ref: '#/components/schemas/Bucket' }]
+          description: Computed from `due` against the wedding date unless set.
+        module: { type: string, description: 'Planning area the task belongs to, e.g. Vendors, Guests.' }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+    Subtask:
+      allOf:
+        - $ref: '#/components/schemas/SubtaskInput'
+        - type: object
+          required: [id, title, done]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+    SubtaskInput:
+      type: object
+      properties:
+        title: { type: string }
+        done: { type: boolean }
+    Comment:
+      allOf:
+        - $ref: '#/components/schemas/CommentInput'
+        - type: object
+          required: [id, by, text, at]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            by: { type: string, readOnly: true, description: 'Author member id.' }
+            mentions: { type: array, readOnly: true, items: { type: string } }
+            at: { type: string, format: date-time, readOnly: true }
+    CommentInput:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1 }
+
+    # ── budget ──
+    Budget:
+      type: object
+      required: [categories, columns, contributions, totals]
+      properties:
+        categories: { type: array, items: { $ref: '#/components/schemas/BudgetCategory' } }
+        columns: { type: array, items: { $ref: '#/components/schemas/BudgetColumn' } }
+        contributions: { type: array, items: { $ref: '#/components/schemas/Contribution' } }
+        totals: { $ref: '#/components/schemas/BudgetTotals' }
+    BudgetTotals:
+      type: object
+      required: [budget, committed, spent, left]
+      properties:
+        budget: { $ref: '#/components/schemas/Money' }
+        committed: { $ref: '#/components/schemas/Money' }
+        spent: { $ref: '#/components/schemas/Money' }
+        left: { type: integer, description: 'budget − spent; negative when over.' }
+        contributed: { $ref: '#/components/schemas/Money' }
+    BudgetCategory:
+      allOf:
+        - $ref: '#/components/schemas/BudgetCategoryInput'
+        - type: object
+          required: [id, name, budget, items, totals]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            items: { type: array, readOnly: true, items: { $ref: '#/components/schemas/BudgetItem' } }
+            totals: { $ref: '#/components/schemas/BudgetTotals' }
+    BudgetCategoryInput:
+      type: object
+      properties:
+        name: { type: string }
+        budget: { $ref: '#/components/schemas/Money' }
+        note: { type: string }
+        position: { type: integer, minimum: 0 }
+    BudgetItem:
+      allOf:
+        - $ref: '#/components/schemas/BudgetItemInput'
+        - type: object
+          required: [id, categoryId, name, amount, payments, spent]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            payments: { type: array, readOnly: true, items: { $ref: '#/components/schemas/Payment' } }
+            spent: { allOf: [{ $ref: '#/components/schemas/Money' }], readOnly: true, description: 'Sum of payments.' }
+    BudgetItemInput:
+      type: object
+      properties:
+        categoryId: { type: string }
+        name: { type: string }
+        amount: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'Committed amount for the item.' }
+        position: { type: integer, minimum: 0 }
+    Payment:
+      allOf:
+        - $ref: '#/components/schemas/PaymentInput'
+        - type: object
+          required: [id, itemId, spent, custom]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            itemId: { type: string, readOnly: true }
+    PaymentInput:
+      type: object
+      properties:
+        spent: { $ref: '#/components/schemas/Money' }
+        date: { type: string, format: date }
+        note: { type: string }
+        source: { type: string, description: 'Who paid or which account.' }
+        custom:
+          type: object
+          description: Values for custom columns, keyed by column key.
+          additionalProperties: { type: string }
+    BudgetColumn:
+      allOf:
+        - $ref: '#/components/schemas/BudgetColumnInput'
+        - type: object
+          required: [id, key, label, visible, custom, position]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            key: { type: string, readOnly: true, description: 'amount, spent, total, note, source for template columns; generated for custom ones.' }
+            custom: { type: boolean, readOnly: true }
+    BudgetColumnInput:
+      type: object
+      properties:
+        label: { type: string }
+        visible: { type: boolean }
+        position: { type: integer, minimum: 0 }
+    Contribution:
+      allOf:
+        - $ref: '#/components/schemas/ContributionInput'
+        - type: object
+          required: [id, source, amount]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+    ContributionInput:
+      type: object
+      properties:
+        source: { type: string, enum: [couple, bride_family, groom_family] }
+        amount: { $ref: '#/components/schemas/Money' }
+        note: { type: string }
+
+    # ── guests ──
+    Household:
+      allOf:
+        - $ref: '#/components/schemas/HouseholdInput'
+        - type: object
+          required: [id, name, side, headcount, guestIds]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            headcount: { type: integer, readOnly: true, description: 'Sum of its guests'' headcounts.' }
+            guestIds: { type: array, readOnly: true, items: { type: string } }
+            tableId: { type: [string, 'null'], readOnly: true, description: 'Reception table; set with PUT /households/{id}/seat.' }
+    HouseholdInput:
+      type: object
+      properties:
+        name: { type: string }
+        side: { $ref: '#/components/schemas/Side' }
+        city: { type: string }
+    Accommodation:
+      oneOf:
+        - type: object
+          required: [needed]
+          properties:
+            needed: { const: false }
+        - type: object
+          required: [needed]
+          properties:
+            needed: { const: true }
+            hotelId: { type: string }
+            room: { type: string }
+            nights: { type: string, description: 'e.g. "28–31 Jan".' }
+    Pickup:
+      oneOf:
+        - type: object
+          required: [needed]
+          properties:
+            needed: { const: false }
+        - type: object
+          required: [needed, mode]
+          properties:
+            needed: { const: true }
+            mode: { type: string, enum: [train, flight, bus, car] }
+            number: { type: string, description: 'Flight or train number.' }
+            date: { type: string, format: date }
+            time: { type: string }
+            at: { type: string, description: 'Station, airport or address.' }
+    Guest:
+      allOf:
+        - $ref: '#/components/schemas/GuestInput'
+        - type: object
+          required: [id, name, householdId, headcount, side, rsvp, accommodation, pickup, tags]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            household: { type: string, readOnly: true, description: 'Household name, for display.' }
+            side: { allOf: [{ $ref: '#/components/schemas/Side' }], readOnly: true, description: '"The household''s side."' }
+    GuestInput:
+      type: object
+      description: A guest is one invitation line (a person or a couple, with headcount). Every field is editable.
+      properties:
+        name: { type: string }
+        householdId: { type: string }
+        headcount: { type: integer, minimum: 1 }
+        relation: { type: string }
+        parish: { type: string }
+        city: { type: string }
+        phone: { type: string }
+        tags: { type: array, items: { type: string }, description: 'e.g. VIP, Elder, Kids, Clergy.' }
+        diet: { type: string, enum: [Non-veg, Veg, Vegan, No beef, No pork] }
+        allergies: { type: string }
+        notes: { type: string }
+        rsvp:
+          type: object
+          description: Guest function id → RSVP. Missing functions mean not invited.
+          additionalProperties: { $ref: '#/components/schemas/RSVP' }
+        accommodation: { $ref: '#/components/schemas/Accommodation' }
+        pickup: { $ref: '#/components/schemas/Pickup' }
+    GuestSummary:
+      type: object
+      required: [invited, confirmed, declined, pending, bySide, outOfTown, byFunction]
+      properties:
+        invited: { type: integer }
+        confirmed: { type: integer }
+        declined: { type: integer }
+        pending: { type: integer }
+        bySide:
+          type: object
+          additionalProperties: { type: integer }
+        outOfTown: { type: integer }
+        byFunction:
+          type: object
+          description: Function id → headcounts.
+          additionalProperties:
+            type: object
+            required: [invited, yes, no, maybe, pending]
+            properties:
+              invited: { type: integer }
+              'yes': { type: integer }
+              'no': { type: integer }
+              maybe: { type: integer }
+              pending: { type: integer }
+    ImportRow:
+      type: object
+      required: [row, guest]
+      properties:
+        row: { type: integer, description: '1-based CSV line.' }
+        guest: { $ref: '#/components/schemas/GuestInput' }
+        householdName: { type: string }
+        missingPhone: { type: boolean }
+        duplicateOf:
+          type: [string, 'null']
+          description: Id of an existing guest this row probably duplicates.
+    ImportJob:
+      type: object
+      required: [id, rows, newCount, duplicateCount, missingPhoneCount, expiresAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        rows: { type: array, items: { $ref: '#/components/schemas/ImportRow' } }
+        newCount: { type: integer }
+        duplicateCount: { type: integer }
+        missingPhoneCount: { type: integer }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [row, message]
+            properties:
+              row: { type: integer }
+              message: { type: string }
+        expiresAt: { type: string, format: date-time }
+    ImportCommit:
+      type: object
+      required: [decisions]
+      properties:
+        decisions:
+          type: array
+          description: One per row to act on; rows left out are skipped.
+          items:
+            type: object
+            required: [row, action]
+            properties:
+              row: { type: integer }
+              action: { type: string, enum: [create, merge, skip] }
+    ImportResult:
+      type: object
+      required: [created, merged, skipped]
+      properties:
+        created: { type: integer }
+        merged: { type: integer }
+        skipped: { type: integer }
+
+    # ── logistics ──
+    Hotel:
+      allOf:
+        - $ref: '#/components/schemas/HotelInput'
+        - type: object
+          required: [id, name, totalRooms, rooms, occupied]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            occupied: { type: integer, readOnly: true, description: 'Rooms with a guest assigned.' }
+    HotelInput:
+      type: object
+      properties:
+        name: { type: string }
+        totalRooms: { type: integer, minimum: 0 }
+        rooms: { type: array, items: { type: string }, description: 'Room numbers in the block.' }
+        distance: { type: string }
+    PickupAssignment:
+      allOf:
+        - $ref: '#/components/schemas/PickupAssignmentInput'
+        - type: object
+          required: [guestId, guestName, pickup, status]
+          properties:
+            guestId: { type: string, readOnly: true }
+            guestName: { type: string, readOnly: true }
+            pickup: { $ref: '#/components/schemas/Pickup' }
+    PickupAssignmentInput:
+      type: object
+      properties:
+        car: { type: string }
+        driver: { type: string }
+        status: { type: string, enum: [unassigned, assigned, en route, done] }
+    SeatingTable:
+      allOf:
+        - $ref: '#/components/schemas/SeatingTableInput'
+        - type: object
+          required: [id, number, capacity, seated, householdIds]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            seated: { type: integer, readOnly: true, description: 'Headcount seated.' }
+            householdIds: { type: array, readOnly: true, items: { type: string } }
+    SeatingTableInput:
+      type: object
+      properties:
+        number: { type: integer, minimum: 1 }
+        label: { type: string, description: 'e.g. "Bride''s family".' }
+        capacity: { type: integer, minimum: 1 }
+    SeatAssignment:
+      type: object
+      required: [tableId]
+      properties:
+        tableId: { type: [string, 'null'] }
+    CheckinStatus:
+      type: object
+      required: [functionId, expected, arrived, households]
+      properties:
+        functionId: { type: string }
+        expected: { type: integer, description: 'Headcount with RSVP yes.' }
+        arrived: { type: integer, description: 'Headcount checked in so far.' }
+        households:
+          type: array
+          items:
+            type: object
+            required: [householdId, name, side, headcount, arrived]
+            properties:
+              householdId: { type: string }
+              name: { type: string }
+              side: { $ref: '#/components/schemas/Side' }
+              headcount: { type: integer }
+              arrived: { type: boolean }
+              arrivedHeadcount: { type: integer }
+              tableId: { type: [string, 'null'] }
+
+    # ── vendors ──
+    VendorStatus: { type: string, enum: [researching, contacted, quote, booked, rejected] }
+    Vendor:
+      allOf:
+        - $ref: '#/components/schemas/VendorInput'
+        - type: object
+          required: [id, name, category, status, paid, balance, payments]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            paid: { allOf: [{ $ref: '#/components/schemas/Money' }], readOnly: true, description: 'Sum of paid instalments.' }
+            balance: { type: integer, readOnly: true, description: 'quote − paid.' }
+            payments: { type: array, readOnly: true, items: { $ref: '#/components/schemas/VendorPayment' } }
+    VendorInput:
+      type: object
+      properties:
+        name: { type: string }
+        category: { type: string }
+        status: { $ref: '#/components/schemas/VendorStatus' }
+        quote: { $ref: '#/components/schemas/Money' }
+        rating: { type: integer, minimum: 0, maximum: 5 }
+        contact: { type: string }
+        phone: { type: string }
+        instagram: { type: string }
+        functionIds: { type: array, items: { type: string } }
+        nextStep: { type: string }
+        note: { type: string }
+        inclusions: { type: string }
+        deliverables: { type: string }
+    VendorPayment:
+      allOf:
+        - $ref: '#/components/schemas/VendorPaymentInput'
+        - type: object
+          required: [id, vendorId, vendor, amount, due, paid]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            vendorId: { type: string, readOnly: true }
+            vendor: { type: string, readOnly: true, description: 'Vendor name, for display.' }
+    VendorPaymentInput:
+      type: object
+      properties:
+        instalment: { type: string, description: 'e.g. "Advance", "Balance".' }
+        amount: { $ref: '#/components/schemas/Money' }
+        due: { type: string, format: date }
+        paid: { type: boolean }
+        paidOn: { type: [string, 'null'], format: date }
+    VendorSummary:
+      type: object
+      required: [categories, totals]
+      properties:
+        categories:
+          type: array
+          items:
+            type: object
+            required: [category, booked, paid, balance]
+            properties:
+              category: { type: string }
+              booked: { $ref: '#/components/schemas/Money' }
+              paid: { $ref: '#/components/schemas/Money' }
+              balance: { type: integer }
+        totals:
+          type: object
+          required: [booked, paid, balance]
+          properties:
+            booked: { $ref: '#/components/schemas/Money' }
+            paid: { $ref: '#/components/schemas/Money' }
+            balance: { type: integer }
+
+    # ── files & documents ──
+    FileRef:
+      type: object
+      required: [id, name, size, contentType, url]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        size: { type: integer, description: 'Bytes.' }
+        contentType: { type: string }
+        url: { type: string, description: 'Relative download URL, `/api/v1/files/{id}`.' }
+    DocumentFolder: { type: string, enum: [Contracts, Receipts, IDs, Church, Registration, Other] }
+    Document:
+      allOf:
+        - $ref: '#/components/schemas/DocumentInput'
+        - type: object
+          required: [id, name, folder, file, owner, visibility, added]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            file: { $ref: '#/components/schemas/FileRef' }
+            owner: { type: string, readOnly: true }
+            added: { type: string, format: date, readOnly: true }
+    DocumentInput:
+      type: object
+      properties:
+        name: { type: string }
+        folder: { $ref: '#/components/schemas/DocumentFolder' }
+        fileId: { type: string, writeOnly: true }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+    Registration:
+      type: object
+      required: [route, steps, documents, witnesses]
+      properties:
+        route: { type: string }
+        parish: { type: string }
+        office: { type: string }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [name, done]
+            properties:
+              name: { type: string }
+              date: { type: string, format: date }
+              done: { type: boolean }
+              note: { type: string }
+        documents:
+          type: array
+          items:
+            type: object
+            required: [name, uploaded]
+            properties:
+              name: { type: string }
+              uploaded: { type: boolean }
+              documentId: { type: [string, 'null'] }
+        witnesses: { type: array, items: { type: string } }
+
+    # ── shopping ──
+    ShoppingStage: { type: string, enum: [idea, ordered, trial, alteration, ready] }
+    ShoppingList: { type: string, enum: [Outfits, Jewellery, Gifts, Church & ceremony, Return gifts] }
+    ShoppingItem:
+      allOf:
+        - $ref: '#/components/schemas/ShoppingItemInput'
+        - type: object
+          required: [id, title, list, stage, price, createdBy]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            photo: { oneOf: [{ $ref: '#/components/schemas/FileRef' }, { type: 'null' }], readOnly: true }
+            receipt:
+              oneOf:
+                - type: object
+                  required: [file]
+                  properties:
+                    file: { $ref: '#/components/schemas/FileRef' }
+                    amount: { $ref: '#/components/schemas/Money' }
+                - { type: 'null' }
+              readOnly: true
+            createdBy: { type: string, readOnly: true }
+    ShoppingItemInput:
+      type: object
+      properties:
+        title: { type: string }
+        list: { $ref: '#/components/schemas/ShoppingList' }
+        forMember: { type: string, description: 'Member id or a free-text name.' }
+        functionId: { type: [string, 'null'] }
+        price: { $ref: '#/components/schemas/Money' }
+        stage: { $ref: '#/components/schemas/ShoppingStage' }
+        store: { type: string }
+        tint: { type: string }
+        photoFileId: { type: [string, 'null'], writeOnly: true }
+        receiptFileId: { type: [string, 'null'], writeOnly: true }
+        receiptAmount: { $ref: '#/components/schemas/Money' }
+        hiddenFrom: { type: [string, 'null'], description: 'Member id this item is hidden from (a surprise).' }
+        hiddenUntil: { type: [string, 'null'], format: date }
+        pickupDate: { type: [string, 'null'], format: date }
+        trialDate: { type: [string, 'null'], format: date }
+        rental:
+          oneOf:
+            - type: object
+              required: [pickup, return]
+              properties:
+                pickup: { type: string, format: date }
+                return: { type: string, format: date }
+                deposit: { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+
+    # ── my space ──
+    ChallengeMode: { type: string, enum: [Flexible, Steady, Hard] }
+    Challenge:
+      allOf:
+        - $ref: '#/components/schemas/ChallengeInput'
+        - type: object
+          required: [id, owner, name, startDate, length, endDate, day, mode, rules, waterTargetMl, log, weeklyPhotos, streak, best, restarts, graceLeft]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            owner: { type: string, readOnly: true }
+            endDate: { type: string, format: date, readOnly: true }
+            day: { type: integer, readOnly: true, description: 'Today''s challenge day, 1-based.' }
+            rules: { type: array, readOnly: true, items: { $ref: '#/components/schemas/ChallengeRule' } }
+            waterTargetMl: { type: integer, readOnly: true, const: 2500 }
+            log: { type: array, readOnly: true, items: { $ref: '#/components/schemas/DayLog' } }
+            weeklyPhotos: { type: array, readOnly: true, items: { $ref: '#/components/schemas/WeeklyPhoto' } }
+            streak: { type: integer, readOnly: true }
+            best: { type: integer, readOnly: true }
+            restarts: { type: integer, readOnly: true }
+            graceLeft: { type: integer, readOnly: true }
+    ChallengeInput:
+      type: object
+      properties:
+        name: { type: string }
+        startDate: { type: string, format: date }
+        length: { type: integer, minimum: 7, maximum: 365 }
+        mode: { $ref: '#/components/schemas/ChallengeMode' }
+    ChallengeRule:
+      allOf:
+        - $ref: '#/components/schemas/ChallengeRuleInput'
+        - type: object
+          required: [id, label, kind, mandatory]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            mandatory: { type: boolean, readOnly: true, description: 'Walk 30 min, sleep by 11 pm and 2.5 L water are mandatory and locked.' }
+    ChallengeRuleInput:
+      type: object
+      properties:
+        label: { type: string }
+        detail: { type: string }
+        kind: { type: string, enum: [check, water], default: check }
+    DayLog:
+      allOf:
+        - $ref: '#/components/schemas/DayLogInput'
+        - type: object
+          required: [date, done, waterMl, status]
+          properties:
+            date: { type: string, format: date, readOnly: true }
+            status: { type: string, enum: [done, partial, grace, missed, today, future], readOnly: true }
+    DayLogInput:
+      type: object
+      properties:
+        done:
+          type: object
+          description: Rule id → done.
+          additionalProperties: { type: boolean }
+        waterMl: { type: integer, minimum: 0 }
+        weightKg: { type: [number, 'null'] }
+        note: { type: string }
+    WeeklyPhoto:
+      type: object
+      required: [week, date, uploaded]
+      properties:
+        week: { type: integer }
+        date: { type: string, format: date }
+        uploaded: { type: boolean }
+        file: { oneOf: [{ $ref: '#/components/schemas/FileRef' }, { type: 'null' }] }
+    GroomingItem:
+      allOf:
+        - $ref: '#/components/schemas/GroomingItemInput'
+        - type: object
+          required: [id, kind, title, done]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+    GroomingItemInput:
+      type: object
+      properties:
+        kind: { type: string, enum: [routine, appointment] }
+        title: { type: string }
+        when: { type: string, description: 'Free text for routines, e.g. "Weekly until the wedding".' }
+        date: { type: [string, 'null'], format: date }
+        time: { type: string }
+        place: { type: string }
+        done: { type: boolean }
+    Goal:
+      allOf:
+        - $ref: '#/components/schemas/GoalInput'
+        - type: object
+          required: [id, owner, title, period, current, target, shared, milestones]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            owner: { type: string, readOnly: true, description: 'Member id, or `both` for a shared couple goal.' }
+    GoalInput:
+      type: object
+      properties:
+        title: { type: string }
+        period: { type: string, enum: [date, week, month], description: 'What kind of time frame the goal has.' }
+        startDate: { type: string, format: date }
+        targetDate: { type: string, format: date, description: 'The date, the last day of the week, or the last day of the month.' }
+        current: { type: number }
+        target: { type: number }
+        unit: { type: string }
+        shared: { type: boolean, description: 'A couple goal both partners see in full.' }
+        milestones:
+          type: array
+          items:
+            type: object
+            required: [label, done]
+            properties:
+              label: { type: string }
+              date: { type: string, format: date }
+              done: { type: boolean }
+    Habit:
+      allOf:
+        - $ref: '#/components/schemas/HabitInput'
+        - type: object
+          required: [id, owner, title, cadence, streak, history]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            owner: { type: string, readOnly: true }
+            streak: { type: integer, readOnly: true }
+            history:
+              type: array
+              readOnly: true
+              items:
+                type: object
+                required: [date, done]
+                properties:
+                  date: { type: string, format: date }
+                  done: { type: boolean }
+    HabitInput:
+      type: object
+      properties:
+        title: { type: string }
+        cadence: { type: string, enum: [daily, weekly, monthly] }
+        startDate: { type: string, format: date }
+    JournalEntry:
+      allOf:
+        - $ref: '#/components/schemas/JournalEntryInput'
+        - type: object
+          required: [id, owner, date, text]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            owner: { type: string, readOnly: true }
+    JournalEntryInput:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        text: { type: string }
+    PartnerStatus:
+      type: object
+      description: Status only. This schema deliberately has no titles, notes, logs, photos or text.
+      required: [memberId, challenge, goals, habits, grooming]
+      properties:
+        memberId: { type: string }
+        challenge:
+          oneOf:
+            - type: object
+              required: [day, length, doneToday, totalToday, streak]
+              properties:
+                day: { type: integer }
+                length: { type: integer }
+                doneToday: { type: integer }
+                totalToday: { type: integer }
+                streak: { type: integer }
+            - { type: 'null' }
+        goals:
+          type: object
+          required: [done, total]
+          properties:
+            done: { type: integer }
+            total: { type: integer }
+        habits:
+          type: object
+          required: [doneToday, total]
+          properties:
+            doneToday: { type: integer }
+            total: { type: integer }
+        grooming:
+          type: object
+          required: [done, total]
+          properties:
+            done: { type: integer }
+            total: { type: integer }
+
+    # ── journey ──
+    Memory:
+      allOf:
+        - $ref: '#/components/schemas/MemoryInput'
+        - type: object
+          required: [id, title, date]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            photo: { oneOf: [{ $ref: '#/components/schemas/FileRef' }, { type: 'null' }], readOnly: true }
+    MemoryInput:
+      type: object
+      properties:
+        title: { type: string }
+        date: { type: string, description: 'ISO date, or a looser "2023-05" / "2023".' }
+        place: { type: string }
+        story: { type: string }
+        tint: { type: string }
+        photoFileId: { type: [string, 'null'], writeOnly: true }
+
+    # ── honeymoon ──
+    Vote: { type: string, enum: [up, down] }
+    Trip:
+      allOf:
+        - $ref: '#/components/schemas/TripInput'
+        - type: object
+          required: [decided, research, days, packing, documents, booked]
+          properties:
+            booked: { allOf: [{ $ref: '#/components/schemas/Money' }], readOnly: true, description: 'Sum of prices of booked research items.' }
+            research: { type: array, readOnly: true, items: { $ref: '#/components/schemas/ResearchItem' } }
+            days: { type: array, readOnly: true, items: { $ref: '#/components/schemas/TripDay' } }
+            packing:
+              type: object
+              readOnly: true
+              required: [shared, mine, partner]
+              properties:
+                shared: { type: array, items: { $ref: '#/components/schemas/PackingItem' } }
+                mine: { type: array, items: { $ref: '#/components/schemas/PackingItem' } }
+                partner:
+                  type: object
+                  description: The other partner's personal list, as status only.
+                  required: [packed, total]
+                  properties:
+                    packed: { type: integer }
+                    total: { type: integer }
+            documents: { type: array, readOnly: true, items: { $ref: '#/components/schemas/TripDocument' } }
+    TripInput:
+      type: object
+      properties:
+        destination: { type: string }
+        decided: { type: boolean }
+        from: { type: [string, 'null'], format: date }
+        to: { type: [string, 'null'], format: date }
+        budget: { $ref: '#/components/schemas/Money' }
+    ResearchItem:
+      allOf:
+        - $ref: '#/components/schemas/ResearchItemInput'
+        - type: object
+          required: [id, title, kind, status, votes]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            votes:
+              type: object
+              readOnly: true
+              description: Member id → vote, for both partners.
+              additionalProperties: { $ref: '#/components/schemas/Vote' }
+    ResearchItemInput:
+      type: object
+      properties:
+        title: { type: string }
+        kind: { type: string, enum: [destination, stay, activity, flight, other] }
+        link: { type: string, format: uri }
+        notes: { type: string }
+        price: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [idea, shortlisted, booked, dropped] }
+    TripDay:
+      allOf:
+        - $ref: '#/components/schemas/TripDayInput'
+        - type: object
+          required: [id, date, title, items]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+    TripDayInput:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        title: { type: string }
+        items: { type: array, items: { type: string } }
+    PackingItem:
+      allOf:
+        - $ref: '#/components/schemas/PackingItemInput'
+        - type: object
+          required: [id, item, list, packed]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            owner: { type: [string, 'null'], readOnly: true, description: 'Set for personal items.' }
+    PackingItemInput:
+      type: object
+      properties:
+        item: { type: string }
+        list: { type: string, enum: [shared, mine] }
+        packed: { type: boolean }
+    TripDocument:
+      allOf:
+        - $ref: '#/components/schemas/TripDocumentInput'
+        - type: object
+          required: [id, name, done]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            file: { oneOf: [{ $ref: '#/components/schemas/FileRef' }, { type: 'null' }], readOnly: true }
+    TripDocumentInput:
+      type: object
+      properties:
+        name: { type: string }
+        done: { type: boolean }
+        fileId: { type: [string, 'null'], writeOnly: true }

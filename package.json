@@ -1,0 +1,11 @@
+{
+  "name": "the-forever-project",
+  "private": true,
+  "description": "Repo-level tooling. Each app has its own package.json under apps/.",
+  "scripts": {
+    "lint:api": "redocly lint docs/openapi.yaml"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.88.0"
+  }
+}
