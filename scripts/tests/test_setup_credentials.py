@@ -127,7 +127,7 @@ class RedirectUris(WizardHarness):
     def test_callback_paths_are_the_ones_later_tickets_build(self):
         config = json.loads(CONFIG.read_text())
         self.assertEqual(config["googleCallbacks"], {
-            "apiSignIn": "/auth/google/callback",
+            "apiSignIn": "/api/v1/auth/google/callback",
             "mcpOAuth": "/mcp/oauth/google/callback",
         })
 

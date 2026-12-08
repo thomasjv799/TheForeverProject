@@ -34,7 +34,7 @@ The callback paths and the dev Worker name live in one place, [`config/auth.json
 
 | Purpose | Path |
 |---|---|
-| App sign-in with Google (#6) | `/auth/google/callback` |
+| App sign-in with Google (#6); the contract (`docs/api/openapi.yaml`) serves `/auth/google/callback` under `/api/v1` | `/api/v1/auth/google/callback` |
 | MCP connector sign-in, where the Worker is the OAuth server and Google is upstream (#20) | `/mcp/oauth/google/callback` |
 
 Each path is registered twice: on the dev Worker (`https://forever-api-dev.<subdomain>.workers.dev`) and on local `wrangler dev` (`http://localhost:8787`). When the custom domain and prod arrive, add their URIs to the same Google client, or create a separate prod client.
