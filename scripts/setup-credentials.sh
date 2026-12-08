@@ -202,10 +202,11 @@ finish() {
 # Run from anywhere in the repo:  ./scripts/setup-credentials.sh
 # Re-run any time; Enter keeps every value already in .env.
 
-# The dev Worker's name. The backend ticket (#5) deploys under this name, so
-# the dev URL is https://forever-api-dev.<subdomain>.workers.dev.
+# The dev Worker's name. The backend tickets (#4, #5) deploy under this name,
+# so the dev URL is https://forever-api-dev.<subdomain>.workers.dev. If they
+# pick another name, re-run this script and type the new redirect URI.
 DEV_WORKER="forever-api-dev"
-# The sign-in callback path fixed by docs/openapi.yaml.
+# The sign-in callback path fixed by docs/API.md and docs/openapi.yaml.
 CALLBACK_PATH="/api/v1/auth/google/callback"
 # wrangler dev's default port, for signing in against a local backend.
 LOCAL_ORIGIN="http://localhost:8787"
@@ -213,7 +214,7 @@ LOCAL_ORIGIN="http://localhost:8787"
 # cf_get PATH calls the Cloudflare API with the token. The token goes in as a
 # header on stdin so it never appears in the process list.
 cf_get() {
-  curl -sS -H @- "https://api.cloudflare.com/client/v4$1" \
+  curl -sS --connect-timeout 10 --max-time 30 -H @- "https://api.cloudflare.com/client/v4$1" \
     <<<"Authorization: Bearer $CLOUDFLARE_API_TOKEN" 2>/dev/null || true
 }
 
@@ -222,9 +223,12 @@ json_str() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" |
 
 run_wizard() {
 
-cd "$(git rev-parse --show-toplevel)"
+local root
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+  printf 'Run this from inside The Forever Project repository.\n' >&2; exit 1; }
+cd "$root"
 
-TOTAL_STAGES=6
+TOTAL_STAGES=7
 
 banner "The Forever Project · dev credentials"
 
@@ -253,6 +257,7 @@ note "    Account · Workers R2 Storage · Edit"
 note "    Account · D1 · Edit"
 note "    Account · Hyperdrive · Edit"
 note "    Account · Account Settings · Read"
+note "    Zone · Zone · Read"
 note "    Zone · DNS · Edit"
 note "    Zone · Workers Routes · Edit"
 step "Account Resources: Include · your account."
@@ -263,6 +268,7 @@ while true; do
   ask_secret CLOUDFLARE_API_TOKEN "Paste the token:"
   if cf_get /user/tokens/verify | grep -Eq '"status"[[:space:]]*:[[:space:]]*"active"'; then
     printf '  %s✓ Cloudflare accepted the token%s\n' "$GREEN" "$RESET"
+    note "  (This checks the token is live, not its permissions; a missing one shows up at deploy.)"
     break
   fi
   warn "Cloudflare didn't accept that token (or couldn't be reached)."
@@ -275,8 +281,9 @@ done
 write_env CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
 
 # ── 3 ─────────────────────────────────────────────────────────────────────
-stage "Cloudflare: dev URL"
+stage "Cloudflare: workers.dev subdomain"
 say "Looking up your workers.dev subdomain with the new token…"
+local sub
 sub=$(cf_get "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | json_str subdomain)
 if [[ -n "$sub" ]]; then
   CLOUDFLARE_WORKERS_SUBDOMAIN="$sub"
@@ -292,21 +299,17 @@ else
   done
 fi
 write_env CLOUDFLARE_WORKERS_SUBDOMAIN "$CLOUDFLARE_WORKERS_SUBDOMAIN"
-default_redirect="https://$DEV_WORKER.$CLOUDFLARE_WORKERS_SUBDOMAIN.workers.dev$CALLBACK_PATH"
-say "The dev backend will live at https://$DEV_WORKER.$CLOUDFLARE_WORKERS_SUBDOMAIN.workers.dev"
-say "Google will send people back to:"
-note "  $default_redirect"
-ask GOOGLE_REDIRECT_URI "Press Enter to use it, or type another:"
-if [[ -z "$GOOGLE_REDIRECT_URI" ]]; then GOOGLE_REDIRECT_URI="$default_redirect"; fi
-write_env GOOGLE_REDIRECT_URI "$GOOGLE_REDIRECT_URI"
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
-stage "Google: project and consent screen"
+stage "Google: project"
 note "Google renames these pages now and then; if a label differs, look for the nearest match."
 open_url "https://console.cloud.google.com/projectcreate"
-step "Name the project 'The Forever Project' → Create, then make sure it's"
-step "selected in the project picker at the top."
+step "Name the project 'The Forever Project' → Create."
+step "Make sure it's selected in the project picker at the top before going on."
 pause "Done? Press Enter"
+
+# ── 5 ─────────────────────────────────────────────────────────────────────
+stage "Google: consent screen"
 open_url "https://console.cloud.google.com/auth/branding"
 step "Google Auth Platform → Get started:"
 note "    App name: The Forever Project · support email: yours"
@@ -314,11 +317,30 @@ note "    Audience: External · contact email: yours · agree → Create"
 pause "Done? Press Enter"
 open_url "https://console.cloud.google.com/auth/audience"
 step "Under Test users → Add users: add your and your partner's Google emails."
-note "  While the app is in Testing, only these people can sign in."
+note "  While the app is in Testing, only these people can sign in, and Google"
+note "  expires their refresh tokens after 7 days. Fine for dev."
 pause "Done? Press Enter"
 
-# ── 5 ─────────────────────────────────────────────────────────────────────
+# ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Google: OAuth client"
+local dev_origin default_redirect saved input
+dev_origin="https://$DEV_WORKER.$CLOUDFLARE_WORKERS_SUBDOMAIN.workers.dev"
+default_redirect="$dev_origin$CALLBACK_PATH"
+saved=$(_existing GOOGLE_REDIRECT_URI || true)
+say "The dev backend will live at $dev_origin, so Google sends people back to:"
+note "  $default_redirect"
+if [[ -n "$saved" && "$saved" != "$default_redirect" ]]; then
+  note "  (Saved before: $saved. Type it to keep it.)"
+fi
+while true; do
+  input=""
+  # Colour codes wrapped in \001..\002, as ask() does, so Readline places the cursor right.
+  read -e -r -p "  "$'\001'"$BOLD"$'\002'"Press Enter to use it, or type another:"$'\001'"$RESET"$'\002'" " input || true
+  GOOGLE_REDIRECT_URI="${input:-$default_redirect}"
+  if [[ "$GOOGLE_REDIRECT_URI" =~ ^https?:// && "$GOOGLE_REDIRECT_URI" == *"$CALLBACK_PATH" ]]; then break; fi
+  warn "The redirect URI must be a full URL and must end in $CALLBACK_PATH."
+done
+write_env GOOGLE_REDIRECT_URI "$GOOGLE_REDIRECT_URI"
 open_url "https://console.cloud.google.com/auth/clients/create"
 step "Application type: Web application · Name: Forever dev"
 step "Authorised redirect URIs → Add URI, twice:"
@@ -338,7 +360,9 @@ while true; do
 done
 write_env GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
 
-# ── 6 ─────────────────────────────────────────────────────────────────────
+# ── 7 ─────────────────────────────────────────────────────────────────────
+# Issue #2 asks for all four as GitHub secrets, so CI (#5) can deploy without
+# asking again. The redirect URI isn't secret, so it's a variable.
 stage "GitHub: Actions secrets"
 say "CI deploys to dev with these, so later tickets never ask again:"
 note "  secrets:  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET"

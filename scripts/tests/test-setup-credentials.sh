@@ -44,7 +44,9 @@ case "\$url" in
     else
       echo '{"result":{"id":"t1","status":"active"},"success":true,"errors":[],"messages":[]}'
     fi ;;
-  */workers/subdomain) echo '{"result":{"subdomain":"thomasv"},"success":true,"errors":[]}' ;;
+  */workers/subdomain)
+    if [ -e "$d/no-subdomain" ]; then echo '{"result":null,"success":false,"errors":[{"code":10007}]}'
+    else echo '{"result":{"subdomain":"thomasv"},"success":true,"errors":[]}'; fi ;;
   *) echo "unexpected curl \$url" >> "$d/unexpected.log"; exit 22 ;;
 esac
 EOF
@@ -63,8 +65,8 @@ REDIRECT=https://forever-api-dev.thomasv.workers.dev/api/v1/auth/google/callback
 
 echo "Happy path, with one bad token re-entered"
 T=$(mktemp -d); make_stubs "$T"
-#          banner  account   token      retry? token2     redirect  project consent audience  client id   secret      save?
-run_wizard "$T"   ""      "$ACCOUNT" bad-token y   cf-token-1 ""        ""      ""      ""        "$CLIENT_ID" "g-secret-1" y
+#          banner  account   token      retry? token2     project consent audience redirect client id    secret       save?
+run_wizard "$T"   ""      "$ACCOUNT" bad-token y   cf-token-1 ""      ""      ""       ""       "$CLIENT_ID" "g-secret-1" y
 status=$?
 check "wizard exits 0" "[ $status -eq 0 ]"
 check ".env created with mode 600" "[ \"\$(stat -f %Lp '$T/.env')\" = 600 ]"
@@ -85,12 +87,36 @@ check "opened the Google client page" "grep -q 'console.cloud.google.com/auth/cl
 check "no unexpected stub calls" "[ ! -e '$T/unexpected.log' ]"
 check "secrets never echoed" "! grep -q -e cf-token-1 -e g-secret-1 '$T/out.log'"
 
-echo "Re-run keeps saved values on Enter"
-#          banner  account token  redirect project consent audience client secret save?
-run_wizard "$T"   ""      ""      ""     ""       ""      ""      ""       ""     ""     n
+echo "Re-run keeps saved values on Enter, but refreshes a stale redirect"
+sed -i '' "s#^GOOGLE_REDIRECT_URI=.*#GOOGLE_REDIRECT_URI='https://old.example.workers.dev/api/v1/auth/google/callback'#" "$T/.env"
+#          banner  account token project consent audience redirect client secret save?
+run_wizard "$T"   ""      ""      ""    ""      ""      ""       ""       ""     ""     n
 check "token kept" "grep -qxF \"CLOUDFLARE_API_TOKEN='cf-token-1'\" '$T/.env'"
 check "client secret kept" "grep -qxF \"GOOGLE_CLIENT_SECRET='g-secret-1'\" '$T/.env'"
 check "declining skips GitHub secrets" "[ \$(wc -l < '$T/secrets.log') -eq 4 ]"
+check "stale redirect replaced by the default" "grep -qxF \"GOOGLE_REDIRECT_URI='$REDIRECT'\" '$T/.env'"
+rm -rf "$T"
+
+echo "No workers.dev subdomain yet; redirect must use the contract's path"
+T=$(mktemp -d); make_stubs "$T"; touch "$T/no-subdomain"
+CUSTOM=https://api.example.com/api/v1/auth/google/callback
+#          banner  account   token      subdomain project consent audience redirect (wrong path)            redirect   client id    secret save?
+run_wizard "$T"   ""      "$ACCOUNT" cf-token-1 mysub    ""      ""      ""       https://api.example.com/cb "$CUSTOM" "$CLIENT_ID" s1     n
+status=$?
+check "wizard exits 0" "[ $status -eq 0 ]"
+check "subdomain typed by hand is saved" "grep -qxF \"CLOUDFLARE_WORKERS_SUBDOMAIN='mysub'\" '$T/.env'"
+check "opened Workers & Pages to set one up" "grep -q 'workers-and-pages' '$T/opened.log'"
+check "redirect without the callback path rejected" "grep -q 'must end in /api/v1/auth/google/callback' '$T/out.log'"
+check "custom redirect saved" "grep -qxF \"GOOGLE_REDIRECT_URI='$CUSTOM'\" '$T/.env'"
+rm -rf "$T"
+
+echo "Declining to re-enter a bad token stops without saving it"
+T=$(mktemp -d); make_stubs "$T"
+#          banner  account   token     retry?
+run_wizard "$T"   ""      "$ACCOUNT" bad-token n
+status=$?
+check "wizard exits 1" "[ $status -eq 1 ]"
+check "token not saved" "! grep -q CLOUDFLARE_API_TOKEN '$T/.env'"
 rm -rf "$T"
 
 echo ".env.example and .gitignore"
