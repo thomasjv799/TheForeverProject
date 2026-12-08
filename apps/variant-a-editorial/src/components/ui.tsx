@@ -42,7 +42,7 @@ export function ScrollHeading({ title, aside }: { title: ReactNode; aside?: Reac
   const op = useTransform(scrollYProgress, [0, 1], [reduce ? 1 : 0.35, 1]);
   return (
     <div ref={ref} className="section-title" style={{ position: 'relative', borderBottom: 'none', paddingBottom: 12 }}>
-      <motion.h2 style={{ x, opacity: op, fontFamily: 'var(--font-display)', fontWeight: 500, fontSize: 24 }}>{title}</motion.h2>
+      <motion.h2 style={{ x, opacity: op, fontFamily: 'var(--font-display)', fontWeight: 500, fontSize: 28 }}>{title}</motion.h2>
       {aside}
       <motion.span style={{ scaleX: reduce ? 1 : scaleX, transformOrigin: 'left', position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, background: 'var(--line-strong)' }} />
     </div>
@@ -65,7 +65,7 @@ export const Avatars = ({ ids }: { ids: (MemberId | string)[] }) => <span classN
 export const Chip = ({ children, tone = '', onClick, on, title }: { children: ReactNode; tone?: string; onClick?: () => void; on?: boolean; title?: string }) =>
   onClick ? <button type="button" title={title} className={`chip btnlike ${tone} ${on ? 'on' : ''}`} onClick={onClick}>{children}</button> : <span className={`chip ${tone}`} title={title}>{children}</span>;
 export const Vis = ({ v }: { v: Visibility }) => (
-  <span className={`vis ${v}`}>{v === 'private' ? <Lock size={11} /> : v === 'summary' ? <Eye size={11} /> : <Users size={11} />}{v === 'private' ? 'Private' : v === 'summary' ? 'Shared summary' : 'Shared'}</span>
+  <span className={`vis ${v}`}>{v === 'private' ? <Lock size={12} /> : v === 'summary' ? <Eye size={12} /> : <Users size={12} />}{v === 'private' ? 'Private' : v === 'summary' ? 'Shared summary' : 'Shared'}</span>
 );
 export const Bar = ({ pct, tone = '' }: { pct: number; tone?: string }) => <div className={`bar ${tone}`} role="progressbar" aria-valuenow={Math.round(pct)}><i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>;
 export const Ring = ({ pct, size = 112, stroke = 10, color = 'var(--rose)', label, sub }: { pct: number; size?: number; stroke?: number; color?: string; label?: ReactNode; sub?: string }) => {
@@ -76,13 +76,13 @@ export const Ring = ({ pct, size = 112, stroke = 10, color = 'var(--rose)', labe
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--soft)" strokeWidth={stroke} />
         <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - Math.min(100, pct) / 100) }} transition={{ duration: 0.9, ease: EASE }} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
       </svg>
-      <span className="ring-label" style={{ fontSize: size > 90 ? 26 : 14 }}>{label ?? `${Math.round(pct)}%`}{sub && <small style={{ display: 'block', fontFamily: 'var(--font-ui)', fontSize: 10, color: 'var(--mute)', textAlign: 'center' }}>{sub}</small>}</span>
+      <span className="ring-label" style={{ fontSize: size > 90 ? 28 : 16 }}>{label ?? `${Math.round(pct)}%`}{sub && <small style={{ display: 'block', fontFamily: 'var(--font-ui)', fontSize: 11, color: 'var(--mute)', textAlign: 'center' }}>{sub}</small>}</span>
     </span>
   );
 };
 export const CheckBox = ({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) => (
   <button type="button" role="checkbox" aria-checked={on} aria-label={label} className={`check ${on ? 'on' : ''}`} onClick={e => { e.stopPropagation(); onChange(); }}>
-    {on && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 600, damping: 22 }} style={{ display: 'grid' }}><Check size={13} strokeWidth={3} /></motion.span>}
+    {on && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 600, damping: 22 }} style={{ display: 'grid' }}><Check size={15} strokeWidth={3} /></motion.span>}
   </button>
 );
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: ReactNode }[]; onChange: (v: T) => void; label?: string }) {
@@ -100,15 +100,29 @@ export const PageHead = ({ title, sub, children, eyebrow }: { title: ReactNode; 
 );
 export const SectionTitle = ({ children, aside }: { children: ReactNode; aside?: ReactNode }) => <div className="section-title"><h2>{children}</h2>{aside}</div>;
 
-/* ---- mandala empty state ---- */
-export const Mandala = ({ size = 96 }: { size?: number }) => (
-  <svg className="mandala" width={size} height={size} viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden>
-    <circle cx="50" cy="50" r="4" /><circle cx="50" cy="50" r="14" /><circle cx="50" cy="50" r="30" strokeDasharray="2 3" /><circle cx="50" cy="50" r="46" />
-    {Array.from({ length: 12 }, (_, i) => <ellipse key={i} cx="50" cy="29" rx="5" ry="11" transform={`rotate(${i * 30} 50 50)`} />)}
-    {Array.from({ length: 12 }, (_, i) => <circle key={'d' + i} cx="50" cy="8" r="1.6" transform={`rotate(${i * 30 + 15} 50 50)`} />)}
+/* ---- church motifs: gothic arch, lily, small cross ---- */
+export const Arch = ({ size = 96, cross = true, className = '' }: { size?: number; cross?: boolean; className?: string }) => (
+  <svg className={`arch ${className}`} width={size} height={size * 1.5} viewBox="0 0 100 150" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden>
+    <path d="M12 148V68C12 40 34 24 50 14C66 24 88 40 88 68V148" />
+    <path d="M24 148V70C24 48 40 34 50 27C60 34 76 48 76 70V148" opacity=".7" />
+    <path d="M36 148V74C36 58 44 48 50 43C56 48 64 58 64 74V148" opacity=".45" />
+    {cross && <path d="M50 1v13M44.5 6h11" />}
+    <path d="M6 148h88" />
   </svg>
 );
-export const Empty = ({ title, text, action }: { title: string; text: string; action?: ReactNode }) => <div className="empty"><Mandala /><h3>{title}</h3><p style={{ maxWidth: 380 }}>{text}</p>{action}</div>;
+export const Lily = ({ size = 40 }: { size?: number }) => (
+  <svg className="arch" width={size} height={size} viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden>
+    <path d="M24 44V24" /><path d="M24 34c-6 0-9-3-10-7" /><path d="M24 30c6 0 9-3 10-7" />
+    <path d="M24 24c-6-2-9-8-8-16 5 3 8 8 8 16Z" /><path d="M24 24c6-2 9-8 8-16-5 3-8 8-8 16Z" /><path d="M24 24c-2-5-2-11 0-18 2 7 2 13 0 18Z" />
+  </svg>
+);
+export const Candle = ({ size = 28 }: { size?: number }) => (
+  <svg className="arch" width={size} height={size * 1.6} viewBox="0 0 28 45" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden>
+    <path d="M14 3c3 4 4 6 0 10c-4-4-3-6 0-10Z" /><path d="M14 14v4" /><rect x="8" y="18" width="12" height="22" rx="1" /><path d="M5 43h18" />
+  </svg>
+);
+export const KasavuRule = ({ style }: { style?: CSSProperties }) => <div className="kasavu-rule" style={style} aria-hidden />;
+export const Empty = ({ title, text, action }: { title: string; text: string; action?: ReactNode }) => <div className="empty"><Arch size={64} /><h3>{title}</h3><p style={{ maxWidth: 400 }}>{text}</p>{action}</div>;
 export const Skel = ({ w = '100%', h = 14, style }: { w?: number | string; h?: number; style?: CSSProperties }) => <div className="skel" style={{ width: w, height: h, ...style }} />;
 
 /* ---- overlays ---- */
@@ -124,9 +138,9 @@ export function Drawer({ open, onClose, title, children, wide, foot, label }: { 
         <>
           <motion.div className="scrim no-print" key="s" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onClick={onClose} />
           <motion.aside className={`drawer no-print ${wide ? 'wide' : ''}`} key="d" role="dialog" aria-modal="true" aria-label={label ?? (typeof title === 'string' ? title : 'Panel')} initial={{ opacity: 0, x: reduce ? 0 : 32 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduce ? 0 : 32 }} transition={{ duration: 0.26, ease: EASE }}>
-            <div className="drawer-head"><div className="grow h3" style={{ fontFamily: 'var(--font-display)', fontWeight: 500, fontSize: 20 }}>{title}</div><button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
+            <div className="drawer-head"><div className="grow h3" style={{ fontFamily: 'var(--font-display)', fontWeight: 500, fontSize: 24 }}>{title}</div><button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
             <div className="drawer-body">{children}</div>
-            {foot && <div style={{ padding: '14px 24px', borderTop: '1px solid var(--line)', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>{foot}</div>}
+            {foot && <div style={{ padding: '16px 28px', borderTop: '1px solid var(--line)', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>{foot}</div>}
           </motion.aside>
         </>
       )}

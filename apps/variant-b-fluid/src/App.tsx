@@ -61,14 +61,14 @@ function Sidebar() {
     <aside className="sidebar glass hide-m" data-testid="sidebar">
       <div className="brand"><div className="logo">F</div><span className="lbl-t">Forever</span></div>
       <div style={{ padding: '0 4px 6px' }}><Segmented full testId="space-switch" value={my ? 'my' : 'our'} onChange={v => nav(v === 'my' ? '/challenge' : '/')} options={[{ value: 'our', label: 'Our space' }, { value: 'my', label: 'My space' }]} /></div>
-      {my && <div className="tiny lbl-t" style={{ padding: '2px 10px 0' }}>Private to you. Meera sees status only.</div>}
+      {my && <div className="tiny lbl-t" style={{ padding: '2px 10px 0' }}>Private to you. Helena sees status only.</div>}
       <div className="navgroup">{my ? 'My space' : 'Our space'}</div>
       {items.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('navitem press', isActive && 'active')} data-testid={'nav-' + n.to}>{ICONS[n.icon]}<span className="lbl-t">{n.label}</span></NavLink>)}
       <div style={{ flex: 1 }} />
       <button className="navitem press" onClick={() => ui.set({ aiOpen: true })}><Sparkles size={18} /><span className="lbl-t">AI assistant</span></button>
       <button className="navitem press" aria-label="Toggle dark mode" data-testid="dark-toggle" onClick={() => set({ theme: dark ? 'light' : 'dark' })}>{dark ? <Sun size={18} /> : <Moon size={18} />}<span className="lbl-t">{dark ? 'Light mode' : 'Dark mode'}</span></button>
       <NavLink to="/members" className={({ isActive }) => cx('navitem press', isActive && 'active')}><Settings size={18} /><span className="lbl-t">Members & settings</span></NavLink>
-      <div className="hstack lbl-t" style={{ padding: '8px 10px' }}><Avatars ids={['aarav', 'meera', 'sushma', 'kabir']} size={24} /><span className="tiny">4 members</span></div>
+      <div className="hstack lbl-t" style={{ padding: '8px 10px' }}><Avatars ids={['thomas', 'helena', 'amma', 'jerin']} size={24} /><span className="tiny">4 members</span></div>
       {theme === 'system' && null}
     </aside>
   );

@@ -21,7 +21,7 @@ function Rings() {
       </mesh>
       <mesh position={[0.55, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[1, 0.13, 40, 120]} />
-        <meshStandardMaterial color="#B5584A" metalness={0.7} roughness={0.3} envMapIntensity={1.2} />
+        <meshStandardMaterial color="#E2CB98" metalness={0.92} roughness={0.2} envMapIntensity={1.5} />
       </mesh>
     </group>
   );
@@ -43,9 +43,22 @@ function Petals({ count = 70 }: { count?: number }) {
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, count]}>
       <circleGeometry args={[1, 8]} />
-      <meshBasicMaterial color="#E8A33C" side={THREE.DoubleSide} transparent opacity={0.8} />
+      <meshBasicMaterial color="#FFFFFF" side={THREE.DoubleSide} transparent opacity={0.85} />
     </instancedMesh>
   );
+}
+
+/** Candle-light motes: tiny warm points drifting upward. */
+function Motes({ count = 40 }: { count?: number }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const data = useMemo(() => Array.from({ length: count }, () => ({ x: (Math.random() - 0.5) * 6, y: (Math.random() - 0.5) * 4.5, z: (Math.random() - 0.5) * 2, s: 0.018 + Math.random() * 0.03, v: 0.05 + Math.random() * 0.09, ph: Math.random() * 6.28 })), [count]);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  useFrame((st, dt) => {
+    const m = ref.current; if (!m) return; const t = st.clock.elapsedTime;
+    data.forEach((p, i) => { p.y += p.v * dt; if (p.y > 2.5) p.y = -2.5; dummy.position.set(p.x + Math.sin(t * 0.4 + p.ph) * 0.15, p.y, p.z); const k = p.s * (0.8 + 0.4 * Math.sin(t * 2 + p.ph)); dummy.scale.set(k, k, k); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
+    m.instanceMatrix.needsUpdate = true;
+  });
+  return <instancedMesh ref={ref} args={[undefined, undefined, count]}><circleGeometry args={[1, 10]} /><meshBasicMaterial color="#F6D98C" transparent opacity={0.9} /></instancedMesh>;
 }
 
 export default function Hero3D() {
@@ -60,6 +73,7 @@ export default function Hero3D() {
       </Environment>
       <Rings />
       <Petals />
+      <Motes />
     </Canvas>
   );
 }

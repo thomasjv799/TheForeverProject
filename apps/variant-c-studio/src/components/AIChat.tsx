@@ -10,21 +10,21 @@ const all: AISuggestion[] = [...ai, ...extraAI];
 type Msg = { who: 'me' | 'ai'; text: string; s?: AISuggestion; created?: boolean };
 
 export function AIChat({ compact }: { compact?: boolean }) {
-  const [msgs, setMsgs] = useState<Msg[]>([{ who: 'ai', text: 'Hi Aarav. I can see everything in Our space: tasks, budget, guests and vendors. I cannot see your private notes, journal or challenge details.' }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ who: 'ai', text: 'Hi Thomas. I can see everything in Our space: tasks, budget, guests and vendors. I cannot see your private notes, journal or challenge details.' }]);
   const [q, setQ] = useState('');
   const end = useRef<HTMLDivElement>(null);
-  const addTask = useStore(s => s.addTask); const setTasks = useStore(s => s.setTasks);
+  const addTask = useStore(s => s.addTask); const removeItem = useStore(s => s.remove);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
 
   const ask = (prompt: string) => {
     const s = all.find(a => a.prompt === prompt);
-    setMsgs(m => [...m, { who: 'me', text: prompt }, s ? { who: 'ai', text: s.answer, s } : { who: 'ai', text: `I looked across Our space for "${prompt}". Nothing is blocked right now; the closest open item is the Sangeet playlist (overdue). Want me to draft a task?` }]);
+    setMsgs(m => [...m, { who: 'me', text: prompt }, s ? { who: 'ai', text: s.answer, s } : { who: 'ai', text: `I looked across Our space for "${prompt}". Nothing is blocked right now; the closest open item is the church decor advance (overdue). Want me to draft a task?` }]);
     setQ('');
   };
   const create = (i: number, s: AISuggestion) => {
-    const ids = s.tasks!.map(t => addTask({ title: t.title, owners: [t.owner], due: t.due, functionId: 'sangeet', bucket: 'Final month', module: 'Planning' }).id);
+    const ids = s.tasks!.map(t => addTask({ title: t.title, owners: [t.owner], due: t.due, functionId: 'wedding', bucket: 'Final month', module: 'Planning' }).id);
     setMsgs(m => m.map((x, j) => j === i ? { ...x, created: true } : x));
-    done(`${s.tasks!.length} tasks added to Sangeet`, () => setTasks(t => t.filter(x => !ids.includes(x.id))));
+    done(`${s.tasks!.length} tasks added to Holy Matrimony`, () => ids.forEach(id => removeItem('tasks', id, undefined, true)));
   };
   return (
     <div className="flex col" style={{ height: '100%', minHeight: 0 }}>
@@ -32,7 +32,7 @@ export function AIChat({ compact }: { compact?: boolean }) {
         {msgs.map((m, i) => (
           <div key={i} className="flex col g8" style={{ alignItems: m.who === 'me' ? 'flex-end' : 'flex-start' }}>
             <div className="flex g8 ai-s" style={{ maxWidth: '92%', flexDirection: m.who === 'me' ? 'row-reverse' : 'row' }}>
-              {m.who === 'me' ? <Avatar id="aarav" size={24} /> : <span className="avatar" style={{ width: 24, height: 24, background: 'var(--rose)' }}><Sparkles size={12} /></span>}
+              {m.who === 'me' ? <Avatar id="thomas" size={24} /> : <span className="avatar" style={{ width: 24, height: 24, background: 'var(--rose)' }}><Sparkles size={12} /></span>}
               <div style={{ background: m.who === 'me' ? 'var(--ink)' : 'var(--sunk)', color: m.who === 'me' ? 'var(--bg)' : 'var(--ink)', padding: '9px 13px', borderRadius: 14, fontSize: 13.5 }}>{m.text}</div>
             </div>
             {m.s?.tasks && (

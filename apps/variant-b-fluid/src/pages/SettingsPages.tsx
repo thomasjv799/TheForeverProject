@@ -8,7 +8,7 @@ import { Chip, pctOf } from '../components';
 
 const roleLabel = { owner: 'Owner', family_coordinator: 'Family coordinator', helper: 'Helper' } as const;
 export function MembersPage() {
-  const { theme, perms, settings, set } = useStore(); const [sel, setSel] = useState<M.MemberId>('sushma'); const m = M.member(sel)!; const locked = m.role === 'owner';
+  const { theme, perms, settings, set } = useStore(); const [sel, setSel] = useState<M.MemberId>('amma'); const m = M.member(sel)!; const locked = m.role === 'owner';
   const toggle = (k: string, v: boolean) => set({ settings: { ...settings, [k]: v } });
   return (
     <Page title="Members & settings" eyebrow="Our space" testId="members-page">
@@ -22,7 +22,7 @@ export function MembersPage() {
       <GroupTitle>Notifications and privacy</GroupTitle>
       <Group>{[['notify', 'Push notifications'], ['digest', 'Daily digest'], ['email', 'Email summaries'], ['quiet', 'Quiet hours 10 PM to 7 AM'], ['privateDefault', 'New items in My space are private']].map(([k, l]) => <Row key={k}><span className="grow">{l}</span><Switch label={l} on={!!settings[k]} onChange={v => toggle(k, v)} /></Row>)}</Group>
       <GroupTitle>Wedding details</GroupTitle>
-      <Group><Row><span className="grow">Wedding date</span><span className="sub">{M.fmtDate(M.workspace.weddingDate)}</span></Row><Row><span className="grow">City</span><span className="sub">{M.workspace.city}</span></Row></Group>
+      <Group><Row><span className="grow">Wedding date</span><span className="sub">{M.fmtDate(M.workspace.weddingDate)}</span></Row><Row><span className="grow">Church</span><span className="sub">{M.workspace.church}</span></Row><Row><span className="grow">Place</span><span className="sub">{M.workspace.place}</span></Row><Row><span className="grow">Tradition</span><span className="sub">{M.workspace.tradition}</span></Row></Group>
       <GroupTitle>Activity log</GroupTitle>
       <Group>{activityLog.map(a => <Row key={a}><span className="sub">{a}</span></Row>)}</Group>
       <div style={{ marginTop: 16 }} className="hstack"><button className="btn gray press" onClick={() => { const blob = new Blob([JSON.stringify(useStore.getState(), null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'forever-export.json'; a.click(); toast('Exported'); }}><Download size={15} />Export data</button><button className="btn red press" onClick={() => { useStore.getState().reset(); toast('Demo data reset'); }}>Reset demo data</button></div>

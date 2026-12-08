@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStore } from '../store';
+import { useStore, type QuickKind } from '../store';
 import { ALL } from '../nav';
 
-const N: Record<string, 'task' | 'expense' | 'guest' | 'note' | 'memory'> = { t: 'task', e: 'expense', g: 'guest', n: 'note', m: 'memory' };
+const N: Record<string, NonNullable<QuickKind>> = { t: 'task', e: 'expense', g: 'guest', n: 'note', m: 'memory', d: 'decision', v: 'vendor', s: 'shopping', r: 'research' };
 
 export function Hotkeys() {
   const nav = useNavigate();

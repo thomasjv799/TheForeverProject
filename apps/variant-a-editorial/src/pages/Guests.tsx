@@ -1,42 +1,133 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Upload, Leaf, MapPin, Eye, Plane } from 'lucide-react';
-import { functions, guestSummary, guests as _guests } from '@mock';
+import { Upload, Leaf, Eye, Plus, Trash2, Plane, Train, Bus, Car, BedDouble } from 'lucide-react';
+import { functions, guestSummary, hotels } from '@mock';
 import type { Guest, RSVP } from '@mock';
 import { csvImport } from '../data/extra';
 import { useStore, uid } from '../store';
 import { Page, PageHead, Chip, Drawer, Modal, Field, Skel, Empty, Seg } from '../components/ui';
+import { Confirm, TagInput, Toggle2 } from '../components/forms';
+import { dayMonth, hotelShort } from '../lib';
 
-const fns = functions.filter(f => f.status === 'upcoming');
+export const guestFns = functions.filter(f => f.guestEvent && f.status === 'upcoming');
+const shortFn = (id: string, name: string) => id === 'wedding' ? 'Wedding Mass' : name;
 export const Rsvp = ({ v }: { v: RSVP }) => <span className={`rsvp ${v}`}>{v === 'yes' ? 'Yes' : v === 'no' ? 'No' : v === 'maybe' ? 'Maybe' : '…'}</span>;
 const sideLabel = { bride: "Bride's", groom: "Groom's", friends: 'Friends' } as const;
+const DIETS: Guest['diet'][] = ['Non-veg', 'Veg', 'Vegan', 'No beef', 'No pork'];
+const MODE_ICON = { train: Train, flight: Plane, bus: Bus, car: Car } as const;
 let seen = false;
 
+/** Smart one-line summaries shared by the list, cards and logistics. */
+export const stayLine = (g: Guest): { text: string; tone: '' | 'sage' | 'amber' } => {
+  if (!g.accommodation.needed) return { text: 'Local · no room needed', tone: '' };
+  const a = g.accommodation; const h = hotels.find(x => x.id === a.hotelId);
+  return h && a.room ? { text: `Room ${a.room} · ${hotelShort(h.name)}`, tone: 'sage' } : { text: 'Needs room · not assigned', tone: 'amber' };
+};
+export const pickupLine = (g: Guest): string | null => {
+  if (!g.pickup.needed) return null;
+  const p = g.pickup;
+  return `Pickup · ${[p.number || p.mode, dayMonth(p.date), p.time].filter(Boolean).join(' ')}`;
+};
+export const newGuest = (): Guest => ({ id: uid('g'), name: '', household: '', headcount: 1, side: 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', allergies: '', phone: '', rsvp: Object.fromEntries(guestFns.map(f => [f.id, 'pending' as RSVP])), accommodation: { needed: false }, pickup: { needed: false }, notes: '' });
+
+function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
+  const guests = useStore(s => s.guests);
+  const p = <K extends keyof Guest>(k: K, v: Guest[K]) => set({ ...g, [k]: v });
+  const acc = g.accommodation; const pk = g.pickup;
+  const hotel = acc.needed ? hotels.find(h => h.id === acc.hotelId) : undefined;
+  const taken = new Set(guests.filter(x => x.id !== g.id && x.accommodation.needed && x.accommodation.hotelId === hotel?.id && x.accommodation.room).map(x => (x.accommodation as { room?: string }).room));
+  const freeRooms = hotel ? hotel.rooms.filter(r => !taken.has(r) || r === (acc.needed ? acc.room : undefined)) : [];
+  return (
+    <form className="stack l" onSubmit={e => e.preventDefault()} aria-label="Edit guest">
+      <div className="grid2" style={{ gap: 16 }}>
+        <Field label="Name"><input className="input" aria-label="Guest name" value={g.name} onChange={e => p('name', e.target.value)} /></Field>
+        <Field label="Household"><input className="input" aria-label="Household" value={g.household} onChange={e => p('household', e.target.value)} /></Field>
+        <Field label="Headcount"><input className="input" type="number" min={1} aria-label="Headcount" value={g.headcount} onChange={e => p('headcount', Math.max(1, Number(e.target.value) || 1))} /></Field>
+        <Field label="Side"><select className="select" style={{ width: '100%' }} aria-label="Side" value={g.side} onChange={e => p('side', e.target.value as Guest['side'])}><option value="bride">Bride's side</option><option value="groom">Groom's side</option><option value="friends">Friends</option></select></Field>
+        <Field label="Relation"><input className="input" aria-label="Relation" value={g.relation} onChange={e => p('relation', e.target.value)} /></Field>
+        <Field label="Parish"><input className="input" aria-label="Parish" value={g.parish ?? ''} onChange={e => p('parish', e.target.value)} /></Field>
+        <Field label="City"><input className="input" aria-label="City" value={g.city} onChange={e => p('city', e.target.value)} /></Field>
+        <Field label="Phone"><input className="input" aria-label="Phone" inputMode="tel" value={g.phone} onChange={e => p('phone', e.target.value)} /></Field>
+      </div>
+      <TagInput label="Tags" value={g.tags} onChange={v => p('tags', v)} suggestions={['VIP', 'Elder', 'Kids', 'Clergy', 'Helper']} />
+      <div className="grid2" style={{ gap: 16 }}>
+        <Field label="Diet"><select className="select" style={{ width: '100%' }} aria-label="Diet" value={g.diet} onChange={e => p('diet', e.target.value as Guest['diet'])}>{DIETS.map(d => <option key={d}>{d}</option>)}</select></Field>
+        <Field label="Allergies"><input className="input" aria-label="Allergies" placeholder="e.g. peanuts" value={g.allergies ?? ''} onChange={e => p('allergies', e.target.value)} /></Field>
+      </div>
+      <div className="stack">
+        <div className="eyebrow">RSVP per function</div>
+        {guestFns.map(f => (
+          <div key={f.id} className="hstack" style={{ justifyContent: 'space-between' }}>
+            <span style={{ fontWeight: 500 }}>{shortFn(f.id, f.name)}</span>
+            <Seg value={(g.rsvp[f.id] ?? 'pending') as RSVP} label={`RSVP ${f.name}`} onChange={v => p('rsvp', { ...g.rsvp, [f.id]: v })} options={[{ id: 'yes', label: 'Yes' }, { id: 'maybe', label: 'Maybe' }, { id: 'no', label: 'No' }, { id: 'pending', label: 'Pending' }]} />
+          </div>
+        ))}
+      </div>
+      <div className="stack" data-testid="accommodation-section">
+        <div className="eyebrow"><BedDouble size={14} style={{ verticalAlign: -2 }} /> Accommodation</div>
+        <Toggle2 label="Accommodation" value={acc.needed ? 'needs' : 'local'} onChange={v => p('accommodation', v === 'needs' ? { needed: true } : { needed: false })} options={[{ id: 'local', label: 'Local, no room needed' }, { id: 'needs', label: 'Needs a room' }]} />
+        {acc.needed && (
+          <div className="grid3" style={{ gap: 12 }}>
+            <Field label="Hotel"><select className="select" style={{ width: '100%' }} aria-label="Hotel" value={acc.hotelId ?? ''} onChange={e => p('accommodation', { needed: true, hotelId: e.target.value || undefined, room: undefined, nights: acc.nights })}><option value="">Not chosen</option>{hotels.map(h => <option key={h.id} value={h.id}>{hotelShort(h.name)}</option>)}</select></Field>
+            <Field label="Room"><select className="select" style={{ width: '100%' }} aria-label="Room" disabled={!hotel} value={acc.room ?? ''} onChange={e => p('accommodation', { ...acc, room: e.target.value || undefined })}><option value="">Not assigned</option>{freeRooms.map(r => <option key={r} value={r}>{r}</option>)}</select></Field>
+            <Field label="Nights"><input className="input" aria-label="Nights" placeholder="e.g. 28–31 Jan" value={acc.nights ?? ''} onChange={e => p('accommodation', { ...acc, nights: e.target.value })} /></Field>
+          </div>
+        )}
+      </div>
+      <div className="stack" data-testid="pickup-section">
+        <div className="eyebrow"><Car size={14} style={{ verticalAlign: -2 }} /> Pickup</div>
+        <Toggle2 label="Pickup" value={pk.needed ? 'needs' : 'none'} onChange={v => p('pickup', v === 'needs' ? { needed: true, mode: 'train' } : { needed: false })} options={[{ id: 'none', label: 'No pickup' }, { id: 'needs', label: 'Needs pickup' }]} />
+        {pk.needed && (
+          <div className="grid2" style={{ gap: 12 }}>
+            <Field label="Mode"><select className="select" style={{ width: '100%' }} aria-label="Pickup mode" value={pk.mode} onChange={e => p('pickup', { ...pk, mode: e.target.value as 'train' | 'flight' | 'bus' | 'car' })}><option value="train">Train</option><option value="flight">Flight</option><option value="bus">Bus</option><option value="car">Car</option></select></Field>
+            <Field label={pk.mode === 'train' ? 'Train number' : pk.mode === 'flight' ? 'Flight number' : 'Reference (optional)'}><input className="input" aria-label={pk.mode === 'train' ? 'Train number' : pk.mode === 'flight' ? 'Flight number' : 'Reference'} value={pk.number ?? ''} onChange={e => p('pickup', { ...pk, number: e.target.value })} /></Field>
+            <Field label="Date"><input className="input" type="date" aria-label="Pickup date" value={pk.date ?? ''} onChange={e => p('pickup', { ...pk, date: e.target.value })} /></Field>
+            <Field label="Time"><input className="input" aria-label="Pickup time" placeholder="e.g. 3:10 AM" value={pk.time ?? ''} onChange={e => p('pickup', { ...pk, time: e.target.value })} /></Field>
+            <div style={{ gridColumn: '1 / -1' }}><Field label={pk.mode === 'flight' ? 'Airport' : pk.mode === 'train' ? 'Station' : 'Pickup point'}><input className="input" aria-label="Station or airport" value={pk.at ?? ''} onChange={e => p('pickup', { ...pk, at: e.target.value })} /></Field></div>
+          </div>
+        )}
+      </div>
+      <Field label="Notes"><textarea className="textarea" aria-label="Notes" value={g.notes ?? ''} onChange={e => p('notes', e.target.value)} /></Field>
+    </form>
+  );
+}
+
 export default function GuestsPage() {
-  const { guests, setRsvp, say } = useStore();
+  const { guests, say, upsert, remove } = useStore();
   const [loading, setLoading] = useState(!seen);
-  useEffect(() => { if (!loading) return; const t = setTimeout(() => { seen = true; setLoading(false); }, 700); return () => clearTimeout(t); }, [loading]);
+  useEffect(() => { if (!loading) return; const t = setTimeout(() => { seen = true; setLoading(false); }, 600); return () => clearTimeout(t); }, [loading]);
   const [side, setSide] = useState<'all' | Guest['side']>('all');
   const [rsvp, setRsvpF] = useState<'all' | RSVP>('all');
   const [q, setQ] = useState('');
   const [coord, setCoord] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Guest | null>(null);
+  const [isNew, setIsNew] = useState(false);
+  const [del, setDel] = useState(false);
   const [imp, setImp] = useState(false);
-  const rows = useMemo(() => guests.filter(g => (coord ? g.side === 'bride' : side === 'all' || g.side === side) && (rsvp === 'all' || Object.values(g.rsvp).includes(rsvp)) && (!q || (g.name + g.household + g.city).toLowerCase().includes(q.toLowerCase()))), [guests, side, rsvp, q, coord]);
-  const g = guests.find(x => x.id === open);
+  const rows = useMemo(() => guests.filter(g => (coord ? g.side === 'bride' : side === 'all' || g.side === side) && (rsvp === 'all' || Object.values(g.rsvp).includes(rsvp)) && (!q || (g.name + g.household + g.city + g.relation).toLowerCase().includes(q.toLowerCase()))), [guests, side, rsvp, q, coord]);
   const toggle = (id: string) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
+  const open = (g: Guest) => { setDraft(JSON.parse(JSON.stringify(g))); setIsNew(false); };
+  const add = () => { setDraft(newGuest()); setIsNew(true); };
+  const save = () => { if (!draft) return; const g = { ...draft, name: draft.name.trim() || 'New guest', household: draft.household.trim() || draft.name.trim() || 'New' }; upsert('guests', g); say(isNew ? 'Guest added' : 'Guest saved'); setDraft(null); };
+  const people = guests.reduce((a, g) => a + g.headcount, 0);
   if (loading) return (
-    <Page><div data-testid="guests-skeleton" aria-busy="true"><Skel w={240} h={44} /><div className="stack" style={{ marginTop: 28 }}>{Array.from({ length: 8 }, (_, i) => <Skel key={i} h={40} />)}</div></div></Page>
+    <Page><div data-testid="guests-skeleton" aria-busy="true"><Skel w={240} h={44} /><div className="stack" style={{ marginTop: 28 }}>{Array.from({ length: 8 }, (_, i) => <Skel key={i} h={48} />)}</div></div></Page>
   );
+  const StayPick = ({ g }: { g: Guest }) => { const st = stayLine(g); const pu = pickupLine(g); return (
+    <div className="stack s" style={{ gap: 4 }}>
+      <span className={`chip ${st.tone}`} data-testid="stay-chip" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{st.text}</span>
+      {pu && <span className="tiny mute" data-testid="pickup-line">{pu}</span>}
+    </div>); };
   return (
     <Page>
-      <PageHead title="Guests" sub={coord ? undefined : 'Every household, every function. Click a guest for contact, dietary needs and logistics.'}>
+      <PageHead title="Guests" sub={coord ? undefined : 'Every household, every function. Click a guest to edit anything: last-minute changes are expected.'}>
         <label className="chip btnlike" style={{ cursor: 'pointer' }}><input type="checkbox" checked={coord} onChange={e => { setCoord(e.target.checked); setSel([]); }} aria-label="View as Family coordinator" /> View as Family coordinator</label>
-        <button className="btn" onClick={() => setImp(true)}><Upload size={14} /> Import CSV</button>
+        <button className="btn" onClick={() => setImp(true)}><Upload size={15} /> Import CSV</button>
         <Link className="btn" to="/logistics">Logistics</Link>
+        <button className="btn primary" data-testid="add-guest" onClick={add}><Plus size={15} /> Add guest</button>
       </PageHead>
-      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={16} /><span><b>You're viewing Meera's family side.</b> As Family coordinator you see only the bride's side and cannot see the budget.</span></div>}
+      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</span></div>}
       {!coord && (
         <div className="grid4" style={{ gap: 24 }}>
           <div className="stat"><b>{guestSummary.invited}</b><span>invited</span></div><div className="stat"><b className="sage">{guestSummary.confirmed}</b><span>confirmed</span></div><div className="stat"><b className="rose">{guestSummary.declined}</b><span>declined</span></div><div className="stat"><b>{guestSummary.pending}</b><span>pending</span></div>
@@ -44,46 +135,40 @@ export default function GuestsPage() {
       )}
       <div className="hstack">
         {!coord && <Seg value={side} onChange={setSide} label="Side" options={[{ id: 'all', label: 'All' }, { id: 'bride', label: `Bride's ${guestSummary.bySide.bride}` }, { id: 'groom', label: `Groom's ${guestSummary.bySide.groom}` }, { id: 'friends', label: `Friends ${guestSummary.bySide.friends}` }]} />}
-        <select className="select" style={{ width: 'auto' }} aria-label="RSVP filter" value={rsvp} onChange={e => setRsvpF(e.target.value as 'all' | RSVP)}><option value="all">Any RSVP</option><option value="yes">Has a yes</option><option value="pending">Has pending</option><option value="maybe">Has maybe</option><option value="no">Has a no</option></select>
-        <input className="input" style={{ width: 220 }} placeholder="Search guests" aria-label="Search guests" value={q} onChange={e => setQ(e.target.value)} />
-        <span className="spacer" /><span className="small mute">{rows.length} households shown</span>
+        <select className="select" aria-label="RSVP filter" value={rsvp} onChange={e => setRsvpF(e.target.value as 'all' | RSVP)}><option value="all">Any RSVP</option><option value="yes">Has a yes</option><option value="pending">Has pending</option><option value="maybe">Has maybe</option><option value="no">Has a no</option></select>
+        <input className="input" style={{ width: 240 }} placeholder="Search guests" aria-label="Search guests" value={q} onChange={e => setQ(e.target.value)} />
+        <span className="spacer" /><span className="small mute">{rows.length} households shown · {people} people on the list</span>
       </div>
       {sel.length > 0 && (
         <div className="banner sage" role="toolbar" aria-label="Bulk actions"><b>{sel.length} selected</b>
-          <select className="select" style={{ width: 'auto' }} aria-label="Invite to function" defaultValue="" onChange={e => { if (e.target.value) { sel.forEach(id => setRsvp(id, e.target.value, 'pending')); say(`Invited ${sel.length} to ${e.target.value}`); e.target.value = ''; } }}><option value="">Invite to function…</option>{fns.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+          <select className="select" aria-label="Invite to function" defaultValue="" onChange={e => { if (e.target.value) { sel.forEach(id => useStore.getState().setRsvp(id, e.target.value, 'pending')); say(`Invited ${sel.length} to ${e.target.value}`); e.target.value = ''; } }}><option value="">Invite to function…</option>{guestFns.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
           <button className="btn sm" onClick={() => { useStore.setState(s => ({ guests: s.guests.map(x => sel.includes(x.id) && !x.tags.includes('VIP') ? { ...x, tags: [...x.tags, 'VIP'] } : x) })); say('Tagged VIP'); }}>Tag VIP</button>
           <button className="btn sm" onClick={() => say('Exported CSV (mock)')}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
         </div>
       )}
-      {rows.length === 0 ? <Empty title="No guests match" text="Adjust the filters or import a CSV." /> : (
+      {rows.length === 0 ? <Empty title="No guests match" text="Adjust the filters, add a guest or import a CSV." action={<button className="btn sm" onClick={add}>Add a guest</button>} /> : (
         <>
-          <div className="scroll-x hide-m"><table className="table" data-testid="guest-table"><thead><tr><th style={{ width: 28 }} /><th>Name</th><th>Side</th><th>City</th><th>Tags</th>{fns.map(f => <th key={f.id} style={{ textAlign: 'center' }}>{f.name}</th>)}<th /></tr></thead><tbody>
+          <div className="scroll-x hide-m"><table className="table" data-testid="guest-table"><thead><tr><th style={{ width: 36 }} /><th>Name</th><th>Side · City</th>{guestFns.map(f => <th key={f.id} style={{ textAlign: 'center', whiteSpace: 'normal', minWidth: 78 }}>{shortFn(f.id, f.name)}</th>)}<th>Stay &amp; pickup</th></tr></thead><tbody>
             {rows.map(r => (
-              <tr key={r.id} className={`click ${sel.includes(r.id) ? 'sel' : ''}`} onClick={() => setOpen(r.id)}>
-                <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.name}`} checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /></td>
-                <td><b>{r.name}</b><div className="tiny mute">{r.household} · {r.headcount} {r.headcount > 1 ? 'people' : 'person'} · {r.relation}</div></td>
-                <td>{sideLabel[r.side]}</td><td>{r.city}</td>
-                <td><span className="hstack" style={{ gap: 4 }}>{r.tags.map(t => <Chip key={t} tone={t === 'VIP' ? 'gold' : ''}>{t}</Chip>)}</span></td>
-                {fns.map(f => <td key={f.id} style={{ textAlign: 'center' }}><Rsvp v={r.rsvp[f.id] ?? 'pending'} /></td>)}
-                <td style={{ whiteSpace: 'nowrap' }}><span title={r.diet}><Leaf size={14} className={r.diet === 'Non-veg' ? 'rose' : 'sage'} /></span> {r.outOfTown && <span title="Out of town"><MapPin size={14} className="mute" /></span>}</td>
+              <tr key={r.id} className={`click ${sel.includes(r.id) ? 'sel' : ''}`} onClick={() => open(r)} data-testid="guest-row" data-guest={r.id}>
+                <td onClick={e => e.stopPropagation()}><input type="checkbox" style={{ width: 20, height: 20 }} aria-label={`Select ${r.name}`} checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /></td>
+                <td><b>{r.name}</b> <span title={r.diet}><Leaf size={14} className={r.diet === 'Non-veg' ? 'rose' : 'sage'} style={{ verticalAlign: -2 }} /></span><div className="tiny mute">{r.household} · {r.headcount} {r.headcount > 1 ? 'people' : 'person'} · {r.relation}</div>{r.tags.length > 0 && <span className="hstack" style={{ gap: 4, marginTop: 4 }}>{r.tags.map(t => <Chip key={t} tone={t === 'VIP' ? 'gold' : ''}>{t}</Chip>)}</span>}</td>
+                <td>{sideLabel[r.side]}<div className="tiny mute">{r.city}</div></td>
+                {guestFns.map(f => <td key={f.id} style={{ textAlign: 'center' }}><Rsvp v={r.rsvp[f.id] ?? 'pending'} /></td>)}
+                <td style={{ maxWidth: 230 }}><StayPick g={r} /></td>
               </tr>
             ))}
           </tbody></table></div>
           <div className="show-m stack" style={{ flexDirection: 'column' }} data-testid="guest-cards">
-            {rows.map(r => <button key={r.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%', alignItems: 'flex-start' }} onClick={() => setOpen(r.id)}><div className="grow"><b>{r.name}</b><div className="tiny mute">{r.household} · {r.city} · {sideLabel[r.side]}</div><div className="hstack" style={{ gap: 4, marginTop: 6 }}>{fns.map(f => <Rsvp key={f.id} v={r.rsvp[f.id] ?? 'pending'} />)}</div></div></button>)}
+            {rows.map(r => <button key={r.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%', alignItems: 'flex-start' }} onClick={() => open(r)}><div className="grow stack s"><b>{r.name}</b><div className="tiny mute">{r.household} · {r.city} · {sideLabel[r.side]}</div><div className="hstack" style={{ gap: 6 }}>{guestFns.map(f => <Rsvp key={f.id} v={r.rsvp[f.id] ?? 'pending'} />)}</div><StayPick g={r} /></div></button>)}
           </div>
         </>
       )}
-      <Drawer open={!!g} onClose={() => setOpen(null)} title={g?.name ?? ''} label="Guest detail">
-        {g && (<>
-          <div className="hstack"><Chip>{sideLabel[g.side]} side</Chip><Chip>{g.relation}</Chip>{g.tags.map(t => <Chip key={t} tone="gold">{t}</Chip>)}</div>
-          <div className="stack s"><div className="eyebrow">Contact</div><div>{g.phone}</div><div className="mute">{g.city} · household {g.household} · {g.headcount} {g.headcount > 1 ? 'people' : 'person'}</div></div>
-          <div><div className="eyebrow">RSVP per function</div><div className="rows">{fns.map(f => <div key={f.id} className="row"><span className="grow">{f.name}</span><select className="select" style={{ width: 120 }} aria-label={`RSVP ${f.name}`} value={g.rsvp[f.id] ?? 'pending'} onChange={e => { setRsvp(g.id, f.id, e.target.value as RSVP); say('RSVP updated'); }}><option value="yes">Yes</option><option value="maybe">Maybe</option><option value="pending">Pending</option><option value="no">No</option></select></div>)}</div></div>
-          <div className="stack s"><div className="eyebrow">Dietary needs</div><div><Leaf size={14} style={{ verticalAlign: -2 }} className="sage" /> {g.diet}</div></div>
-          <div className="stack s"><div className="eyebrow">Accommodation</div><div>{g.room ? `Room ${g.room}` : g.outOfTown ? 'Needs a room: not assigned yet' : 'Local, no room needed'}</div></div>
-          <div className="stack s"><div className="eyebrow">Pickup</div><div>{g.arrival ? <><Plane size={14} style={{ verticalAlign: -2 }} /> {g.arrival.number} · {g.arrival.time} · {g.arrival.at}</> : 'No arrival details'}</div></div>
-        </>)}
+      <Drawer open={!!draft} onClose={() => setDraft(null)} wide title={isNew ? 'Add a guest' : draft?.name || 'Guest'} label="Guest detail"
+        foot={draft && <>{!isNew && <button type="button" className="btn danger" style={{ marginRight: 'auto' }} onClick={() => setDel(true)}><Trash2 size={15} /> Delete guest</button>}<button type="button" className="btn" onClick={() => setDraft(null)}>Cancel</button><button type="button" className="btn primary" data-testid="save-guest" onClick={save}>{isNew ? 'Add guest' : 'Save changes'}</button></>}>
+        {draft && <GuestForm g={draft} set={setDraft} />}
       </Drawer>
+      <Confirm open={del} title={`Delete ${draft?.name || 'this guest'}?`} text="They will be removed from the list, rooms and transport." onYes={() => { if (draft) { remove('guests', draft.id); say('Guest deleted'); setDraft(null); } }} onClose={() => setDel(false)} yes="Delete guest" />
       <ImportDialog open={imp} onClose={() => setImp(false)} />
     </Page>
   );
@@ -94,7 +179,7 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void })
   const dups = csvImport.incoming.filter(r => r.match); const fresh = csvImport.incoming.filter(r => !r.match);
   const commit = () => {
     const add = [...fresh, ...dups.filter(d => choice[d.name] === 'both')];
-    useStore.setState(s => ({ guests: [...s.guests, ...add.map(r => ({ id: uid('g'), name: r.name, household: r.name.split(' ').pop() ?? '', headcount: 1, side: 'friends' as const, relation: 'Imported', city: r.city, tags: ['Imported'], diet: 'Veg' as const, outOfTown: false, phone: r.phone, rsvp: { haldi: 'pending', mehendi: 'pending', sangeet: 'pending', wedding: 'pending', reception: 'pending' } as Record<string, RSVP> }))] }));
+    useStore.setState(s => ({ guests: [...s.guests, ...add.map(r => ({ ...newGuest(), id: uid('g'), name: r.name, household: r.name.split(' ').pop() ?? '', side: 'friends' as const, relation: 'Imported', city: r.city, tags: ['Imported'], diet: 'Non-veg' as const, phone: r.phone }))] }));
     say(`Imported ${add.length} guests`); onClose();
   };
   return (
@@ -103,7 +188,7 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void })
       <div className="rows">
         {csvImport.incoming.map(r => (
           <div key={r.name} className="row"><div className="grow"><b>{r.name}</b><div className="tiny mute">{r.phone || 'No phone'} · {r.city}</div></div>
-            {r.match ? <><Chip tone="gold">Duplicate</Chip><select className="select" style={{ width: 130 }} aria-label={`Resolve ${r.name}`} value={choice[r.name] ?? 'merge'} onChange={e => setChoice(c => ({ ...c, [r.name]: e.target.value as 'merge' }))}><option value="merge">Merge</option><option value="both">Keep both</option><option value="skip">Skip</option></select></> : <Chip tone={r.phone ? 'sage' : 'rose'}>{r.phone ? 'New' : 'Missing phone'}</Chip>}</div>
+            {r.match ? <><Chip tone="gold">Duplicate</Chip><select className="select" style={{ width: 150 }} aria-label={`Resolve ${r.name}`} value={choice[r.name] ?? 'merge'} onChange={e => setChoice(c => ({ ...c, [r.name]: e.target.value as 'merge' }))}><option value="merge">Merge</option><option value="both">Keep both</option><option value="skip">Skip</option></select></> : <Chip tone={r.phone ? 'sage' : 'rose'}>{r.phone ? 'New' : 'Missing phone'}</Chip>}</div>
         ))}
       </div>
     </Modal>

@@ -1,74 +1,179 @@
+import { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Star, Phone, AtSign, FileText } from 'lucide-react';
-import { functions, documents, inr, fmtShort } from '@mock';
+import { ArrowLeft, Star, Phone, AtSign, FileText, Plus, GripVertical, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCorners, useDroppable } from '@dnd-kit/core';
+import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { functions, documents, inr } from '@mock';
 import type { Vendor } from '@mock';
 import { vendorSchedule } from '../data/extra';
-import { useStore } from '../store';
-import { Page, PageHead, Chip, ScrollHeading, Empty, Field } from '../components/ui';
+import { useStore, uid } from '../store';
+import { Page, PageHead, Chip, ScrollHeading, Empty, Field, Drawer, Popover } from '../components/ui';
+import { Confirm } from '../components/forms';
 
 const cols: { id: Vendor['status']; label: string }[] = [{ id: 'researching', label: 'Researching' }, { id: 'contacted', label: 'Contacted' }, { id: 'quote', label: 'Quote received' }, { id: 'booked', label: 'Booked' }, { id: 'rejected', label: 'Rejected' }];
-const Stars = ({ n }: { n: number }) => <span className="gold" aria-label={`${n} of 5`}>{Array.from({ length: 5 }, (_, i) => <Star key={i} size={11} fill={i < n ? 'currentColor' : 'none'} style={{ verticalAlign: -1 }} />)}</span>;
+const CATS = ['Church', 'Venue', 'Catering', 'Church decor', 'Photography', 'Music', 'Cake', 'Transport', 'Stationery', 'Other'];
+const Stars = ({ n }: { n: number }) => <span className="gold" aria-label={`${n} of 5`}>{Array.from({ length: 5 }, (_, i) => <Star key={i} size={13} fill={i < n ? 'currentColor' : 'none'} style={{ verticalAlign: -1 }} />)}</span>;
+const blankVendor = (): Vendor => ({ id: uid('v'), category: 'Catering', name: '', status: 'researching', rating: 3, functions: [], nextStep: '' });
+
+/** Add / edit form in a drawer. Used by the board and the vendor detail page. */
+export function VendorDrawer({ vendor, isNew, onClose }: { vendor: Vendor | null; isNew: boolean; onClose: () => void }) {
+  const { upsert, say } = useStore();
+  const [d, setD] = useState<Vendor | null>(vendor);
+  if (vendor && (!d || d.id !== vendor.id)) setD(vendor);
+  else if (!vendor && d) setD(null);
+  const p = <K extends keyof Vendor>(k: K, v: Vendor[K]) => d && setD({ ...d, [k]: v });
+  const save = () => { if (!d) return; upsert('vendors', { ...d, name: d.name.trim() || 'Unnamed vendor', quote: d.quote || undefined }); say(isNew ? 'Vendor added' : 'Vendor saved'); onClose(); };
+  return (
+    <Drawer open={!!vendor} onClose={onClose} wide title={isNew ? 'Add a vendor' : `Edit ${vendor?.name ?? ''}`} label="Vendor form"
+      foot={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn primary" data-testid="save-vendor" onClick={save}>{isNew ? 'Add vendor' : 'Save changes'}</button></>}>
+      {d && (
+        <form className="stack l" onSubmit={e => { e.preventDefault(); save(); }}>
+          <div className="grid2" style={{ gap: 16 }}>
+            <Field label="Name"><input className="input" aria-label="Vendor name" value={d.name} onChange={e => p('name', e.target.value)} /></Field>
+            <Field label="Category"><input className="input" list="vendor-cats" aria-label="Category" value={d.category} onChange={e => p('category', e.target.value)} /></Field>
+            <Field label="Status"><select className="select" style={{ width: '100%' }} aria-label="Status" value={d.status} onChange={e => p('status', e.target.value as Vendor['status'])}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
+            <Field label="Quote (₹)"><input className="input" inputMode="numeric" aria-label="Quote" value={d.quote ?? ''} onChange={e => p('quote', Number(e.target.value.replace(/\D/g, '')) || undefined)} /></Field>
+            <Field label="Paid so far (₹)"><input className="input" inputMode="numeric" aria-label="Paid so far" value={d.paid ?? ''} onChange={e => p('paid', Number(e.target.value.replace(/\D/g, '')) || undefined)} /></Field>
+            <Field label="Rating"><select className="select" style={{ width: '100%' }} aria-label="Rating" value={d.rating} onChange={e => p('rating', Number(e.target.value))}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} of 5</option>)}</select></Field>
+            <Field label="Contact person"><input className="input" aria-label="Contact" value={d.contact ?? ''} onChange={e => p('contact', e.target.value)} /></Field>
+            <Field label="Phone"><input className="input" inputMode="tel" aria-label="Phone" value={d.phone ?? ''} onChange={e => p('phone', e.target.value)} /></Field>
+            <Field label="Instagram"><input className="input" aria-label="Instagram" placeholder="@handle" value={d.instagram ?? ''} onChange={e => p('instagram', e.target.value)} /></Field>
+            <Field label="Next step"><input className="input" aria-label="Next step" value={d.nextStep} onChange={e => p('nextStep', e.target.value)} /></Field>
+          </div>
+          <datalist id="vendor-cats">{CATS.map(c => <option key={c} value={c} />)}</datalist>
+          <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Linked events</span><div className="hstack">{functions.map(f => <Chip key={f.id} on={d.functions.includes(f.id)} onClick={() => p('functions', d.functions.includes(f.id) ? d.functions.filter(x => x !== f.id) : [...d.functions, f.id])}>{f.name}</Chip>)}</div></div>
+          <Field label="Notes"><textarea className="textarea" aria-label="Notes" value={d.note ?? ''} onChange={e => p('note', e.target.value)} /></Field>
+        </form>
+      )}
+    </Drawer>
+  );
+}
+
+function CardBody({ v, onEdit, onDelete, handle }: { v: Vendor; onEdit: () => void; onDelete: () => void; handle: React.ReactNode }) {
+  const nav = useNavigate(); const say = useStore(s => s.say);
+  const [menu, setMenu] = useState(false);
+  return (
+    <div className="hstack" style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 4 }}>
+      {handle}
+      <div className="grow" style={{ cursor: 'pointer' }} role="link" tabIndex={0} onClick={() => nav(`/vendors/${v.id}`)} onKeyDown={e => e.key === 'Enter' && nav(`/vendors/${v.id}`)}>
+        <div className="tiny mute">{v.category}</div><div className="kt">{v.name}</div>
+        <div className="hstack" style={{ justifyContent: 'space-between', marginTop: 4 }}><Stars n={v.rating} /><span className="small num">{v.quote ? inr(v.quote) : 'No quote'}</span></div>
+        <div className="tiny mute" style={{ marginTop: 4 }}>{v.nextStep}</div>
+      </div>
+      <div style={{ position: 'relative' }}>
+        <button type="button" className="icon-btn sm bare" data-pop-trigger aria-label={`Actions for ${v.name}`} aria-haspopup="menu" onClick={() => setMenu(m => !m)}><MoreHorizontal size={18} /></button>
+        <Popover open={menu} onClose={() => setMenu(false)} style={{ width: 240 }}>
+          <button className="menu-item" onClick={() => { setMenu(false); onEdit(); }}><Pencil size={16} /> Edit vendor</button>
+          <div style={{ padding: '6px 12px' }}><label className="f">Move to<select className="select" style={{ width: '100%' }} aria-label={`Status of ${v.name}`} value={v.status} onChange={e => { useStore.setState(s => ({ vendors: s.vendors.map(x => x.id === v.id ? { ...x, status: e.target.value as Vendor['status'] } : x) })); say(`Moved to ${cols.find(c => c.id === e.target.value)?.label}`); setMenu(false); }}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label></div>
+          <button className="menu-item danger" style={{ color: 'var(--danger)' }} onClick={() => { setMenu(false); onDelete(); }}><Trash2 size={16} /> Delete vendor</button>
+        </Popover>
+      </div>
+    </div>
+  );
+}
+function VendorCard({ v, onEdit, onDelete }: { v: Vendor; onEdit: () => void; onDelete: () => void }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: v.id });
+  return (
+    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`kcard ${isDragging ? 'dragging' : ''}`} data-testid={`vendor-card-${v.id}`} data-status={v.status}>
+      <CardBody v={v} onEdit={onEdit} onDelete={onDelete} handle={<button type="button" ref={setActivatorNodeRef} className="drag-handle" aria-label={`Drag ${v.name}`} data-testid={`drag-${v.id}`} {...attributes} {...listeners}><GripVertical size={18} /></button>} />
+    </div>
+  );
+}
+
+function Column({ id, label, list, onEdit, onDelete }: { id: Vendor['status']; label: string; list: Vendor[]; onEdit: (v: Vendor) => void; onDelete: (v: Vendor) => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <div ref={setNodeRef} className={`kcol ${isOver ? 'over' : ''}`} data-testid={`col-${id}`} aria-label={`${label} column`}>
+      <div className="hstack" style={{ justifyContent: 'space-between', paddingBottom: 6 }}><b style={{ fontSize: 17 }}>{label}</b><span className="tiny mute" data-testid={`count-${id}`}>{list.length}</span></div>
+      <SortableContext items={list.map(v => v.id)} strategy={verticalListSortingStrategy}>
+        {list.map(v => <VendorCard key={v.id} v={v} onEdit={() => onEdit(v)} onDelete={() => onDelete(v)} />)}
+      </SortableContext>
+      {list.length === 0 && <div className="small mute" style={{ padding: '18px 0' }}>Drop a vendor here</div>}
+    </div>
+  );
+}
 
 export default function VendorsPage() {
-  const vendors = useStore(s => s.vendors); const nav = useNavigate();
+  const vendors = useStore(s => s.vendors); const nav = useNavigate(); const say = useStore(s => s.say);
+  const [active, setActive] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ v: Vendor; isNew: boolean } | null>(null);
+  const [del, setDel] = useState<Vendor | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const cats = Array.from(new Set(vendors.map(v => v.category)));
+  const activeV = vendors.find(v => v.id === active);
+  const onEnd = (e: DragEndEvent) => {
+    setActive(null);
+    const { active: a, over } = e; if (!over) return;
+    const av = vendors.find(v => v.id === a.id); if (!av) return;
+    const overVendor = vendors.find(v => v.id === over.id);
+    const status = (overVendor ? overVendor.status : over.id) as Vendor['status'];
+    if (!cols.some(c => c.id === status)) return;
+    useStore.setState(s => {
+      let list = s.vendors.map(v => v.id === av.id ? { ...v, status } : v);
+      if (overVendor && overVendor.id !== av.id) { const from = list.findIndex(v => v.id === av.id), to = list.findIndex(v => v.id === overVendor.id); list = arrayMove(list, from, to); }
+      return { vendors: list };
+    });
+    if (status !== av.status) say(`${av.name} moved to ${cols.find(c => c.id === status)?.label}`);
+  };
   return (
     <Page>
-      <PageHead title="Vendors" sub="Who we are talking to, what they quoted, and what is left to pay." />
-      <div className="kanban" data-testid="vendor-kanban">
-        {cols.map(c => (
-          <div key={c.id} className="kcol"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{c.label}</b><span className="tiny mute">{vendors.filter(v => v.status === c.id).length}</span></div>
-            {vendors.filter(v => v.status === c.id).map(v => (
-              <div key={v.id} className="kcard" role="link" tabIndex={0} onClick={() => nav(`/vendors/${v.id}`)} onKeyDown={e => e.key === 'Enter' && nav(`/vendors/${v.id}`)}>
-                <div className="tiny mute">{v.category}</div><div className="kt" style={{ fontWeight: 600 }}>{v.name}</div>
-                <div className="hstack" style={{ justifyContent: 'space-between', marginTop: 4 }}><Stars n={v.rating} /><span className="small num">{v.quote ? inr(v.quote) : 'No quote'}</span></div>
-                <div className="tiny mute" style={{ marginTop: 4 }}>{v.nextStep}</div>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
+      <PageHead title="Vendors" sub="Who we are talking to, what they quoted, and what is left to pay. Drag a card to move it, or use its menu.">
+        <button className="btn primary" data-testid="add-vendor" onClick={() => setEdit({ v: blankVendor(), isNew: true })}><Plus size={15} /> Add vendor</button>
+      </PageHead>
+      <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={(e: DragStartEvent) => setActive(String(e.active.id))} onDragEnd={onEnd} onDragCancel={() => setActive(null)}>
+        <div className="kanban" data-testid="vendor-kanban">
+          {cols.map(c => <Column key={c.id} id={c.id} label={c.label} list={vendors.filter(v => v.status === c.id)} onEdit={v => setEdit({ v, isNew: false })} onDelete={setDel} />)}
+        </div>
+        <DragOverlay>{activeV ? <div className="kcard-overlay"><CardBody v={activeV} onEdit={() => undefined} onDelete={() => undefined} handle={<span className="drag-handle"><GripVertical size={18} /></span>} /></div> : null}</DragOverlay>
+      </DndContext>
       <section>
         <ScrollHeading title="Summary by category" />
         <div className="scroll-x hide-m"><table className="table"><thead><tr><th>Category</th><th>Vendor</th><th>Status</th><th style={{ textAlign: 'right' }}>Quote</th><th style={{ textAlign: 'right' }}>Paid</th><th style={{ textAlign: 'right' }}>Balance</th><th>Next step</th></tr></thead><tbody>
           {cats.flatMap(cat => vendors.filter(v => v.category === cat).map((v, i) => (
-            <tr key={v.id} className="click" onClick={() => nav(`/vendors/${v.id}`)}><td className="mute">{i === 0 ? cat : ''}</td><td><b>{v.name}</b></td><td><Chip tone={v.status === 'booked' ? 'sage' : v.status === 'rejected' ? 'rose' : v.status === 'quote' ? 'gold' : ''}>{v.status}</Chip></td><td className="num" style={{ textAlign: 'right' }}>{v.quote ? inr(v.quote) : '·'}</td><td className="num" style={{ textAlign: 'right' }}>{v.paid ? inr(v.paid) : '·'}</td><td className="num" style={{ textAlign: 'right' }}>{v.quote && v.status === 'booked' ? inr(v.quote - (v.paid ?? 0)) : '·'}</td><td className="mute">{v.nextStep}</td></tr>
+            <tr key={v.id} className="click" onClick={() => nav(`/vendors/${v.id}`)}><td className="mute">{i === 0 ? cat : ''}</td><td><b>{v.name}</b></td><td><Chip tone={v.status === 'booked' ? 'sage' : v.status === 'rejected' ? 'rose' : v.status === 'quote' ? 'gold' : ''}>{cols.find(c => c.id === v.status)?.label}</Chip></td><td className="num" style={{ textAlign: 'right' }}>{v.quote ? inr(v.quote) : '·'}</td><td className="num" style={{ textAlign: 'right' }}>{v.paid ? inr(v.paid) : '·'}</td><td className="num" style={{ textAlign: 'right' }}>{v.quote && v.status === 'booked' ? inr(v.quote - (v.paid ?? 0)) : '·'}</td><td className="mute">{v.nextStep}</td></tr>
           )))}
         </tbody></table></div>
         <div className="show-m stack" style={{ flexDirection: 'column' }}>{vendors.map(v => <Link key={v.id} to={`/vendors/${v.id}`} className="row click"><div className="grow"><b>{v.name}</b><div className="tiny mute">{v.category} · {v.nextStep}</div></div><span className="small num">{v.quote ? inr(v.quote) : '·'}</span></Link>)}</div>
       </section>
+      <VendorDrawer vendor={edit?.v ?? null} isNew={edit?.isNew ?? false} onClose={() => setEdit(null)} />
+      <Confirm open={!!del} title={`Delete ${del?.name}?`} text="The vendor card and its notes will be removed." onYes={() => { if (del) { useStore.getState().remove('vendors', del.id); say('Vendor deleted'); } }} onClose={() => setDel(null)} yes="Delete vendor" />
     </Page>
   );
 }
 
 export function VendorDetail() {
-  const { id } = useParams(); const vendors = useStore(s => s.vendors); const say = useStore(s => s.say);
+  const { id } = useParams(); const nav = useNavigate(); const vendors = useStore(s => s.vendors); const say = useStore(s => s.say);
+  const [edit, setEdit] = useState(false); const [del, setDel] = useState(false);
   const v = vendors.find(x => x.id === id);
   if (!v) return <Page><Empty title="Vendor not found" text="That vendor is not in your list." action={<Link className="btn" to="/vendors">Back to vendors</Link>} /></Page>;
   const sched = v.quote ? vendorSchedule(v.quote, v.paid ?? 0) : [];
   const contract = documents.find(d => d.folder === 'Contracts' && d.name.toLowerCase().includes(v.name.split(' ')[0].toLowerCase()));
   return (
     <Page>
-      <div className="stack"><Link to="/vendors" className="small mute"><ArrowLeft size={13} style={{ verticalAlign: -2 }} /> All vendors</Link>
-        <PageHead eyebrow={v.category} title={v.name} sub={v.note ?? v.nextStep}><Stars n={v.rating} /></PageHead></div>
+      <div className="stack"><Link to="/vendors" className="small mute"><ArrowLeft size={14} style={{ verticalAlign: -2 }} /> All vendors</Link>
+        <PageHead eyebrow={v.category} title={v.name} sub={v.note ?? v.nextStep}><Stars n={v.rating} /><button className="btn" onClick={() => setEdit(true)}><Pencil size={15} /> Edit</button><button className="btn danger" onClick={() => setDel(true)}><Trash2 size={15} /> Delete</button></PageHead></div>
       <div className="split">
         <div className="stack l">
           <section><ScrollHeading title="Quote and inclusions" />
             <div className="grid2"><div className="stat"><b>{v.quote ? inr(v.quote) : '·'}</b><span>quote</span></div><div className="stat"><b>{inr(v.paid ?? 0)}</b><span>paid</span></div></div>
-            <div className="rows" style={{ marginTop: 12 }}><div className="row"><span className="mute" style={{ width: 120 }}>Inclusions</span><span>{v.inclusions ?? 'Not recorded'}</span></div><div className="row"><span className="mute" style={{ width: 120 }}>Deliverables</span><span>{v.deliverables ?? 'Not recorded'}</span></div><div className="row"><span className="mute" style={{ width: 120 }}>Next step</span><span>{v.nextStep}</span></div></div>
+            <div className="rows" style={{ marginTop: 12 }}><div className="row"><span className="mute" style={{ width: 130 }}>Inclusions</span><span>{v.inclusions ?? 'Not recorded'}</span></div><div className="row"><span className="mute" style={{ width: 130 }}>Deliverables</span><span>{v.deliverables ?? 'Not recorded'}</span></div><div className="row"><span className="mute" style={{ width: 130 }}>Next step</span><span>{v.nextStep || 'None set'}</span></div></div>
           </section>
           <section><ScrollHeading title="Payment schedule" />
-            {sched.length ? <div className="rows">{sched.map(s => <div key={s.label} className="row"><span className="grow">{s.label}</span><span className="num">{inr(s.amount)}</span><Chip tone={s.done ? 'sage' : ''}>{s.done ? 'Paid' : 'Due'}</Chip></div>)}<div className="small mute" style={{ paddingTop: 10 }}>Linked to the Budget sheet.</div></div> : <Empty title="No quote yet" text="Add a quote to see a payment schedule." />}
+            {sched.length ? <div className="rows">{sched.map(s => <div key={s.label} className="row"><span className="grow">{s.label}</span><span className="num">{inr(s.amount)}</span><Chip tone={s.done ? 'sage' : ''}>{s.done ? 'Paid' : 'Due'}</Chip></div>)}<div className="small mute" style={{ paddingTop: 10 }}>Linked to the Budget sheet.</div></div> : <Empty title="No quote yet" text="Add a quote to see a payment schedule." action={<button className="btn sm" onClick={() => setEdit(true)}>Add a quote</button>} />}
           </section>
         </div>
         <div className="stack l">
           <section><ScrollHeading title="Contact" />
-            <div className="rows"><div className="row"><span className="grow">{v.contact ?? 'No contact yet'}</span></div>{v.phone && <div className="row"><Phone size={14} /> {v.phone}</div>}{v.instagram && <div className="row"><AtSign size={14} /> {v.instagram}</div>}<div className="row"><FileText size={14} /> {contract ? contract.name : 'No contract uploaded'}</div></div></section>
+            <div className="rows"><div className="row"><span className="grow">{v.contact ?? 'No contact yet'}</span></div>{v.phone && <div className="row"><Phone size={16} /> {v.phone}</div>}{v.instagram && <div className="row"><AtSign size={16} /> {v.instagram}</div>}<div className="row"><FileText size={16} /> {contract ? contract.name : 'No contract uploaded'}</div></div></section>
           <section><ScrollHeading title="Linked events" />
             <div className="hstack">{v.functions.length ? v.functions.map(f => <Link key={f} to={`/events/${f}`} className="chip plum">{functions.find(x => x.id === f)?.name}</Link>) : <span className="small mute">Not linked yet</span>}</div></section>
-          <Field label="Move to"><select className="select" aria-label="Vendor status" value={v.status} onChange={e => { useStore.setState(s => ({ vendors: s.vendors.map(x => x.id === v.id ? { ...x, status: e.target.value as Vendor['status'] } : x) })); say('Status updated'); }}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
+          <Field label="Move to"><select className="select" style={{ width: '100%' }} aria-label="Vendor status" value={v.status} onChange={e => { useStore.setState(s => ({ vendors: s.vendors.map(x => x.id === v.id ? { ...x, status: e.target.value as Vendor['status'] } : x) })); say('Status updated'); }}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
         </div>
       </div>
+      <VendorDrawer vendor={edit ? v : null} isNew={false} onClose={() => setEdit(false)} />
+      <Confirm open={del} title={`Delete ${v.name}?`} onYes={() => { useStore.getState().remove('vendors', v.id); say('Vendor deleted'); nav('/vendors'); }} onClose={() => setDel(false)} yes="Delete vendor" />
     </Page>
   );
 }

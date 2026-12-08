@@ -1,66 +1,90 @@
 import { useState } from 'react';
-import { Flame, Droplets, Camera, Lock, Bell, Plus, Minus, Settings2, Stethoscope } from 'lucide-react';
-import { challenge, fmtDate } from '@mock';
-import { presets } from '../data/extra';
+import { Lock, Flame, Minus, Plus, Trash2, Bell, Camera, Droplets } from 'lucide-react';
+import { challenge, workspace, fmtDate, fmtShort, daysUntil, type DayLog } from '@mock';
 import { useStore } from '../store';
-import { Bar, Check_, Modal, PageHeader, Pill, Ring, Field } from '../components/ui';
+import { Avatar, Bar, Cell, Check_, PageHeader, Pill, Ring, Seg, Vis } from '../components/ui';
 import { done } from '../hooks';
+import { readImage } from '../lib';
 
-function WeightChart() {
-  const pts = challenge.weightKg; const W = 420, H = 150, p = 24;
-  const xs = (d: number) => p + ((d - 1) / 16) * (W - 2 * p), min = 78, max = 82, ys = (k: number) => H - p - ((k - min) / (max - min)) * (H - 2 * p);
-  const path = pts.map((q, i) => (i ? 'L' : 'M') + xs(q.day) + ' ' + ys(q.kg)).join(' ');
-  return <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%' }} role="img" aria-label="Weight over 17 days"><path d={path} fill="none" stroke="var(--aarav)" strokeWidth="2.5" strokeLinecap="round" />{pts.map(q => <g key={q.day}><circle cx={xs(q.day)} cy={ys(q.kg)} r="3.5" fill="var(--aarav)" /><text x={xs(q.day)} y={ys(q.kg) - 8} fontSize="9.5" textAnchor="middle" fill="var(--ink3)">{q.kg}</text></g>)}<text x={p} y={H - 6} fontSize="9.5" fill="var(--ink3)">Day 1</text><text x={W - p} y={H - 6} fontSize="9.5" textAnchor="end" fill="var(--ink3)">Day 17</text></svg>;
-}
-
-function Setup({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const set = useStore(s => s.setChallengeSetup);
-  const [name, setName] = useState('Forever Challenge'); const [len, setLen] = useState(75); const [mode, setMode] = useState<'Hard' | 'Steady'>('Steady'); const [doc, setDoc] = useState(false);
-  return (
-    <Modal open={open} onClose={onClose} title="Set up your challenge" foot={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!doc} onClick={() => { set({ name, len, mode }); onClose(); done('Challenge saved', undefined, `${len} days · ${mode}`); }}>Save setup</button></>}>
-      <div className="flex col g12">
-        <div className="flex g6 wrap">{presets.map(p => <button key={p.name} className="chip" onClick={() => { setName(p.name); setLen(p.len); setMode(p.mode as 'Hard'); }}>{p.name}</button>)}</div>
-        <Field label="Name"><input className="input" value={name} onChange={e => setName(e.target.value)} /></Field>
-        <div className="grid g2"><Field label={`Length · ${len} days`}><input type="range" min={21} max={100} value={len} onChange={e => setLen(+e.target.value)} aria-label="Length in days" /></Field>
-          <Field label="Mode"><select className="select" value={mode} onChange={e => setMode(e.target.value as 'Hard')}><option value="Steady">Steady · 3 grace days</option><option value="Hard">Hard · miss a rule and restart</option></select></Field></div>
-        <div className="small muted">Rules start from the preset: workout, diet, water, reading, progress photo. Edit them later.</div>
-        <label className="flex g8 ai-s small" style={{ background: 'var(--gold-t)', padding: 12, borderRadius: 12 }}><Stethoscope size={16} color="var(--gold)" style={{ flex: 'none', marginTop: 2 }} /><span className="grow">Doctor note: please check with your doctor before starting a new fitness or diet routine.</span><input type="checkbox" checked={doc} onChange={e => setDoc(e.target.checked)} aria-label="I have checked with a doctor" /></label>
-      </div>
-    </Modal>
-  );
-}
+const MyChip = () => <Pill kind="outline" style={{ marginBottom: 8 }}><Lock size={10} />My space · private to you</Pill>;
+const WATER = challenge.waterTargetMl;
+const statusLabel: Record<DayLog['status'], string> = { done: 'All rules done', partial: 'Partly done', grace: 'Grace day', missed: 'Missed', today: 'Today', future: 'Not started' };
 
 export function Challenge() {
-  const { checks, setCheck, water, setWater, nudged, setNudged, challengeSetup } = useStore();
-  const [setup, setSetup] = useState(false); const [slide, setSlide] = useState(50);
-  const total = challenge.rules.length; const doneN = challenge.rules.filter(r => r.kind === 'water' ? water >= challenge.waterTargetMl : checks[r.id]).length;
-  const len = challengeSetup?.len ?? challenge.length; const mode = challengeSetup?.mode ?? challenge.mode;
+  const { ch, setMode, setCheck, setWater, addRule, editRule, removeRule, restoreRule, setWeekPhoto, setNudged, setDayNote } = useStore();
+  const [sel, setSel] = useState<string | null>(null); const [rule, setRule] = useState('');
+  const todayLog = ch.log.find(l => l.status === 'today')!; const tIdx = ch.log.indexOf(todayLog);
+  const isDone = (l: DayLog, id: string, kind: string) => (kind === 'water' ? l.waterMl >= WATER : !!l.done[id]);
+  const doneToday = ch.rules.filter(r => isDone(todayLog, r.id, r.kind)).length;
+  const day = ch.log.find(l => l.date === sel);
+  const dayIdx = day ? ch.log.indexOf(day) : -1;
+  const today = workspace.today;
   return (
     <div className="page">
-      <PageHeader title="Forever Challenge" chip={<Pill kind="outline" style={{ marginBottom: 8 }}><Lock size={10} />My space · private</Pill>} sub={<>Day {challenge.day} of {len} · ends {fmtDate(challenge.endDate)}, a week before the first function</>}
-        actions={<><Pill kind={mode === 'Hard' ? 'rose' : 'sage'}>{mode === 'Hard' ? 'Hard · miss a rule and restart' : `Steady · ${challenge.graceLeft} grace days left`}</Pill><button className="btn" onClick={() => setSetup(true)}><Settings2 size={14} />Setup</button></>} />
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', alignItems: 'start' }}>
-        <div className="card"><div className="card-h"><span className="h3">Today's check-in</span><span className="small muted">{doneN}/{total}</span></div>
-          {challenge.rules.map(r => r.kind === 'water' ? (
-            <div key={r.id} className="row-line"><Droplets size={18} color="var(--aarav)" /><div className="grow"><div className="small med">Water · {(water / 1000).toFixed(2)} of {(challenge.waterTargetMl / 1000).toFixed(1)} L</div><Bar pct={(water / challenge.waterTargetMl) * 100} color="var(--aarav)" /></div><button className="btn icon sm" aria-label="Remove 250 ml" onClick={() => setWater(Math.max(0, water - 250))}><Minus size={13} /></button><button className="btn sm" onClick={() => { setWater(water + 250); if (water + 250 >= challenge.waterTargetMl) done('Water target reached'); }}><Plus size={13} />250 ml</button></div>
-          ) : r.kind === 'photo' ? (
-            <div key={r.id} className="row-line"><Camera size={18} color="var(--ink3)" /><div className="grow"><div className="small med">{r.label}</div><div className="tiny muted flex ai-c g4"><Lock size={10} />{r.detail}</div></div><button className="btn sm" onClick={() => { setCheck(r.id, true); done('Photo saved privately'); }}>{checks[r.id] ? 'Saved' : 'Take photo'}</button></div>
-          ) : (
-            <div key={r.id} className="row-line"><Check_ on={!!checks[r.id]} label={r.label} onChange={v => { setCheck(r.id, v); if (v) done(`${r.label} done`, () => setCheck(r.id, false)); }} /><div className="grow"><div className="small med">{r.label}</div>{r.detail && <div className="tiny muted">{r.detail}</div>}</div></div>
-          ))}</div>
-        <div className="flex col g16">
-          <div className="card"><div className="card-h"><span className="h3">Couple</span><span className="small flex ai-c g4"><Flame size={14} color="var(--rose)" />Joint streak {challenge.streak}</span></div>
-            <div className="flex ai-c g24"><div className="flex col ai-c g4"><Ring pct={(doneN / total) * 100} size={84} stroke={8} color="var(--aarav)"><b>{doneN}/{total}</b></Ring><span className="small">You</span></div><div className="flex col ai-c g4"><Ring pct={100} size={84} stroke={8} color="var(--meera)"><b>5/5</b></Ring><span className="small">Meera</span></div>
-              <div className="grow"><button className="btn" disabled={nudged} onClick={() => { setNudged(true); done('Nudge sent to Meera'); }}><Bell size={14} />{nudged ? 'Nudged' : 'Nudge Meera'}</button></div></div>
-            <div className="tiny muted mt12 flex ai-c g4"><Lock size={11} />Meera sees only your daily ring, never details.</div></div>
-          <div className="card"><div className="card-h"><span className="h3">75-day heatmap</span><span className="tiny muted">best {challenge.best} · restarts {challenge.restarts}</span></div><div className="heat" data-testid="heatmap">{challenge.history.map((h, i) => <i key={i} className={h} title={`Day ${i + 1}: ${h}`} />)}</div><div className="flex g12 tiny muted mt8"><span>Done</span><span>Grace</span><span>Today</span></div></div>
-        </div>
-        <div className="card"><div className="card-h"><span className="h3">Weight</span><span className="tiny muted">Private · 81.4 to 78.6 kg</span></div><WeightChart /></div>
-        <div className="card"><div className="card-h"><span className="h3">Day 1 vs today</span><span className="tiny muted flex ai-c g4"><Lock size={10} />Private gallery</span></div>
-          <div style={{ position: 'relative', height: 190, borderRadius: 12, overflow: 'hidden', background: 'var(--sunk)' }}><div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg,#E8D9C5,#D7C3A8)' }}><span className="tiny" style={{ position: 'absolute', left: 10, top: 8 }}>Day 1</span></div><div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg,#C8D8D2,#9CB8B0)', clipPath: `inset(0 0 0 ${slide}%)` }}><span className="tiny" style={{ position: 'absolute', right: 10, top: 8 }}>Today</span></div><div style={{ position: 'absolute', top: 0, bottom: 0, left: slide + '%', width: 2, background: '#fff' }} /></div>
-          <input type="range" min={0} max={100} value={slide} onChange={e => setSlide(+e.target.value)} aria-label="Compare Day 1 and today" style={{ width: '100%', marginTop: 8 }} /><div className="tiny muted">Photo placeholders. Real progress photos stay on your device.</div></div>
+      <PageHeader title="Forever Challenge" chip={<MyChip />} sub={`${challenge.name} · day ${tIdx + 1} of ${challenge.length} · ${fmtDate(challenge.startDate)} to ${fmtDate(challenge.endDate)}`} actions={<Seg value={ch.mode} onChange={m => { setMode(m); done(`Mode: ${m}`, undefined, challenge.modeHelp[m]); }} options={(['Flexible', 'Steady', 'Hard'] as const).map(m => ({ v: m, label: m, title: challenge.modeHelp[m] }))} />} />
+      <div className="card mb16 flex ai-c g16 wrap" style={{ background: 'var(--accent-t)', border: 0 }}>
+        <Ring pct={((tIdx + 1) / challenge.length) * 100} size={78} stroke={7} color="var(--gold)"><b>{tIdx + 1}</b></Ring>
+        <div className="grow" style={{ minWidth: 220 }}><div className="disp" style={{ fontSize: 26 }}>{ch.mode} mode</div><div className="small ink2" data-testid="mode-help">{challenge.modeHelp[ch.mode]}</div></div>
+        <div className="flex g16 small"><div><div className="muted tiny">Streak</div><b className="flex ai-c g4"><Flame size={13} color="var(--gold)" />{challenge.streak}</b></div><div><div className="muted tiny">Best</div><b>{challenge.best}</b></div><div><div className="muted tiny">Restarts</div><b>{challenge.restarts}</b></div>{ch.mode === 'Steady' && <div><div className="muted tiny">Grace left</div><b>{challenge.graceLeft}</b></div>}</div>
       </div>
-      <Setup open={setup} onClose={() => setSetup(false)} />
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(340px,1fr))', alignItems: 'start' }}>
+        <div className="card" data-testid="today-card">
+          <div className="card-h"><span className="h3">Today · {fmtShort(today)}</span><span className="tiny muted">{doneToday}/{ch.rules.length} rules</span></div>
+          {ch.rules.map((r, ri) => {
+            const on = isDone(todayLog, r.id, r.kind);
+            return (
+              <div key={r.id} className="row-line small" data-testid={r.mandatory ? 'rule-mandatory' : 'rule-custom'}>
+                {r.kind === 'water' ? <Droplets size={16} color="var(--thomas)" /> : <Check_ on={on} onChange={v => setCheck(r.id, v)} label={'Done: ' + r.label} />}
+                <div className="grow">{r.mandatory ? <><span className="med">{r.label}</span><div className="tiny muted">{r.detail}</div></> : <Cell value={r.label} ariaLabel={'Rule name ' + r.label} onCommit={v => v.trim() && editRule(r.id, { label: v.trim() })} />}</div>
+                {r.kind === 'water' && <div className="flex ai-c g6" data-testid="water-stepper"><button className="btn icon sm" aria-label="Less water" onClick={() => setWater(todayLog.waterMl - 250)}><Minus size={12} /></button><b className="num nowrap" data-testid="water-value">{(todayLog.waterMl / 1000).toFixed(2).replace(/\.?0+$/, '')} / {WATER / 1000} L</b><button className="btn icon sm" aria-label="More water" onClick={() => setWater(todayLog.waterMl + 250)}><Plus size={12} /></button></div>}
+                {r.mandatory ? <span className="tiny muted flex ai-c g4" title="Mandatory rules can't be edited or removed"><Lock size={11} />Mandatory</span>
+                  : <button className="btn ghost icon sm" aria-label={'Remove rule ' + r.label} onClick={() => { const copy = { ...r }; removeRule(r.id); done(`Rule “${r.label}” removed`, () => restoreRule(copy, ri)); }}><Trash2 size={13} /></button>}
+              </div>
+            );
+          })}
+          <form className="flex g8 mt12" onSubmit={e => { e.preventDefault(); if (rule.trim()) { addRule(rule.trim()); done(`Rule “${rule.trim()}” added`); setRule(''); } }}><input className="input" aria-label="New rule" placeholder="Add your own rule, e.g. Stretch 10 min" value={rule} onChange={e => setRule(e.target.value)} /><button className="btn">Add rule</button></form>
+          <div className="field mt12"><label>Note for today</label><textarea className="textarea" rows={2} aria-label="Note for today" value={todayLog.note ?? ''} onChange={e => setDayNote(todayLog.date, e.target.value)} /></div>
+          <div className="tiny muted mt8 flex ai-c g4"><Vis v="private" />Only the three mandatory rules are the same for everyone.</div>
+        </div>
+
+        <div className="flex col g16">
+          <div className="card" data-testid="heatmap-card">
+            <div className="card-h"><span className="h3">History</span><span className="tiny muted">Click any day to open its log</span></div>
+            <div className="heat">{ch.log.map((l, i) => <button key={l.date} className={'hd ' + l.status + (sel === l.date ? ' sel' : '')} aria-label={`Day ${i + 1}, ${fmtShort(l.date)}, ${statusLabel[l.status]}`} data-testid={`day-${i + 1}`} onClick={() => setSel(l.date)}>{i + 1}</button>)}</div>
+            <div className="flex g12 wrap tiny muted mt12">{[['done', 'Done'], ['partial', 'Partial'], ['grace', 'Grace'], ['today', 'Today'], ['future', 'Not started']].map(([k, l]) => <span key={k} className="flex ai-c g4"><i className={'hd ' + k} style={{ width: 12, height: 12, display: 'inline-block', aspectRatio: 'auto' }} />{l}</span>)}</div>
+            {day && (
+              <div className="mt16" data-testid="day-panel" style={{ borderTop: '1px solid var(--line)', paddingTop: 14 }}>
+                <div className="flex jc-b ai-c mb8"><div><div className="h3">Day {dayIdx + 1} · {fmtShort(day.date)}</div><div className="tiny muted">{day.status === 'future' ? `Starts in ${daysUntil(day.date)} days` : day.status === 'today' ? 'Editable today' : 'Read only'}</div></div><Pill kind={day.status === 'done' ? 'sage' : day.status === 'grace' || day.status === 'partial' ? 'gold' : ''}>{statusLabel[day.status]}</Pill></div>
+                {day.status === 'future' ? <div className="small muted">Not started. This day opens on {fmtShort(day.date)}.</div> : <>
+                  {ch.rules.map(r => <div key={r.id} className="row-line small"><span className="grow">{r.label}</span>{r.kind === 'water' ? <b className="num">{(day.waterMl / 1000).toFixed(2).replace(/\.?0+$/, '')} L</b> : day.status === 'today' ? <Check_ on={!!day.done[r.id]} onChange={v => setCheck(r.id, v)} label={`Day panel: ${r.label}`} /> : <Pill kind={day.done[r.id] ? 'sage' : r.mandatory ? 'rose' : ''}>{day.done[r.id] ? 'Done' : r.id in day.done ? 'Missed' : '–'}</Pill>}</div>)}
+                  <div className="small mt8"><b>Water</b> {day.waterMl / 1000} of {WATER / 1000} L</div>
+                  {day.note ? <div className="small ink2 mt8">“{day.note}”</div> : <div className="small muted mt8">No note for this day.</div>}</>}
+              </div>
+            )}
+          </div>
+
+          <div className="card" data-testid="photos-card">
+            <div className="card-h"><span className="h3 flex ai-c g6"><Camera size={14} />Weekly progress photo</span><Vis v="private" /></div>
+            <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(92px,1fr))', gap: 8 }}>
+              {ch.weekly.map(w => { const open = w.date <= today; const isNow = open && daysUntil(w.date) > -7; return (
+                <div key={w.week} data-testid={`week-${w.week}`} style={{ border: '1px solid ' + (isNow ? 'var(--accent)' : 'var(--line)'), borderRadius: 12, overflow: 'hidden', background: 'var(--surface)' }}>
+                  <div style={{ height: 78, background: w.url ? `center/cover url(${w.url})` : w.uploaded ? 'linear-gradient(135deg, var(--sage-t), var(--accent-t))' : 'var(--sunk)', display: 'grid', placeItems: 'center' }} data-testid={w.url ? `week-${w.week}-preview` : undefined}>{!w.url && <span className="tiny muted">{w.uploaded ? 'Uploaded' : open ? 'Due' : 'Soon'}</span>}</div>
+                  <div style={{ padding: '5px 7px' }}><div className="tiny med">Week {w.week}</div>{open ? <label className="tiny" style={{ cursor: 'pointer', color: 'var(--accent)' }}>{w.uploaded ? 'Replace' : 'Upload'}<input type="file" accept="image/*" hidden aria-label={`Upload week ${w.week} photo`} onChange={async e => { const f = e.target.files?.[0]; if (f) { setWeekPhoto(w.week, await readImage(f)); done(`Week ${w.week} photo saved`, undefined, 'Private to you'); } e.target.value = ''; }} /></label> : <span className="tiny muted">{fmtShort(w.date)}</span>}</div>
+                </div>); })}
+            </div>
+            <div className="tiny muted mt8 flex ai-c g4"><Lock size={11} />Photos stay on this device and are never shown to Helena or the AI.</div>
+          </div>
+
+          <div className="card">
+            <div className="card-h"><span className="h3">Helena's challenge</span><span className="tiny muted">Status only</span></div>
+            <div className="flex ai-c g12"><Avatar id="helena" size={36} /><Ring pct={100} size={56} color="var(--helena)"><b className="tiny">{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div className="grow small">Done for today. You see the ring, never her rules.</div><button className="btn" onClick={() => { setNudged(true); done('Nudge sent to Helena'); }}><Bell size={13} />Nudge Helena</button></div>
+            {ch.nudged && <div className="tiny sage mt8">Nudge sent.</div>}
+          </div>
+          <div className="card"><div className="card-h"><span className="h3">Weight</span><span className="tiny muted">kg · private</span></div>
+            <svg viewBox="0 0 300 70" style={{ width: '100%', height: 70 }} role="img" aria-label="Weight trend"><polyline fill="none" stroke="var(--gold)" strokeWidth="2.5" points={challenge.weightKg.map((p, i) => `${10 + (i / (challenge.weightKg.length - 1)) * 280},${10 + ((p.kg - 78.5) / (81.6 - 78.5)) * -50 + 50}`).join(' ')} /></svg>
+            <div className="flex jc-b small"><span className="muted">{challenge.weightKg[0].kg} kg</span><b>{challenge.weightKg.at(-1)!.kg} kg</b></div></div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -22,7 +22,7 @@ export function TaskRow({ t, onOpen, showOwner = true }: { t: Task; onOpen?: (t:
         <div className="hstack tiny mute" style={{ gap: 6 }}>
           {f && <span><span className="dotc" style={{ background: f.color, marginRight: 4 }} />{f.name}</span>}
           <span style={{ color: done ? undefined : urgency(t.due) === 'past' ? 'var(--rose)' : undefined }}>{dueLabel(t.due)}</span>
-          {t.comments.length > 0 && <span><MessageSquare size={11} style={{ verticalAlign: -1 }} /> {t.comments.length}</span>}
+          {t.comments.length > 0 && <span><MessageSquare size={12} style={{ verticalAlign: -1 }} /> {t.comments.length}</span>}
         </div>
       </div>
       {t.priority === 'high' && !done && <span className="dotc" style={{ background: 'var(--rose)' }} title="High priority" />}
@@ -63,7 +63,7 @@ export function MonthCalendar({ selected, onSelect, events, compact, min = '2026
         <span><span className="dotc" style={{ background: 'var(--rose)' }} /> within 7 days</span>
         <span><span className="dotc" style={{ background: 'var(--gold)' }} /> 8 to 14 days</span>
         <span><span className="dotc" style={{ background: 'var(--sage)' }} /> later</span>
-        <span><span className="dotc" style={{ background: 'var(--meera)' }} /> wedding functions</span>
+        <span><span className="dotc" style={{ background: 'var(--helena)' }} /> wedding functions</span>
       </div>
     </div>
   );
@@ -91,6 +91,6 @@ export function EventEditor({ event, onClose }: { event: CalendarEvent; onClose:
     </form>
   );
 }
-export const newEvent = (date: string): CalendarEvent => ({ id: uid('e'), title: '', date, who: ['aarav'] });
+export const newEvent = (date: string): CalendarEvent => ({ id: uid('e'), title: '', date, who: ['thomas'] });
 export const dateHuman = (d: string) => parseISO(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 export const whoNames = (ids: MemberId[]) => ids.map(i => member(i)?.short).join(' & ');

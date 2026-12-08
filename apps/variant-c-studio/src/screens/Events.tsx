@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { MapPin, Shirt, CalendarDays, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
-import { functions, calendar, insights, daysUntil, fmtDate, fmtShort, member, guestSummary, vendors, shopping, boards, inr, type WeddingFunction } from '@mock';
-import { runSheetFor } from '../data/extra';
+import { functions, calendar, insights, daysUntil, fmtDate, fmtShort, member, guestSummary, runSheets, boards, inr, shoppingStages, type WeddingFunction } from '@mock';
 import { useStore } from '../store';
 import { Avatar, AvatarStack, Bar, InsightCard, PageHeader, Pill, Ring, Seg, Tabs, Empty } from '../components/ui';
 import { catSpent, budgetTotals, urgencyColor } from '../lib';
@@ -25,7 +24,7 @@ export function Events() {
   const evIns = insights.filter(i => i.scope === 'events');
   return (
     <div className="page">
-      <PageHeader title="Events" sub="Six functions, one readiness score each." actions={<Link className="btn" to="/events/calendar"><CalendarDays size={14} />Calendar</Link>} />
+      <PageHeader title="Events" sub="Six functions and church milestones, one readiness score each." actions={<Link className="btn" to="/events/calendar"><CalendarDays size={14} />Calendar</Link>} />
       <div className="card mb16" style={{ background: 'var(--gold-t)', border: 0 }} data-testid="needs-attention">
         <div className="flex ai-c g8 mb8"><TriangleAlert size={16} color="var(--gold)" /><span className="h3">Needs attention</span></div>
         <div className="flex col g8">{evIns.map((i, k) => <InsightCard key={k} i={{ ...i, severity: 'info' }} />)}</div>
@@ -39,9 +38,9 @@ type Tab = 'run' | 'guests' | 'tasks' | 'vendors' | 'budget' | 'shop' | 'inspo';
 export function EventDetail() {
   const { id = '' } = useParams(); const f = functions.find(x => x.id === id);
   const [tab, setTab] = useState<Tab>('run');
-  const { tasks, guests, budget } = useStore();
+  const { tasks, guests, budget, vendors, shopping } = useStore();
   if (!f) return <div className="page"><Empty title="No such event" action={<Link className="btn" to="/events">Back to events</Link>} /></div>;
-  const rs = runSheetFor(f.id);
+  const rs = runSheets[f.id] ?? [];
   const ft = tasks.filter(t => t.functionId === f.id);
   const rsvpCount = (k: string) => guests.filter(g => g.rsvp[f.id] === k).reduce((a, g) => a + g.headcount, 0);
   const bt = budgetTotals(budget.categories); void bt; void catSpent;
@@ -51,12 +50,13 @@ export function EventDetail() {
       <Link to="/events" className="small muted flex ai-c g4 mb8"><ChevronLeft size={14} />All events</Link>
       <PageHeader title={f.name} sub={<>{fmtDate(f.date)} · {f.time} · {f.venue} · Dress code: {f.dressCode}</>} actions={<><span className="flex g4">{f.swatches.map(s => <i key={s} style={{ width: 22, height: 22, borderRadius: '50%', background: s, border: '1px solid var(--line)' }} />)}</span><Ring pct={f.readiness} size={56} color={f.color}><b className="tiny">{f.readiness}%</b></Ring></>} />
       <Tabs value={tab} onChange={setTab} options={[{ v: 'run', label: 'Run-sheet' }, { v: 'guests', label: 'Guests' }, { v: 'tasks', label: `Tasks (${ft.length})` }, { v: 'vendors', label: 'Vendors' }, { v: 'budget', label: 'Budget' }, { v: 'shop', label: 'Shopping' }, { v: 'inspo', label: 'Inspiration' }]} />
-      {tab === 'run' && (rs.length ? <div className="card flat"><table className="tbl"><thead><tr><th>Time</th><th>Segment</th><th>Notes</th><th>Owner</th><th>Status</th></tr></thead><tbody>{rs.map((r, i) => <tr key={i}><td className="num nowrap">{r.time}</td><td className="med">{r.segment}</td><td className="muted">{r.note}</td><td>{member(r.owner) ? <span className="flex ai-c g6"><Avatar id={r.owner} size={20} />{member(r.owner)!.short}</span> : r.owner}</td><td><Pill kind={r.status === 'confirmed' ? 'sage' : r.status === 'draft' ? 'gold' : ''}>{r.status}</Pill></td></tr>)}</tbody></table></div> : <Empty sub="No run-sheet needed." />)}
-      {tab === 'guests' && <div className="grid g4c">{(['yes', 'maybe', 'pending', 'no'] as const).map(k => <div key={k} className="card"><Pill kind={k}>{k}</Pill><div className="disp num" style={{ fontSize: 34, marginTop: 6 }}>{rsvpCount(k)}</div><div className="tiny muted">heads in the list sample</div></div>)}<div className="card" style={{ gridColumn: '1 / -1' }}><div className="small">{f.confirmed} of {f.invited} confirmed overall ({Math.round((f.confirmed / f.invited) * 100)}%). Whole-wedding pending: {guestSummary.pending}.</div><Bar pct={(f.confirmed / f.invited) * 100} color={f.color} /></div></div>}
+      {tab === 'run' && (rs.length ? <div className="card flat"><table className="tbl"><thead><tr><th>Time</th><th>Segment</th><th>Notes</th><th>Owner</th><th>Status</th></tr></thead><tbody>{rs.map((r, i) => <tr key={i}><td className="num nowrap">{r.time}</td><td className="med">{r.segment}</td><td className="muted">{r.note}</td><td>{member(r.owner) ? <span className="flex ai-c g6"><Avatar id={r.owner} size={20} />{member(r.owner)!.short}</span> : r.owner}</td><td><Pill kind={r.status === 'confirmed' ? 'sage' : r.status === 'draft' ? 'gold' : ''}>{r.status}</Pill></td></tr>)}</tbody></table></div> : <Empty sub="No run-sheet for this one; it has its own checklist in Tasks." />)}
+      {tab === 'guests' && !f.guestEvent && <Empty title="Not a guest event" sub="No RSVPs here: this is a church milestone for the two of you." />}
+      {tab === 'guests' && f.guestEvent && <div className="grid g4c">{(['yes', 'maybe', 'pending', 'no'] as const).map(k => <div key={k} className="card"><Pill kind={k}>{k}</Pill><div className="disp num" style={{ fontSize: 34, marginTop: 6 }}>{rsvpCount(k)}</div><div className="tiny muted">heads on the guest list</div></div>)}<div className="card" style={{ gridColumn: '1 / -1' }}><div className="small">{f.confirmed} of {f.invited} confirmed overall ({Math.round((f.confirmed / f.invited) * 100)}%). Whole-wedding pending: {guestSummary.pending}.</div><Bar pct={(f.confirmed / f.invited) * 100} color={f.color} /></div></div>}
       {tab === 'tasks' && (ft.length ? <div className="card">{ft.map(t => <div key={t.id} className="row-line small"><span className={'check' + (t.status === 'done' ? ' on' : '')} /><Link to={'/tasks?open=' + t.id} className="grow">{t.title}</Link><AvatarStack ids={t.owners} size={20} /><span className="muted">{fmtShort(t.due)}</span></div>)}</div> : <Empty />)}
       {tab === 'vendors' && <div className="card">{vendors.filter(v => v.functions.includes(f.id)).map(v => <div key={v.id} className="row-line small"><Link to={'/vendors/' + v.id} className="grow med">{v.name}</Link><span className="muted">{v.category}</span><Pill kind={v.status === 'booked' ? 'sage' : 'gold'}>{v.status}</Pill></div>)}{!vendors.some(v => v.functions.includes(f.id)) && <Empty sub="No vendors linked yet." />}</div>}
       {tab === 'budget' && <div className="card"><div className="small ink2">Spend linked to {f.name} follows the budget sheet categories. Open the sheet to allocate more.</div><div className="mt12"><Link className="btn" to="/budget">Open budget</Link></div></div>}
-      {tab === 'shop' && <div className="card">{shopping.filter(s => s.functionId === f.id && s.hiddenFrom !== 'aarav').map(s => <div key={s.id} className="row-line small"><i style={{ width: 28, height: 28, borderRadius: 8, background: s.tint }} /><span className="grow">{s.title}</span><span className="muted">{inr(s.price)}</span><Pill>{s.status}</Pill></div>)}{!shopping.some(s => s.functionId === f.id) && <Empty />}</div>}
+      {tab === 'shop' && <div className="card">{shopping.filter(s => s.functionId === f.id && s.hiddenFrom !== 'thomas').map(s => <div key={s.id} className="row-line small"><i style={{ width: 28, height: 28, borderRadius: 8, background: s.tint }} /><span className="grow">{s.title}</span><span className="muted">{inr(s.price)}</span><Pill>{shoppingStages.find(x => x.id === s.stage)?.label}</Pill></div>)}{!shopping.some(s => s.functionId === f.id) && <Empty />}</div>}
       {tab === 'inspo' && (board ? <div className="flex g8 wrap">{board.images.map(im => <div key={im.id} style={{ width: 150, height: 150 * (1 / im.ratio) + 20, background: im.tint, borderRadius: 12 }} className="small flex ai-e" ><span style={{ padding: 8, color: '#fff', textShadow: '0 1px 2px rgba(0,0,0,.4)' }}>{im.caption}</span></div>)}</div> : <Empty sub="No board for this event yet." />)}
     </div>
   );

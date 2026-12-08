@@ -1,93 +1,148 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { Dumbbell, Sun, Salad, WineOff, BookOpen, Camera, Droplets, Minus, Plus, Lock, Bell, Settings2 } from 'lucide-react';
+import { Footprints, Moon, Droplets, Lock, Bell, Plus, Camera, Dumbbell } from 'lucide-react';
 import * as M from '@mock';
-import { MPath, Page, Rings, Ring, Group, Row, GroupTitle, Check, Segmented, Sheet, Switch, toast, VisChip } from '../ui';
-import { useStore } from '../store';
+import { Page, Rings, Ring, Group, Row, GroupTitle, Check, Segmented, Sheet, Field, toast, VisChip, EditSheet, EditableRow, ImagePicker, Stepper, useDraft } from '../ui';
+import { useStore, newId } from '../store';
 import { pctOf, Chip } from '../components';
-import { challengePresets, challengeTips } from '../data/extra';
-import { FUNCTION_ICON_COLORS as C } from '../data/extra';
+import { fileToDataUrl } from '../data/extra';
 
-const ICON: Record<string, [React.ReactNode, string]> = {
-  r1: [<Dumbbell size={17} key="a" />, C.fitness], r2: [<Sun size={17} key="b" />, C.outdoor], r3: [<Salad size={17} key="c" />, C.diet], r4: [<WineOff size={17} key="d" />, C.alcohol],
-  r5: [<BookOpen size={17} key="e" />, C.read], r6: [<Camera size={17} key="f" />, C.photo], r7: [<Droplets size={17} key="g" />, C.water],
-};
-const dotColor = { done: 'var(--sage)', grace: 'var(--gold)', missed: 'var(--red)', today: 'var(--rose)', future: 'var(--fill)' } as const;
+const MAND: Record<string, [React.ReactNode, string]> = { walk: [<Footprints size={17} key="w" />, '#B08D57'], sleep: [<Moon size={17} key="s" />, '#5B6C9A'], water: [<Droplets size={17} key="d" />, '#3D8FD1'] };
+const PAL = ['#7A8B6F', '#C77B5A', '#7B4B7A', '#2F6F73', '#8A6A2E', '#B08D57'];
+const dotColor = { done: 'var(--sage)', partial: 'var(--gold)', grace: '#6C8EBF', missed: 'var(--red)', today: 'var(--rose)', future: 'var(--fill)' } as const;
+const statusLabel = { done: 'Done', partial: 'Partly done', grace: 'Grace day', missed: 'Missed', today: 'In progress', future: 'Not started' } as const;
+const blankRule = (): M.ChallengeRule => ({ id: newId('r'), label: '', detail: '', kind: 'check', mandatory: false });
 
 export default function ChallengePage() {
-  const { chalToday, waterMl, chalMode, chalLength, nudged, set } = useStore(); const [setup, setSetup] = useState(false);
-  const ch = M.challenge; const water = waterMl >= ch.waterTargetMl;
-  const checks = ch.rules.filter(r => r.kind !== 'water').filter(r => chalToday[r.id]).length + (water ? 1 : 0);
-  const total = ch.rules.length; const complete = checks === total;
-  const toggle = (id: string) => { const nx = { ...chalToday, [id]: !chalToday[id] }; set({ chalToday: nx }); };
-  const wpts = ch.weightKg; const W = 300, Hh = 110; const mn = 77.5, mx = 82; const px = (d: number) => 10 + ((d - 1) / 16) * (W - 20); const py = (k: number) => 10 + ((mx - k) / (mx - mn)) * (Hh - 20);
+  const { chalRules, chalLog, chalMode, weeklyPhotos, nudged, set, setLog, upsert, remove } = useStore();
+  const ch = M.challenge; const today = chalLog.find(l => l.status === 'today')!; const waterMl = today.waterMl;
+  const [ruleT, setRuleT] = useState<M.ChallengeRule | 'new' | null>(null); const [dayOpen, setDayOpen] = useState<string | null>(null);
+  const checks = chalRules.filter(r => r.kind === 'check' && today.done[r.id]).length + (waterMl >= ch.waterTargetMl ? 1 : 0);
+  const total = chalRules.length; const complete = checks === total;
+  const week = Math.floor((ch.day - 1) / 7) + 1;
+  const setWater = (v: number) => setLog(today.date, { waterMl: v });
+  const toggle = (id: string) => setLog(today.date, { done: { ...today.done, [id]: !today.done[id] } });
+  const wpts = ch.weightKg; const W = 300, Hh = 110; const mn = 77.5, mx = 82; const px = (d: number) => 10 + ((d - 1) / 17) * (W - 20); const py = (k: number) => 10 + ((mx - k) / (mx - mn)) * (Hh - 20);
   const path = wpts.map((p, i) => `${i ? 'L' : 'M'}${px(p.day).toFixed(1)},${py(p.kg).toFixed(1)}`).join(' ');
-  const [cmp, setCmp] = useState(50);
+  const mandatory = chalRules.filter(r => r.mandatory); const custom = chalRules.filter(r => !r.mandatory);
+  const upload = async (w: number, file: File) => { const url = await fileToDataUrl(file); set({ weeklyPhotos: weeklyPhotos.map(p => (p.week === w ? { ...p, url, uploaded: true } : p)) }); toast(`Week ${w} photo saved privately`); };
+  const day = chalLog.find(l => l.date === dayOpen);
   return (
-    <Page title="Forever Challenge" eyebrow="My space · Day 17 of 75" testId="challenge-page" right={<button className="btn sm gray press" data-testid="challenge-setup" onClick={() => setSetup(true)}><Settings2 size={14} />Setup</button>}>
-      <div className="hstack wrap" style={{ marginBottom: 16 }}><Chip tone="sage">{chalMode === 'Hard' ? 'Hard · miss a rule and restart' : `Steady · ${ch.graceLeft} grace days left`}</Chip><span className="sub">Ends {M.fmtDate(ch.endDate)} · {chalLength} days · a week before the first function</span><VisChip v="summary" /></div>
+    <Page title="Forever Challenge" eyebrow={`My space · Day ${ch.day} of ${ch.length}`} testId="challenge-page">
+      <div style={{ marginBottom: 16 }} className="stack">
+        <Segmented full value={chalMode} onChange={v => set({ chalMode: v })} testId="chal-mode" options={(['Flexible', 'Steady', 'Hard'] as const).map(m => ({ value: m, label: m }))} />
+        <div className="hstack wrap"><Chip tone="sage">{chalMode}</Chip><span className="sub" data-testid="mode-help">{ch.modeHelp[chalMode]}{chalMode === 'Steady' ? ` ${ch.graceLeft} grace days left.` : ''}</span></div>
+        <div className="tiny">{M.fmtDate(ch.startDate)} to {M.fmtDate(ch.endDate)} · {ch.length} days · streak {ch.streak} · best {ch.best} · restarts {ch.restarts}</div>
+      </div>
       <div className="desk-two">
         <div style={{ gridColumn: 'span 7' }} className="stack">
           <motion.section className="card hstack" animate={complete ? { scale: [1, 1.025, 1] } : {}} transition={{ duration: 0.5 }} style={{ gap: 20 }} data-testid="daily-ring">
-            <Rings size={150} label={`${checks} of ${total} rules done`} rings={[{ pct: pctOf(checks, total), color: '#B5584A', stroke: 15 }, { pct: pctOf(waterMl, ch.waterTargetMl), color: '#3D8FD1', stroke: 15 }, { pct: pctOf(ch.day, chalLength), color: '#C9A15B', stroke: 15 }]}>
+            <Rings size={150} label={`${checks} of ${total} rules done`} rings={[{ pct: pctOf(checks, total), color: '#B08D57', stroke: 15 }, { pct: pctOf(waterMl, ch.waterTargetMl), color: '#3D8FD1', stroke: 15 }, { pct: pctOf(ch.day, ch.length), color: '#7A8B6F', stroke: 15 }]}>
               <div><div className="num" style={{ fontSize: 30 }} data-testid="rules-count">{checks}/{total}</div><div className="tiny">today</div></div>
             </Rings>
             <div className="stack" style={{ gap: 8 }}>
-              <div><div className="tiny" style={{ color: '#B5584A', fontWeight: 700 }}>RULES</div><div style={{ fontWeight: 700, fontSize: 20 }}>{checks} of {total}</div></div>
-              <div><div className="tiny" style={{ color: '#3D8FD1', fontWeight: 700 }}>WATER</div><div style={{ fontWeight: 700, fontSize: 20 }}>{(waterMl / 1000).toFixed(2)} of {ch.waterTargetMl / 1000} L</div></div>
-              <div><div className="tiny" style={{ color: '#C9A15B', fontWeight: 700 }}>DAY</div><div style={{ fontWeight: 700, fontSize: 20 }}>{ch.day} of {chalLength}</div></div>
+              <div><div className="tiny" style={{ color: '#B08D57', fontWeight: 700 }}>RULES</div><div style={{ fontWeight: 700, fontSize: 20 }}>{checks} of {total}</div></div>
+              <div><div className="tiny" style={{ color: '#3D8FD1', fontWeight: 700 }}>WATER</div><div style={{ fontWeight: 700, fontSize: 20 }} data-testid="water-label">{(waterMl / 1000).toFixed(2)} of {ch.waterTargetMl / 1000} L</div></div>
+              <div><div className="tiny" style={{ color: '#7A8B6F', fontWeight: 700 }}>DAY</div><div style={{ fontWeight: 700, fontSize: 20 }}>{ch.day} of {ch.length}</div></div>
             </div>
           </motion.section>
           {complete && <div className="card" style={{ background: 'var(--sage-t)', fontWeight: 600 }} data-testid="day-complete">Day complete. Streak is now {ch.streak + 1}.</div>}
-          <div><GroupTitle>Today's rules</GroupTitle>
-            <Group testId="rules">{ch.rules.map(r => { const [icon, col] = ICON[r.id]; const on = r.kind === 'water' ? water : !!chalToday[r.id]; return (
-              <Row key={r.id} testId={'rule-' + r.id}>
+
+          <div><GroupTitle right={<span className="tiny hstack" style={{ gap: 4 }}><Lock size={11} />Fixed for everyone</span>}>Mandatory rules</GroupTitle>
+            <Group testId="mandatory-rules">{mandatory.map(r => { const [icon, col] = MAND[r.id] ?? [<Dumbbell size={17} key="x" />, '#7A8B6F']; const water = r.kind === 'water'; const on = water ? waterMl >= ch.waterTargetMl : !!today.done[r.id]; return (
+              <Row key={r.id} testId={'rule-' + r.id} style={{ opacity: .98 }}>
                 <span className="rule-tile" style={{ background: col }}>{icon}</span>
-                <div className="grow"><div className="t" style={{ textDecoration: on ? 'line-through' : 'none', color: on ? 'var(--ink3)' : undefined }}>{r.label}</div><div className="s">{r.kind === 'water' ? `${waterMl} / ${ch.waterTargetMl} ml` : r.detail || ' '}</div></div>
-                {r.kind === 'water' ? <div className="hstack" style={{ gap: 6 }}><button className="iconbtn press" aria-label="Less water" onClick={() => set({ waterMl: Math.max(0, waterMl - 250) })}><Minus size={15} /></button><button className="iconbtn press" data-testid="water-plus" aria-label="Add 250 ml" onClick={() => set({ waterMl: waterMl + 250 })} style={{ background: C.water, color: '#fff' }}><Plus size={15} /></button></div>
-                  : r.kind === 'photo' ? <button className="btn sm tint press" onClick={() => { toggle(r.id); toast('Photo saved privately'); }}><Camera size={14} />{on ? 'Retake' : 'Photo'}</button> : null}
-                {r.kind !== 'water' && <Check on={on} onChange={() => toggle(r.id)} color={col} />}
-                {r.kind === 'water' && <Check on={on} onChange={() => set({ waterMl: water ? 0 : ch.waterTargetMl })} color={col} />}
+                <div className="grow"><div className="t hstack" style={{ gap: 6, textDecoration: on ? 'line-through' : 'none', color: on ? 'var(--ink3)' : undefined }}>{water ? 'Water 2.5 L' : r.label}<span data-testid={'lock-' + r.id} aria-label="Mandatory, locked" style={{ display: 'inline-flex', color: 'var(--ink3)' }}><Lock size={12} /></span></div><div className="s">{water ? `${waterMl} / ${ch.waterTargetMl} ml` : 'Every day · mandatory'}</div></div>
+                {water && <Stepper testId="water" value={waterMl} onChange={setWater} step={250} max={6000} format={v => (v / 1000).toFixed(2) + ' L'} />}
+                {!water && <Check on={on} onChange={() => toggle(r.id)} color={col} />}
+                {water && <Check on={on} onChange={() => setWater(on ? 0 : ch.waterTargetMl)} color={col} />}
               </Row>); })}</Group></div>
+
+          <div><GroupTitle right={<button className="link press" data-testid="rule-add" onClick={() => setRuleT('new')}><Plus size={14} style={{ verticalAlign: -2 }} /> Rule</button>}>My rules</GroupTitle>
+            <Group testId="custom-rules">
+              {custom.length === 0 && <Row><span className="sub">No personal rules yet. Add one, like Workout or Read 10 pages.</span></Row>}
+              {custom.map((r, i) => { const on = !!today.done[r.id]; return (
+                <EditableRow key={r.id} testId={'rule-' + r.id} onEdit={() => setRuleT(r)} onDelete={() => { remove('chalRules', r.id); toast('Rule removed'); }}>
+                  <div className="row"><span className="rule-tile" style={{ background: PAL[i % PAL.length] }}>{(r.label[0] ?? '·').toUpperCase()}</span>
+                    <div className="grow"><div className="t" style={{ textDecoration: on ? 'line-through' : 'none', color: on ? 'var(--ink3)' : undefined }}>{r.label}</div>{r.detail && <div className="s">{r.detail}</div>}</div>
+                    <Check on={on} onChange={() => toggle(r.id)} color={PAL[i % PAL.length]} /></div>
+                </EditableRow>); })}
+            </Group>
+            <div className="tiny" style={{ margin: '6px 16px' }}>Swipe left to edit or delete. Mandatory rules cannot be changed.</div></div>
+
+          <div><GroupTitle>All {ch.length} days · tap a day</GroupTitle>
+            <div className="card" data-testid="day-dots"><div className="hstack wrap" style={{ gap: 6 }}>
+              {chalLog.map((l, i) => <button key={l.date} className={`daydot press ${l.status}`} data-testid={`day-dot-${i + 1}`} data-status={l.status} aria-label={`Day ${i + 1}, ${statusLabel[l.status]}`} onClick={() => setDayOpen(l.date)} style={l.status === 'future' ? undefined : { background: dotColor[l.status] }}>{i + 1}</button>)}
+            </div>
+              <div className="hstack wrap tiny" style={{ marginTop: 12, gap: 12 }}>{(['done', 'partial', 'grace', 'missed', 'today', 'future'] as const).map(s => <span key={s} className="hstack" style={{ gap: 4 }}><i className="dot" style={{ width: 9, height: 9, background: dotColor[s] }} />{statusLabel[s]}</span>)}</div></div></div>
         </div>
+
         <div style={{ gridColumn: 'span 5' }} className="stack">
           <section className="card" data-testid="couple">
             <h3>Together</h3>
             <div className="hstack" style={{ gap: 20, justifyContent: 'space-around' }}>
-              <div style={{ textAlign: 'center' }}><Ring size={84} pct={pctOf(checks, total)} color="var(--aarav)"><b>{checks}/{total}</b></Ring><div className="tiny">You</div></div>
-              <div style={{ textAlign: 'center' }}><Ring size={84} pct={pctOf(ch.partnerSummary.done, ch.partnerSummary.total)} color="var(--meera)" delay={0.12}><b>{ch.partnerSummary.done}/{ch.partnerSummary.total}</b></Ring><div className="tiny">Meera</div></div>
-              <div style={{ textAlign: 'center' }}><div className="num" style={{ fontSize: 34 }}>{ch.streak}</div><div className="tiny">joint streak</div></div>
+              <div style={{ textAlign: 'center' }}><Ring size={84} pct={pctOf(checks, total)} color="var(--thomas)"><b>{checks}/{total}</b></Ring><div className="tiny">You</div></div>
+              <div style={{ textAlign: 'center' }}><Ring size={84} pct={pctOf(ch.partnerSummary.done, ch.partnerSummary.total)} color="var(--helena)" delay={0.12}><b>{ch.partnerSummary.done}/{ch.partnerSummary.total}</b></Ring><div className="tiny">Helena</div></div>
+              <div style={{ textAlign: 'center' }}><div className="num" style={{ fontSize: 34 }}>{ch.streak}</div><div className="tiny">day streak</div></div>
             </div>
-            <div className="hstack" style={{ marginTop: 12 }}><span className="tiny grow">You see Meera's status only: no rules, photos or weight.</span><button className="btn sm press" data-testid="nudge" disabled={nudged} onClick={() => { set({ nudged: true }); toast('Nudged Meera'); }}><Bell size={13} />{nudged ? 'Nudged' : 'Nudge Meera'}</button></div>
+            <div className="hstack" style={{ marginTop: 12 }}><span className="tiny grow hstack" style={{ gap: 4 }}><Lock size={11} />Helena shares status only, never her rules or notes.</span>
+              <button className="btn sm tint press" data-testid="nudge" disabled={nudged} onClick={() => { set({ nudged: true }); toast('Nudge sent to Helena'); }}><Bell size={13} />{nudged ? 'Nudged' : 'Nudge'}</button></div>
           </section>
-          <section className="card" data-testid="dots"><h3>75 days · best streak {ch.best} · restarts {ch.restarts}</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(15,1fr)', gap: 5 }}>{ch.history.map((h, i) => <motion.i key={i} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', duration: 0.4, bounce: 0.3, delay: i * 0.008 }} title={`Day ${i + 1}: ${h}`} style={{ aspectRatio: '1', borderRadius: '50%', background: dotColor[h], display: 'block', outline: h === 'today' ? '2px solid var(--rose)' : 'none', outlineOffset: 2 }} />)}</div>
-            <div className="hstack tiny" style={{ marginTop: 10, gap: 12 }}><span><i className="dot" style={{ background: 'var(--sage)' }} /> done</span><span><i className="dot" style={{ background: 'var(--gold)' }} /> grace</span><span><i className="dot" style={{ background: 'var(--fill)' }} /> ahead</span></div></section>
-          <section className="card"><h3><span className="grow">Weight</span><Lock size={12} /> <span className="tiny">Private</span></h3>
-            <svg viewBox={`0 0 ${W} ${Hh}`} width="100%" role="img" aria-label="Weight from 81.4 to 78.6 kilograms"><MPath d={path} fill="none" stroke="var(--aarav)" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ type: 'spring', duration: 1.2, bounce: 0 }} />{wpts.map(p => <circle key={p.day} cx={px(p.day)} cy={py(p.kg)} r={3.5} fill="var(--surface)" stroke="var(--aarav)" strokeWidth={2} />)}</svg>
-            <div className="hstack"><span className="num" style={{ fontSize: 24 }}>78.6 kg</span><span className="tiny" style={{ color: 'var(--sage)', fontWeight: 600 }}>−2.8 kg since day 1</span></div></section>
-          <section className="card"><h3><span className="grow">Progress photos</span><Lock size={12} /></h3>
-            <div style={{ position: 'relative', height: 150, borderRadius: 14, overflow: 'hidden', background: '#D9CFC2' }}><div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg,#B9AA95,#8E7E69)', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 600 }}>Today</div><div style={{ position: 'absolute', inset: 0, clipPath: `inset(0 ${100 - cmp}% 0 0)`, background: 'linear-gradient(135deg,#E4DACB,#C7B8A2)', display: 'grid', placeItems: 'center', color: '#5a4d3c', fontWeight: 600 }}>Day 1</div></div>
-            <input type="range" min={0} max={100} value={cmp} onChange={e => setCmp(Number(e.target.value))} aria-label="Compare Day 1 and today" style={{ width: '100%', marginTop: 8, accentColor: 'var(--rose)' }} /></section>
-          <div className="tiny" style={{ padding: '0 8px' }}>{challengeTips.map(t => <div key={t}>· {t}</div>)}</div>
+
+          <section className="card" data-testid="weekly-photos">
+            <h3><span className="grow">Weekly progress photo</span><VisChip v="private" /></h3>
+            <div className="sub" style={{ marginBottom: 10 }}>One photo a week, same light, same spot. Only you can see these.</div>
+            <ImagePicker testId="week-photo-input" value={weeklyPhotos.find(p => p.week === week)?.url} height={170} label={`Upload week ${week} photo`} onPick={f => upload(week, f)} onClear={() => set({ weeklyPhotos: weeklyPhotos.map(p => (p.week === week ? { ...p, url: undefined, uploaded: false } : p)) })} />
+            <div className="hstack wrap" style={{ marginTop: 12, gap: 8 }}>
+              {weeklyPhotos.map(p => (
+                <label key={p.week} className="photo-thumb press" data-testid={`week-tile-${p.week}`} data-uploaded={p.uploaded ? '1' : '0'} style={{ width: 54, height: 66, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700, color: p.url ? '#fff' : 'var(--ink3)', cursor: p.week <= week ? 'pointer' : 'default', opacity: p.week > week ? .45 : 1, outline: p.week === week ? '2px solid var(--kasavu)' : undefined, backgroundImage: p.url ? `url(${p.url})` : undefined, position: 'relative' }}>
+                  {p.url ? '' : <span style={{ textAlign: 'center' }}>W{p.week}<br /><Camera size={11} /></span>}
+                  {p.week <= week && <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) upload(p.week, f); e.target.value = ''; }} />}
+                </label>))}
+            </div>
+            <div className="tiny" style={{ marginTop: 8 }} data-testid="photo-count">{weeklyPhotos.filter(p => p.uploaded).length} of {weeklyPhotos.length} weeks uploaded</div>
+          </section>
+
+          <section className="card"><h3>Weight (private)</h3>
+            <svg viewBox={`0 0 ${W} ${Hh}`} width="100%" role="img" aria-label="Weight trend"><path d={path} fill="none" stroke="var(--thomas)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />{wpts.map(p => <circle key={p.day} cx={px(p.day)} cy={py(p.kg)} r="3.5" fill="var(--thomas)" />)}</svg>
+            <div className="tiny">{wpts[0].kg} kg to {wpts[wpts.length - 1].kg} kg over {wpts[wpts.length - 1].day} days</div></section>
         </div>
       </div>
-      <SetupSheet open={setup} onClose={() => setSetup(false)} mode={chalMode} length={chalLength} />
+
+      <RuleSheet target={ruleT} onClose={() => setRuleT(null)} onSave={r => { upsert('chalRules', r); toast(ruleT === 'new' ? 'Rule added' : 'Rule updated'); setRuleT(null); }} onDelete={id => { remove('chalRules', id); setRuleT(null); toast('Rule removed'); }} />
+      <DaySheet day={day} open={!!day} onClose={() => setDayOpen(null)} index={day ? chalLog.indexOf(day) + 1 : 0} />
     </Page>
   );
 }
 
-function SetupSheet({ open, onClose, mode, length }: { open: boolean; onClose: () => void; mode: 'Hard' | 'Steady'; length: number }) {
-  const set = useStore(s => s.set); const [m, setM] = useState(mode); const [len, setLen] = useState(length); const [preset, setPreset] = useState('std'); const [doc, setDoc] = useState(false);
-  const p = challengePresets.find(x => x.id === preset)!;
+function RuleSheet({ target, onClose, onSave, onDelete }: { target: M.ChallengeRule | 'new' | null; onClose: () => void; onSave: (r: M.ChallengeRule) => void; onDelete: (id: string) => void }) {
+  const [f, p, isNew] = useDraft(target, blankRule);
   return (
-    <Sheet open={open} onClose={onClose} title="Challenge setup" testId="setup-sheet" right={<button className="btn sm press" disabled={!doc} data-testid="setup-save" onClick={() => { set({ chalMode: m, chalLength: len }); toast('Challenge updated'); onClose(); }}>Save</button>}>
-      <GroupTitle>Mode</GroupTitle><Segmented full value={m} onChange={setM} options={[{ value: 'Steady', label: 'Steady · 3 grace days' }, { value: 'Hard', label: 'Hard · restart on a miss' }]} />
-      <GroupTitle>Length</GroupTitle><Group><Row><span className="grow">{len} days</span><button className="iconbtn press" aria-label="Shorter" onClick={() => setLen(Math.max(30, len - 5))}><Minus size={15} /></button><button className="iconbtn press" aria-label="Longer" onClick={() => setLen(Math.min(100, len + 5))}><Plus size={15} /></button></Row></Group>
-      <GroupTitle>Rules</GroupTitle><Segmented full value={preset} onChange={setPreset} options={challengePresets.map(x => ({ value: x.id, label: x.label }))} />
-      <Group style={{ marginTop: 10 }}>{(p.rules.length ? p.rules : ['Add your own rules after saving']).map(r => <Row key={r}><span className="grow">{r}</span></Row>)}</Group>
-      <GroupTitle>Safety</GroupTitle><Group><Row><span className="grow">I've checked with my doctor that this plan is safe for me.</span><Switch label="Doctor note" on={doc} onChange={setDoc} /></Row></Group>
-      <div className="tiny" style={{ margin: '8px 16px' }}>This is a motivational tracker, not medical advice. Stop and see a doctor if something feels wrong.</div>
+    <EditSheet open={!!target} onClose={onClose} title={isNew ? 'New rule' : 'Edit rule'} testId="rule-sheet" canSave={!!f.label.trim()} onSave={() => onSave({ ...f, label: f.label.trim() })} onDelete={isNew ? undefined : () => onDelete(f.id)}>
+      <Field label="Rule"><input className="field" data-testid="rule-label" autoFocus placeholder="Read 10 pages" value={f.label} onChange={e => p({ label: e.target.value })} /></Field>
+      <Field label="Detail (optional)"><input className="field" value={f.detail} onChange={e => p({ detail: e.target.value })} /></Field>
+    </EditSheet>
+  );
+}
+
+function DaySheet({ day, open, onClose, index }: { day?: M.DayLog; open: boolean; onClose: () => void; index: number }) {
+  const { chalRules, setLog } = useStore(); const ch = M.challenge;
+  const isToday = day?.status === 'today'; const future = day?.status === 'future';
+  return (
+    <Sheet open={open} onClose={onClose} title={day ? `Day ${index} · ${M.fmtShort(day.date)}` : 'Day'} testId="day-sheet">
+      {day && (future ? (
+        <div style={{ padding: '24px 4px', textAlign: 'center' }} data-testid="day-future"><div className="num" style={{ fontSize: 22 }}>Not started</div><div className="sub" style={{ marginTop: 6 }}>This day opens on {M.fmtDate(day.date)}.</div></div>
+      ) : (
+        <div className="stack" data-testid="day-log">
+          <div className="hstack"><Chip tone={day.status === 'done' ? 'sage' : day.status === 'missed' ? 'red' : day.status === 'today' ? 'rose' : 'gold'}>{statusLabel[day.status]}</Chip>{!isToday && <span className="tiny">Past days are read-only.</span>}</div>
+          <Group>
+            {chalRules.map(r => {
+              if (r.kind === 'water') { const ok = day.waterMl >= ch.waterTargetMl; return <Row key={r.id}><Droplets size={18} color="#3D8FD1" /><div className="grow"><div className="t">Water 2.5 L</div><div className="s">{(day.waterMl / 1000).toFixed(2)} L</div></div>{isToday ? <Stepper testId="daysheet-water" value={day.waterMl} onChange={v => setLog(day.date, { waterMl: v })} step={250} max={6000} format={v => (v / 1000).toFixed(2) + ' L'} /> : <Chip tone={ok ? 'sage' : 'red'}>{ok ? 'Met' : 'Short'}</Chip>}</Row>; }
+              const on = !!day.done[r.id]; return <Row key={r.id}><div className="grow"><div className="t hstack" style={{ gap: 6 }}>{r.label}{r.mandatory && <Lock size={11} color="var(--ink3)" />}</div></div>{isToday ? <Check on={on} onChange={() => setLog(day.date, { done: { ...day.done, [r.id]: !on } })} /> : <Chip tone={on ? 'sage' : 'red'}>{on ? 'Done' : 'Missed'}</Chip>}</Row>;
+            })}
+          </Group>
+          <Field label="Note">{isToday ? <textarea className="field" data-testid="day-note" placeholder="How did today go?" value={day.note ?? ''} onChange={e => setLog(day.date, { note: e.target.value })} /> : <div className="card" style={{ padding: 12 }}>{day.note || <span className="sub">No note.</span>}</div>}</Field>
+        </div>))}
     </Sheet>
   );
 }

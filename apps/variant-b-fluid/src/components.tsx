@@ -58,3 +58,12 @@ export function RsvpPill({ r }: { r: M.RSVP }) {
   const m = { yes: ['Yes', 'sage'], no: ['No', 'red'], maybe: ['Maybe', 'gold'], pending: ['Pending', ''] }[r] as [string, 'sage' | 'red' | 'gold' | ''];
   return <span className={cx('chip', m[1])}>{m[0]}</span>;
 }
+
+/** Today's challenge progress for the viewer (rules done / total incl. water). */
+export function useChalToday() {
+  const { chalRules, chalLog } = useStore();
+  const today = chalLog.find(l => l.status === 'today') ?? chalLog[0];
+  const checks = chalRules.filter(r => r.kind === 'check');
+  const done = checks.filter(r => today?.done[r.id]).length + (today && today.waterMl >= M.challenge.waterTargetMl ? 1 : 0);
+  return { today, done, total: chalRules.length };
+}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Flower2 } from 'lucide-react';
+import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Church } from 'lucide-react';
 import { workspace, members, notifications, guests as _g, ai, member, inr } from '@mock';
 import type { MemberId } from '@mock';
 import { useStore, uid } from '../store';
@@ -16,8 +16,8 @@ function Sidebar({ my }: { my: boolean }) {
   return (
     <aside className="sidebar" aria-label="Sidebar">
       <Link to="/" className="brand" aria-label="The Forever Project">
-        <span className="brand-mark"><Flower2 size={16} /></span>
-        <span className="brand-text"><div className="brand-name">The Forever Project</div><div className="brand-tag">Aarav &amp; Meera</div></span>
+        <span className="brand-mark"><Church size={18} /></span>
+        <span className="brand-text"><div className="brand-name">The Forever Project</div><div className="brand-tag">Thomas &amp; Helena</div></span>
       </Link>
       <div className="switcher" role="tablist" aria-label="Space">
         <NavLink to="/" role="tab" aria-selected={!my} className={!my ? 'on' : ''} data-testid="space-our"><span className="lbl">Our space</span></NavLink>
@@ -37,7 +37,7 @@ function Sidebar({ my }: { my: boolean }) {
             ? <a key={n.to} href="#assistant" onClick={e => { e.preventDefault(); openAI({ aiOpen: true }); }} title={n.label}><n.icon size={17} /><span className="nav-label">{n.label}</span></a>
             : <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'on' : '')} title={n.label}><n.icon size={17} /><span className="nav-label">{n.label}</span></NavLink>)}
         </nav>
-        <div className="hstack txt" style={{ padding: '4px 8px' }}><Avatars ids={['aarav', 'meera', 'sushma', 'kabir']} /><span className="small mute txt">4 members</span></div>
+        <div className="hstack txt" style={{ padding: '4px 8px' }}><Avatars ids={['thomas', 'helena', 'amma', 'jerin']} /><span className="small mute txt">4 members</span></div>
         <button type="button" className="btn ghost sm txt" onClick={() => nav('/onboarding')} style={{ justifyContent: 'flex-start' }}>Replay onboarding</button>
       </div>
     </aside>
@@ -53,7 +53,7 @@ function Notifications() {
   useEffect(() => { if (!open) return; const f = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }; document.addEventListener('mousedown', f); return () => document.removeEventListener('mousedown', f); }, [open]);
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button type="button" className="icon-btn" aria-label="Notifications" onClick={() => setOpen(o => !o)}><Bell size={16} />{unread > 0 && <span className="dot" />}</button>
+      <button type="button" className="icon-btn" aria-label="Notifications" onClick={() => setOpen(o => !o)}><Bell size={18} />{unread > 0 && <span className="dot" />}</button>
       {open && (
         <div className="popover" style={{ right: 0, top: 'calc(100% + 6px)', width: 320 }}>
           <div className="hstack" style={{ justifyContent: 'space-between', padding: '6px 8px' }}><b>Notifications</b><button className="btn ghost sm" onClick={() => set({ notifs: notifs.map(n => ({ ...n, read: true })) })}>Mark all read</button></div>
@@ -91,7 +91,11 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
     else if (kind === 'Expense') {
       useStore.setState(s => ({ categories: s.categories.map(c => c.id === cat ? { ...c, items: [...c.items, { id: uid('i'), name: title || 'New expense', amount: Number(amount) || 0, payments: [] }] } : c) }));
     } else if (kind === 'Guest') {
-      useStore.setState(s => ({ guests: [...s.guests, { id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: 'Jaipur', tags: [], diet: 'Veg', outOfTown: false, phone: '', rsvp: { haldi: 'pending', mehendi: 'pending', sangeet: 'pending', wedding: 'pending', reception: 'pending' } }] }));
+      useStore.setState(s => ({ guests: [...s.guests, { id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: 'Alappuzha', tags: [], diet: 'Non-veg', phone: '', rsvp: { madhuram: 'pending', wedding: 'pending', reception: 'pending' }, accommodation: { needed: false }, pickup: { needed: false } }] }));
+    } else if (kind === 'Note') {
+      useStore.setState(s => ({ journal: [{ id: uid('j'), owner: 'thomas', date: '2026-12-08', text: title || 'A note' }, ...s.journal] }));
+    } else if (kind === 'Memory') {
+      useStore.setState(s => ({ memories: [...s.memories, { id: uid('mm'), date: 'Dec 2026', place: 'Alappuzha', title: title || 'A new memory', story: '', tint: '#EFE4D8' }] }));
     }
     say(`${kind} added`); setTitle(''); setAmount(''); onClose();
   };
@@ -131,7 +135,7 @@ export function AIPanel() {
   const [thread, setThread] = useState<{ p: string; a: (typeof ai)[number] | null }[]>([]);
   const [text, setText] = useState(''); const [created, setCreated] = useState<Record<number, boolean>>({}); const [draft, setDraft] = useState<Record<number, string>>({}); const [editing, setEditing] = useState<number | null>(null);
   const ask = (p: string) => {
-    const hit = ai.find(a => a.prompt === p) ?? ai.find(a => p.toLowerCase().includes('sangeet')) ?? ai[1];
+    const hit = ai.find(a => a.prompt === p) ?? ai.find(a => p.toLowerCase().includes('mass')) ?? ai[1];
     setThread(t => [...t, { p, a: null }]);
     setTimeout(() => setThread(t => t.map((m, i) => i === t.length - 1 && m.a === null ? { ...m, a: hit } : m)), 700);
     setText('');
@@ -152,7 +156,7 @@ export function AIPanel() {
                 <div className="stack s" style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
                   <div className="eyebrow">Suggested tasks</div>
                   {m.a.tasks.map(t => <div key={t.title} className="row" style={{ minHeight: 40 }}><Avatar id={t.owner} size="sm" /><span className="grow">{t.title}</span><span className="small mute">{t.due}</span></div>)}
-                  <button className="btn primary" disabled={created[i]} onClick={() => { m.a!.tasks!.forEach(t => addTask({ title: t.title, owners: [t.owner], due: t.due, functionId: 'sangeet' })); setCreated(c => ({ ...c, [i]: true })); say('3 tasks created'); }}>{created[i] ? <><Check size={14} /> Tasks created</> : 'Create these tasks'}</button>
+                  <button className="btn primary" disabled={created[i]} onClick={() => { m.a!.tasks!.forEach(t => addTask({ title: t.title, owners: [t.owner], due: t.due, functionId: 'wedding' })); setCreated(c => ({ ...c, [i]: true })); say('3 tasks created'); }}>{created[i] ? <><Check size={14} /> Tasks created</> : 'Create these tasks'}</button>
                 </div>
               )}
               {m.a.draft && (
@@ -204,10 +208,10 @@ export default function Layout() {
           <span className="spacer" />
           <span className="small mute hide-m" title="Wedding countdown">{daysToWedding()} days to go</span>
           <QuickAdd />
-          <button type="button" className="icon-btn hide-m" aria-label="Open AI assistant" onClick={() => setS({ aiOpen: true })}><Wand2 size={16} /></button>
-          <button type="button" className="icon-btn" aria-label="Toggle theme" onClick={() => setS({ theme: theme === 'dark' ? 'light' : 'dark' })}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
+          <button type="button" className="icon-btn hide-m" aria-label="Open AI assistant" onClick={() => setS({ aiOpen: true })}><Wand2 size={18} /></button>
+          <button type="button" className="icon-btn" aria-label="Toggle theme" onClick={() => setS({ theme: theme === 'dark' ? 'light' : 'dark' })}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
           <Notifications />
-          <span className="hide-m"><Avatars ids={['aarav', 'meera']} /></span>
+          <span className="hide-m"><Avatars ids={['thomas', 'helena']} /></span>
         </header>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={loc.pathname} initial={{ opacity: 0, x: reduce ? 0 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduce ? 0 : -14 }} transition={{ duration: reduce ? 0 : 0.2, ease: EASE }}>

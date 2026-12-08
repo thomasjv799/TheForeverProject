@@ -8,13 +8,13 @@ A private shared workspace for an engaged couple in India to plan their wedding 
 
 ## Run the wireframes
 
-Three clickable front-end wireframes, one per UI variant, all on the same mock data (`shared/mock/`, shaped like [`docs/API.md`](docs/API.md)). No backend yet.
+Three clickable front-end wireframes for Thomas & Helena's Kerala Christian wedding (Holy Matrimony at St. Francis Assisi Church, Poonthoppu, 30 Jan 2027), one per UI variant, all on the same mock data (`shared/mock/`, shaped like [`docs/API.md`](docs/API.md)). No backend yet.
 
 | App | Feel | Run |
 |---|---|---|
-| `apps/variant-a-editorial` | Editorial magazine: Playfair + Inter, page-turn transitions, calendar-first home, Sheets-style budget, printable Sangeet programme | `cd apps/variant-a-editorial && npm install && npm run dev` |
+| `apps/variant-a-editorial` | Editorial magazine: Playfair + Inter, page-turn transitions, calendar-first home, Sheets-style budget, printable Wedding Mass programme | `cd apps/variant-a-editorial && npm install && npm run dev` |
 | `apps/variant-b-fluid` | Apple-style: springs, draggable sheets with momentum, swipe actions, long-press menus, split view, translucent materials | `cd apps/variant-b-fluid && npm install && npm run dev` |
-| `apps/variant-c-studio` | Power-user studio: ⌘K palette, keyboard shortcuts, presence, toasts with Undo, 3 dashboard layouts, drag and drop, 3D rings and 3D Sangeet seating (React Three Fiber) | `cd apps/variant-c-studio && npm install && npm run dev` |
+| `apps/variant-c-studio` | Power-user studio: ⌘K palette, keyboard shortcuts, presence, toasts with Undo, 3 dashboard layouts, drag and drop, 3D rings and 3D reception-hall seating at Assisi Auditorium (React Three Fiber) | `cd apps/variant-c-studio && npm install && npm run dev` |
 
 Each app covers all 20 screens in the spec on desktop and mobile, in light and dark, and has a Playwright smoke test (`python3 tests/smoke.py` after `npm run build`) that visits every route at 1440×900 and 390×844 and exercises the key interactions. Edits are kept in the browser (localStorage). Each app's README lists its routes and unique features.
 

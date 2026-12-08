@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'motion/react';
 import { create } from 'zustand';
-import { Check as CheckIcon, Lock, Eye, X } from 'lucide-react';
+import { Check as CheckIcon, Lock, Eye, X, Pencil as PencilIcon, Trash2 as TrashIcon } from 'lucide-react';
 import { member } from '@mock';
 import { project, rubber, springTo, VelocityTracker, reduced, clamp } from './physics';
 
@@ -23,15 +23,17 @@ export function Avatar({ id, size = 28 }: { id: string; size?: number }) {
 export const Avatars = ({ ids, size = 24 }: { ids: string[]; size?: number }) => <span className="avatars">{ids.map(i => <Avatar key={i} id={i} size={size} />)}</span>;
 
 /* ---------- Sliding segmented control (shared layoutId thumb) ---------- */
+/** Inside a sheet the Segmented thumb is a plain element: shared-layout thumbs can stall the sheet's exit animation. */
+const InSheet = createContext(false);
 export function Segmented<T extends string>({ value, onChange, options, full, testId }: { value: T; onChange: (v: T) => void; options: (T | { value: T; label: ReactNode })[]; full?: boolean; testId?: string }) {
-  const id = useId();
+  const id = useId(); const inSheet = useContext(InSheet);
   return (
     <div className={cx('seg', full && 'full')} role="tablist" data-testid={testId}>
       {options.map(o => {
         const v = typeof o === 'string' ? o : o.value; const label = typeof o === 'string' ? o : o.label; const on = v === value;
         return (
           <button key={v} role="tab" aria-selected={on} className={on ? 'on' : ''} onPointerDown={e => { if (e.pointerType === 'mouse' && e.button !== 0) return; if (!on) onChange(v); }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') onChange(v); }}>
-            {on && <motion.span layoutId={id} className="thumb" transition={{ type: 'spring', duration: 0.38, bounce: 0.14 }} />}
+            {on && (inSheet ? <span className="thumb" /> : <motion.span layoutId={id} className="thumb" transition={{ type: 'spring', duration: 0.38, bounce: 0.14 }} />)}
             {label}
           </button>
         );
@@ -114,7 +116,7 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boo
   );
 }
 export function VisChip({ v }: { v: 'private' | 'summary' | 'shared' }) {
-  const [icon, label, cls] = v === 'private' ? [<Lock size={11} key="i" />, 'Private', ''] : v === 'summary' ? [<Eye size={11} key="i" />, 'Summary', 'gold'] : [<span key="i" style={{ display: 'inline-flex' }}><i className="dot" style={{ width: 8, height: 8, background: 'var(--aarav)' }} /><i className="dot" style={{ width: 8, height: 8, background: 'var(--meera)', marginLeft: -3 }} /></span>, 'Shared', 'sage'];
+  const [icon, label, cls] = v === 'private' ? [<Lock size={11} key="i" />, 'Private', ''] : v === 'summary' ? [<Eye size={11} key="i" />, 'Summary', 'gold'] : [<span key="i" style={{ display: 'inline-flex' }}><i className="dot" style={{ width: 8, height: 8, background: 'var(--thomas)' }} /><i className="dot" style={{ width: 8, height: 8, background: 'var(--helena)', marginLeft: -3 }} /></span>, 'Shared', 'sage'];
   return <span className={cx('chip', cls)}>{icon}{label}</span>;
 }
 
@@ -150,7 +152,7 @@ function SheetInner({ onClose, title, children, left, right, size = 'md', testId
   const kind = mobile ? '' : size === 'side' ? 'side' : 'dsk';
   const enter = mobile ? { initial: { y: '100%' }, animate: { y: 0, scale: covered ? 0.94 : 1, borderRadius: covered ? 22 : 0 }, exit: { y: '100%' } } : size === 'side' ? { initial: { x: '100%' }, animate: { x: 0, scale: covered ? 0.97 : 1 }, exit: { x: '100%' } } : { initial: { opacity: 0, scale: 0.95, y: 10 }, animate: { opacity: 1, scale: covered ? 0.96 : 1, y: 0 }, exit: { opacity: 0, scale: 0.97 } };
   return (
-    <>
+    <InSheet.Provider value={true}>
       <motion.div className="scrim" data-testid="scrim" initial={{ opacity: 0 }} animate={{ opacity: covered ? 0.4 : 1 }} exit={{ opacity: 0 }} onClick={() => (mobile ? dismiss() : onClose())} style={{ zIndex: 100 + idx * 2 }} />
       <div className={cx('sheetwrap', kind)} style={{ zIndex: 101 + idx * 2 }}>
         <motion.div className="enter" {...enter} transition={{ type: 'spring', duration: 0.45, bounce: 0 }} style={{ transformOrigin: '50% 0' }}>
@@ -167,12 +169,17 @@ function SheetInner({ onClose, title, children, left, right, size = 'md', testId
           </motion.section>
         </motion.div>
       </div>
-    </>
+    </InSheet.Provider>
   );
 }
 
 /* ---------- Popover (translucent, spring from its anchor corner) ---------- */
 export function Popover({ open, onClose, children, align = 'right', style, testId }: { open: boolean; onClose: () => void; children: ReactNode; align?: 'left' | 'right'; style?: CSSProperties; testId?: string }) {
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, [open, onClose]);
   return (
     <AnimatePresence>
       {open && (
@@ -316,3 +323,70 @@ export function CountUp({ to, format = (n: number) => String(Math.round(n)) }: {
   return <>{format(v)}</>;
 }
 export const useMemoList = useMemo;
+
+/* ---------- Round 2 helpers ---------- */
+export function useNow(ms = 1000) {
+  const [n, setN] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setN(Date.now()), ms); return () => clearInterval(t); }, [ms]);
+  return n;
+}
+
+/** Form sheet: Cancel / Save in the bar, optional destructive Delete at the foot. */
+export function EditSheet({ open, onClose, title, onSave, canSave = true, onDelete, children, testId, size, saveLabel = 'Save', deleteLabel = 'Delete' }: { open: boolean; onClose: () => void; title: string; onSave: () => void; canSave?: boolean; onDelete?: () => void; children: ReactNode; testId?: string; size?: 'md' | 'wide' | 'side'; saveLabel?: string; deleteLabel?: string }) {
+  return (
+    <Sheet open={open} onClose={onClose} title={title} testId={testId ?? 'form-sheet'} size={size} left={<button className="link press" onClick={onClose}>Cancel</button>}
+      right={<button className="btn sm press" data-testid="sheet-save" disabled={!canSave} onClick={onSave}>{saveLabel}</button>}>
+      {children}
+      {onDelete && <button className="btn red lg press" data-testid="sheet-delete" style={{ marginTop: 14 }} onClick={onDelete}>{deleteLabel}</button>}
+    </Sheet>
+  );
+}
+
+/** Real file input with preview. onPick receives the already-downscaled data URL. */
+export function ImagePicker({ value, onPick, onClear, label = 'Add photo', testId, accept = 'image/*', height = 120 }: { value?: string; onPick: (file: File) => void; onClear?: () => void; label?: string; testId?: string; accept?: string; height?: number }) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div>
+      <input ref={ref} type="file" accept={accept} data-testid={testId} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) onPick(f); e.target.value = ''; }} />
+      {value ? (
+        <div style={{ position: 'relative' }}>
+          <div className="photo-thumb" data-testid={testId ? testId + '-preview' : undefined} style={{ height, borderRadius: 14, backgroundImage: `url(${value})` }} />
+          <div className="hstack" style={{ position: 'absolute', right: 8, bottom: 8, gap: 6 }}>
+            <button type="button" className="btn sm gray press glass" onClick={() => ref.current?.click()}>Replace</button>
+            {onClear && <button type="button" className="btn sm red press" style={{ background: 'rgba(255,255,255,.85)' }} onClick={onClear}>Remove</button>}
+          </div>
+        </div>
+      ) : <button type="button" className="btn gray press" style={{ width: '100%', height: 44, borderRadius: 12 }} onClick={() => ref.current?.click()}>{label}</button>}
+    </div>
+  );
+}
+
+export function Stepper({ value, onChange, step = 250, min = 0, max = 100000, format, testId }: { value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; format?: (v: number) => string; testId?: string }) {
+  return (
+    <div className="stepper" data-testid={testId}>
+      <button type="button" aria-label="Decrease" data-testid={testId ? testId + '-minus' : undefined} onClick={() => onChange(Math.max(min, value - step))}>−</button>
+      <b>{format ? format(value) : value}</b>
+      <button type="button" aria-label="Increase" data-testid={testId ? testId + '-plus' : undefined} onClick={() => onChange(Math.min(max, value + step))}>+</button>
+    </div>
+  );
+}
+
+/** Row with swipe-left actions Edit + Delete and tap to edit (the standard pattern for every list). */
+export function EditableRow({ children, onEdit, onDelete, testId, leading, extraTrailing }: { children: ReactNode; onEdit: () => void; onDelete: () => void; testId?: string; leading?: SwipeAct[]; extraTrailing?: SwipeAct[] }) {
+  return (
+    <SwipeRow testId={testId} onTap={onEdit} leading={leading}
+      trailing={[...(extraTrailing ?? []), { label: 'Edit', icon: <PencilIcon size={20} />, color: '#8E6E34', run: onEdit }, { label: 'Delete', icon: <TrashIcon size={20} />, color: 'var(--red)', run: onDelete }]}>
+      {children}
+    </SwipeRow>
+  );
+}
+
+/** Draft state for a form sheet: reset from the target (item or 'new') whenever it changes. */
+export function useDraft<T extends { id: string }>(target: T | 'new' | null, blank: () => T) {
+  const [f, setF] = useState<T>(() => blank());
+  useEffect(() => { if (target === 'new') setF(blank()); else if (target) setF(structuredClone(target)); }, [target]); // eslint-disable-line
+  return [f, (p: Partial<T>) => setF(x => ({ ...x, ...p })), target === 'new'] as const;
+}
+export const ChoiceChips = <T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) => (
+  <div className="hstack wrap" style={{ gap: 6 }}>{options.map(o => <button key={o.value} type="button" className="chip press" aria-pressed={value === o.value} onClick={() => onChange(o.value)} style={{ padding: '7px 13px', fontSize: 13.5, ...(value === o.value ? { background: 'var(--rose)', color: '#fff' } : null) }}>{o.label}</button>)}</div>
+);

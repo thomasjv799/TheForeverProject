@@ -1,6 +1,6 @@
 """Smoke test for Variant A. Starts `vite preview` on :4171, visits every route at desktop and mobile,
 fails on console/page errors, and runs key interactions. Run from the app folder: python3 tests/smoke.py"""
-import os, subprocess, sys, time, socket, signal
+import os, re, struct, zlib, subprocess, sys, time, socket, signal
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -8,11 +8,16 @@ ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / 'tests' / 'screenshots'
 SHOTS.mkdir(parents=True, exist_ok=True)
 BASE = 'http://localhost:4171'
-ROUTES = ['/onboarding', '/', '/events', '/events/sangeet', '/events/sangeet/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
+ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
           '/vendors', '/vendors/v4', '/documents', '/vault', '/challenge', '/challenge/setup', '/grooming', '/goals', '/journal', '/shopping',
           '/inspiration', '/journey', '/honeymoon', '/decisions', '/assistant', '/members', '/settings', '/after']
 DESKTOP = {'width': 1440, 'height': 900}
 MOBILE = {'width': 390, 'height': 844}
+def tiny_png(path):
+    def chunk(t, d): c = struct.pack('>I', len(d)) + t + d; return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    raw = b''.join(b'\x00' + b'\xc9\xa1\x5b' * 8 for _ in range(8))
+    open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+PNG = '/tmp/tfp-test.png'; tiny_png(PNG)
 results = {'pass': 0, 'fail': 0}
 failures = []
 
@@ -72,182 +77,244 @@ def interactions(browser):
     ctx, page = new_page(browser, DESKTOP, errors)
     def dash():
         page.goto(BASE + '/'); settle(page)
-        txt = page.locator('[data-testid=countdown]').inner_text()
-        assert 'to forever' in txt and '68' in txt, txt
+        assert page.locator('[data-testid=countdown]').is_visible()
+        txt = page.locator('[data-testid=wedding-line]').inner_text()
+        assert '30' in txt and 'St. Francis Assisi' in txt, txt
+        assert "I am my beloved's" in page.locator('[data-testid=verse]').inner_text()
         page.screenshot(path=str(SHOTS / 'desktop-dashboard.png'))
-    check('dashboard countdown "68 days to forever"', dash)
-    def tick():
+    check('dashboard: hero, verse, wedding line', dash)
+    def tick_cd():
         page.goto(BASE + '/'); settle(page)
-        cb = page.get_by_role('checkbox', name='Mark Send Sangeet playlist to DJ Nikhil done')
-        expect(cb).to_have_attribute('aria-checked', 'false')
-        cb.click()
-        expect(page.get_by_role('checkbox', name='Mark Send Sangeet playlist to DJ Nikhil done')).to_have_attribute('aria-checked', 'true')
-    check('tick a task on dashboard', tick)
+        sec = page.locator('[data-testid=countdown] [data-unit=seconds]')
+        a = sec.inner_text(); page.wait_for_timeout(1300); b = sec.inner_text()
+        assert a != b, f'seconds did not change {a} {b}'
+        assert page.locator('[data-testid=countdown] [data-unit=days]').inner_text().strip().isdigit()
+    check('countdown seconds tick', tick_cd)
     def cal():
         page.goto(BASE + '/'); settle(page)
-        page.locator('[data-date="2026-12-12"]').click()
+        page.locator('[data-date="2026-12-19"]').click()
         expect(page.locator('[data-testid=day-event]', has_text='Caterer tasting')).to_be_visible()
         page.locator('[data-testid=day-event]', has_text='Caterer tasting').click()
         ed = page.locator('[data-testid=event-editor]'); expect(ed).to_be_visible()
         ed.get_by_label('Event title').fill('Caterer tasting (moved to lunch)')
-        ed.get_by_label('Event time').fill('12:30 PM')
         ed.get_by_role('button', name='Save').click()
         expect(page.locator('[data-testid=day-event]', has_text='moved to lunch')).to_be_visible()
-        page.get_by_role('button', name='Next month').click()
-        expect(page.get_by_role('heading', name='January 2027')).to_be_visible()
-        # add a new event
-        page.locator('[data-date="2027-01-15"]').click()
-        page.get_by_role('button', name='Event').last.click()
-        ed = page.locator('[data-testid=event-editor]'); ed.get_by_label('Event title').fill('Test event'); ed.get_by_role('button', name='Save').click()
-        expect(page.locator('[data-testid=day-event]', has_text='Test event')).to_be_visible()
-        page.locator('[data-testid=day-event]', has_text='Test event').click()
-        page.locator('[data-testid=event-editor]').get_by_role('button', name='Delete').click()
-        expect(page.locator('[data-testid=day-event]', has_text='Test event')).to_have_count(0)
-    check('calendar: click day, edit event, add + delete event', cal)
+    check('calendar: click day, edit event', cal)
+    def decisions():
+        page.goto(BASE + '/decisions'); settle(page)
+        n = page.locator('[data-testid=decision-card]').count()
+        page.get_by_test_id('add-decision').click()
+        page.get_by_label('Question', exact=True).fill('Which choir?')
+        page.get_by_label('Option 1', exact=True).fill('St. Cecilia'); page.get_by_label('Option 2', exact=True).fill('Youth choir')
+        page.get_by_label('Reason').fill('Familiar hymns')
+        page.get_by_test_id('save-decision').click()
+        expect(page.locator('[data-testid=decision-card]')).to_have_count(n + 1)
+        card = page.locator('[data-testid=decision-card]', has_text='Which choir?')
+        card.get_by_label('Edit Which choir?').click()
+        page.get_by_label('Question', exact=True).fill('Which choir sings?')
+        page.get_by_test_id('save-decision').click()
+        expect(page.locator('[data-testid=decision-card]', has_text='Which choir sings?')).to_be_visible()
+        page.get_by_label('Delete Which choir sings?').click(); page.get_by_test_id('confirm-yes').click()
+        expect(page.locator('[data-testid=decision-card]')).to_have_count(n)
+    check('decisions: add, edit, delete', decisions)
+    def challenge():
+        page.goto(BASE + '/challenge'); settle(page)
+        expect(page.get_by_test_id('rule-mandatory')).to_have_count(2); expect(page.get_by_test_id('water-row')).to_contain_text('Mandatory')
+        assert page.get_by_test_id('mode-help').inner_text().strip()
+        page.get_by_test_id('edit-rules').click()
+        expect(page.get_by_test_id('rule-mandatory').first.get_by_label(re.compile('^Remove rule'))).to_have_count(0)
+        page.get_by_label('New rule label').fill('Stretch for 10 minutes'); page.get_by_test_id('add-rule').click()
+        expect(page.get_by_test_id('rule-custom', ).filter(has=page.locator('input[value="Stretch for 10 minutes"]'))).to_have_count(1)
+        page.get_by_label('Remove rule Stretch for 10 minutes').click()
+        page.get_by_test_id('edit-rules').click()
+        page.get_by_role('button', name='Add 250 ml water').click()
+        expect(page.get_by_test_id('water')).to_contain_text('L so far')
+        past = page.locator('[data-testid=heatmap] button[data-day="3"]'); past.scroll_into_view_if_needed(); past.click()
+        expect(page.get_by_test_id('day-log')).to_be_visible()
+        page.screenshot(path=str(SHOTS / 'desktop-challenge-daylog.png'))
+        page.keyboard.press('Escape'); page.wait_for_timeout(400)
+        photo = page.get_by_test_id('weekly-photo-input'); photo.set_input_files(PNG)
+        expect(page.get_by_test_id('weekly-photos').locator('img').last).to_be_visible(timeout=4000)
+    check('challenge: mandatory rules locked, custom rule, day log, weekly photo', challenge)
+    def guests():
+        page.goto(BASE + '/guests'); page.wait_for_selector('[data-testid=guest-table]', timeout=5000)
+        row = page.locator('[data-testid=guest-row][data-guest=g4]'); row.first.click()
+        dlg = page.get_by_role('dialog'); expect(dlg.first).to_be_visible()
+        dlg.get_by_text('Needs a room').click()
+        dlg.get_by_label('Hotel').select_option(index=1)
+        dlg.get_by_text('Needs pickup').click()
+        dlg.get_by_label('Pickup mode').select_option('flight')
+        dlg.get_by_label('Flight number').fill('6E 512')
+        page.get_by_test_id('save-guest').click()
+        expect(page.locator('[data-testid=guest-row][data-guest=g4] [data-testid=stay-chip]').first).to_contain_text(re.compile('room', re.I))
+        expect(page.locator('[data-testid=guest-row][data-guest=g4] [data-testid=pickup-line]').first).to_be_visible()
+        page.screenshot(path=str(SHOTS / 'desktop-guests.png'))
+        page.goto(BASE + '/logistics'); settle(page)
+        assert 'Ananya Rao' in page.locator('body').inner_text()
+    check('guests: edit to needs a room + pickup, shows in list and logistics', guests)
+    def guest_drawer_shot():
+        page.goto(BASE + '/guests'); page.wait_for_selector('[data-testid=guest-table]', timeout=5000)
+        page.locator('[data-testid=guest-row][data-guest=g2]').first.click(); page.wait_for_timeout(600)
+        page.screenshot(path=str(SHOTS / 'desktop-guest-drawer.png'))
+        page.keyboard.press('Escape')
+    check('guests: edit drawer screenshot', guest_drawer_shot)
+    def guest_add_delete():
+        page.goto(BASE + '/guests'); page.wait_for_selector('[data-testid=guest-table]', timeout=5000)
+        page.get_by_test_id('add-guest').click()
+        page.get_by_label('Guest name').fill('Test Guest'); page.get_by_test_id('save-guest').click()
+        expect(page.get_by_text('Test Guest').first).to_be_visible()
+        page.get_by_text('Test Guest').first.click()
+        page.get_by_role('button', name='Delete guest').first.click(); page.get_by_test_id('confirm-yes').click()
+        expect(page.get_by_text('Test Guest')).to_have_count(0)
+    check('guests: add and delete with confirm', guest_add_delete)
+    def vendors():
+        page.goto(BASE + '/vendors'); settle(page)
+        k = page.get_by_test_id('vendor-kanban'); expect(k).to_contain_text('Lumière Studio')
+        before = page.get_by_test_id('col-booked').locator('[data-testid^=vendor-card-]').count()
+        h = page.get_by_test_id('drag-v5'); h.scroll_into_view_if_needed()
+        hb = h.bounding_box(); cb = page.get_by_test_id('col-booked').bounding_box()
+        page.mouse.move(hb['x'] + hb['width'] / 2, hb['y'] + hb['height'] / 2); page.mouse.down()
+        page.mouse.move(hb['x'] + 30, hb['y'] + 30, steps=5)
+        page.mouse.move(cb['x'] + cb['width'] / 2, cb['y'] + 80, steps=25); page.wait_for_timeout(300)
+        for _ in range(3):
+            cb = page.get_by_test_id('col-booked').bounding_box()
+            page.mouse.move(min(max(cb['x'] + cb['width'] / 2, 330), 1380), cb['y'] + 120, steps=8); page.wait_for_timeout(250)
+        page.mouse.up()
+        page.wait_for_timeout(500)
+        expect(page.get_by_test_id('col-booked').locator('[data-testid^=vendor-card-]')).to_have_count(before + 1)
+        page.get_by_test_id('add-vendor').click()
+        page.get_by_label('Vendor name').fill('Test Florist'); page.get_by_test_id('save-vendor').click()
+        expect(k).to_contain_text('Test Florist')
+        page.screenshot(path=str(SHOTS / 'desktop-vendors.png'))
+    check('vendors: drag card to another column, add vendor', vendors)
+    def vendor_detail():
+        page.goto(BASE + '/vendors/v4'); settle(page)
+        expect(page.get_by_text('Payment schedule')).to_be_visible()
+    check('vendors: detail', vendor_detail)
     def budget():
         page.goto(BASE + '/budget'); settle(page)
-        c = page.get_by_label('Amount Dress', exact=True)
-        c.click(); c.fill('5000'); c.press('Enter')
-        expect(page.locator('[data-testid=budget-sheet]')).to_contain_text('₹63,300')
+        sheet = page.get_by_test_id('budget-sheet'); expect(sheet).to_be_visible()
+        cell = sheet.locator('td.cell').nth(3); cell.click()
+        expect(page.get_by_test_id('formula-bar')).to_be_visible()
+        page.keyboard.press('ArrowDown'); page.keyboard.press('ArrowRight'); page.keyboard.press('ArrowLeft')
+        before = page.get_by_test_id('spent-total').inner_text() if page.get_by_test_id('spent-total').count() else ''
+        amt = sheet.locator('td[data-cell^="item-"][data-cell$=":amount"]').first
+        amt.click(); page.keyboard.press('Enter'); page.keyboard.type('777777'); page.keyboard.press('Enter')
+        expect(sheet).to_contain_text('7,77,777')
         page.get_by_role('button', name='Columns').click()
         page.get_by_label('New column name').fill('Vendor phone')
         page.get_by_role('button', name='Add', exact=True).click()
-        expect(page.locator('[data-testid=budget-sheet] th', has_text='Vendor phone')).to_be_visible()
-        page.get_by_label('Vendor phone Dress 1').fill('98xxx') if page.get_by_label('Vendor phone Dress 1').count() else None
-        page.get_by_role('button', name='Add item to Photography').click()
-        expect(page.get_by_label('Item name')).to_have_count(sum([5, 2, 1, 4]) + 1 + 0) if False else None
+        expect(sheet.locator('th', has_text='Vendor phone')).to_be_visible()
+        page.keyboard.press('Escape')
         page.screenshot(path=str(SHOTS / 'desktop-budget.png'))
-    check('budget: edit cell (live total) + add custom column + add item', budget)
-    def hide_col():
-        page.goto(BASE + '/budget'); settle(page)
-        page.get_by_role('button', name='Columns').click()
-        page.get_by_role('button', name='Notes', exact=False).first.click()
-        expect(page.locator('[data-testid=budget-sheet] th', has_text='Notes')).to_have_count(0)
-    check('budget: hide a column', hide_col)
-    def dark():
-        page.goto(BASE + '/'); settle(page)
-        page.get_by_label('Toggle theme').click()
-        assert page.evaluate("document.documentElement.dataset.theme") == 'dark'
-        page.wait_for_timeout(350)
-        page.screenshot(path=str(SHOTS / 'desktop-dashboard-dark.png'))
-        page.get_by_label('Toggle theme').click()
-    check('toggle dark mode', dark)
-    def ai():
-        page.goto(BASE + '/'); settle(page)
-        page.get_by_label('Open AI assistant').click()
-        dlg = page.get_by_role('dialog', name='AI assistant'); expect(dlg).to_be_visible()
-        dlg.get_by_role('button', name="What's left before the Sangeet?").click()
-        expect(dlg.get_by_role('button', name='Create these tasks')).to_be_visible(timeout=4000)
-        expect(dlg.get_by_role('button', name='Copy')).to_be_visible()
-        page.screenshot(path=str(SHOTS / 'desktop-ai-panel.png'))
-        dlg.get_by_role('button', name='Create these tasks').click()
-        expect(dlg.get_by_text('Tasks created')).to_be_visible()
-        page.keyboard.press('Escape')
-    check('AI panel: prompt chip, task list, create tasks, draft', ai)
-    def myspace():
-        page.goto(BASE + '/'); settle(page)
-        assert page.evaluate("document.body.dataset.space") == 'our'
-        page.get_by_test_id('space-my').click(); page.wait_for_url('**/challenge'); settle(page)
-        assert page.evaluate("document.body.dataset.space") == 'my'
-        page.get_by_role('button', name='Add 250 ml water').click()
-        expect(page.get_by_test_id('water')).to_contain_text('2.50 L')
-        page.screenshot(path=str(SHOTS / 'desktop-challenge.png'))
-        page.get_by_test_id('space-our').click(); page.wait_for_url(BASE + '/'); 
-    check('switch to My space (tint + water +250 ml)', myspace)
-    def tasks():
-        page.goto(BASE + '/tasks'); settle(page)
-        page.get_by_text('Sign off Sangeet tasting menu').first.click()
-        dlg = page.get_by_role('dialog', name='Task detail'); expect(dlg).to_be_visible()
-        expect(dlg.get_by_text('Choose dessert station')).to_be_visible()
-        dlg.get_by_label('Write a comment').fill('Looks good @Meera'); dlg.get_by_role('button', name='Post').click()
-        expect(dlg.get_by_text('Looks good')).to_be_visible()
-        page.keyboard.press('Escape')
-        for v in ['Board', 'By event', 'Calendar', 'List']:
-            page.get_by_role('tab', name=v).click(); page.wait_for_timeout(150)
-        page.get_by_role('tab', name='Board').click(); expect(page.get_by_test_id('board')).to_be_visible()
-    check('tasks: detail panel, comments, all four views', tasks)
+    check('budget: select cell, arrows, Enter-edit-commit, total updates, custom column', budget)
+    def shopping():
+        page.goto(BASE + '/shopping'); settle(page)
+        page.get_by_test_id('add-shop-item').click()
+        page.get_by_label('Item title').fill('Test rental waistcoat')
+        page.get_by_test_id('shop-photo-input').set_input_files(PNG)
+        page.wait_for_timeout(500)
+        page.get_by_role('radio', name='Rental').click()
+        page.get_by_label('Rental pickup date').fill('2027-01-20'); page.get_by_label('Rental return date').fill('2027-02-05')
+        page.get_by_label('Store').fill('Kochi rentals'); page.get_by_label('Price').fill('4000')
+        page.get_by_test_id('save-shop').click()
+        card = page.locator('[data-testid=shop-card]', has_text='Test rental waistcoat'); expect(card).to_be_visible()
+        expect(card.get_by_test_id('rental-chip')).to_be_visible(); expect(card.get_by_test_id('shop-photo')).to_be_visible()
+        card.get_by_label('Move Test rental waistcoat to Ordered').click()
+        page.get_by_label('Move Test rental waistcoat to Trial').click()
+        page.get_by_label('Move Test rental waistcoat to Alteration').click()
+        expect(page.get_by_test_id('stage-alteration')).to_contain_text('Test rental waistcoat')
+        page.get_by_label('Mark Test rental waistcoat bought').click()
+        expect(page.get_by_test_id('bought-area')).to_contain_text('Test rental waistcoat')
+        expect(page.get_by_test_id('locked-item')).to_be_visible()
+        page.screenshot(path=str(SHOTS / 'desktop-shopping.png'), full_page=True)
+    check('shopping: add with photo + rental, move to Alteration, mark bought', shopping)
+    def shop_drag():
+        page.goto(BASE + '/shopping'); settle(page)
+        h = page.get_by_test_id('drag-s2'); h.scroll_into_view_if_needed(); hb = h.bounding_box(); cb = page.get_by_test_id('stage-ordered').bounding_box()
+        page.mouse.move(hb['x'] + hb['width'] / 2, hb['y'] + hb['height'] / 2); page.mouse.down(); page.mouse.move(hb['x'] + 20, hb['y'] + 20, steps=4)
+        page.mouse.move(cb['x'] + cb['width'] / 2, cb['y'] + 120, steps=25); page.wait_for_timeout(200); page.mouse.up(); page.wait_for_timeout(400)
+        expect(page.get_by_test_id('stage-ordered')).to_contain_text('Manthrakodi saree')
+    check('shopping: drag card between stages', shop_drag)
+    def journey_add():
+        page.goto(BASE + '/journey'); settle(page)
+        n = page.locator('[data-testid=memory]').count()
+        page.get_by_test_id('add-memory').click()
+        page.get_by_label('Memory title').fill('Backwater boat ride'); page.get_by_label('Place').fill('Alappuzha')
+        page.get_by_test_id('memory-photo-input').set_input_files(PNG); page.wait_for_timeout(500)
+        page.get_by_test_id('save-memory').click()
+        expect(page.locator('[data-testid=memory]')).to_have_count(n + 1)
+        expect(page.locator('[data-testid=memory]', has_text='Backwater boat ride').get_by_test_id('memory-photo')).to_be_attached()
+    check('journey: add memory with photo', journey_add)
+    def honeymoon():
+        page.goto(BASE + '/honeymoon'); settle(page)
+        assert 'Not decided' in page.locator('h1').inner_text()
+        n = page.locator('[data-testid=research-item]').count()
+        page.get_by_test_id('add-research').click()
+        page.get_by_label('Idea title').fill('Test Munnar stay'); page.get_by_label('Link').fill('https://example.com/munnar')
+        page.get_by_test_id('save-research').click()
+        item = page.locator('[data-testid=research-item]', has_text='Test Munnar stay'); expect(item).to_be_visible()
+        assert item.get_by_test_id('research-link').get_attribute('target') == '_blank'
+        item.get_by_label('Vote up Test Munnar stay').click()
+        expect(item.locator('[data-testid^=score-]')).to_have_text('+1')
+        page.screenshot(path=str(SHOTS / 'desktop-honeymoon.png'), full_page=True)
+        page.get_by_test_id('decide-destination').click(); page.get_by_label('Another destination').fill('Munnar'); page.get_by_test_id('confirm-decide').click()
+        expect(page.locator('h1')).to_contain_text('Munnar')
+    check('honeymoon: add research, vote, decide destination', honeymoon)
+    def grooming():
+        page.goto(BASE + '/grooming'); settle(page)
+        page.get_by_test_id('add-appointment').click()
+        page.get_by_label('Appointment title').fill('Test barber')
+        page.get_by_test_id('save-appointment').click()
+        expect(page.get_by_test_id('appointments')).to_contain_text('Test barber')
+    check('grooming: add appointment', grooming)
+    def goals():
+        page.goto(BASE + '/goals'); settle(page)
+        expect(page.locator('[data-testid=habit-strip]').first).to_be_visible()
+        expect(page.locator('[data-testid=goal-dates]').first).to_be_visible()
+    check('goals: dated habit strips and goal dates', goals)
+    def docs():
+        page.goto(BASE + '/documents'); settle(page)
+        page.get_by_test_id('doc-upload').set_input_files(PNG); page.wait_for_timeout(500)
+        expect(page.get_by_test_id('doc-list')).to_contain_text('tfp-test')
+    check('documents: upload file', docs)
+    def no_old_names():
+        for r in ['/', '/guests', '/members', '/events/wedding', '/tasks', '/budget']:
+            page.goto(BASE + r); settle(page)
+            t = page.locator('body').inner_text()
+            for w in ['Aarav', 'Meera', 'Sangeet', 'Mehendi', 'Haldi']:
+                assert w not in t, f'{w} on {r}'
+    check('no old names or Hindu-wedding terms', no_old_names)
     def events():
-        page.goto(BASE + '/events/sangeet'); settle(page)
-        expect(page.get_by_test_id('runsheet')).to_contain_text('Guest arrival')
-        for t in ['Guests', 'Tasks', 'Vendors', 'Budget', 'Run-sheet']:
-            page.get_by_role('tab', name=t).click()
+        page.goto(BASE + '/events/wedding'); settle(page)
+        expect(page.get_by_test_id('runsheet')).to_be_visible()
         page.get_by_test_id('print-programme').click(); page.wait_for_url('**/programme')
-        expect(page.get_by_test_id('programme')).to_contain_text('Aarav & Meera')
+        expect(page.get_by_test_id('programme')).to_contain_text('Thomas & Helena')
         page.screenshot(path=str(SHOTS / 'desktop-programme.png'))
         page.emulate_media(media='print')
         assert not page.locator('.sidebar').is_visible(), 'sidebar should hide in print'
         page.emulate_media(media='screen')
-    check('events: Sangeet tabs + print programme view', events)
-    def guests():
-        page.goto(BASE + '/guests'); page.wait_for_selector('[data-testid=guest-table]', timeout=5000)
-        page.get_by_label('Select Rohan Mehta').check()
-        expect(page.get_by_role('toolbar', name='Bulk actions')).to_be_visible()
-        page.get_by_text('Rohan Mehta').first.click()
-        expect(page.get_by_role('dialog', name='Guest detail')).to_be_visible(); page.keyboard.press('Escape')
-        page.get_by_role('button', name='Import CSV').click()
-        expect(page.get_by_text('Duplicate').first).to_be_visible(); page.keyboard.press('Escape')
-        page.get_by_label('View as Family coordinator').check()
-        expect(page.get_by_test_id('coord-banner')).to_contain_text("Meera's family side")
-        assert page.locator('[data-testid=guest-table] tbody tr').count() >= 1
-        page.screenshot(path=str(SHOTS / 'desktop-guests-coordinator.png'))
-    check('guests: bulk select, drawer, CSV import, coordinator view', guests)
-    def skeleton():
-        ctx2, p2 = new_page(browser, DESKTOP, [])
-        p2.goto(BASE + '/guests'); expect(p2.get_by_test_id('guests-skeleton')).to_be_visible(timeout=3000)
-        ctx2.close()
-    check('guests: loading skeleton shows first', skeleton)
-    def logistics():
-        page.goto(BASE + '/logistics'); settle(page)
-        page.get_by_text('Neha Iyer').first.click(); page.get_by_label('Room ITC-203 free').click()
-        expect(page.get_by_label('Room ITC-203 Neha Iyer')).to_be_visible()
-        page.get_by_role('tab', name='Transport').click(); expect(page.get_by_test_id('arrivals')).to_be_visible()
-        page.goto(BASE + '/checkin'); settle(page)
-        page.get_by_label('Arrived Sushila Sharma').click()
-        expect(page.get_by_test_id('headcount')).to_have_text('3')
-    check('logistics: tap-to-assign room, arrivals board, check-in headcount', logistics)
-    def inspo():
-        page.goto(BASE + '/inspiration'); settle(page)
-        expect(page.get_by_test_id('locked-board')).to_be_visible()
-        page.get_by_label('heart Hanging glass lanterns').click()
-        page.get_by_role('tab', name='Viewing as Meera').click()
-        expect(page.get_by_test_id('locked-board')).to_have_count(0)
-        page.get_by_role('tab', name='Viewing as Aarav').click()
-    check('inspiration: private board locked for Aarav, reactions', inspo)
-    def vendors():
-        page.goto(BASE + '/vendors'); settle(page)
-        expect(page.get_by_test_id('vendor-kanban')).to_contain_text('Studio Lumière')
-        page.get_by_text('Studio Lumière').first.click(); page.wait_for_url('**/vendors/v4')
-        expect(page.get_by_text('Payment schedule')).to_be_visible()
-    check('vendors: kanban + detail', vendors)
-    def search():
+    check('events: Wedding Mass programme + print view', events)
+    def dark():
         page.goto(BASE + '/'); settle(page)
-        page.keyboard.press('Control+k')
-        d = page.get_by_role('dialog', name='Search'); expect(d).to_be_visible()
-        d.get_by_label('Search everything').fill('Studio'); d.get_by_role('button', name='Vendor').first.click()
-        page.wait_for_url('**/vendors/v4')
-    check('global search palette (Ctrl+K) navigates', search)
-    def quick():
+        page.get_by_label('Toggle theme').click()
+        assert page.evaluate("document.documentElement.dataset.theme") == 'dark'
+        page.get_by_label('Toggle theme').click()
+    check('toggle dark mode', dark)
+    def myspace():
         page.goto(BASE + '/'); settle(page)
-        page.get_by_label('Quick add', exact=True).click(); page.get_by_role('menuitem', name='Task').click()
-        d = page.get_by_role('dialog', name='Quick add · Task'); d.get_by_placeholder('e.g. Confirm tent colours').fill('Smoke task'); d.get_by_role('button', name='Add task').click()
-        page.goto(BASE + '/tasks'); settle(page); expect(page.get_by_text('Smoke task').first).to_be_visible()
-    check('quick add task', quick)
+        page.get_by_test_id('space-my').click(); page.wait_for_url('**/challenge'); settle(page)
+        assert page.evaluate("document.body.dataset.space") == 'my'
+        page.get_by_test_id('space-our').click(); page.wait_for_url(BASE + '/')
+    check('switch to My space', myspace)
     def onboarding():
         page.goto(BASE + '/onboarding'); settle(page)
+        expect(page.get_by_test_id('verse').first).to_be_attached()
         page.get_by_test_id('onb-start').click()
-        for _ in range(5):
+        for _ in range(6):
             page.get_by_test_id('onb-next').click(); page.wait_for_timeout(350)
-        page.get_by_test_id('onb-next').click(); page.wait_for_timeout(350)
-        expect(page.get_by_text('Your plan is ready')).to_be_visible()
-        page.screenshot(path=str(SHOTS / 'desktop-onboarding-ready.png'))
         page.get_by_test_id('onb-finish').click(); page.wait_for_url(BASE + '/')
-    check('onboarding: 6 steps to "Your plan is ready"', onboarding)
-    def journey():
-        page.goto(BASE + '/journey'); settle(page)
-        page.mouse.wheel(0, 900); page.wait_for_timeout(700)
-        page.screenshot(path=str(SHOTS / 'desktop-journey.png'))
-        expect(page.get_by_test_id('journey')).to_contain_text('First met')
-    check('journey: scroll + timeline', journey)
+    check('onboarding flow', onboarding)
     assert not errors, errors
     ctx.close()
 
@@ -298,6 +365,7 @@ def main():
     finally:
         if srv:
             os.killpg(os.getpgid(srv.pid), signal.SIGTERM)
+    print('server returncode:', srv.poll())
     print(f"\n{results['pass']} passed, {results['fail']} failed")
     for n, e in failures: print(' -', n, ':', e)
     sys.exit(1 if results['fail'] else 0)

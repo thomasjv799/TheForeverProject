@@ -1,40 +1,80 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Folder, Lock, FileText, Upload, Check } from 'lucide-react';
-import { registration, fmtDate } from '@mock';
+import { Folder, Lock, FileText, Upload, Check, Pencil, Trash2, Users, Plus, X, ExternalLink } from 'lucide-react';
+import { registration, fmtDate, workspace } from '@mock';
 import type { Doc } from '@mock';
 import { useStore, uid } from '../store';
-import { Page, PageHead, Seg, Chip, Vis, ScrollHeading, CheckBox, Empty } from '../components/ui';
+import { pickFile, prettySize } from '../images';
+import { Page, PageHead, Seg, Chip, ScrollHeading, CheckBox, Empty } from '../components/ui';
+import { Confirm } from '../components/forms';
 
-const folders: Doc['folder'][] = ['Contracts', 'Receipts', 'IDs', 'Registration', 'Other'];
+type DocX = Doc & { url?: string };
+const folders: Doc['folder'][] = ['Contracts', 'Receipts', 'IDs', 'Church', 'Registration', 'Other'];
 
 export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
   const nav = useNavigate();
-  const { docs, regSteps, regDocs, say } = useStore();
+  const { docs, regSteps, regDocs, say, upsert, remove } = useStore();
   const [folder, setFolder] = useState<Doc['folder'] | 'all'>('all');
-  const list = docs.filter(d => (vault ? d.visibility === 'private' : d.visibility !== 'private') && (folder === 'all' || d.folder === folder));
-  const upload = () => { const f = folder === 'all' ? 'Other' : folder; useStore.setState(s => ({ docs: [{ id: uid('d'), folder: f, name: `New document ${s.docs.length + 1}.pdf`, size: '120 KB', added: '2026-12-08', owner: 'aarav', visibility: vault ? 'private' : 'shared' }, ...s.docs] })); say('Uploaded (mock)'); };
+  const [editId, setEditId] = useState<string | null>(null);
+  const [name, setName] = useState(''); const [fold, setFold] = useState<Doc['folder']>('Other');
+  const [del, setDel] = useState<Doc | null>(null);
+  const [stepName, setStepName] = useState(''); const [stepDate, setStepDate] = useState('2027-01-20'); const [docName, setDocName] = useState(''); const [witness, setWitness] = useState('');
+  const [witnesses, setWitnesses] = useState(registration.witnesses);
+  const list = (docs as DocX[]).filter(d => (vault ? d.visibility === 'private' : d.visibility !== 'private') && (folder === 'all' || d.folder === folder));
+  const uploadFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    for (const f of Array.from(files)) {
+      const r = await pickFile(f);
+      upsert('docs', { id: uid('d'), folder: folder === 'all' ? 'Other' : folder, name: f.name, size: prettySize(f.size), added: workspace.today, owner: 'thomas', visibility: vault ? 'private' : 'shared', url: r.url } as DocX);
+      if (!r.persisted) say('Large file kept for this session only');
+    }
+    say(files.length > 1 ? `${files.length} files uploaded` : 'File uploaded');
+  };
+  const startEdit = (d: Doc) => { setEditId(d.id); setName(d.name); setFold(d.folder); };
+  const saveEdit = (d: Doc) => { upsert('docs', { ...d, name: name.trim() || d.name, folder: fold }); setEditId(null); say('Document updated'); };
   return (
     <Page>
-      <PageHead title={vault ? 'Private vault' : 'Documents'} sub={vault ? 'Only you can see these. Meera sees nothing, not even the file names.' : 'Contracts, receipts and the paperwork for registering your marriage.'}>
-        <Seg value={vault ? 'vault' : 'shared'} onChange={v => nav(v === 'vault' ? '/vault' : '/documents')} label="Vault" options={[{ id: 'shared', label: 'Shared' }, { id: 'vault', label: <span><Lock size={12} style={{ verticalAlign: -1 }} /> My private vault</span> }]} />
-        <button className="btn primary" onClick={upload}><Upload size={14} /> Upload</button>
+      <PageHead title={vault ? 'Private vault' : 'Documents'} sub={vault ? 'Only you can see these. Helena sees nothing, not even the file names.' : 'Contracts, receipts, church records and the paperwork for registering your marriage.'}>
+        <Seg value={vault ? 'vault' : 'shared'} onChange={v => nav(v === 'vault' ? '/vault' : '/documents')} label="Vault" options={[{ id: 'shared', label: 'Shared' }, { id: 'vault', label: <span><Lock size={13} style={{ verticalAlign: -1 }} /> My private vault</span> }]} />
+        <label className="btn primary file-btn"><Upload size={15} /> Upload{folder !== 'all' ? ` to ${folder}` : ''}<input type="file" multiple aria-label="Upload a document" data-testid="doc-upload" onChange={e => { void uploadFiles(e.target.files); e.target.value = ''; }} /></label>
       </PageHead>
-      <div className="hstack">{(['all', ...folders] as const).map(f => <Chip key={f} on={folder === f} onClick={() => setFolder(f)}><Folder size={12} /> {f === 'all' ? 'All' : f}</Chip>)}</div>
+      <div className="hstack">{(['all', ...folders] as const).map(f => <Chip key={f} on={folder === f} onClick={() => setFolder(f)}><Folder size={14} /> {f === 'all' ? 'All' : f}</Chip>)}</div>
       <div className="rows" data-testid="doc-list">
-        {list.map(d => <div key={d.id} className="row"><FileText size={18} className="mute" /><div className="grow"><b>{d.name}</b><div className="tiny mute">{d.folder} · {d.size} · added {fmtDate(d.added)}</div></div><Vis v={d.visibility} /></div>)}
-        {list.length === 0 && <Empty title={vault ? 'Your vault is empty' : 'No documents here'} text="Upload a contract, receipt or ID to keep it in one place." action={<button className="btn sm" onClick={upload}>Upload a file</button>} />}
+        {list.map(d => editId === d.id ? (
+          <form key={d.id} className="row" onSubmit={e => { e.preventDefault(); saveEdit(d); }} style={{ flexWrap: 'wrap' }}>
+            <FileText size={20} className="mute" />
+            <input className="input grow" aria-label="Document name" value={name} onChange={e => setName(e.target.value)} autoFocus />
+            <select className="select" aria-label="Folder" value={fold} onChange={e => setFold(e.target.value as Doc['folder'])}>{folders.map(f => <option key={f}>{f}</option>)}</select>
+            <button type="submit" className="btn sm primary">Save</button><button type="button" className="btn sm" onClick={() => setEditId(null)}>Cancel</button>
+          </form>
+        ) : (
+          <div key={d.id} className="row" data-testid="doc-row"><FileText size={20} className="mute" /><div className="grow"><b>{d.name}</b><div className="tiny mute">{d.folder} · {d.size} · added {fmtDate(d.added)}</div></div>
+            {d.url && <a className="icon-btn sm bare" href={d.url} target="_blank" rel="noreferrer" aria-label={`Open ${d.name}`}><ExternalLink size={16} /></a>}
+            <button type="button" className={`vis ${d.visibility}`} style={{ background: 'none', cursor: 'pointer', minHeight: 36 }} aria-label={`${d.name} is ${d.visibility === 'private' ? 'private' : 'shared'}. Switch to ${d.visibility === 'private' ? 'shared' : 'private'}`} onClick={() => { upsert('docs', { ...d, visibility: d.visibility === 'private' ? 'shared' : 'private' }); say(d.visibility === 'private' ? 'Now shared with Helena' : 'Moved to your private vault'); }}>{d.visibility === 'private' ? <><Lock size={13} /> Private</> : <><Users size={13} /> Shared</>}</button>
+            <button type="button" className="icon-btn sm bare" aria-label={`Rename ${d.name}`} onClick={() => startEdit(d)}><Pencil size={16} /></button>
+            <button type="button" className="icon-btn sm bare" aria-label={`Delete ${d.name}`} onClick={() => setDel(d)}><Trash2 size={16} /></button>
+          </div>
+        ))}
+        {list.length === 0 && <Empty title={vault ? 'Your vault is empty' : 'No documents here'} text="Upload a contract, receipt or ID to keep it in one place." />}
       </div>
       {!vault && (
         <section>
           <ScrollHeading title="Marriage registration" aside={<Chip tone="plum">{registration.route}</Chip>} />
-          <div className="grid3" style={{ gap: 32 }}>
-            <div><div className="eyebrow">Steps · {registration.office}</div><div className="rows">{regSteps.map((s, i) => <div key={s.name} className="row"><CheckBox on={s.done} label={s.name} onChange={() => useStore.setState(st => ({ regSteps: st.regSteps.map((x, j) => j === i ? { ...x, done: !x.done } : x) }))} /><div className="grow">{s.name}<div className="tiny mute">{fmtDate(s.date)}</div></div></div>)}</div></div>
-            <div><div className="eyebrow">Documents needed</div><div className="rows">{regDocs.map((s, i) => <div key={s.name} className="row"><CheckBox on={s.uploaded} label={s.name} onChange={() => useStore.setState(st => ({ regDocs: st.regDocs.map((x, j) => j === i ? { ...x, uploaded: !x.uploaded } : x) }))} /><div className="grow">{s.name}</div>{s.uploaded ? <Chip tone="sage"><Check size={11} /> Uploaded</Chip> : <Chip>Missing</Chip>}</div>)}</div></div>
-            <div><div className="eyebrow">Witnesses</div><div className="rows">{registration.witnesses.map(w => <div key={w} className="row">{w}</div>)}</div></div>
+          <p className="small mute" style={{ margin: '6px 0 16px' }}>Church register at {registration.parish}, then {registration.office}.</p>
+          <div className="grid3" style={{ gap: 40 }}>
+            <div><div className="eyebrow">Steps</div>
+              <div className="rows">{regSteps.map((s, i) => <div key={s.name + i} className="row"><CheckBox on={s.done} label={s.name} onChange={() => useStore.setState(st => ({ regSteps: st.regSteps.map((x, j) => j === i ? { ...x, done: !x.done } : x) }))} /><div className="grow">{s.name}<div className="tiny mute">{fmtDate(s.date)}{s.note ? ` · ${s.note}` : ''}</div></div><button className="icon-btn sm bare" aria-label={`Remove step ${s.name}`} onClick={() => useStore.setState(st => ({ regSteps: st.regSteps.filter((_, j) => j !== i) }))}><X size={16} /></button></div>)}</div>
+              <form className="stack s" style={{ marginTop: 10 }} onSubmit={e => { e.preventDefault(); if (stepName.trim()) { useStore.setState(st => ({ regSteps: [...st.regSteps, { name: stepName.trim(), date: stepDate, done: false }] })); setStepName(''); say('Step added'); } }}><input className="input" aria-label="New step" placeholder="Add a step" value={stepName} onChange={e => setStepName(e.target.value)} /><div className="hstack" style={{ flexWrap: 'nowrap' }}><input className="input" type="date" aria-label="Step date" value={stepDate} onChange={e => setStepDate(e.target.value)} /><button className="btn sm" type="submit"><Plus size={15} /> Add</button></div></form></div>
+            <div><div className="eyebrow">Documents needed</div>
+              <div className="rows">{regDocs.map((s, i) => <div key={s.name + i} className="row"><CheckBox on={s.uploaded} label={s.name} onChange={() => useStore.setState(st => ({ regDocs: st.regDocs.map((x, j) => j === i ? { ...x, uploaded: !x.uploaded } : x) }))} /><div className="grow">{s.name}</div>{s.uploaded ? <Chip tone="sage"><Check size={12} /> Ready</Chip> : <Chip>Missing</Chip>}<button className="icon-btn sm bare" aria-label={`Remove ${s.name}`} onClick={() => useStore.setState(st => ({ regDocs: st.regDocs.filter((_, j) => j !== i) }))}><X size={16} /></button></div>)}</div>
+              <form className="hstack" style={{ marginTop: 10, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (docName.trim()) { useStore.setState(st => ({ regDocs: [...st.regDocs, { name: docName.trim(), uploaded: false }] })); setDocName(''); say('Added'); } }}><input className="input" aria-label="New required document" placeholder="Add a document" value={docName} onChange={e => setDocName(e.target.value)} /><button className="btn sm" type="submit"><Plus size={15} /> Add</button></form></div>
+            <div><div className="eyebrow">Witnesses</div>
+              <div className="rows">{witnesses.map(w => <div key={w} className="row"><span className="grow">{w}</span><button className="icon-btn sm bare" aria-label={`Remove witness ${w}`} onClick={() => setWitnesses(x => x.filter(y => y !== w))}><X size={16} /></button></div>)}</div>
+              <form className="hstack" style={{ marginTop: 10, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (witness.trim()) { setWitnesses(x => [...x, witness.trim()]); setWitness(''); } }}><input className="input" aria-label="New witness" placeholder="Add a witness" value={witness} onChange={e => setWitness(e.target.value)} /><button className="btn sm" type="submit"><Plus size={15} /> Add</button></form></div>
           </div>
         </section>
       )}
+      <Confirm open={!!del} title={`Delete ${del?.name}?`} text="The file will be removed from the folder." onYes={() => { if (del) { remove('docs', del.id); say('Document deleted'); } }} onClose={() => setDel(null)} />
     </Page>
   );
 }

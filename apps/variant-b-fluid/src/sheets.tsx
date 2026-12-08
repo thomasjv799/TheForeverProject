@@ -15,12 +15,12 @@ export const ICONS: Record<string, ReactNode> = {
 
 export function AddTaskSheet() {
   const { taskSheet, set } = useUI(); const addTask = useStore(s => s.addTask);
-  const [title, setTitle] = useState(''); const [owner, setOwner] = useState('aarav'); const [due, setDue] = useState(M.workspace.today); const [fn, setFn] = useState('');
+  const [title, setTitle] = useState(''); const [owner, setOwner] = useState('thomas'); const [due, setDue] = useState(M.workspace.today); const [fn, setFn] = useState('');
   const close = () => set({ taskSheet: false });
   return (
-    <Sheet open={taskSheet} onClose={close} title="New task" right={<button className="btn sm press" data-testid="task-add-save" disabled={!title.trim()} onClick={() => { addTask({ title: title.trim(), owners: owner === 'both' ? ['aarav', 'meera'] : [owner as M.MemberId], due, functionId: fn || undefined }); toast('Task added'); setTitle(''); close(); }}>Add</button>}>
+    <Sheet open={taskSheet} onClose={close} title="New task" right={<button className="btn sm press" data-testid="task-add-save" disabled={!title.trim()} onClick={() => { addTask({ title: title.trim(), owners: owner === 'both' ? ['thomas', 'helena'] : [owner as M.MemberId], due, functionId: fn || undefined }); toast('Task added'); setTitle(''); close(); }}>Add</button>}>
       <Field label="Title"><input className="field" autoFocus placeholder="What needs doing?" value={title} onChange={e => setTitle(e.target.value)} data-testid="task-title" /></Field>
-      <Field label="Owner"><Segmented full value={owner} onChange={setOwner} options={[{ value: 'aarav', label: 'Aarav' }, { value: 'meera', label: 'Meera' }, { value: 'both', label: 'Both' }]} /></Field>
+      <Field label="Owner"><Segmented full value={owner} onChange={setOwner} options={[{ value: 'thomas', label: 'Thomas' }, { value: 'helena', label: 'Helena' }, { value: 'both', label: 'Both' }]} /></Field>
       <Field label="Due"><input className="field" type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>
       <Field label="Event"><select className="field" value={fn} onChange={e => setFn(e.target.value)}><option value="">None</option>{M.functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
     </Sheet>
@@ -30,8 +30,8 @@ export function AddTaskSheet() {
 export function EventEditSheet() {
   const { eventSheet, set } = useUI(); const { events, set: setS } = useStore();
   const ev = events.find(e => e.id === eventSheet); const isNew = eventSheet === 'new';
-  const [f, setF] = useState<M.CalendarEvent>({ id: '', title: '', date: M.workspace.today, who: ['aarav'] });
-  useEffect(() => { if (isNew) setF({ id: 'ev' + Date.now(), title: '', date: M.workspace.today, time: '', place: '', who: ['aarav'] }); else if (ev) setF(ev); }, [eventSheet]); // eslint-disable-line
+  const [f, setF] = useState<M.CalendarEvent>({ id: '', title: '', date: M.workspace.today, who: ['thomas'] });
+  useEffect(() => { if (isNew) setF({ id: 'ev' + Date.now(), title: '', date: M.workspace.today, time: '', place: '', who: ['thomas'] }); else if (ev) setF(ev); }, [eventSheet]); // eslint-disable-line
   const close = () => set({ eventSheet: null });
   const save = () => { if (!f.title.trim()) return; setS({ events: isNew ? [...events, f] : events.map(e => (e.id === f.id ? f : e)) }); toast(isNew ? 'Event added' : 'Event updated'); close(); };
   const toggleWho = (id: M.MemberId) => setF({ ...f, who: f.who.includes(id) ? f.who.filter(w => w !== id) : [...f.who, id] });
@@ -55,7 +55,7 @@ export function MoreSheet() {
       <GroupTitle>Our space</GroupTitle>
       <Group>{NAV.our.map(n => <Row key={n.to} onClick={() => go(n.to)}><span style={{ color: 'var(--rose)', display: 'grid' }}>{ICONS[n.icon]}</span><span className="grow">{n.label}</span><ChevronRight size={16} color="var(--ink3)" /></Row>)}</Group>
       <GroupTitle>My space · private</GroupTitle>
-      <Group>{NAV.my.map(n => <Row key={n.to} onClick={() => go(n.to)}><span style={{ color: 'var(--aarav)', display: 'grid' }}>{ICONS[n.icon]}</span><span className="grow">{n.label}</span><ChevronRight size={16} color="var(--ink3)" /></Row>)}</Group>
+      <Group>{NAV.my.map(n => <Row key={n.to} onClick={() => go(n.to)}><span style={{ color: 'var(--thomas)', display: 'grid' }}>{ICONS[n.icon]}</span><span className="grow">{n.label}</span><ChevronRight size={16} color="var(--ink3)" /></Row>)}</Group>
       <GroupTitle>App</GroupTitle>
       <Group>
         <Row onClick={() => go('/members')}><UserCog size={18} color="var(--ink2)" /><span className="grow">Members & settings</span><ChevronRight size={16} color="var(--ink3)" /></Row>

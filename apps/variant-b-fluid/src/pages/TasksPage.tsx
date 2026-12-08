@@ -8,11 +8,11 @@ import { useStore } from '../store';
 import { useUI } from '../uistate';
 import { TaskRow, Chip, fnName, fnColor, relDue, urgencyColor } from '../components';
 
-type Smart = 'today' | 'overdue' | 'all' | 'mine' | 'meera' | 'week';
+type Smart = 'today' | 'overdue' | 'all' | 'mine' | 'helena' | 'week';
 const BUCKETS: M.Task['bucket'][] = ['6+ months', '3-6 months', '1-3 months', 'Final month', 'Wedding week'];
 const smartFilter: Record<Smart, (t: M.Task) => boolean> = {
   today: t => t.status !== 'done' && M.daysUntil(t.due) <= 0, overdue: t => t.status !== 'done' && M.daysUntil(t.due) < 0, all: () => true,
-  mine: t => t.status !== 'done' && t.owners.includes('aarav'), meera: t => t.status !== 'done' && t.owners.includes('meera'), week: t => t.bucket === 'Wedding week',
+  mine: t => t.status !== 'done' && t.owners.includes('thomas'), helena: t => t.status !== 'done' && t.owners.includes('helena'), week: t => t.bucket === 'Wedding week',
 };
 
 export default function TasksPage() {
@@ -21,7 +21,7 @@ export default function TasksPage() {
   const sel = tasks.find(t => t.id === id);
   const tiles: { k: Smart; label: string; I: typeof User; c: string }[] = [
     { k: 'today', label: 'Today', I: CalendarCheck, c: '#3D8FD1' }, { k: 'overdue', label: 'Overdue', I: AlertCircle, c: '#C0392B' }, { k: 'all', label: 'All', I: ListTodo, c: '#6F6A63' },
-    { k: 'mine', label: 'Mine', I: User, c: '#2F6F73' }, { k: 'meera', label: "Meera's", I: UserRound, c: '#7B4B7A' }, { k: 'week', label: 'Wedding week', I: Heart, c: '#B5584A' },
+    { k: 'mine', label: 'Mine', I: User, c: '#2F6F73' }, { k: 'helena', label: "Helena's", I: UserRound, c: '#7B4B7A' }, { k: 'week', label: 'Wedding week', I: Heart, c: '#B08D57' },
   ];
   const filtered = useMemo(() => tasks.filter(smartFilter[smart]).sort((a, b) => a.due.localeCompare(b.due)), [tasks, smart]);
   const open = (tid: string) => nav('/tasks/' + tid);
@@ -104,8 +104,8 @@ function TaskCalendar({ tasks, onOpen }: { tasks: M.Task[]; onOpen: (id: string)
 function Inspector({ t }: { t: M.Task }) {
   const { patchTask, toggleTask } = useStore(); const [c, setC] = useState(''); const [sub, setSub] = useState('');
   const doneSub = t.subtasks.filter(s => s.done).length;
-  const owners: [string, M.MemberId[]][] = [['Aarav', ['aarav']], ['Meera', ['meera']], ['Both', ['aarav', 'meera']]];
-  const ownerKey = t.owners.length > 1 ? 'Both' : t.owners[0] === 'aarav' ? 'Aarav' : t.owners[0] === 'meera' ? 'Meera' : '';
+  const owners: [string, M.MemberId[]][] = [['Thomas', ['thomas']], ['Helena', ['helena']], ['Both', ['thomas', 'helena']]];
+  const ownerKey = t.owners.length > 1 ? 'Both' : t.owners[0] === 'thomas' ? 'Thomas' : t.owners[0] === 'helena' ? 'Helena' : '';
   return (
     <div className="stack" data-testid="inspector">
       <div className="hstack wrap"><Segmented value={t.status} onChange={v => patchTask(t.id, { status: v })} testId="status-seg" options={[{ value: 'todo', label: 'To do' }, { value: 'doing', label: 'Doing' }, { value: 'done', label: 'Done' }]} />{t.functionId && <Chip>{fnName(t.functionId)}</Chip>}<Chip tone={t.priority === 'high' ? 'rose' : undefined}>{t.priority} priority</Chip></div>
@@ -120,7 +120,7 @@ function Inspector({ t }: { t: M.Task }) {
           <form className="row" onSubmit={e => { e.preventDefault(); if (sub.trim()) { patchTask(t.id, { subtasks: [...t.subtasks, { title: sub.trim(), done: false }] }); setSub(''); } }}><Plus size={18} color="var(--rose)" /><input className="cell" style={{ flex: 1 }} placeholder="Add subtask" value={sub} onChange={e => setSub(e.target.value)} /></form></Group></div>
       <div><GroupTitle>Comments</GroupTitle>
         <Group>{t.comments.map((x, i) => <Row key={i} style={{ alignItems: 'flex-start' }}><Avatar id={x.by} size={26} /><div className="grow"><div style={{ fontSize: 13 }}><b>{M.member(x.by)?.short}</b> <span className="tiny">{x.ago}</span></div><div>{x.text}</div></div></Row>)}
-          <form className="row" onSubmit={e => { e.preventDefault(); if (c.trim()) { patchTask(t.id, { comments: [...t.comments, { by: 'aarav', text: c.trim(), ago: 'now' }] }); setC(''); } }}><Avatar id="aarav" size={26} /><input className="cell" style={{ flex: 1 }} placeholder="Comment, @mention…" value={c} onChange={e => setC(e.target.value)} data-testid="comment-input" /><button className="iconbtn plain" aria-label="Send comment"><Send size={16} color="var(--rose)" /></button></form></Group></div>
+          <form className="row" onSubmit={e => { e.preventDefault(); if (c.trim()) { patchTask(t.id, { comments: [...t.comments, { by: 'thomas', text: c.trim(), ago: 'now' }] }); setC(''); } }}><Avatar id="thomas" size={26} /><input className="cell" style={{ flex: 1 }} placeholder="Comment, @mention…" value={c} onChange={e => setC(e.target.value)} data-testid="comment-input" /><button className="iconbtn plain" aria-label="Send comment"><Send size={16} color="var(--rose)" /></button></form></Group></div>
       {t.activity.length > 0 && <div><GroupTitle>Activity</GroupTitle><Group>{t.activity.map((a, i) => <Row key={i}><span className="sub">{a}</span></Row>)}</Group></div>}
     </div>
   );

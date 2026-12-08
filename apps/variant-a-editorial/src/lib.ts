@@ -10,8 +10,9 @@ export const monthGrid = (year: number, month: number) => {
 };
 export const monthLabel = (year: number, month: number) => new Date(year, month, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 export const eventTone = (e: CalendarEvent) => e.functionId ? 'fn' : urg(e.date);
-export const toneColor: Record<string, string> = { now: 'var(--rose)', soon: 'var(--gold)', later: 'var(--sage)', fn: 'var(--meera)', past: 'var(--faint)' };
+export const toneColor: Record<string, string> = { now: 'var(--rose)', soon: 'var(--gold)', later: 'var(--sage)', fn: 'var(--helena)', past: 'var(--faint)' };
 export const daysToWedding = () => daysUntil(workspace.weddingDate);
+export const INR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 export const nextFunction = () => functions.filter(f => f.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
 
 export const catTotals = (c: BudgetCategory) => {
@@ -22,3 +23,7 @@ export const catTotals = (c: BudgetCategory) => {
 };
 export const parseMoney = (s: string) => Number(s.replace(/[^0-9.-]/g, '')) || 0;
 export { calendar };
+
+/** "28 Jan" */
+export const dayMonth = (d?: string) => d ? parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+export const hotelShort = (name: string) => name.split(',')[0];

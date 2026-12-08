@@ -1,42 +1,196 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, Trash2, Columns3, Eye, EyeOff, Check } from 'lucide-react';
-import { contributions, upcomingPayments, inr, lakh, fmtShort, daysUntil, insights } from '@mock';
-import type { BudgetColumn } from '@mock';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { ChevronDown, ChevronRight, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X } from 'lucide-react';
+import { contributions, upcomingPayments, inr, fmtShort, daysUntil, insights } from '@mock';
+import type { BudgetCategory, BudgetColumn, BudgetItem, Payment } from '@mock';
 import { useStore, uid } from '../store';
 import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty } from '../components/ui';
+import { Confirm } from '../components/forms';
 import { catTotals, parseMoney } from '../lib';
 
-function MoneyCell({ value, onCommit, label }: { value: number; onCommit: (n: number) => void; label: string }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return <input className="cell r" aria-label={label} inputMode="numeric" value={draft ?? (value ? value.toLocaleString('en-IN') : '')} placeholder="·" onFocus={e => { setDraft(value ? String(value) : ''); requestAnimationFrame(() => e.target.select()); }} onChange={e => setDraft(e.target.value)} onBlur={() => { if (draft !== null) onCommit(parseMoney(draft)); setDraft(null); }} onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
-}
+/* ---------- grid model ---------- */
+type Row =
+  | { id: string; kind: 'cat'; cat: BudgetCategory }
+  | { id: string; kind: 'item'; cat: BudgetCategory; item: BudgetItem }
+  | { id: string; kind: 'pay'; cat: BudgetCategory; item: BudgetItem; pay: Payment; n: number }
+  | { id: string; kind: 'sub'; cat: BudgetCategory }
+  | { id: string; kind: 'add'; cat: BudgetCategory }
+  | { id: 'grand'; kind: 'grand' };
+interface Col { key: string; label: string; w: number; num: boolean; custom: boolean }
+interface Cell { text: string; raw: string; edit: boolean; muted?: boolean }
+
+const letter = (i: number) => String.fromCharCode(65 + i);
+const WIDTHS: Record<string, number> = { amount: 120, spent: 124, total: 112, note: 220, source: 110 };
+const sumSpent = (it: BudgetItem) => it.payments.reduce((a, p) => a + p.spent, 0);
 
 export default function BudgetPage() {
   const s = useStore();
-  const { categories, columns, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, paidPayments, say } = s;
+  const { categories, columns, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, paidPayments, say } = s;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState(false);
   const [newCol, setNewCol] = useState('');
+  const [sel, setSel] = useState<{ rid: string; col: number }>({ rid: 'cat-' + categories[0]?.id, col: 1 });
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [delCat, setDelCat] = useState<BudgetCategory | null>(null);
+  const editRef = useRef(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
   const vis = columns.filter(c => c.visible);
+  const cols: Col[] = [
+    { key: 'item', label: 'Expense / Item', w: 240, num: false, custom: false },
+    ...vis.map(c => ({ key: c.key, label: c.label, w: WIDTHS[c.key] ?? 140, num: ['amount', 'spent', 'total'].includes(c.key), custom: c.custom })),
+  ];
+  const ACT_W = 96, RN_W = 44;
+  const tableW = RN_W + ACT_W + cols.reduce((a, c) => a + c.w, 0);
+
   const totals = categories.map(catTotals);
   const budget = categories.reduce((a, c) => a + c.budget, 0);
   const allotted = totals.reduce((a, c) => a + c.allotted, 0), spent = totals.reduce((a, c) => a + c.spent, 0);
   const contribTotal = contributions.reduce((a, c) => a + c.amount, 0);
-  const setCols = (cols: BudgetColumn[]) => s.set({ columns: cols });
-  const addColumn = () => { if (!newCol.trim()) return; setCols([...columns, { key: 'c_' + uid(), label: newCol.trim(), visible: true, custom: true }]); setNewCol(''); say('Column added'); };
-  const colSpan = 3 + vis.length;
+
+  const rows: Row[] = useMemo(() => {
+    const r: Row[] = [];
+    categories.forEach(cat => {
+      r.push({ id: 'cat-' + cat.id, kind: 'cat', cat });
+      if (collapsed[cat.id]) return;
+      cat.items.forEach(item => {
+        r.push({ id: 'item-' + item.id, kind: 'item', cat, item });
+        item.payments.slice(1).forEach((pay, i) => r.push({ id: 'pay-' + pay.id, kind: 'pay', cat, item, pay, n: i + 2 }));
+      });
+      r.push({ id: 'add-' + cat.id, kind: 'add', cat });
+      if (cat.items.length) r.push({ id: 'sub-' + cat.id, kind: 'sub', cat });
+    });
+    r.push({ id: 'grand', kind: 'grand' });
+    return r;
+  }, [categories, collapsed]);
+  const navRows = rows.filter(r => r.kind !== 'add');
+  const sheetNo = (rid: string) => rows.findIndex(r => r.id === rid) + 2; // header names row is row 1
+
+  const catOf = (row: Row) => ('cat' in row ? row.cat : undefined);
+  const cellOf = (row: Row, key: string): Cell => {
+    const t = row.kind === 'cat' || row.kind === 'sub' ? totals[categories.findIndex(c => c.id === row.cat.id)] : undefined;
+    const money = (n: number, blankZero = true): Cell => ({ text: blankZero && !n ? '' : inr(n), raw: String(n), edit: false });
+    const edMoney = (n: number): Cell => ({ text: n ? inr(n) : '', raw: String(n), edit: true });
+    const firstPay = row.kind === 'item' ? row.item.payments[0] : row.kind === 'pay' ? row.pay : undefined;
+    const textCell = (v: string, edit = true): Cell => ({ text: v, raw: v, edit });
+    switch (key) {
+      case 'item':
+        return row.kind === 'cat' ? textCell(row.cat.name) : row.kind === 'item' ? textCell(row.item.name) : row.kind === 'pay' ? { text: `payment ${row.n}`, raw: `payment ${row.n}`, edit: false, muted: true } : row.kind === 'sub' ? { text: 'Subtotal', raw: 'Subtotal', edit: false } : row.kind === 'grand' ? { text: 'Grand total', raw: 'Grand total', edit: false } : textCell('', false);
+      case 'amount':
+        return row.kind === 'cat' ? edMoney(row.cat.budget) : row.kind === 'item' ? edMoney(row.item.amount) : row.kind === 'sub' ? money(t!.allotted, false) : row.kind === 'grand' ? money(allotted, false) : money(0);
+      case 'spent':
+        return row.kind === 'cat' || row.kind === 'sub' ? money(t!.spent) : row.kind === 'grand' ? money(spent) : row.kind === 'item' ? edMoney(firstPay?.spent ?? 0) : row.kind === 'pay' ? edMoney(row.pay.spent) : money(0);
+      case 'total':
+        return row.kind === 'item' ? money(sumSpent(row.item)) : row.kind === 'sub' ? money(t!.spent) : row.kind === 'grand' ? money(spent) : money(0);
+      case 'note':
+        if (row.kind === 'cat') return { text: row.cat.note || t!.flag, raw: row.cat.note ?? '', edit: true, muted: !row.cat.note };
+        if (row.kind === 'sub') return { text: row.cat.budget !== t!.allotted ? `${inr(Math.abs(row.cat.budget - t!.allotted))} ${row.cat.budget > t!.allotted ? 'unallotted' : 'over budget'}` : 'Fully allotted', raw: '', edit: false, muted: true };
+        if (row.kind === 'grand') return { text: `Budget ${inr(budget)} · left ${inr(budget - spent)}`, raw: '', edit: false, muted: true };
+        return row.kind === 'item' || row.kind === 'pay' ? textCell(firstPay?.note ?? '') : textCell('', false);
+      case 'source':
+        return row.kind === 'item' || row.kind === 'pay' ? textCell(firstPay?.source ?? '') : textCell('', false);
+      default:
+        return row.kind === 'item' || row.kind === 'pay' ? textCell(firstPay?.custom[key] ?? '') : textCell('', false);
+    }
+  };
+
+  const commit = (row: Row, key: string, raw: string) => {
+    const money = parseMoney(raw);
+    const onPay = (patch: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => {
+      if (row.kind === 'pay') patchPayment(row.cat.id, row.item.id, row.pay.id, patch);
+      else if (row.kind === 'item') { const p0 = row.item.payments[0]; if (p0) patchPayment(row.cat.id, row.item.id, p0.id, patch); else addPayment(row.cat.id, row.item.id, patch); }
+    };
+    if (key === 'item') { if (row.kind === 'cat') patchCategory(row.cat.id, { name: raw }); else if (row.kind === 'item') patchItem(row.cat.id, row.item.id, { name: raw }); }
+    else if (key === 'amount') { if (row.kind === 'cat') patchCategory(row.cat.id, { budget: money }); else if (row.kind === 'item') patchItem(row.cat.id, row.item.id, { amount: money }); }
+    else if (key === 'spent') onPay({ spent: money });
+    else if (key === 'note') { if (row.kind === 'cat') patchCategory(row.cat.id, { note: raw }); else onPay({ note: raw }); }
+    else if (key === 'source') onPay({ source: raw });
+    else onPay({ custom: { [key]: raw } });
+  };
+
+  const selRow = rows.find(r => r.id === sel.rid) ?? rows[0];
+  const selCol = Math.min(sel.col, cols.length - 1);
+  const selKey = cols[selCol].key;
+  const selCell = cellOf(selRow, selKey);
+  const addr = `${letter(selCol)}${sheetNo(selRow.id)}`;
+
+  const focusCell = (rid: string, col: number) => requestAnimationFrame(() => (wrapRef.current?.querySelector(`[data-cell="${rid}:${cols[col]?.key}"]`) as HTMLElement | null)?.focus());
+  const move = (dr: number, dc: number) => {
+    const i = navRows.findIndex(r => r.id === selRow.id);
+    const ni = Math.min(navRows.length - 1, Math.max(0, i + dr)); const nc = Math.min(cols.length - 1, Math.max(0, selCol + dc));
+    setSel({ rid: navRows[ni].id, col: nc }); focusCell(navRows[ni].id, nc);
+  };
+  const startEdit = (initial?: string) => {
+    if (!selCell.edit) return;
+    editRef.current = true; setDraft(initial ?? selCell.raw); setEditing(true);
+  };
+  const finishEdit = (save: boolean, dr = 0, dc = 0) => {
+    if (!editRef.current) return;
+    editRef.current = false;
+    if (save) commit(selRow, selKey, draft);
+    setEditing(false);
+    if (dr || dc) move(dr, dc); else focusCell(selRow.id, selCol);
+  };
+  const onGridKey = (e: KeyboardEvent) => {
+    if (editing) return;
+    const k = e.key;
+    if (k === 'ArrowDown') { e.preventDefault(); move(1, 0); }
+    else if (k === 'ArrowUp') { e.preventDefault(); move(-1, 0); }
+    else if (k === 'ArrowLeft') { e.preventDefault(); move(0, -1); }
+    else if (k === 'ArrowRight') { e.preventDefault(); move(0, 1); }
+    else if (k === 'Tab') { e.preventDefault(); move(0, e.shiftKey ? -1 : 1); }
+    else if (k === 'Enter' || k === 'F2') { e.preventDefault(); startEdit(); }
+    else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && selCell.edit) { e.preventDefault(); startEdit(k); }
+  };
+  useEffect(() => { if (!rows.some(r => r.id === sel.rid)) setSel({ rid: rows[0].id, col: 1 }); }, [rows, sel.rid]);
+
+  const addColumn = () => { if (!newCol.trim()) return; s.set({ columns: [...columns, { key: 'c_' + uid(), label: newCol.trim(), visible: true, custom: true }] }); setNewCol(''); say('Column added'); };
+  const setCols = (c: BudgetColumn[]) => s.set({ columns: c });
+  const removePayment = (cid: string, iid: string, pid: string) => useStore.setState(st => ({ categories: st.categories.map(c => c.id !== cid ? c : { ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: i.payments.filter(p => p.id !== pid) }) }) }));
+
+  const cellEl = (row: Row, c: Col, ci: number) => {
+    const cell = cellOf(row, c.key);
+    const isSel = sel.rid === row.id && selCol === ci;
+    const isEd = isSel && editing;
+    const cls = ['cell', c.num ? 'r' : '', isSel ? 'sel' : '', ci === 0 ? 'fc' : '', cell.edit ? '' : 'ro'].filter(Boolean).join(' ');
+    return (
+      <td key={c.key} className={cls} role="gridcell" aria-selected={isSel} tabIndex={isSel ? 0 : -1} data-cell={`${row.id}:${c.key}`} data-addr={`${letter(ci)}${sheetNo(row.id)}`}
+        style={cell.muted && !isEd ? { color: 'var(--mute)', fontWeight: row.kind === 'cat' ? 400 : undefined } : undefined}
+        title={cell.text.length > 24 ? cell.text : undefined}
+        onClick={() => { if (editing && !(isSel)) finishEdit(true); setSel({ rid: row.id, col: ci }); }}
+        onDoubleClick={() => { setSel({ rid: row.id, col: ci }); if (cell.edit) { editRef.current = true; setDraft(cell.raw); setEditing(true); } }}>
+        {ci === 0 && row.kind === 'cat' && (
+          <button type="button" className="chev" aria-label={`${collapsed[row.cat.id] ? 'Expand' : 'Collapse'} ${row.cat.name}`} aria-expanded={!collapsed[row.cat.id]} onClick={e => { e.stopPropagation(); setCollapsed(x => ({ ...x, [row.cat.id]: !x[row.cat.id] })); }}>{collapsed[row.cat.id] ? <ChevronRight size={16} /> : <ChevronDown size={16} />}</button>
+        )}
+        {isEd ? (
+          <input className={c.num ? 'r' : ''} autoFocus aria-label={`Edit ${c.label}`} inputMode={c.num ? 'numeric' : 'text'} value={draft} onChange={e => setDraft(e.target.value)}
+            onFocus={e => e.target.select()}
+            onKeyDown={e => {
+              e.stopPropagation();
+              if (e.key === 'Enter') { e.preventDefault(); finishEdit(true); }
+              else if (e.key === 'Escape') { e.preventDefault(); finishEdit(false); }
+              else if (e.key === 'Tab') { e.preventDefault(); finishEdit(true, 0, e.shiftKey ? -1 : 1); }
+            }}
+            onBlur={() => finishEdit(true)} />
+        ) : (
+          <>{cell.text}{ci === 1 && row.kind === 'cat' ? null : null}{ci === 0 && row.kind === 'cat' && <span className="tagb">Budget ›</span>}</>
+        )}
+      </td>
+    );
+  };
+
   return (
     <Page>
-      <PageHead title="Budget" sub="Built on your Sheets template: a budget line per category, items with amounts, and as many payments per item as it takes. Click any cell to edit.">
-        <button className="btn" onClick={addCategory}><Plus size={14} /> Add category</button>
+      <PageHead title="Budget" sub="Built on your Sheets template: a budget line per category, items with amounts, and as many payments per item as it takes. Click a cell, then type, or press Enter to edit.">
+        <button className="btn" onClick={() => { addCategory(); say('Category added'); }}><Plus size={15} /> Add category</button>
       </PageHead>
       <div className="grid4" data-testid="budget-summary">
         <div className="stat"><b>{inr(budget)}</b><span>total budget</span></div>
-        <div className="stat"><b>{inr(allotted)}</b><span>allotted to items</span></div>
+        <div className="stat"><b data-testid="allotted-total">{inr(allotted)}</b><span>allotted to items</span></div>
         <div className="stat"><b data-testid="spent-total">{inr(spent)}</b><span>spent so far</span></div>
         <div className="stat"><b>{inr(budget - spent)}</b><span>left to spend</span></div>
       </div>
-      <div className="bar-seg" aria-label="Budget used"><i style={{ width: `${(spent / budget) * 100}%`, background: 'var(--sage)' }} /><i style={{ width: `${((allotted - spent) / budget) * 100}%`, background: 'var(--gold)' }} /></div>
+      <div className="bar-seg" aria-label="Budget used"><i style={{ width: `${(spent / budget) * 100}%`, background: 'var(--sage)' }} /><i style={{ width: `${((allotted - spent) / budget) * 100}%`, background: 'var(--kasavu)' }} /></div>
 
       <section className="split">
         <div>
@@ -48,7 +202,7 @@ export default function BudgetPage() {
           <div className="rows">{upcomingPayments.map(p => { const paid = paidPayments[p.id]; return (
             <div key={p.id} className="row" style={{ alignItems: 'flex-start', opacity: paid ? 0.55 : 1 }}>
               <div className="grow"><b>{p.vendor}</b><div className="small mute">{p.instalment} · due {fmtShort(p.due)}</div></div>
-              <div className="stack s" style={{ alignItems: 'flex-end' }}><span className="num">{inr(p.amount)}</span>{paid ? <Chip tone="sage"><Check size={11} /> Paid</Chip> : <button className="btn sm" onClick={() => { useStore.setState(st => ({ paidPayments: { ...st.paidPayments, [p.id]: true } })); say(`${p.vendor} marked paid`); }}>{daysUntil(p.due) < 0 ? <span className="rose">Mark paid · overdue</span> : 'Mark paid'}</button>}</div>
+              <div className="stack s" style={{ alignItems: 'flex-end' }}><span className="num">{inr(p.amount)}</span>{paid ? <Chip tone="sage"><Check size={12} /> Paid</Chip> : <button className="btn sm" onClick={() => { useStore.setState(st => ({ paidPayments: { ...st.paidPayments, [p.id]: true } })); say(`${p.vendor} marked paid`); }}>{daysUntil(p.due) < 0 ? <span className="rose">Mark paid · overdue</span> : 'Mark paid'}</button>}</div>
             </div>); })}</div>
         </div>
       </section>
@@ -57,10 +211,16 @@ export default function BudgetPage() {
         <div className="section-title" style={{ position: 'relative' }}>
           <h2>The sheet</h2>
           <div className="hstack" style={{ position: 'relative' }}>
-            <button className="btn sm" data-pop-trigger onClick={() => setMenu(m => !m)} aria-haspopup="menu"><Columns3 size={14} /> Columns</button>
-            <Popover open={menu} onClose={() => setMenu(false)} style={{ width: 260 }}>
-              <div className="eyebrow" style={{ padding: '4px 8px' }}>Show or hide</div>
-              {columns.map(c => <button key={c.key} className="menu-item" onClick={() => setCols(columns.map(x => x.key === c.key ? { ...x, visible: !x.visible } : x))}>{c.visible ? <Eye size={14} /> : <EyeOff size={14} className="faint" />}<span className="grow" style={{ opacity: c.visible ? 1 : 0.5 }}>{c.label}</span>{c.custom && <Chip>custom</Chip>}</button>)}
+            <span className="small mute hide-m">Arrows move · Enter edits · Esc cancels · Tab moves right</span>
+            <button className="btn sm" data-pop-trigger onClick={() => setMenu(m => !m)} aria-haspopup="menu" data-testid="columns-menu"><Columns3 size={15} /> Columns</button>
+            <Popover open={menu} onClose={() => setMenu(false)} style={{ width: 300 }}>
+              <div className="eyebrow" style={{ padding: '6px 10px' }}>Show, hide or remove</div>
+              {columns.map(c => (
+                <div key={c.key} className="hstack" style={{ flexWrap: 'nowrap', gap: 0 }}>
+                  <button className="menu-item" aria-label={`${c.visible ? 'Hide' : 'Show'} column ${c.label}`} onClick={() => setCols(columns.map(x => x.key === c.key ? { ...x, visible: !x.visible } : x))}>{c.visible ? <Eye size={16} /> : <EyeOff size={16} className="faint" />}<span className="grow" style={{ opacity: c.visible ? 1 : 0.5 }}>{c.label}</span>{c.custom && <Chip>custom</Chip>}</button>
+                  {c.custom && <button className="icon-btn sm bare" aria-label={`Remove column ${c.label}`} onClick={() => { setCols(columns.filter(x => x.key !== c.key)); say('Column removed'); }}><X size={16} /></button>}
+                </div>
+              ))}
               <hr className="hair" style={{ margin: '8px 0' }} />
               <form className="hstack" style={{ flexWrap: 'nowrap', padding: 4 }} onSubmit={e => { e.preventDefault(); addColumn(); }}>
                 <input className="input" aria-label="New column name" placeholder="New column name" value={newCol} onChange={e => setNewCol(e.target.value)} /><button type="submit" className="btn sm primary">Add</button>
@@ -68,53 +228,44 @@ export default function BudgetPage() {
             </Popover>
           </div>
         </div>
-        <div className="scroll-x" data-testid="budget-sheet">
-          <table className="sheet" style={{ minWidth: 760 }}>
-            <thead><tr><th style={{ minWidth: 230 }}>Budget line</th><th className="r" style={{ minWidth: 110 }}>Budget</th><th style={{ minWidth: 170 }}>Expense / Item</th>
-              {vis.map(c => <th key={c.key} className={c.key === 'amount' || c.key === 'spent' || c.key === 'total' ? 'r' : ''} style={{ minWidth: c.key === 'note' ? 200 : 110 }}>{c.label}</th>)}</tr></thead>
+        <div className="fx" data-testid="formula-bar" aria-label="Formula bar">
+          <span className="addr" data-testid="fx-addr">{addr}</span><span className="fxl">fx</span>
+          <span className={`val ${editing ? 'editing' : ''}`} data-testid="fx-value" aria-live="polite" aria-label="Selected cell value">{editing ? draft : (selCell.edit ? selCell.raw : selCell.text) || ' '}</span>
+        </div>
+        <div className="xl-wrap" ref={wrapRef} data-testid="budget-sheet" onKeyDown={onGridKey}>
+          <table className="xl" role="grid" aria-label="Wedding budget" style={{ width: tableW }}>
+            <colgroup><col style={{ width: RN_W }} />{cols.map(c => <col key={c.key} style={{ width: c.w }} />)}<col style={{ width: ACT_W }} /></colgroup>
+            <thead>
+              <tr className="letters"><th className="rn" aria-hidden /> {cols.map((c, i) => <th key={c.key} className={i === 0 ? 'fc' : ''} data-testid="col-letter">{letter(i)}</th>)}<th /></tr>
+              <tr className="names"><th className="rn">1</th>{cols.map((c, i) => <th key={c.key} className={`${i === 0 ? 'fc' : ''} ${c.num ? 'r' : ''}`}>{c.label}</th>)}<th /></tr>
+            </thead>
             <tbody>
-              {categories.map((c, ci) => {
-                const t = totals[ci]; const open = !collapsed[c.id];
-                return [
-                  <tr className="cat" key={c.id}>
-                    <td><div className="hstack" style={{ flexWrap: 'nowrap', gap: 0 }}><button className="icon-btn" style={{ border: 0, background: 'none', width: 30 }} aria-label={`${open ? 'Collapse' : 'Expand'} ${c.name}`} aria-expanded={open} onClick={() => setCollapsed(x => ({ ...x, [c.id]: open }))}>{open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button><input className="cell" style={{ fontWeight: 600 }} aria-label="Category name" value={c.name} onChange={e => patchCategory(c.id, { name: e.target.value })} /></div></td>
-                    <td><MoneyCell label={`Budget for ${c.name}`} value={c.budget} onCommit={n => patchCategory(c.id, { budget: n })} /></td>
-                    <td colSpan={vis.length + 1} style={{ padding: '6px 10px' }}>
-                      <div className="hstack" style={{ gap: 14, fontWeight: 400 }}>
-                        <span className="small">Allotted <b className="num">{inr(t.allotted)}</b></span><span className="small">Spent <b className="num">{inr(t.spent)}</b></span><span className="small">Left <b className="num">{inr(t.left)}</b></span>
-                        {t.flag && <Chip tone={t.flag === 'Over-allotted' ? 'rose' : t.flag === 'No items yet' ? '' : 'gold'}>{t.flag}</Chip>}
-                        <div style={{ width: 120 }}><Bar pct={c.budget ? (t.spent / c.budget) * 100 : 0} tone="sage" /></div>
-                      </div>
+              {rows.map(row => {
+                const cls = row.kind === 'item' ? '' : row.kind;
+                const rn = <td className="rn" aria-hidden>{sheetNo(row.id)}</td>;
+                if (row.kind === 'add') {
+                  return (
+                    <tr key={row.id} className="add">{rn}
+                      <td className="fc"><button type="button" className="xl-link" aria-label={`Add item to ${row.cat.name}`} onClick={() => { const id = addItem(row.cat.id); setSel({ rid: 'item-' + id, col: 0 }); focusCell('item-' + id, 0); }}><Plus size={15} /> Add item</button></td>
+                      {cols.slice(1).map(c => <td key={c.key} />)}<td />
+                    </tr>
+                  );
+                }
+                return (
+                  <tr key={row.id} className={cls} data-row={row.id}>
+                    {rn}
+                    {cols.map((c, ci) => cellEl(row, c, ci))}
+                    <td className="act">
+                      {row.kind === 'cat' && <>
+                        <button type="button" aria-label={`Add item to ${row.cat.name}`} title="Add item" onClick={() => { setCollapsed(x => ({ ...x, [row.cat.id]: false })); const id = addItem(row.cat.id); setSel({ rid: 'item-' + id, col: 0 }); focusCell('item-' + id, 0); }}><ListPlus size={17} /></button>
+                        <button type="button" aria-label={`Delete category ${row.cat.name}`} title="Delete category" onClick={() => setDelCat(row.cat)}><Trash2 size={16} /></button></>}
+                      {row.kind === 'item' && <>
+                        <button type="button" aria-label={`Add payment to ${row.item.name}`} title="Add payment" onClick={() => { const pid = addPayment(row.cat.id, row.item.id); const idx = row.item.payments.length; if (idx === 0) { setSel({ rid: row.id, col: Math.max(1, cols.findIndex(c => c.key === 'spent')) }); } else { setSel({ rid: 'pay-' + pid, col: Math.max(1, cols.findIndex(c => c.key === 'spent')) }); } say('Payment added'); }}><Plus size={17} /></button>
+                        <button type="button" aria-label={`Delete ${row.item.name}`} title="Delete item" onClick={() => { deleteItem(row.cat.id, row.item.id); say('Item deleted'); }}><Trash2 size={16} /></button></>}
+                      {row.kind === 'pay' && <button type="button" aria-label={`Delete payment ${row.n} of ${row.item.name}`} title="Delete payment" onClick={() => { removePayment(row.cat.id, row.item.id, row.pay.id); say('Payment deleted'); }}><Trash2 size={16} /></button>}
                     </td>
-                  </tr>,
-                  ...(open ? [
-                    ...c.items.flatMap(it => {
-                      const itemSpent = it.payments.reduce((a, p) => a + p.spent, 0);
-                      const rowsN = Math.max(1, it.payments.length);
-                      return Array.from({ length: rowsN }, (_, pi) => {
-                        const p = it.payments[pi];
-                        return (
-                          <tr key={it.id + pi}>
-                            <td className="ro" />
-                            <td className="ro" style={{ textAlign: 'right' }}>{pi === 0 && <button className="icon-btn" style={{ width: 26, height: 26, border: 0, background: 'none' }} aria-label={`Delete ${it.name}`} onClick={() => { deleteItem(c.id, it.id); say('Item deleted'); }}><Trash2 size={13} /></button>}</td>
-                            <td>{pi === 0 ? <input className="cell" aria-label="Item name" value={it.name} onChange={e => patchItem(c.id, it.id, { name: e.target.value })} /> : <span className="faint tiny" style={{ padding: '0 8px' }}>payment {pi + 1}</span>}</td>
-                            {vis.map(col => {
-                              if (col.key === 'amount') return <td key={col.key}>{pi === 0 ? <MoneyCell label={`Amount ${it.name}`} value={it.amount} onCommit={n => patchItem(c.id, it.id, { amount: n })} /> : null}</td>;
-                              if (col.key === 'total') return <td key={col.key} className="ro r num">{pi === 0 && itemSpent ? inr(itemSpent) : ''}</td>;
-                              if (!p) return <td key={col.key}>{col.key === 'spent' && <button className="cell" style={{ color: 'var(--faint)', textAlign: 'right', cursor: 'pointer' }} aria-label={`Add payment to ${it.name}`} onClick={() => addPayment(c.id, it.id)}>+ payment</button>}</td>;
-                              if (col.key === 'spent') return <td key={col.key}><MoneyCell label={`Amount spent ${it.name} ${pi + 1}`} value={p.spent} onCommit={n => patchPayment(c.id, it.id, p.id, { spent: n })} /></td>;
-                              if (col.key === 'note') return <td key={col.key}><input className="cell" aria-label={`Notes ${it.name} ${pi + 1}`} value={p.note} onChange={e => patchPayment(c.id, it.id, p.id, { note: e.target.value })} /></td>;
-                              if (col.key === 'source') return <td key={col.key}><input className="cell" list="sources" aria-label={`Source ${it.name} ${pi + 1}`} value={p.source} onChange={e => patchPayment(c.id, it.id, p.id, { source: e.target.value })} /></td>;
-                              return <td key={col.key}><input className="cell" aria-label={`${col.label} ${it.name} ${pi + 1}`} value={p.custom[col.key] ?? ''} onChange={e => patchPayment(c.id, it.id, p.id, { custom: { [col.key]: e.target.value } })} /></td>;
-                            })}
-                          </tr>
-                        );
-                      });
-                    }),
-                    <tr className="add" key={c.id + 'add'}><td /><td /><td colSpan={vis.length + 1}><button type="button" onClick={() => addItem(c.id)} aria-label={`Add item to ${c.name}`}>+ Add item</button>{c.items.length > 0 && <button type="button" onClick={() => addPayment(c.id, c.items[c.items.length - 1].id)}>+ Add payment to last item</button>}</td></tr>,
-                    c.items.length > 0 && <tr className="tot" key={c.id + 'tot'}><td className="ro" /><td className="ro" /><td className="ro">Total</td>{vis.map(col => <td key={col.key} className="ro r num">{col.key === 'amount' ? inr(t.allotted) : col.key === 'spent' || col.key === 'total' ? inr(t.spent) : col.key === 'note' && t.allotted !== c.budget ? `${inr(c.budget - t.allotted)} unallotted` : ''}</td>)}</tr>,
-                  ] : []),
-                ];
+                  </tr>
+                );
               })}
             </tbody>
           </table>
@@ -126,6 +277,7 @@ export default function BudgetPage() {
         <ScrollHeading title="Needs attention" />
         {insights.filter(i => i.scope === 'budget').map((i, k) => <div key={k} className="insight"><Chip tone={i.severity === 'warn' ? 'rose' : 'sage'}>{i.severity === 'warn' ? 'Attention' : 'Info'}</Chip><span>{i.text}</span></div>)}
       </section>
+      <Confirm open={!!delCat} title={`Delete “${delCat?.name}”?`} text="The category, its items and their payments will be removed." onYes={() => { if (delCat) { deleteCategory(delCat.id); say('Category deleted'); } }} onClose={() => setDelCat(null)} />
     </Page>
   );
 }

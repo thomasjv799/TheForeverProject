@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Wand2, Download, RotateCcw } from 'lucide-react';
+import type { MemberId } from '@mock';
 import { members, insights, homeSpace, inr, fmtDate, member, fmtShort } from '@mock';
 import { permissionModules, activityLog } from '../data/extra';
 import { useStore } from '../store';
@@ -10,7 +11,7 @@ const roleLabel = { owner: 'Owner', family_coordinator: 'Family coordinator', he
 export default function MembersPage() {
   const { permissions, theme, viewer, say } = useStore();
   const set = useStore(s => s.set);
-  const [sel, setSel] = useState<'sushma' | 'kabir' | 'aarav' | 'meera'>('sushma');
+  const [sel, setSel] = useState<MemberId>('amma');
   const [notif, setNotif] = useState({ email: true, digest: true, quiet: false });
   const [vis, setVis] = useState<'private' | 'summary' | 'shared'>('summary');
   return (
@@ -18,18 +19,18 @@ export default function MembersPage() {
       <PageHead title="Members & settings" sub="Who can see what. Owners see everything in Our space; family members see only their slice." />
       <section><ScrollHeading title="Members" />
         <div className="rows">{members.map(m => <div key={m.id} className="row"><Avatar id={m.id} size="lg" /><div className="grow"><b>{m.name}</b><div className="small mute">{m.scope}</div></div><Chip tone={m.role === 'owner' ? 'sage' : 'gold'}>{roleLabel[m.role]}</Chip></div>)}</div></section>
-      <section><ScrollHeading title="Role editor" aside={<Seg value={sel} onChange={setSel} options={members.filter(m => m.role !== 'owner').map(m => ({ id: m.id as 'sushma', label: m.short }))} />} />
-        <div className="grid4" style={{ gap: 0 }}>{permissionModules.map(mod => <div key={mod} className="row" style={{ borderRight: '1px solid var(--line)', padding: '10px 14px' }}><span className="grow">{mod}</span>
-          <button role="switch" aria-checked={permissions[sel][mod]} aria-label={`${member(sel)?.short} can access ${mod}`} onClick={() => set({ permissions: { ...permissions, [sel]: { ...permissions[sel], [mod]: !permissions[sel][mod] } } })} style={{ width: 38, height: 22, borderRadius: 11, border: 0, background: permissions[sel][mod] ? 'var(--sage)' : 'var(--line-strong)', position: 'relative', transition: 'background .2s' }}><span style={{ position: 'absolute', top: 2, left: permissions[sel][mod] ? 18 : 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left .2s' }} /></button></div>)}</div>
+      <section><ScrollHeading title="Role editor" aside={<Seg value={sel} onChange={setSel} options={members.filter(m => m.role !== 'owner').map(m => ({ id: m.id, label: m.short }))} />} />
+        <div className="grid4" style={{ gap: 0 }}>{permissionModules.map(mod => <div key={mod} className="row" style={{ borderRight: '1px solid var(--line)', padding: '12px 16px' }}><span className="grow">{mod}</span>
+          <button role="switch" aria-checked={permissions[sel][mod]} aria-label={`${member(sel)?.short} can access ${mod}`} onClick={() => set({ permissions: { ...permissions, [sel]: { ...permissions[sel], [mod]: !permissions[sel][mod] } } })} style={{ width: 46, height: 26, borderRadius: 13, border: 0, background: permissions[sel][mod] ? 'var(--sage)' : 'var(--line-strong)', position: 'relative', transition: 'background .2s' }}><span style={{ position: 'absolute', top: 3, left: permissions[sel][mod] ? 23 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .2s' }} /></button></div>)}</div>
       </section>
       <section className="split">
         <div><ScrollHeading title="Activity log" /><div className="rows">{activityLog.map((a, i) => <div key={i} className="row"><Avatar id={a.by} size="sm" /><span className="grow small"><b>{member(a.by)?.short}</b> {a.text}</span><span className="tiny mute">{a.ago}</span></div>)}</div></div>
         <div className="stack l"><ScrollHeading title="Settings" />
           <div className="stack s"><span className="eyebrow">Theme</span><Seg value={theme} onChange={t => set({ theme: t })} label="Theme" options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} /></div>
-          <div className="stack s"><span className="eyebrow">Wedding details</span><div className="small">14 Feb 2027 · Jaipur · 6 functions</div></div>
+          <div className="stack s"><span className="eyebrow">Wedding details</span><div className="small">30 Jan 2027 · Poonthoppu, Alappuzha · 6 functions · Kerala Christian (Latin Catholic)</div></div>
           <div className="stack s"><span className="eyebrow">Notifications</span>{([['email', 'Email updates'], ['digest', 'Weekly digest'], ['quiet', 'Quiet hours 10 PM to 7 AM']] as const).map(([k, l]) => <label key={k} className="hstack" style={{ cursor: 'pointer' }}><input type="checkbox" checked={notif[k]} onChange={e => setNotif({ ...notif, [k]: e.target.checked })} /> {l}</label>)}</div>
           <div className="stack s"><span className="eyebrow">Default visibility for new items</span><Seg value={vis} onChange={setVis} options={[{ id: 'private', label: 'Private' }, { id: 'summary', label: 'Summary' }, { id: 'shared', label: 'Shared' }]} /></div>
-          <div className="stack s"><span className="eyebrow">Viewing as (demo)</span><Seg value={viewer} onChange={v => set({ viewer: v })} options={[{ id: 'aarav', label: 'Aarav' }, { id: 'meera', label: 'Meera' }]} /></div>
+          <div className="stack s"><span className="eyebrow">Viewing as (demo)</span><Seg value={viewer} onChange={v => set({ viewer: v })} options={[{ id: 'thomas', label: 'Thomas' }, { id: 'helena', label: 'Helena' }]} /></div>
           <div className="hstack"><button className="btn" onClick={() => say('Export started (mock)')}><Download size={14} /> Export data</button><button className="btn" onClick={() => { useStore.getState().resetAll(); say('Demo data reset'); }}><RotateCcw size={14} /> Reset demo data</button></div>
         </div>
       </section>

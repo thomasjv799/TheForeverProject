@@ -5,6 +5,8 @@ import type { Task, MemberId } from '@mock';
 import { starterChecklist } from '../data/extra';
 import { useStore } from '../store';
 import { Page, PageHead, Seg, Chip, Drawer, Avatars, Avatar, CheckBox, Vis, Field, Empty, ScrollHeading } from '../components/ui';
+import { Confirm } from '../components/forms';
+import { Trash2 } from 'lucide-react';
 import { TaskRow, MonthCalendar, fnOf, dueLabel } from '../components/shared';
 
 type View = 'list' | 'board' | 'event' | 'calendar';
@@ -14,11 +16,12 @@ const cols: { id: Task['status']; label: string }[] = [{ id: 'todo', label: 'To 
 function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
   const t = useStore(s => s.tasks.find(x => x.id === id));
   const { patchTask, toggleTask, say } = useStore();
-  const [comment, setComment] = useState(''); const [sub, setSub] = useState('');
+  const [comment, setComment] = useState(''); const [sub, setSub] = useState(''); const [del, setDel] = useState(false);
   if (!t) return <Drawer open={false} onClose={onClose} title="">{null}</Drawer>;
   const f = fnOf(t.functionId);
   return (
     <Drawer open onClose={onClose} title={t.title} wide label="Task detail">
+      <Field label="Title"><input className="input" aria-label="Task title" value={t.title} onChange={e => patchTask(t.id, { title: e.target.value })} /></Field>
       <div className="hstack"><Chip tone={t.status === 'done' ? 'sage' : t.status === 'doing' ? 'gold' : ''}>{t.status === 'todo' ? 'To do' : t.status === 'doing' ? 'Doing' : 'Done'}</Chip>{f && <Chip tone="plum">{f.name}</Chip>}<Chip>{t.module}</Chip><Vis v={t.visibility} /></div>
       <p className="mute">{t.description ?? 'No description yet.'}</p>
       <div className="grid2" style={{ gap: 16 }}>
@@ -34,13 +37,14 @@ function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void })
       <div>
         <div className="eyebrow">Comments</div>
         <div className="rows">{t.comments.map((c, i) => <div className="row" key={i} style={{ alignItems: 'flex-start' }}><Avatar id={c.by} size="sm" /><div className="grow"><div className="small"><b>{member(c.by)?.short}</b> <span className="mute">{c.ago}</span></div><div>{c.text.split(/(@\w+)/g).map((p, k) => p.startsWith('@') ? <span key={k} style={{ color: 'var(--rose)', fontWeight: 500 }}>{p}</span> : p)}</div></div></div>)}{t.comments.length === 0 && <div className="small mute" style={{ padding: '10px 0' }}>No comments yet.</div>}</div>
-        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (comment.trim()) { patchTask(t.id, { comments: [...t.comments, { by: 'aarav', text: comment.trim(), ago: 'now' }] }); setComment(''); say('Comment added'); } }}><input className="input" placeholder="Write a comment, @mention Meera" aria-label="Write a comment" value={comment} onChange={e => setComment(e.target.value)} /><button className="btn sm" type="submit">Post</button></form>
+        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (comment.trim()) { patchTask(t.id, { comments: [...t.comments, { by: 'thomas', text: comment.trim(), ago: 'now' }] }); setComment(''); say('Comment added'); } }}><input className="input" placeholder="Write a comment, @mention Helena" aria-label="Write a comment" value={comment} onChange={e => setComment(e.target.value)} /><button className="btn sm" type="submit">Post</button></form>
       </div>
       <div>
         <div className="eyebrow">Activity</div>
         <ul className="small mute" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{[...t.activity, 'Task created'].map((a, i) => <li key={i}>{a}</li>)}</ul>
       </div>
-      <button className="btn" onClick={() => { toggleTask(t.id); }}>{t.status === 'done' ? 'Reopen task' : 'Mark done'}</button>
+      <div className="hstack"><button className="btn" onClick={() => { toggleTask(t.id); }}>{t.status === 'done' ? 'Reopen task' : 'Mark done'}</button><button className="btn danger" onClick={() => setDel(true)}><Trash2 size={15} /> Delete task</button></div>
+      <Confirm open={del} title="Delete this task?" text={t.title} onYes={() => { useStore.getState().remove('tasks', t.id); say('Task deleted'); onClose(); }} onClose={() => setDel(false)} />
     </Drawer>
   );
 }
@@ -58,11 +62,11 @@ export default function TasksPage() {
   const move = (t: Task, dir: number) => { const i = cols.findIndex(c => c.id === t.status); const n = cols[Math.min(2, Math.max(0, i + dir))]; patchTask(t.id, { status: n.id }); };
   return (
     <Page>
-      <PageHead title="Tasks" sub="Everything on the way to 14 Feb, grouped the way you will feel it: months out, final month, wedding week.">
+      <PageHead title="Tasks" sub="Everything on the way to 30 January, grouped the way you will feel it: months out, final month, wedding week.">
         <Seg value={view} onChange={setView} label="View" options={[{ id: 'list', label: 'List' }, { id: 'board', label: 'Board' }, { id: 'event', label: 'By event' }, { id: 'calendar', label: 'Calendar' }]} />
       </PageHead>
       <div className="hstack" style={{ gap: 8 }} aria-label="Filters">
-        {(['all', 'aarav', 'meera', 'sushma', 'kabir'] as const).map(o => <Chip key={o} on={owner === o} onClick={() => setOwner(o)}>{o === 'all' ? 'Everyone' : member(o)?.short}</Chip>)}
+        {(['all', 'thomas', 'helena', 'amma', 'jerin'] as const).map(o => <Chip key={o} on={owner === o} onClick={() => setOwner(o)}>{o === 'all' ? 'Everyone' : member(o)?.short}</Chip>)}
         <select className="select" style={{ width: 'auto' }} aria-label="Filter by event" value={fn} onChange={e => setFn(e.target.value)}><option value="all">All events</option>{functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}<option value="none">No event</option></select>
         <select className="select" style={{ width: 'auto' }} aria-label="Filter by module" value={mod} onChange={e => setMod(e.target.value)}><option value="all">All modules</option>{modules.map(m => <option key={m}>{m}</option>)}</select>
         <span className="spacer" />
@@ -86,7 +90,7 @@ export default function TasksPage() {
                 <div key={t.id} className="kcard" onClick={() => setOpen(t.id)}>
                   <div className="kt" style={{ fontWeight: 500 }}>{t.title}</div>
                   <div className="hstack" style={{ justifyContent: 'space-between', marginTop: 6 }}><span className="tiny mute">{fnOf(t.functionId)?.name ?? t.module} · {dueLabel(t.due)}</span><Avatars ids={t.owners} /></div>
-                  <div className="hstack" style={{ marginTop: 6 }}><button className="btn sm ghost" aria-label="Move left" disabled={c.id === 'todo'} onClick={e => { e.stopPropagation(); move(t, -1); }}><ChevronLeft size={13} /></button><button className="btn sm ghost" aria-label="Move right" disabled={c.id === 'done'} onClick={e => { e.stopPropagation(); move(t, 1); }}><ChevronRight size={13} /></button></div>
+                  <div className="hstack" style={{ marginTop: 6 }}><button className="btn sm ghost" aria-label="Move left" disabled={c.id === 'todo'} onClick={e => { e.stopPropagation(); move(t, -1); }}><ChevronLeft size={15} /></button><button className="btn sm ghost" aria-label="Move right" disabled={c.id === 'done'} onClick={e => { e.stopPropagation(); move(t, 1); }}><ChevronRight size={13} /></button></div>
                 </div>
               ))}
             </div>

@@ -1,5 +1,18 @@
 import { useState, type ReactNode } from 'react';
-import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, useDraggable, useDroppable, closestCorners, type DragEndEvent } from '@dnd-kit/core';
+import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, useDraggable, useDroppable, closestCorners, type DragEndEvent, type KeyboardCoordinateGetter } from '@dnd-kit/core';
+
+/** Keyboard: Space/Enter lifts a card, ← → jump to the neighbouring column, ↑ ↓ nudge, Space drops, Esc cancels. */
+const columnKeyboard: KeyboardCoordinateGetter = (event, { context: { active, droppableRects, droppableContainers, collisionRect } }) => {
+  const code = event.code; if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(code)) return undefined;
+  event.preventDefault(); if (!active || !collisionRect) return undefined;
+  if (code === 'ArrowUp') return { x: collisionRect.left, y: collisionRect.top - 48 };
+  if (code === 'ArrowDown') return { x: collisionRect.left, y: collisionRect.top + 48 };
+  const cx = collisionRect.left + collisionRect.width / 2;
+  const cols = droppableContainers.getEnabled().map(c => droppableRects.get(c.id)).filter((r): r is NonNullable<typeof r> => !!r).map(r => ({ r, mid: r.left + r.width / 2 }));
+  const pick = code === 'ArrowRight' ? cols.filter(c => c.mid > cx + 8).sort((a, b) => a.mid - b.mid)[0] : cols.filter(c => c.mid < cx - 8).sort((a, b) => b.mid - a.mid)[0];
+  if (!pick) return undefined;
+  return { x: pick.r.left + Math.max(0, (pick.r.width - collisionRect.width) / 2), y: Math.max(pick.r.top + 40, Math.min(collisionRect.top, pick.r.top + pick.r.height - collisionRect.height)) };
+};
 
 export function DraggableCard({ id, children, onClick, testid }: { id: string; children: ReactNode; onClick?: () => void; testid?: string }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id });
@@ -14,7 +27,7 @@ export function DropColumn({ id, children, title, count }: { id: string; childre
 export function Kanban<T extends { id: string }>({ columns, items, colOf, onMove, render, empty }: {
   columns: { id: string; title: ReactNode }[]; items: T[]; colOf: (t: T) => string; onMove: (item: T, col: string) => void; render: (t: T) => ReactNode; empty?: ReactNode;
 }) {
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor));
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: columnKeyboard }));
   const [active, setActive] = useState<T | null>(null);
   const end = (e: DragEndEvent) => { setActive(null); const it = items.find(i => i.id === e.active.id); if (it && e.over && colOf(it) !== e.over.id) onMove(it, String(e.over.id)); };
   return (

@@ -2,8 +2,8 @@
 // No backend yet: each app imports the mock data in ./data.ts and keeps its own client state.
 
 export type ID = string;
-export type ISODate = string; // "2027-02-14"
-export type MemberId = 'aarav' | 'meera' | 'sushma' | 'kabir';
+export type ISODate = string; // "2027-01-30"
+export type MemberId = 'thomas' | 'helena' | 'amma' | 'jerin';
 export type Visibility = 'private' | 'summary' | 'shared';
 export type Side = 'bride' | 'groom' | 'friends';
 export type RSVP = 'yes' | 'no' | 'maybe' | 'pending';
@@ -21,14 +21,22 @@ export interface Member {
 export interface Workspace {
   couple: [MemberId, MemberId];
   weddingDate: ISODate;
-  city: string;
-  today: ISODate; // fixed "now" for the mockups
+  weddingTime: string;          // "11:00" (24h, local IST) for live countdowns
+  weddingDateTime: string;      // ISO with offset, e.g. "2027-01-30T11:00:00+05:30"
+  church: string;
+  receptionVenue: string;
+  place: string;                // "Poonthoppu, Alappuzha"
+  today: ISODate;               // fixed "now" for date maths in the mockups
   tagline: string;
+  verse: { text: string; ref: string };
+  tradition: string;            // "Kerala Christian (Latin Catholic)"
 }
 
+/** A wedding function or church milestone. guestEvent = guests are invited and RSVP to it. */
 export interface WeddingFunction {
   id: ID;
   name: string;
+  subtitle: string;             // e.g. "Manasammatham", "Holy Matrimony"
   date: ISODate;
   time: string;
   venue: string;
@@ -37,8 +45,9 @@ export interface WeddingFunction {
   swatches: [string, string, string];
   invited: number;
   confirmed: number;
-  readiness: number; // 0-100
+  readiness: number;            // 0-100
   status: 'done' | 'upcoming';
+  guestEvent: boolean;
 }
 
 export interface CalendarEvent {
@@ -48,7 +57,7 @@ export interface CalendarEvent {
   time?: string;
   place?: string;
   who: MemberId[];
-  functionId?: ID; // set when this is one of the wedding functions
+  functionId?: ID;
 }
 
 export interface RunSheetItem { time: string; segment: string; note: string; owner: MemberId | string; status: 'confirmed' | 'draft' | 'pending'; }
@@ -79,6 +88,7 @@ export interface BudgetColumn { key: 'amount' | 'spent' | 'total' | 'note' | 'so
 export interface Contribution { source: 'Couple' | "Bride's family" | "Groom's family"; amount: number; }
 export interface UpcomingPayment { id: ID; vendor: string; instalment: string; amount: number; due: ISODate; }
 
+/** Everything on a guest is editable in the UI, including last-minute changes. */
 export interface Guest {
   id: ID;
   name: string;
@@ -86,17 +96,19 @@ export interface Guest {
   headcount: number;
   side: Side;
   relation: string;
+  parish?: string;
   city: string;
   tags: string[];
-  diet: 'Veg' | 'Jain' | 'Vegan' | 'Non-veg';
-  outOfTown: boolean;
+  diet: 'Non-veg' | 'Veg' | 'Vegan' | 'No beef' | 'No pork';
+  allergies?: string;
   phone: string;
-  rsvp: Record<string, RSVP>; // functionId -> RSVP
-  room?: string;
-  arrival?: { mode: 'train' | 'flight' | 'car'; number: string; time: string; at: string; date: ISODate };
+  rsvp: Record<string, RSVP>;   // functionId (guest events only) -> RSVP
+  accommodation: { needed: false } | { needed: true; hotelId?: ID; room?: string; nights?: string };
+  pickup: { needed: false } | { needed: true; mode: 'train' | 'flight' | 'bus' | 'car'; number?: string; date?: ISODate; time?: string; at?: string };
+  notes?: string;
 }
 
-export interface Hotel { id: ID; name: string; totalRooms: number; rooms: string[]; }
+export interface Hotel { id: ID; name: string; totalRooms: number; rooms: string[]; distance: string; }
 export interface Transport { guestId: ID; car: string; driver: string; status: 'assigned' | 'en route' | 'unassigned'; }
 
 export interface Vendor {
@@ -117,16 +129,19 @@ export interface Vendor {
   deliverables?: string;
 }
 
-export interface Doc { id: ID; folder: 'Contracts' | 'Receipts' | 'IDs' | 'Registration' | 'Other'; name: string; size: string; added: ISODate; owner: MemberId; visibility: Visibility; }
+export interface Doc { id: ID; folder: 'Contracts' | 'Receipts' | 'IDs' | 'Church' | 'Registration' | 'Other'; name: string; size: string; added: ISODate; owner: MemberId; visibility: Visibility; }
 export interface Registration {
-  route: 'Special Marriage Act' | 'Hindu Marriage Act';
+  route: string;
+  parish: string;
   office: string;
-  steps: { name: string; date: ISODate; done: boolean }[];
+  steps: { name: string; date: ISODate; done: boolean; note?: string }[];
   documents: { name: string; uploaded: boolean }[];
   witnesses: string[];
 }
 
-export interface ChallengeRule { id: ID; label: string; detail: string; kind: 'check' | 'water' | 'photo'; }
+/** Forever Challenge. Mandatory rules are fixed for everyone; the rest are the user's own and fully editable. */
+export interface ChallengeRule { id: ID; label: string; detail: string; kind: 'check' | 'water'; mandatory: boolean; }
+export interface DayLog { date: ISODate; done: Record<ID, boolean>; waterMl: number; note?: string; status: 'done' | 'partial' | 'grace' | 'missed' | 'today' | 'future'; }
 export interface Challenge {
   owner: MemberId;
   name: string;
@@ -134,13 +149,13 @@ export interface Challenge {
   length: number;
   startDate: ISODate;
   endDate: ISODate;
-  mode: 'Hard' | 'Steady';
+  mode: 'Flexible' | 'Steady' | 'Hard';  // Flexible = no restarts; Steady = grace days; Hard = restart on a miss
+  modeHelp: Record<'Flexible' | 'Steady' | 'Hard', string>;
   graceLeft: number;
   rules: ChallengeRule[];
-  today: Record<ID, boolean>;
-  waterMl: number;
-  waterTargetMl: number;
-  history: ('done' | 'grace' | 'missed' | 'today' | 'future')[]; // length 75
+  waterTargetMl: number;               // 2500, mandatory
+  log: DayLog[];                       // one entry per challenge day (length = length); past days are clickable
+  weeklyPhotos: { week: number; date: ISODate; url?: string; uploaded: boolean }[];
   streak: number;
   best: number;
   restarts: number;
@@ -148,23 +163,49 @@ export interface Challenge {
   partnerSummary: { member: MemberId; done: number; total: number };
 }
 
-export interface GroomingRoutine { title: string; when: string; owner: MemberId; }
-export interface Appointment { title: string; date: ISODate; time: string; place: string; owner: MemberId; }
-export interface OutfitPlan { functionId: ID; owner: MemberId; outfit: string; accessories: string; fitting?: ISODate; status: 'idea' | 'ordered' | 'fitting' | 'ready'; }
+export interface GroomingRoutine { id: ID; title: string; when: string; owner: MemberId; done?: boolean; }
+export interface Appointment { id: ID; title: string; date: ISODate; time: string; place: string; owner: MemberId; }
+export interface OutfitPlan { id: ID; functionId: ID; owner: MemberId; outfit: string; accessories: string; fitting?: ISODate; status: 'idea' | 'ordered' | 'trial' | 'alteration' | 'ready'; }
 
-export interface Habit { id: ID; owner: MemberId; title: string; streak: number; week: boolean[]; }
-export interface Goal { id: ID; owner: MemberId | 'both'; title: string; current: number; target: number; unit: string; visibility: Visibility; milestones: string[]; }
+/** Habits and goals carry explicit periods and dates. */
+export interface Habit { id: ID; owner: MemberId; title: string; cadence: 'daily' | 'weekly' | 'monthly'; startDate: ISODate; streak: number; history: { date: ISODate; done: boolean }[]; }
+export interface Goal { id: ID; owner: MemberId | 'both'; title: string; current: number; target: number; unit: string; visibility: Visibility; startDate: ISODate; targetDate: ISODate; period: string; milestones: { label: string; date: ISODate; done: boolean }[]; }
 export interface JournalEntry { id: ID; owner: MemberId; date: ISODate; text: string; }
 
-export interface ShoppingItem { id: ID; title: string; list: 'Outfits' | 'Jewellery' | 'Gifts' | 'Trousseau' | 'Return gifts'; forMember: MemberId | string; functionId?: ID; price: number; status: 'idea' | 'shortlisted' | 'ordered' | 'bought' | 'altered'; hiddenFrom?: MemberId; tint: string; }
+/**
+ * Shopping. Stages run Idea -> Ordered -> Trial -> Alteration -> Ready (bought / collected).
+ * Ready items move to their own "Bought" area. Rentals carry pickup and return dates.
+ */
+export type ShoppingStage = 'idea' | 'ordered' | 'trial' | 'alteration' | 'ready';
+export interface ShoppingItem {
+  id: ID;
+  title: string;
+  list: 'Outfits' | 'Jewellery' | 'Gifts' | 'Church & ceremony' | 'Return gifts';
+  forMember: MemberId | string;
+  functionId?: ID;
+  price: number;
+  stage: ShoppingStage;
+  store?: string;
+  photo?: string;             // data URL or URL; tint is the fallback
+  tint: string;
+  hiddenFrom?: MemberId;
+  receipt?: { name: string; url?: string; amount?: number };
+  pickupDate?: ISODate;
+  trialDate?: ISODate;
+  rental?: { pickup: ISODate; return: ISODate; deposit?: number };
+}
+
 export interface InspoImage { id: ID; caption: string; tint: string; ratio: number; reactions: Partial<Record<MemberId, 'heart' | 'maybe' | 'no'>>; }
 export interface Board { id: ID; title: string; functionId?: ID; hiddenFrom?: MemberId; hiddenUntil?: ISODate; owner: MemberId | 'both'; images: InspoImage[]; }
 
-export interface Memory { id: ID; date: string; place: string; title: string; story: string; tint: string; hasPhoto: boolean; }
+export interface Memory { id: ID; date: string; place: string; title: string; story: string; tint: string; photo?: string; }
 export interface Decision { id: ID; question: string; options: string[]; chosen: number; decidedBy: MemberId[]; date: ISODate; reason: string; linked?: string; }
+
+export interface ResearchItem { id: ID; title: string; kind: 'destination' | 'stay' | 'activity' | 'flight' | 'other'; link?: string; notes: string; price?: number; status: 'idea' | 'shortlisted' | 'booked' | 'dropped'; votes: Partial<Record<MemberId, 'up' | 'down'>>; }
 export interface Trip {
-  destination: string; from: ISODate; to: ISODate; budget: number; booked: number;
-  days: { day: string; title: string; items: string[] }[];
+  destination: string; decided: boolean; from: ISODate; to: ISODate; budget: number; booked: number;
+  days: { id: ID; date: ISODate; title: string; items: string[] }[];
+  research: ResearchItem[];
   packing: Record<'mine' | 'partner' | 'shared', { item: string; packed: boolean }[]>;
   documents: { name: string; done: boolean }[];
 }

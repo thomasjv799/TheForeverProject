@@ -7,9 +7,9 @@ import { Page, Segmented, Rings, Ring, Group, Row, GroupTitle, SwipeRow, Check, 
 import { useStore } from '../store';
 import { useUI } from '../uistate';
 import { project, rubber, springTo, nearest, VelocityTracker, clamp } from '../physics';
-import { TaskRow, Widget, urgencyColor, relDue, fnName, pctOf, sumSpent, Chip } from '../components';
+import { TaskRow, Widget, urgencyColor, relDue, fnName, pctOf, sumSpent, Chip, useChalToday } from '../components';
+import { Countdown, ArchMark, LilyMark } from '../countdown';
 
-const days = M.daysUntil(M.workspace.weddingDate);
 const nextFn = M.functions.filter(f => f.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
 const dow = (iso: string) => M.fmtShort(iso).split(' ')[0];
 const dnum = (iso: string) => M.fmtShort(iso).split(' ')[1];
@@ -22,33 +22,36 @@ export default function HomePage({ openMore, openAI }: { openMore?: boolean; ope
 
 /* ================= Desktop ================= */
 function DesktopHome() {
-  const { tasks, events, chalToday, categories, guests, onboardingDismissed, set } = useStore(); const ui = useUI(); const nav = useNavigate();
-  const [who, setWho] = useState<'aarav' | 'meera' | 'shared'>('aarav'); const [day, setDay] = useState<string | null>(null);
+  const { tasks, events, categories, guests, onboardingDismissed, set } = useStore(); const ct = useChalToday(); const ui = useUI(); const nav = useNavigate();
+  const [who, setWho] = useState<'thomas' | 'helena' | 'shared'>('thomas'); const [day, setDay] = useState<string | null>(null);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => { const [y, m, d] = M.workspace.today.split('-').map(Number); const n = new Date(y, m - 1, d + i); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; }), []);
   const evs = events.filter(e => (day ? e.date === day : M.daysUntil(e.date) >= 0 && M.daysUntil(e.date) <= 40)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, day ? 20 : 7);
   const open = tasks.filter(t => t.status !== 'done');
-  const shown = open.filter(t => who === 'shared' ? t.owners.length > 1 : who === 'aarav' ? t.owners.includes('aarav') && t.owners.length === 1 : t.owners.includes('meera') && t.owners.length === 1).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6);
-  const done = Object.values(chalToday).filter(Boolean).length;
+  const shown = open.filter(t => who === 'shared' ? t.owners.length > 1 : who === 'thomas' ? t.owners.includes('thomas') && t.owners.length === 1 : t.owners.includes('helena') && t.owners.length === 1).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6);
+  const done = ct.done;
   const spent = categories.reduce((a, c) => a + sumSpent(c), 0); const total = categories.reduce((a, c) => a + c.budget, 0);
   const confirmedPct = pctOf(M.guestSummary.confirmed, M.guestSummary.invited);
   return (
     <Page title="Home" eyebrow={M.fmtShort(M.workspace.today)} testId="home-desktop">
       {!onboardingDismissed && <div className="card hstack" style={{ marginBottom: 14, background: 'var(--rose-t)' }}><span className="grow"><b>Finish setting up your plan</b><div className="sub">Six quick steps to tailor events, budget and your private prep.</div></span><button className="btn sm press" onClick={() => nav('/onboarding')}>Continue setup</button><button className="btn sm gray press" onClick={() => set({ onboardingDismissed: true })}>Dismiss</button></div>}
       <div className="desk-two">
-        <Widget title={`${M.workspace.city} · ${M.fmtDate(M.workspace.weddingDate)}`} style={{ gridColumn: 'span 5' }} testId="countdown">
-          <div className="hstack" style={{ alignItems: 'flex-end', gap: 12 }}><span className="num" style={{ fontSize: 88, lineHeight: .9, letterSpacing: '-0.05em' }}><CountUp to={days} /></span><span style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.15, paddingBottom: 8 }}>days<br /><span style={{ color: 'var(--rose)' }}>to forever</span></span></div>
-          <div style={{ marginTop: 14 }}><Chip tone="sage">{nextFn.name} in {M.daysUntil(nextFn.date)} days · {M.fmtShort(nextFn.date)}</Chip></div>
+        <Widget title={<span className="hstack" style={{ gap: 6 }}><LilyMark size={16} />{M.fmtShort(M.workspace.weddingDate)} 2027 · 11:00 AM</span>} style={{ gridColumn: 'span 5' }} testId="countdown">
+          <Countdown size={54} />
+          <div className="kasavu-rule" style={{ margin: '14px 0 10px' }} />
+          <div className="hstack" style={{ gap: 8, alignItems: 'flex-start' }}><ArchMark size={22} /><div><div style={{ fontWeight: 600 }}>{M.workspace.church}</div><div className="sub">{M.workspace.place} · Holy Matrimony, Wedding Mass</div></div></div>
+          <div className="sub" style={{ marginTop: 10, fontStyle: 'normal' }} data-testid="verse">“{M.workspace.verse.text}” <span className="tiny">{M.workspace.verse.ref}</span></div>
+          <div style={{ marginTop: 10 }}><Chip tone="sage">{nextFn.name} in {M.daysUntil(nextFn.date)} days · {M.fmtShort(nextFn.date)}</Chip></div>
         </Widget>
         <Widget title="Readiness" style={{ gridColumn: 'span 3' }} testId="readiness">
           <div className="hstack" style={{ gap: 14 }}>
-            <Rings size={112} rings={[{ pct: M.readiness.overall, color: '#B5584A' }, { pct: M.readiness.modules[0].pct, color: '#7A8B6F' }, { pct: M.readiness.modules[1].pct, color: '#C9A15B' }]} label="Readiness 42 percent"><span className="num" style={{ fontSize: 22 }}>{M.readiness.overall}%</span></Rings>
+            <Rings size={112} rings={[{ pct: M.readiness.overall, color: '#B08D57' }, { pct: M.readiness.modules[0].pct, color: '#7A8B6F' }, { pct: M.readiness.modules[1].pct, color: '#C9A15B' }]} label={`Readiness ${M.readiness.overall} percent`}><span className="num" style={{ fontSize: 22 }}>{M.readiness.overall}%</span></Rings>
             <div className="tiny" style={{ lineHeight: 1.9 }}>{M.readiness.modules.slice(0, 3).map(m => <div key={m.label}>{m.label} <b>{m.pct}%</b></div>)}<div style={{ color: 'var(--sage)', fontWeight: 600 }}>+{M.readiness.change} this week</div></div>
           </div>
         </Widget>
-        <Widget title="Forever Challenge · Day 17" style={{ gridColumn: 'span 4' }} testId="challenge-widget" right={<button className="link press" onClick={() => nav('/challenge')}>Open</button>}>
+        <Widget title={`Forever Challenge · Day ${M.challenge.day}`} style={{ gridColumn: 'span 4' }} testId="challenge-widget" right={<button className="link press" onClick={() => nav('/challenge')}>Open</button>}>
           <div className="hstack" style={{ gap: 16 }}>
-            <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(done, 5) > 100 ? 100 : pctOf(done, 5)} color="var(--aarav)"><b>{done}/5</b></Ring><div className="tiny">You</div></div>
-            <div style={{ textAlign: 'center' }}><Ring size={74} pct={100} color="var(--meera)" delay={0.1}><b>5/5</b></Ring><div className="tiny">Meera</div></div>
+            <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(done, ct.total)} color="var(--thomas)"><b>{done}/{ct.total}</b></Ring><div className="tiny">You</div></div>
+            <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(M.challenge.partnerSummary.done, M.challenge.partnerSummary.total)} color="var(--helena)" delay={0.1}><b>{M.challenge.partnerSummary.done}/{M.challenge.partnerSummary.total}</b></Ring><div className="tiny">Helena</div></div>
             <div><div className="num" style={{ fontSize: 30 }}>{M.challenge.streak}</div><div className="tiny">day joint streak</div></div>
           </div>
         </Widget>
@@ -76,7 +79,7 @@ function DesktopHome() {
           </Group>
         </div>
         <div style={{ gridColumn: 'span 5' }}>
-          <GroupTitle right={<Segmented value={who} onChange={setWho} testId="task-who" options={[{ value: 'aarav', label: 'Mine' }, { value: 'meera', label: "Meera's" }, { value: 'shared', label: 'Shared' }]} />}>Tasks</GroupTitle>
+          <GroupTitle right={<Segmented value={who} onChange={setWho} testId="task-who" options={[{ value: 'thomas', label: 'Mine' }, { value: 'helena', label: "Helena's" }, { value: 'shared', label: 'Shared' }]} />}>Tasks</GroupTitle>
           <Group>{shown.length === 0 ? <Row><span className="sub">All clear.</span></Row> : shown.map(t => <TaskRow key={t.id} t={t} onOpen={() => nav('/tasks/' + t.id)} compact />)}</Group>
         </div>
 
@@ -86,7 +89,7 @@ function DesktopHome() {
         <Widget title="Guests" style={{ gridColumn: 'span 4' }} right={<button className="link press" onClick={() => nav('/guests')}>Open</button>}>
           <div className="num" style={{ fontSize: 30 }}>{M.guestSummary.confirmed}<span className="sub" style={{ fontWeight: 500, letterSpacing: 0 }}> of {M.guestSummary.invited}</span></div>
           <div className="bar" style={{ margin: '8px 0' }}><i style={{ width: confirmedPct + '%', background: 'var(--sage)' }} /></div>
-          <div className="tiny">{M.guestSummary.pending} pending · {M.guestSummary.declined} declined · {guests.filter(g => g.outOfTown).length} out-of-town on list</div>
+          <div className="tiny">{M.guestSummary.pending} pending · {M.guestSummary.declined} declined · {guests.filter(g => g.accommodation.needed).length} need a room · {guests.filter(g => g.pickup.needed).length} need pickup</div>
         </Widget>
         <Widget title="Activity" style={{ gridColumn: 'span 4' }}>
           <div className="stack" style={{ gap: 10 }}>{M.activity.map((a, i) => <div key={i} className="hstack" style={{ alignItems: 'flex-start' }}><Avatar id={a.by} size={24} /><div className="grow" style={{ fontSize: 13.5 }}><b>{M.member(a.by)?.short}</b> {a.text}<div className="tiny">{a.ago}</div></div></div>)}</div>
@@ -100,7 +103,7 @@ function DesktopHome() {
 type Item = { key: string; date: string; title: string; meta: string; task?: M.Task; color: string };
 
 function MobileHome() {
-  const { tasks, events, chalToday, categories } = useStore(); const ui = useUI();
+  const { tasks, events, categories } = useStore(); const ui = useUI(); const ct = useChalToday();
   const boxRef = useRef<HTMLDivElement>(null); const [H, setH] = useState(() => (typeof window !== 'undefined' ? window.innerHeight - 83 : 700));
   useLayoutEffect(() => { const el = boxRef.current; if (!el) return; const f = () => setH(el.offsetHeight); f(); const ro = new ResizeObserver(f); ro.observe(el); return () => ro.disconnect(); }, []);
   const D = useMemo(() => ({ full: 56, half: Math.round(H * 0.5), peek: H - 236 }), [H]);
@@ -132,7 +135,7 @@ function MobileHome() {
     ...open.filter(t => M.daysUntil(t.due) <= 30).map(t => ({ key: t.id, date: M.daysUntil(t.due) < 0 ? M.workspace.today : t.due, title: t.title, meta: (M.daysUntil(t.due) < 0 ? 'Overdue · ' : '') + (fnName(t.functionId) ?? 'Task'), task: t, color: M.daysUntil(t.due) < 0 ? 'var(--red)' : urgencyColor(t.due) })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const groups = [['Next 3 days', (d: number) => d <= 3], ['This week', (d: number) => d > 3 && d <= 7], ['This month', (d: number) => d > 7]] as const;
-  const done = Object.values(chalToday).filter(Boolean).length; const spent = categories.reduce((a, c) => a + sumSpent(c), 0);
+  const done = ct.done; const spent = categories.reduce((a, c) => a + sumSpent(c), 0);
   const label = detent === 'full' ? 'This month' : detent === 'half' ? 'This week' : 'Next 3 days';
 
   return (
@@ -140,15 +143,17 @@ function MobileHome() {
       <motion.div style={{ position: 'absolute', inset: 0, scale, borderRadius: radius, transformOrigin: '50% 0', background: 'var(--bg)', overflow: 'hidden', touchAction: 'none' }} onPointerDown={pdn} onPointerMove={pmv} onPointerUp={pup} onPointerCancel={pup}>
         <div className="tiny" style={{ position: 'absolute', top: 18, left: 0, right: 0, textAlign: 'center', fontWeight: 600 }} data-testid="refresh-label">{upd || 'Pull to refresh'}</div>
         <motion.div style={{ y: py, padding: '54px 16px 0' }} className="stack">
-          <div className="titlebar" style={{ margin: 0 }}><div className="grow"><div className="eyebrow">Tuesday, 8 December</div><h1 className="large-title">Home</h1></div><Avatar id="aarav" size={36} /></div>
+          <div className="titlebar" style={{ margin: 0 }}><div className="grow"><div className="eyebrow">{M.fmtShort(M.workspace.today)}</div><h1 className="large-title">Home</h1></div><Avatar id="thomas" size={36} /></div>
           <section className="card" data-testid="countdown">
-            <div className="tiny" style={{ fontWeight: 600 }}>{M.workspace.city} · {M.fmtDate(M.workspace.weddingDate)}</div>
-            <div className="hstack" style={{ alignItems: 'flex-end', gap: 10, marginTop: 4 }}><span className="num" style={{ fontSize: 72, lineHeight: .9, letterSpacing: '-0.05em' }}><CountUp to={days} /></span><span style={{ fontSize: 18, fontWeight: 600, lineHeight: 1.15, paddingBottom: 6 }}>days<br /><span style={{ color: 'var(--rose)' }}>to forever</span></span></div>
-            <div style={{ marginTop: 10 }}><Chip tone="sage">{nextFn.name} in {M.daysUntil(nextFn.date)} days</Chip></div>
+            <div className="tiny hstack" style={{ fontWeight: 600, gap: 6 }}><LilyMark size={14} />Sat 30 Jan 2027 · 11:00 AM</div>
+            <div style={{ marginTop: 8 }}><Countdown size={38} /></div>
+            <div className="kasavu-rule" style={{ margin: '12px 0 8px' }} />
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{M.workspace.church}</div><div className="tiny">{M.workspace.place}</div>
+            <div className="sub" style={{ marginTop: 8, fontSize: 13 }} data-testid="verse">“{M.workspace.verse.text}” <span className="tiny">{M.workspace.verse.ref}</span></div>
           </section>
           <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Readiness</div><div style={{ display: 'grid', placeItems: 'center', margin: '6px 0' }}><Rings size={92} rings={[{ pct: 42, color: '#B5584A' }, { pct: 80, color: '#7A8B6F' }, { pct: 55, color: '#C9A15B' }]}><b style={{ fontSize: 17 }}>42%</b></Rings></div></section>
-            <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Challenge · Day 17</div><div className="hstack" style={{ justifyContent: 'center', gap: 6, margin: '10px 0 4px' }}><Ring size={52} stroke={7} pct={pctOf(done, 5)} color="var(--aarav)" /><Ring size={52} stroke={7} pct={100} color="var(--meera)" delay={0.1} /></div><div className="num" style={{ fontSize: 20 }}>{M.challenge.streak} <span className="tiny" style={{ fontWeight: 500 }}>day streak</span></div><div className="tiny">You {done}/5 · Meera 5/5</div></section>
+            <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Readiness</div><div style={{ display: 'grid', placeItems: 'center', margin: '6px 0' }}><Rings size={92} rings={[{ pct: M.readiness.overall, color: '#B08D57' }, { pct: M.readiness.modules[1].pct, color: '#7A8B6F' }, { pct: M.readiness.modules[3].pct, color: '#C9A15B' }]}><b style={{ fontSize: 17 }}>{M.readiness.overall}%</b></Rings></div></section>
+            <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Challenge · Day {M.challenge.day}</div><div className="hstack" style={{ justifyContent: 'center', gap: 6, margin: '10px 0 4px' }}><Ring size={52} stroke={7} pct={pctOf(done, ct.total)} color="var(--thomas)" /><Ring size={52} stroke={7} pct={pctOf(M.challenge.partnerSummary.done, M.challenge.partnerSummary.total)} color="var(--helena)" delay={0.1} /></div><div className="num" style={{ fontSize: 20 }}>{M.challenge.streak} <span className="tiny" style={{ fontWeight: 500 }}>day streak</span></div><div className="tiny">You {done}/{ct.total} · Helena {M.challenge.partnerSummary.done}/{M.challenge.partnerSummary.total}</div></section>
           </div>
           <section className="card hstack" style={{ padding: '14px 16px' }}><div className="grow"><div className="tiny" style={{ fontWeight: 600 }}>Spent</div><div className="num" style={{ fontSize: 20 }}>{M.inr(spent)}</div></div><div className="grow"><div className="tiny" style={{ fontWeight: 600 }}>Guests</div><div className="num" style={{ fontSize: 20 }}>{M.guestSummary.confirmed}</div><div className="tiny">{M.guestSummary.pending} pending</div></div></section>
         </motion.div>

@@ -6,10 +6,9 @@ import * as M from '@mock';
 import { Page, Segmented, Ring, Group, Row, GroupTitle, SharedOverlay, Avatar, Avatars, useIsMobile, Empty } from '../ui';
 import { useStore } from '../store';
 import { useUI } from '../uistate';
-import { extraRunSheets } from '../data/extra';
 import { TaskRow, Chip, RsvpPill, urgencyColor, pctOf } from '../components';
 
-const runSheet = (id: string) => (M.runSheets[id] ?? extraRunSheets[id] ?? []);
+const runSheet = (id: string) => (M.runSheets[id] ?? []);
 const statusTone = { confirmed: 'sage', draft: 'gold', pending: '' } as const;
 
 export default function EventsPage() {
@@ -49,20 +48,20 @@ function FunctionDetail({ f }: { f: M.WeddingFunction }) {
   const [tab, setTab] = useState('run'); const { tasks, guests, vendors, shopping, boards } = useStore(); const nav = useNavigate();
   const rs = runSheet(f.id); const gs = guests;
   const counts = (['yes', 'maybe', 'no', 'pending'] as const).map(r => [r, gs.filter(g => g.rsvp[f.id] === r).reduce((a, g) => a + g.headcount, 0)] as const);
-  const vs = vendors.filter(v => v.functions.includes(f.id)); const ts = tasks.filter(t => t.functionId === f.id); const sh = shopping.filter(s => s.functionId === f.id && s.hiddenFrom !== 'aarav');
+  const vs = vendors.filter(v => v.functions.includes(f.id)); const ts = tasks.filter(t => t.functionId === f.id); const sh = shopping.filter(s => s.functionId === f.id && s.hiddenFrom !== 'thomas');
   const bs = boards.filter(b => b.functionId === f.id);
   const quote = vs.reduce((a, v) => a + (v.quote ?? 0), 0), paid = vs.reduce((a, v) => a + (v.paid ?? 0), 0);
-  const opts = [{ value: 'run', label: 'Run-sheet' }, { value: 'guests', label: 'Guests' }, { value: 'tasks', label: 'Tasks' }, { value: 'vendors', label: 'Vendors' }, { value: 'budget', label: 'Budget' }, { value: 'shop', label: 'Shopping' }, { value: 'inspo', label: 'Inspiration' }];
+  const opts = [{ value: 'run', label: 'Run-sheet' }, ...(f.guestEvent ? [{ value: 'guests', label: 'Guests' }] : []), { value: 'tasks', label: 'Tasks' }, { value: 'vendors', label: 'Vendors' }, { value: 'budget', label: 'Budget' }, { value: 'shop', label: 'Shopping' }, { value: 'inspo', label: 'Inspiration' }];
   return (
     <div className="stack" data-testid="event-detail">
       <div><div className="eyebrow" style={{ color: f.color }}>{M.fmtDate(f.date)} · {f.time}</div><h2 className="large-title">{f.name}</h2><div className="sub hstack wrap" style={{ gap: 14, marginTop: 6 }}><span className="hstack" style={{ gap: 4 }}><MapPin size={14} />{f.venue}</span><span className="hstack" style={{ gap: 4 }}><Shirt size={14} />{f.dressCode}</span><span className="hstack" style={{ gap: 4 }}>{f.swatches.map(s => <i key={s} className="dot" style={{ width: 14, height: 14, background: s }} />)}</span></div></div>
       <Segmented value={tab} onChange={setTab} options={opts} testId="event-tabs" />
-      {tab === 'run' && (rs.length ? <Group>{rs.map((r, i) => <Row key={i}><div style={{ width: 74 }} className="num"><span style={{ fontSize: 14 }}>{r.time}</span></div><div className="grow"><div className="t">{r.segment}</div><div className="s">{r.note}</div></div>{M.member(r.owner) ? <Avatar id={r.owner} size={24} /> : <span className="tiny">{r.owner}</span>}<Chip tone={statusTone[r.status] || undefined}>{r.status}</Chip></Row>)}</Group> : <Empty>Run-sheet is empty for a finished function.</Empty>)}
-      {tab === 'guests' && <><div className="grid" style={{ gridTemplateColumns: 'repeat(4,1fr)' }}>{counts.map(([r, n]) => <div key={r} className="card" style={{ padding: 12, textAlign: 'center' }}><div className="num" style={{ fontSize: 24 }}>{n}</div><div className="tiny" style={{ textTransform: 'capitalize' }}>{r}</div></div>)}</div><div className="sub">{f.confirmed} of {f.invited} invited have confirmed overall.</div>{f.id !== 'roka' && <Group>{gs.slice(0, 8).map(g => <Row key={g.id}><div className="grow"><div className="t">{g.name}</div><div className="s">{g.relation} · {g.headcount}</div></div><RsvpPill r={g.rsvp[f.id] ?? 'pending'} /></Row>)}</Group>}</>}
+      {tab === 'run' && (rs.length ? <Group>{rs.map((r, i) => <Row key={i}><div style={{ width: 74 }} className="num"><span style={{ fontSize: 14 }}>{r.time}</span></div><div className="grow"><div className="t">{r.segment}</div><div className="s">{r.note}</div></div>{M.member(r.owner) ? <Avatar id={r.owner} size={24} /> : <span className="tiny">{r.owner}</span>}<Chip tone={statusTone[r.status] || undefined}>{r.status}</Chip></Row>)}</Group> : <Empty>{f.status === 'done' ? 'This one is done.' : 'No run-sheet needed for this milestone.'}</Empty>)}
+      {tab === 'guests' && <><div className="grid" style={{ gridTemplateColumns: 'repeat(4,1fr)' }}>{counts.map(([r, n]) => <div key={r} className="card" style={{ padding: 12, textAlign: 'center' }}><div className="num" style={{ fontSize: 24 }}>{n}</div><div className="tiny" style={{ textTransform: 'capitalize' }}>{r}</div></div>)}</div><div className="sub">{f.confirmed} of {f.invited} invited have confirmed overall.</div>{<Group>{gs.slice(0, 8).map(g => <Row key={g.id}><div className="grow"><div className="t">{g.name}</div><div className="s">{g.relation} · {g.headcount}</div></div><RsvpPill r={g.rsvp[f.id] ?? 'pending'} /></Row>)}</Group>}</>}
       {tab === 'tasks' && (ts.length ? <Group>{ts.map(t => <TaskRow key={t.id} t={t} onOpen={() => nav('/tasks/' + t.id)} />)}</Group> : <Empty>No tasks linked.</Empty>)}
       {tab === 'vendors' && (vs.length ? <Group>{vs.map(v => <Row key={v.id} onClick={() => nav('/vendors/' + v.id)}><div className="grow"><div className="t">{v.name}</div><div className="s">{v.category} · {v.nextStep}</div></div><Chip tone={v.status === 'booked' ? 'sage' : 'gold'}>{v.status}</Chip></Row>)}</Group> : <Empty>No vendor booked yet.</Empty>)}
       {tab === 'budget' && <div className="card"><div className="num" style={{ fontSize: 30 }}>{M.inr(quote)}</div><div className="sub">committed with {vs.length} vendors · paid {M.inr(paid)}</div><div className="bar" style={{ marginTop: 10 }}><i style={{ width: pctOf(paid, quote) + '%', background: 'var(--sage)' }} /></div></div>}
-      {tab === 'shop' && (sh.length ? <Group>{sh.map(s => <Row key={s.id}><i className="dot" style={{ width: 28, height: 28, borderRadius: 8, background: s.tint }} /><div className="grow"><div className="t">{s.title}</div><div className="s">{s.list} · {M.inr(s.price)}</div></div><Chip>{s.status}</Chip></Row>)}</Group> : <Empty>Nothing on the shopping list.</Empty>)}
+      {tab === 'shop' && (sh.length ? <Group>{sh.map(s => <Row key={s.id}><i className="dot" style={{ width: 28, height: 28, borderRadius: 8, background: s.tint }} /><div className="grow"><div className="t">{s.title}</div><div className="s">{s.list} · {M.inr(s.price)}</div></div><Chip tone={s.stage === 'ready' ? 'sage' : undefined}>{M.shoppingStages.find(x => x.id === s.stage)?.label}</Chip></Row>)}</Group> : <Empty>Nothing on the shopping list.</Empty>)}
       {tab === 'inspo' && (bs.length ? <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(110px,1fr))', gap: 8 }}>{bs.flatMap(b => b.images).map(i => <div key={i.id} style={{ background: i.tint, borderRadius: 14, aspectRatio: '1', padding: 8, color: '#fff', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'flex-end' }}>{i.caption}</div>)}</div> : <Empty>No board yet.</Empty>)}
     </div>
   );

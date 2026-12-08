@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Lock, Eye, Check, TriangleAlert, Lightbulb, Users2 } from 'lucide-react';
+import { X, Lock, Eye, Check, TriangleAlert, Lightbulb, Users2, ImagePlus, Paperclip } from 'lucide-react';
 import { members, member, type MemberId, type Insight, type RSVP } from '@mock';
 import { useIsMobile } from '../hooks';
+import { readImage, readAttachment, bgImg } from '../lib';
 
 export function Avatar({ id, size = 26, live }: { id: MemberId | string; size?: number; live?: boolean }) {
   const m = member(id);
@@ -57,7 +58,7 @@ export function PageHeader({ title, sub, actions, chip }: { title: string; sub?:
 }
 
 export function Empty({ title = 'Nothing here, and that’s fine', sub, action }: { title?: string; sub?: string; action?: ReactNode }) {
-  return <div className="empty"><svg width="54" height="22" viewBox="0 0 54 22" style={{ marginBottom: 8 }}><circle cx="20" cy="11" r="9" fill="none" stroke="var(--gold)" strokeWidth="1.6" /><circle cx="34" cy="11" r="9" fill="none" stroke="var(--rose)" strokeWidth="1.6" /></svg><div className="disp">{title}</div>{sub && <div>{sub}</div>}{action && <div className="mt12">{action}</div>}</div>;
+  return <div className="empty"><svg width="54" height="22" viewBox="0 0 54 22" style={{ marginBottom: 8 }}><circle cx="20" cy="11" r="9" fill="none" stroke="var(--gold)" strokeWidth="1.6" /><circle cx="34" cy="11" r="9" fill="none" stroke="var(--sage)" strokeWidth="1.6" /></svg><div className="disp">{title}</div>{sub && <div>{sub}</div>}{action && <div className="mt12">{action}</div>}</div>;
 }
 
 export function Modal({ open, onClose, title, children, wide, foot }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode }) {
@@ -139,3 +140,47 @@ export function Cell({ value, onCommit, num, align, placeholder, ariaLabel, bold
 }
 
 export function MemberAvatars() { return <span className="stack">{members.map(m => <Avatar key={m.id} id={m.id} size={24} />)}</span>; }
+
+
+/** Real file input with preview; images are downscaled to ~1200px before they reach state. */
+export function ImagePicker({ value, onChange, label = 'Photo' }: { value?: string; onChange: (url: string | undefined) => void; label?: string }) {
+  return (
+    <div className="dropzone">
+      <div className="thumb" style={{ ...bgImg(value), display: 'grid', placeItems: 'center', background: value ? undefined : 'var(--sunk)' }} data-testid="image-preview">{!value && <ImagePlus size={18} color="var(--ink3)" />}</div>
+      <div className="grow small"><div className="med">{label}</div><div className="muted tiny">{value ? 'Saved on this device' : 'Choose an image (JPG or PNG)'}</div></div>
+      <label className="btn sm" style={{ cursor: 'pointer' }}>{value ? 'Replace' : 'Choose'}<input type="file" accept="image/*" aria-label={`${label} file`} hidden onChange={async e => { const f = e.target.files?.[0]; if (f) onChange(await readImage(f)); e.target.value = ''; }} /></label>
+      {value && <button type="button" className="btn ghost sm" onClick={() => onChange(undefined)}>Remove</button>}
+    </div>
+  );
+}
+export function FilePicker({ value, onChange, label }: { value?: { name: string; url?: string }; onChange: (v: { name: string; url?: string } | undefined) => void; label: string }) {
+  return (
+    <div className="dropzone"><Paperclip size={16} color="var(--ink3)" /><div className="grow small ell">{value ? value.name : 'No file attached'}</div>
+      <label className="btn sm" style={{ cursor: 'pointer' }}>{value ? 'Replace' : 'Attach'}<input type="file" aria-label={label} hidden onChange={async e => { const f = e.target.files?.[0]; if (f) onChange(await readAttachment(f)); e.target.value = ''; }} /></label>
+      {value && <button type="button" className="btn ghost sm" onClick={() => onChange(undefined)}>Remove</button>}</div>
+  );
+}
+
+export interface FieldSpec { key: string; label: string; type?: 'text' | 'date' | 'number' | 'select' | 'textarea'; options?: { v: string; label: string }[]; placeholder?: string; span?: 2 }
+/** Small generic add/edit dialog driven by a field list. */
+export function FormModal<T extends Record<string, unknown>>({ open, onClose, title, fields, initial, onSave, onDelete, saveLabel = 'Save' }: { open: boolean; onClose: () => void; title: string; fields: FieldSpec[]; initial: T; onSave: (v: T) => void; onDelete?: () => void; saveLabel?: string }) {
+  return <Modal open={open} onClose={onClose} title={title}>{open && <FormBody fields={fields} initial={initial} onSave={v => { onSave(v); onClose(); }} onCancel={onClose} onDelete={onDelete ? () => { onDelete(); onClose(); } : undefined} saveLabel={saveLabel} />}</Modal>;
+}
+function FormBody<T extends Record<string, unknown>>({ fields, initial, onSave, onCancel, onDelete, saveLabel }: { fields: FieldSpec[]; initial: T; onSave: (v: T) => void; onCancel: () => void; onDelete?: () => void; saveLabel: string }) {
+  const [v, setV] = useState<Record<string, unknown>>(initial);
+  const set = (k: string, x: unknown) => setV(o => ({ ...o, [k]: x }));
+  return (
+    <form className="flex col g12" onSubmit={e => { e.preventDefault(); onSave(v as T); }}>
+      <div className="grid g2" style={{ gap: 12 }}>
+        {fields.map((f, i) => (
+          <div key={f.key} style={f.span === 2 || f.type === 'textarea' ? { gridColumn: '1 / -1' } : undefined}><Field label={f.label}>
+            {f.type === 'select' ? <select className="select" aria-label={f.label} value={String(v[f.key] ?? '')} onChange={e => set(f.key, e.target.value)}>{f.options!.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}</select>
+              : f.type === 'textarea' ? <textarea className="textarea" rows={3} aria-label={f.label} value={String(v[f.key] ?? '')} onChange={e => set(f.key, e.target.value)} />
+              : <input className="input" autoFocus={i === 0} aria-label={f.label} placeholder={f.placeholder} type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'} value={String(v[f.key] ?? '')} onChange={e => set(f.key, f.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value)} />}
+          </Field></div>
+        ))}
+      </div>
+      <div className="flex jc-b g8">{onDelete ? <button type="button" className="btn danger" onClick={onDelete}>Delete</button> : <span />}<span className="flex g8"><button type="button" className="btn" onClick={onCancel}>Cancel</button><button className="btn primary">{saveLabel}</button></span></div>
+    </form>
+  );
+}

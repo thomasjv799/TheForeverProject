@@ -74,6 +74,23 @@ A second visual direction on its own canvas page, built on Apple's fluid-interfa
 
 Still in Variant A style only: Events, Guests, Logistics, Vendors, Members, Journey, AI assistant, onboarding, life after, empty states. Decide which variant to carry forward (or mix: e.g. A's editorial type, B's motion and materials).
 
+## Feedback applied (round 2 · on the wireframe apps)
+
+Given while reviewing Variant A; applied to all three apps, each in its own style.
+
+1. **Kerala Christian wedding.** The data is now Thomas & Helena: Holy Matrimony (Wedding Mass) at St. Francis Assisi Church, Poonthoppu, Alappuzha on Sat 30 Jan 2027, 11:00 AM; reception lunch at Assisi Auditorium. Functions: Engagement (Manasammatham, done), pre-marriage course, banns on three Sundays, Madhuram Vaikkal, Holy Matrimony, Reception. Christian touch in look and copy (verse, white/ivory/kasavu gold, lilies, candles, church arches) instead of North Indian motifs (no mandalas, marigolds, mehendi, sangeet, haldi).
+2. **Scale.** Variant A looked too small; type and spacing go up.
+3. **Live countdown.** Replace "N days to forever" with a ticking timer (days, hours, minutes, seconds) to 30 Jan 2027 11:00 IST, with the date and church below.
+4. **Everything editable.** Every page can add, edit and delete its own items: decisions, grooming routines/appointments/outfits, vendors, guests, shopping, memories, honeymoon plans, documents.
+5. **Forever Challenge.** Not strict by default (Flexible / Steady / Hard). Three mandatory rules that can't be edited or removed: 30 min walk, sleep by 11 PM, 2.5 L water. All other rules are the user's own (add, edit, remove). Weekly progress photo upload. Every day square in the history opens that day's log.
+6. **Goals & habits** show their period: habit cadence (daily / weekly / monthly) with dated history; goals with start and target dates, period label and dated milestones.
+7. **Budget** looks like a spreadsheet: aligned grid, fixed column widths, sticky header row and first column, row numbers, right-aligned numbers, category group rows, subtotal rows, cell focus outline, keyboard navigation (arrows / Enter / Tab). Still the Sheets template with add/hide/custom columns.
+8. **Guests are fully editable**, including last-minute changes: name, household, headcount, side, relation, parish, city, tags, diet, allergies, phone, RSVP per event, accommodation (local / needs a room → hotel, room, nights) and pickup (none / mode, train or flight number, date, time, station or airport). Add and delete guests.
+9. **Vendors**: drag cards between kanban columns; add and edit vendors.
+10. **Shopping** stages: Ideas → Ordered → Trial → Alteration → Bought/ready, with bought items in their own area. Add items with a photo; attach a receipt; pickup date; rentals with pickup and return dates (and deposit).
+11. **Our Journey**: add memories with a photo.
+12. **Honeymoon**: destination not decided yet; a research board (destinations, stays, activities with links, notes, price, votes, status), plus an editable day-by-day plan.
+
 ## Feedback applied (round 1)
 
 1. Display font replaced: Fraunces → Playfair Display; "to forever" no longer italic.
