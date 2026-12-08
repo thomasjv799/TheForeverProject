@@ -20,6 +20,8 @@ export default function BudgetPage() {
   const { categories, columns, collapsed, paidPayments, set, setBudget } = useStore(); const mobile = useIsMobile();
   const [colMenu, setColMenu] = useState(false); const [newCol, setNewCol] = useState('');
   const [sel, setSel] = useState({ r: 0, c: 0 }); const [editing, setEditing] = useState<{ r: number; c: number; initial: string; replace: boolean } | null>(null);
+  // Keys typed after an edit starts but before its input mounts and takes focus; flushed into the input on mount.
+  const typed = useRef<string | null>(null);
   const gridRef = useRef<HTMLDivElement>(null); const doneRef = useRef(false);
   const budget = categories.reduce((a, c) => a + c.budget, 0); const committed = categories.reduce((a, c) => a + sumAmount(c), 0); const spent = categories.reduce((a, c) => a + sumSpent(c), 0);
   const vis = columns.filter(c => c.visible);
@@ -114,7 +116,7 @@ export default function BudgetPage() {
   const focusGrid = () => requestAnimationFrame(() => gridRef.current?.focus());
   const startEdit = (r: number, c: number, initial?: string) => { const info = cellOf(rows[r], keys[c]); if (!info.editable) return false; doneRef.current = false; setEditing({ r, c, initial: initial ?? info.raw ?? '', replace: initial !== undefined }); return true; };
   const finish = (save: boolean, value: string, move: 'down' | 'right' | 'left' | null) => {
-    if (!editing || doneRef.current) return; doneRef.current = true; const { r, c } = editing; setEditing(null);
+    typed.current = null; if (!editing || doneRef.current) return; doneRef.current = true; const { r, c } = editing; setEditing(null);
     if (save) { const info = cellOf(rows[r], keys[c]); if (value !== (info.raw ?? '')) info.commit?.(value); }
     if (move === 'down') setSel({ r: moveRow(r, 1), c }); if (move === 'right') setSel({ r, c: Math.min(keys.length - 1, c + 1) }); if (move === 'left') setSel({ r, c: Math.max(0, c - 1) });
     focusGrid();
@@ -128,7 +130,7 @@ export default function BudgetPage() {
     else if (k === 'ArrowLeft') { e.preventDefault(); setSel({ r: cur, c: Math.max(0, c - 1) }); }
     else if (k === 'Tab') { e.preventDefault(); const nc = e.shiftKey ? c - 1 : c + 1; if (nc >= 0 && nc < keys.length) setSel({ r: cur, c: nc }); else setSel({ r: moveRow(cur, e.shiftKey ? -1 : 1), c: e.shiftKey ? keys.length - 1 : 0 }); }
     else if (k === 'Enter' || k === 'F2') { e.preventDefault(); if (!startEdit(cur, c)) setSel({ r: moveRow(cur, 1), c }); }
-    else if (k.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) { if (startEdit(cur, c, k)) e.preventDefault(); }
+    else if (k.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) { if (editing && typed.current !== null) { typed.current += k; e.preventDefault(); } else if (startEdit(cur, c, k)) { typed.current = k; e.preventDefault(); } }
   };
   useEffect(() => { gridRef.current?.querySelector('td[data-sel="1"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [sel, rows.length]);
   useEffect(() => { if (sel.r >= rows.length) setSel(s => ({ ...s, r: selectable[selectable.length - 1] ?? 0 })); }, [rows.length]); // eslint-disable-line
@@ -212,7 +214,7 @@ export default function BudgetPage() {
                         <td key={k} className={'gc ' + (info.right ? 'r ' : '') + (ci === 0 ? 'fc ' : '') + (isSel ? 'sel' : '')} data-sel={isSel ? '1' : undefined} data-testid={info.tid} aria-selected={isSel} role="gridcell"
                           style={{ paddingLeft: indent, color: info.color ?? (info.muted ? 'var(--ink3)' : undefined), fontWeight: info.bold ? 700 : undefined }}
                           onClick={() => { const was = sel.r === ri && sel.c === ci; setSel({ r: ri, c: ci }); focusGrid(); if (was && info.editable && mobile) startEdit(ri, ci); }} onDoubleClick={() => startEdit(ri, ci)}>
-                          {isEd ? <input className="ce" data-testid="cell-input" autoFocus defaultValue={editing!.initial} inputMode={info.right ? 'decimal' : 'text'} style={{ textAlign: info.right ? 'right' : 'left' }}
+                          {isEd ? <input className="ce" data-testid="cell-input" autoFocus defaultValue={editing!.initial} ref={el => { if (el && typed.current !== null) { el.value = typed.current; typed.current = null; } }} inputMode={info.right ? 'decimal' : 'text'} style={{ textAlign: info.right ? 'right' : 'left' }}
                             onFocus={e => { if (editing!.replace) { const n = e.target.value.length; e.target.setSelectionRange(n, n); } else e.target.select(); }}
                             onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); finish(true, e.currentTarget.value, 'down'); } else if (e.key === 'Tab') { e.preventDefault(); finish(true, e.currentTarget.value, e.shiftKey ? 'left' : 'right'); } else if (e.key === 'Escape') { e.preventDefault(); finish(false, '', null); } }}
                             onBlur={e => finish(true, e.currentTarget.value, null)} />

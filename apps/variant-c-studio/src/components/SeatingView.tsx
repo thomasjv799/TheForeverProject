@@ -1,9 +1,5 @@
-import { Suspense, lazy } from 'react';
-import { useReducedMotion, hasWebGL } from '../hooks';
 import { tables, TABLE_CAP, hall } from '../data/extra';
-import type { SeatProps } from '../three/Seating3D';
-
-const Seating3D = lazy(() => import('../three/Seating3D'));
+export type SeatProps = { fill: Record<string, number>; selected: string | null; onSelect: (id: string) => void; highlight?: string | null };
 
 /** 2D top-down plan: also the fallback when WebGL is unavailable. */
 export function SeatingPlan2D({ fill, selected, onSelect, highlight }: SeatProps) {
@@ -26,15 +22,10 @@ export function SeatingPlan2D({ fill, selected, onSelect, highlight }: SeatProps
   );
 }
 
-export function SeatingView(p: SeatProps & { mode: '3d' | '2d' }) {
-  const reduced = useReducedMotion();
-  const gl = hasWebGL();
-  const use3d = p.mode === '3d' && gl;
+export function SeatingView(p: SeatProps) {
   return (
-    <div className="canvas3d" data-3d={use3d ? 'webgl' : 'static'} style={{ height: 420 }}>
-      {use3d ? <Suspense fallback={<div className="empty">Loading the hall…</div>}><Seating3D {...p} /></Suspense> : <SeatingPlan2D {...p} />}
-      {p.mode === '3d' && !gl && <div className="tiny muted" style={{ position: 'absolute', left: 10, bottom: 8 }}>3D needs WebGL; showing the 2D plan.</div>}
-      {use3d && <div className="tiny muted" style={{ position: 'absolute', left: 10, bottom: 8 }}>{reduced ? 'Drag to orbit' : 'Drag to orbit · scroll to zoom · click a table'}</div>}
+    <div className="canvas3d" data-seating="2d" style={{ height: 420 }}>
+      <SeatingPlan2D {...p} />
     </div>
   );
 }

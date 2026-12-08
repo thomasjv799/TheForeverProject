@@ -66,7 +66,7 @@ h1, h2, h3, p { margin: 0; }
 .navbar.on .ctitle { opacity: 1; }
 .navbar .slot { position: relative; z-index: 1; display: flex; gap: 8px; align-items: center; }
 .navbar .grow { flex: 1; }
-.pagebody { padding: 56px 28px 80px; max-width: 1180px; margin: 0 auto; }
+.pagebody { padding: 40px 32px 72px; max-width: 1440px; margin: 0 auto; }
 .large-title { font-size: 34px; font-weight: 700; letter-spacing: -.022em; line-height: 1.12; }
 .eyebrow { font-size: 13px; font-weight: 600; color: var(--rose); text-transform: uppercase; letter-spacing: .02em; }
 [data-space='my'] .eyebrow { color: var(--thomas); }
@@ -167,7 +167,8 @@ textarea.field { resize: vertical; min-height: 84px; }
 
 /* Split view */
 .split { position: absolute; inset: 0; display: flex; }
-.split .listcol { width: 380px; flex: none; position: relative; border-right: 1px solid var(--hair); }
+.split .listcol { width: 100%; flex: none; position: relative; }
+.split.has-detail .listcol { width: clamp(400px, 40%, 600px); border-right: 1px solid var(--hair); }
 .split .detailcol { flex: 1; position: relative; min-width: 0; }
 .pushed { position: absolute; inset: 0; z-index: 30; background: var(--bg); box-shadow: -10px 0 30px rgba(0, 0, 0, .12); }
 

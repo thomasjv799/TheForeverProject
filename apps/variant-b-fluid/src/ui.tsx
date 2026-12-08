@@ -287,7 +287,7 @@ export function Split({ list, detail, hasDetail, onBack, empty }: { list: ReactN
   const mobile = useIsMobile();
   const x = useMotionValue(0); const vt = useRef(new VelocityTracker()); const st = useRef<number | null>(null); const ref = useRef<HTMLDivElement>(null);
   if (!mobile) return (
-    <div className="split"><div className="listcol">{hasDetail ? <ActionsContext.Provider value={null}>{list}</ActionsContext.Provider> : list}</div><div className="detailcol">{hasDetail ? detail : (empty ?? <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: 'var(--ink3)', fontWeight: 600 }}>Select an item</div>)}</div></div>
+    <div className={"split " + (hasDetail ? "has-detail" : "no-detail")}><div className="listcol">{hasDetail ? <ActionsContext.Provider value={null}>{list}</ActionsContext.Provider> : list}</div>{(hasDetail || empty) && <div className="detailcol">{hasDetail ? detail : empty}</div>}</div>
   );
   const dn = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); if (e.clientX - r.left > 28) return; x.stop(); st.current = e.clientX; vt.current.reset(e.clientX); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); };
   const mv = (e: React.PointerEvent) => { if (st.current == null) return; x.set(Math.max(0, e.clientX - st.current)); vt.current.push(e.clientX); };

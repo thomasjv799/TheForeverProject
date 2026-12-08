@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
+import { motion, AnimatePresence, LayoutGroup, useMotionValue, animate } from 'motion/react';
 import { Star, Phone, Instagram, User, Plus, MoreHorizontal, ChevronRight, ChevronLeft } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, SharedOverlay, Split, useIsMobile, Popover, toast, Field, EditSheet, EditableRow, useDraft, ChoiceChips, WithContext } from '../ui';
@@ -17,8 +17,11 @@ const blankVendor = (): M.Vendor => ({ id: newId('v'), category: 'Other', name: 
 
 export default function VendorsPage() {
   const { id } = useParams(); const nav = useNavigate(); const mobile = useIsMobile(); const { vendors, upsert, remove } = useStore(); const [view, setView] = useState<'board' | 'list'>(mobile ? 'list' : 'board');
-  const [target, setTarget] = useState<M.Vendor | 'new' | null>(null); const [menu, setMenu] = useState<string | null>(null); const [over, setOver] = useState<M.Vendor['status'] | null>(null);
+  const [target, setTarget] = useState<M.Vendor | 'new' | null>(null); const [menu, setMenu] = useState<string | null>(null);
   const colRefs = useRef<Partial<Record<M.Vendor['status'], HTMLDivElement | null>>>({});
+  // Column highlight is set on the DOM directly so a drag never re-renders the board (no layout re-measure mid-gesture).
+  const overRef = useRef<M.Vendor['status'] | null>(null);
+  const setOver = (k: M.Vendor['status'] | null) => { if (overRef.current === k) return; if (overRef.current) colRefs.current[overRef.current]?.classList.remove('over'); if (k) colRefs.current[k]?.classList.add('over'); overRef.current = k; };
   const sel = vendors.find(v => v.id === id);
   const cats = [...new Set(vendors.map(v => v.category))];
   const setStatus = (v: M.Vendor, status: M.Vendor['status']) => { if (status !== v.status) { upsert('vendors', { ...v, status }); toast(`${v.name}: ${STATUS.find(s => s.k === status)!.label}`); } };
@@ -39,10 +42,10 @@ export default function VendorsPage() {
           <div className="tiny" style={{ marginBottom: 8 }}>{mobile ? 'Use the status menu on a card to move it between columns.' : 'Drag a card to another column, or use its status menu.'}</div>
           <div className="scrollx" style={{ alignItems: 'flex-start', paddingLeft: 0, paddingRight: 0, margin: 0 }} data-testid="vendor-board">
             {STATUS.map(s => (
-              <div key={s.k} ref={el => { colRefs.current[s.k] = el; }} data-testid={'col-' + s.k} className={'kcol' + (over === s.k ? ' over' : '')} style={{ flex: mobile ? 'none' : '1 1 0', width: mobile ? 252 : 'auto', minWidth: mobile ? 252 : 190, minHeight: 140 }}>
+              <div key={s.k} ref={el => { colRefs.current[s.k] = el; }} data-testid={'col-' + s.k} className="kcol" style={{ flex: mobile ? 'none' : '1 1 0', width: mobile ? 252 : 'auto', minWidth: mobile ? 252 : 190, minHeight: 140 }}>
                 <div className="hstack" style={{ padding: '2px 6px 8px', fontWeight: 600 }}><span className="grow">{s.label}</span><span className="chip" data-testid={'count-' + s.k}>{vendors.filter(v => v.status === s.k).length}</span></div>
                 <div className="stack" style={{ gap: 8 }}>{vendors.filter(v => v.status === s.k).map(v => (
-                  <KCard key={v.id} v={v} drag={!mobile} onOpen={() => nav('/vendors/' + v.id)} onHover={k => setOver(k)} colAt={colAt} pt={pt} onDrop={k => k && setStatus(v, k)} menuOpen={menu === v.id} setMenu={o => setMenu(o ? v.id : null)} onStatus={k => setStatus(v, k)} />))}</div>
+                  <KCard key={v.id} v={v} drag={!mobile} onOpen={() => nav('/vendors/' + v.id)} onHover={setOver} colAt={colAt} pt={pt} onDrop={k => { if (k && k !== v.status) { setStatus(v, k); return true; } return false; }} menuOpen={menu === v.id} setMenu={o => setMenu(o ? v.id : null)} onStatus={k => setStatus(v, k)} />))}</div>
               </div>))}
           </div>
           {summary}
@@ -66,15 +69,20 @@ export default function VendorsPage() {
 }
 
 /** Kanban card: spring drag between status columns (desktop), tap to open, status menu as the fallback. */
-function KCard({ v, drag, onOpen, onHover, colAt, pt, onDrop, menuOpen, setMenu, onStatus }: { v: M.Vendor; drag: boolean; onOpen: () => void; onHover: (k: M.Vendor['status'] | null) => void; colAt: (x: number, y: number) => M.Vendor['status'] | null; pt: (e: MouseEvent | TouchEvent | PointerEvent) => { x: number; y: number }; onDrop: (k: M.Vendor['status'] | null) => void; menuOpen: boolean; setMenu: (o: boolean) => void; onStatus: (k: M.Vendor['status']) => void }) {
+function KCard({ v, drag, onOpen, onHover, colAt, pt, onDrop, menuOpen, setMenu, onStatus }: { v: M.Vendor; drag: boolean; onOpen: () => void; onHover: (k: M.Vendor['status'] | null) => void; colAt: (x: number, y: number) => M.Vendor['status'] | null; pt: (e: MouseEvent | TouchEvent | PointerEvent) => { x: number; y: number }; onDrop: (k: M.Vendor['status'] | null) => boolean; menuOpen: boolean; setMenu: (o: boolean) => void; onStatus: (k: M.Vendor['status']) => void }) {
   const moved = useRef(false);
+  const x = useMotionValue(0), y = useMotionValue(0);
+  const home = () => { const sp = { type: 'spring' as const, stiffness: 520, damping: 42 }; animate(x, 0, sp); animate(y, 0, sp); };
   return (
-    <motion.div layoutId={'vd-' + v.id} role="button" tabIndex={0} className="press" data-testid={'vendor-card-' + v.id} drag={drag} dragSnapToOrigin dragMomentum={false} dragElastic={0.12} dragTransition={{ bounceStiffness: 500, bounceDamping: 40 }}
-      whileDrag={{ scale: 1.04, zIndex: 40, boxShadow: '0 14px 34px rgba(0,0,0,.22)', cursor: 'grabbing' }}
+    <motion.div layoutId={'vd-' + v.id} role="button" tabIndex={0} data-testid={'vendor-card-' + v.id} drag={drag} dragMomentum={false} dragElastic={0}
+      whileTap={{ scale: 0.98 }} whileDrag={{ scale: 1.03, zIndex: 40, boxShadow: '0 14px 34px rgba(0,0,0,.22)', cursor: 'grabbing' }}
       onDragStart={() => { moved.current = true; }} onDrag={e => { const p = pt(e as PointerEvent); onHover(colAt(p.x, p.y)); }}
-      onDragEnd={e => { const p = pt(e as PointerEvent); const k = colAt(p.x, p.y); onHover(null); onDrop(k); setTimeout(() => { moved.current = false; }, 60); }}
+      onDragEnd={e => { const p = pt(e as PointerEvent); onHover(null);
+        // Moved to a new column: the shared layout animation carries the card from where it was dropped. Otherwise spring home.
+        if (!onDrop(colAt(p.x, p.y))) home(); else { x.set(0); y.set(0); }
+        setTimeout(() => { moved.current = false; }, 60); }}
       onClick={() => { if (!moved.current) onOpen(); }} onKeyDown={e => e.key === 'Enter' && onOpen()}
-      transition={{ type: 'spring', duration: 0.5, bounce: 0.06 }} style={{ background: 'var(--surface)', borderRadius: 14, padding: 12, textAlign: 'left', display: 'block', position: 'relative', cursor: drag ? 'grab' : 'pointer', touchAction: drag ? 'none' : 'auto' }}>
+      transition={{ type: 'spring', duration: 0.45, bounce: 0.08 }} style={{ x, y, background: 'var(--surface)', borderRadius: 14, padding: 12, textAlign: 'left', display: 'block', position: 'relative', cursor: drag ? 'grab' : 'pointer', touchAction: drag ? 'none' : 'auto' }}>
       <div className="hstack"><div className="tiny grow" style={{ fontWeight: 600 }}>{v.category}</div>
         <div style={{ position: 'relative' }} onPointerDown={e => e.stopPropagation()}>
           <button className="iconbtn plain press" data-testid={'status-menu-' + v.id} aria-label={`Change status of ${v.name}`} style={{ width: 26, height: 26 }} onClick={e => { e.stopPropagation(); setMenu(!menuOpen); }}><MoreHorizontal size={16} /></button>

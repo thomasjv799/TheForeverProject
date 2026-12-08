@@ -33,7 +33,7 @@ function TableDrop({ t, heads, on, onClick }: { t: typeof tables[number]; heads:
 
 function Seating() {
   const { seat, setSeat } = useStore(); const households = useHouseholds();
-  const [mode, setMode] = useState<'3d' | '2d'>('3d'); const [selT, setSelT] = useState<string | null>('T1'); const [selH, setSelH] = useState<string | null>(null); const [drag, setDrag] = useState<Household | null>(null);
+  const [selT, setSelT] = useState<string | null>('T1'); const [selH, setSelH] = useState<string | null>(null); const [drag, setDrag] = useState<Household | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor));
   const fill = useMemo(() => { const f: Record<string, number> = {}; households.forEach(h => { const t = seat[h.id]; if (t) f[t] = (f[t] ?? 0) + h.heads; }); return f; }, [seat]);
   const unseated = households.filter(h => !seat[h.id]);
@@ -48,9 +48,9 @@ function Seating() {
   const total = households.reduce((a, h) => a + h.heads, 0), seated = households.filter(h => seat[h.id]).reduce((a, h) => a + h.heads, 0);
   return (
     <DndContext sensors={sensors} onDragStart={e => setDrag(households.find(h => 'hh:' + h.id === String(e.active.id)) ?? null)} onDragEnd={onEnd} onDragCancel={() => setDrag(null)}>
-      <div className="flex ai-c jc-b mb12 wrap g8"><div className="small muted">Reception · Assisi Auditorium · {seated} of {total} guests seated · {tables.length} tables of {TABLE_CAP} · head table and cake table fixed</div><Seg value={mode} onChange={setMode} options={[{ v: '3d', label: '3D view' }, { v: '2d', label: '2D plan' }]} /></div>
+      <div className="flex ai-c jc-b mb12 wrap g8"><div className="small muted">Reception · Assisi Auditorium · {seated} of {total} guests seated · {tables.length} tables of {TABLE_CAP} · head table and cake table fixed</div></div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))' }}>
-        <div style={{ gridColumn: 'span 2', minWidth: 0 }}><SeatingView mode={mode} fill={fill} selected={selT} onSelect={onSelectTable} />
+        <div style={{ gridColumn: 'span 2', minWidth: 0 }}><SeatingView fill={fill} selected={selT} onSelect={onSelectTable} />
           <div className="mt12 grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 8 }}>{tables.map(t => <TableDrop key={t.id} t={t} heads={fill[t.id] ?? 0} on={selT === t.id} onClick={() => onSelectTable(t.id)} />)}</div></div>
         <div className="flex col g12">
           <div className="card" data-testid="table-panel"><div className="card-h"><span className="h3">{selT ? `Table ${selT.slice(1)} · ${tables.find(t => t.id === selT)?.label}` : 'Select a table'}</span><span className="tiny muted">{fill[selT ?? ''] ?? 0}/{TABLE_CAP} seats</span></div>

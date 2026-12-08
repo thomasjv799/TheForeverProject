@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Star, Phone, AtSign, FileText, Plus, GripVertical, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
-import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCorners, useDroppable } from '@dnd-kit/core';
-import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
+import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, pointerWithin, rectIntersection, useDroppable } from '@dnd-kit/core';
+import type { CollisionDetection, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { functions, documents, inr } from '@mock';
@@ -103,30 +103,44 @@ export default function VendorsPage() {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const cats = Array.from(new Set(vendors.map(v => v.category)));
   const activeV = vendors.find(v => v.id === active);
-  const onEnd = (e: DragEndEvent) => {
-    setActive(null);
-    const { active: a, over } = e; if (!over) return;
-    const av = vendors.find(v => v.id === a.id); if (!av) return;
-    const overVendor = vendors.find(v => v.id === over.id);
-    const status = (overVendor ? overVendor.status : over.id) as Vendor['status'];
-    if (!cols.some(c => c.id === status)) return;
+  // Pointer position decides the column; fall back to overlap so keyboard drags still resolve.
+  const collide: CollisionDetection = args => { const hit = pointerWithin(args); return hit.length ? hit : rectIntersection(args); };
+  const startStatus = useRef<Vendor['status'] | null>(null);
+  const targetOf = (overId: string | number) => { const ov = useStore.getState().vendors.find(v => v.id === overId); const st = (ov ? ov.status : overId) as Vendor['status']; return { ov, st: cols.some(c => c.id === st) ? st : null }; };
+  // Move the card between columns while it is dragged, so the gap opens where it will land and the drop settles there.
+  const settling = useRef(false);
+  const onOver = (e: DragOverEvent) => {
+    const { active: a, over } = e; if (!over || over.id === a.id || settling.current) return;
+    const { ov, st } = targetOf(over.id); if (!st) return;
     useStore.setState(s => {
-      let list = s.vendors.map(v => v.id === av.id ? { ...v, status } : v);
-      if (overVendor && overVendor.id !== av.id) { const from = list.findIndex(v => v.id === av.id), to = list.findIndex(v => v.id === overVendor.id); list = arrayMove(list, from, to); }
+      const av = s.vendors.find(v => v.id === a.id); if (!av || av.status === st) return s;
+      let list = s.vendors.map(v => v.id === av.id ? { ...v, status: st } : v);
+      if (ov && ov.id !== av.id) { const from = list.findIndex(v => v.id === av.id), to = list.findIndex(v => v.id === ov.id); list = arrayMove(list, from, to); }
+      settling.current = true; requestAnimationFrame(() => requestAnimationFrame(() => { settling.current = false; }));
       return { vendors: list };
     });
-    if (status !== av.status) say(`${av.name} moved to ${cols.find(c => c.id === status)?.label}`);
   };
+  const onEnd = (e: DragEndEvent) => {
+    setActive(null);
+    const { active: a, over } = e; const was = startStatus.current; startStatus.current = null;
+    if (over) {
+      const { ov } = targetOf(over.id);
+      if (ov && ov.id !== a.id) useStore.setState(s => { const from = s.vendors.findIndex(v => v.id === a.id), to = s.vendors.findIndex(v => v.id === ov.id); return from < 0 || to < 0 || s.vendors[from].status !== s.vendors[to].status ? s : { vendors: arrayMove(s.vendors, from, to) }; });
+    }
+    const now = useStore.getState().vendors.find(v => v.id === a.id);
+    if (now && was && now.status !== was) say(`${now.name} moved to ${cols.find(c => c.id === now.status)?.label}`);
+  };
+  const onCancel = () => { const was = startStatus.current; startStatus.current = null; setActive(null); if (was && active) useStore.setState(s => ({ vendors: s.vendors.map(v => v.id === active ? { ...v, status: was } : v) })); };
   return (
     <Page>
       <PageHead title="Vendors" sub="Who we are talking to, what they quoted, and what is left to pay. Drag a card to move it, or use its menu.">
         <button className="btn primary" data-testid="add-vendor" onClick={() => setEdit({ v: blankVendor(), isNew: true })}><Plus size={15} /> Add vendor</button>
       </PageHead>
-      <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={(e: DragStartEvent) => setActive(String(e.active.id))} onDragEnd={onEnd} onDragCancel={() => setActive(null)}>
+      <DndContext sensors={sensors} collisionDetection={collide} onDragStart={(e: DragStartEvent) => { setActive(String(e.active.id)); startStatus.current = vendors.find(v => v.id === e.active.id)?.status ?? null; }} onDragOver={onOver} onDragEnd={onEnd} onDragCancel={onCancel}>
         <div className="kanban" data-testid="vendor-kanban">
           {cols.map(c => <Column key={c.id} id={c.id} label={c.label} list={vendors.filter(v => v.status === c.id)} onEdit={v => setEdit({ v, isNew: false })} onDelete={setDel} />)}
         </div>
-        <DragOverlay>{activeV ? <div className="kcard-overlay"><CardBody v={activeV} onEdit={() => undefined} onDelete={() => undefined} handle={<span className="drag-handle"><GripVertical size={18} /></span>} /></div> : null}</DragOverlay>
+        <DragOverlay dropAnimation={{ duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }}>{activeV ? <div className="kcard-overlay"><CardBody v={activeV} onEdit={() => undefined} onDelete={() => undefined} handle={<span className="drag-handle"><GripVertical size={18} /></span>} /></div> : null}</DragOverlay>
       </DndContext>
       <section>
         <ScrollHeading title="Summary by category" />

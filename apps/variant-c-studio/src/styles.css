@@ -256,3 +256,19 @@ h1, h2, h3, h4, p { margin: 0; }
 .cell-sel:hover { border-color: var(--line2); }
 .gtbl td, .gtbl th { white-space: nowrap; }
 @media (max-width: 640px) { .cd { gap: 8px; } .cd > div { min-width: 36px; } .cd.lg b { font-size: 38px; } }
+
+/* Our Journey: alternating timeline (carried over from Variant A) */
+.journey { position: relative; margin-top: 16px; }
+.journey::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--line2); }
+.j-item { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; position: relative; padding: 32px 0; }
+.j-item::before { content: ''; position: absolute; left: 50%; top: 54px; width: 13px; height: 13px; margin-left: -6px; border-radius: 50%; background: var(--gold); border: 3px solid var(--canvas); z-index: 1; }
+.j-item.flip .j-text { order: 2; } .j-item.flip .j-photo { order: 1; }
+.j-text { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.j-img { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; display: block; }
+.j-empty { border: 0; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; }
+@media (max-width: 760px) {
+  .journey::before, .j-item::before { left: 6px; }
+  .j-item { grid-template-columns: 1fr; gap: 14px; padding-left: 28px; }
+  .j-item.flip .j-text, .j-item.flip .j-photo { order: initial; }
+  .j-text { text-align: left !important; align-items: flex-start !important; }
+}

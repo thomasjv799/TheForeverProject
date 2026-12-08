@@ -4,20 +4,43 @@ import { onThisDay, inr, fmtDate, fmtShort, daysUntil, type ResearchItem, type M
 import { useStore, uid, TODAY } from '../store';
 import { Avatar, Bar, Check_, Cell, Empty, Modal, PageHeader, Pill } from '../components/ui';
 import { EntityModal } from '../components/Forms';
-import { done } from '../hooks';
+import { done, useReducedMotion } from '../hooks';
+import { motion } from 'motion/react';
 import { bgImg } from '../lib';
 
 export function Journey() {
   const { memories, remove } = useStore(); const [edit, setEdit] = useState<{ item?: Memory } | null>(null);
+  const reduce = useReducedMotion();
+  const days = Math.round((new Date(TODAY).getTime() - new Date(2022, 2, 12).getTime()) / 864e5);
+  const rise = (d = 0) => reduce ? {} : { initial: { opacity: 0, y: 24 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-60px' }, transition: { duration: 0.6, delay: d, ease: [0.22, 1, 0.36, 1] as const } };
   return (
-    <div className="page" style={{ maxWidth: 820 }}>
-      <PageHeader title="Our Journey" sub="Every chapter before forever." actions={<button className="btn primary" onClick={() => setEdit({})}><Plus size={14} />Add memory <span className="kbd">n m</span></button>} />
-      <div className="card mb24" style={{ background: 'var(--accent-t)', border: 0 }} data-testid="on-this-day"><div className="eyebrow">On this day · {onThisDay.year}</div><div className="disp mt4" style={{ fontSize: 24 }}>{onThisDay.text}</div></div>
-      <div style={{ position: 'relative', paddingLeft: 28 }}><div style={{ position: 'absolute', left: 7, top: 6, bottom: 6, width: 2, background: 'var(--line2)' }} />
-        {memories.map(m => <div key={m.id} style={{ position: 'relative', marginBottom: 20 }} data-testid="memory"><span style={{ position: 'absolute', left: -27, top: 6, width: 14, height: 14, borderRadius: '50%', background: 'var(--gold)', border: '3px solid var(--canvas)' }} />
-          <div className="card flat flex" style={{ flexWrap: 'wrap' }}>{m.photo && <div data-testid="memory-photo" role="img" aria-label={m.title + ' photo'} style={{ width: 170, minHeight: 130, ...bgImg(m.photo), backgroundSize: 'cover', backgroundPosition: 'center' }} />}{!m.photo && <div style={{ width: 8, background: m.tint }} />}
-            <div style={{ padding: 18, flex: 1, minWidth: 220 }}><div className="flex jc-b ai-s"><div className="eyebrow">{m.date} · {m.place}</div><span className="flex g4"><button className="btn ghost icon sm" aria-label={'Edit memory ' + m.title} onClick={() => setEdit({ item: m })}><Pencil size={12} /></button><button className="btn ghost icon sm" aria-label={'Delete memory ' + m.title} onClick={() => remove('memories', m.id, m.title)}><Trash2 size={12} /></button></span></div><div className="h2 mt4">{m.title}</div><p className="small ink2 mt8">{m.story}</p>{!m.photo && <button className="btn ghost sm mt8" onClick={() => setEdit({ item: m })}><Camera size={12} />Add a photo</button>}</div></div></div>)}
-        {!memories.length && <Empty title="No memories yet" sub="Add the first chapter with n m." />}</div>
+    <div className="page" style={{ maxWidth: 1080 }}>
+      <div className="flex col ai-c" style={{ textAlign: 'center', padding: '28px 0 12px', gap: 10 }}>
+        <div className="eyebrow">Our Journey</div>
+        <h1 className="disp num" style={{ fontSize: 'clamp(44px, 7vw, 84px)', lineHeight: 1.02 }}>{days.toLocaleString('en-IN')} days <span style={{ color: 'var(--gold)' }}>together</span></h1>
+        <p className="ink2" style={{ maxWidth: 540, fontSize: 16 }}>From a spilled coffee in Fort Kochi to a Wedding Mass in Poonthoppu.</p>
+        <button className="btn primary mt8" onClick={() => setEdit({})}><Plus size={14} />Add memory <span className="kbd">n m</span></button>
+      </div>
+      <div className="journey" data-testid="journey">
+        {memories.map((m, i) => (
+          <div key={m.id} className={'j-item' + (i % 2 ? ' flip' : '')} data-testid="memory">
+            <motion.div className="j-text" {...rise()} style={{ textAlign: i % 2 ? 'left' : 'right', alignItems: i % 2 ? 'flex-start' : 'flex-end' }}>
+              <div className="eyebrow">{m.date} · {m.place}</div>
+              <h2 className="disp" style={{ fontSize: 36, lineHeight: 1.1 }}>{m.title}</h2>
+              <p className="ink2" style={{ maxWidth: 400, lineHeight: 1.65, fontSize: 15 }}>{m.story}</p>
+              <span className="flex g4"><button className="btn ghost icon sm" aria-label={'Edit memory ' + m.title} onClick={() => setEdit({ item: m })}><Pencil size={12} /></button><button className="btn ghost icon sm" aria-label={'Delete memory ' + m.title} onClick={() => remove('memories', m.id, m.title)}><Trash2 size={12} /></button></span>
+            </motion.div>
+            <motion.div className="j-photo" {...rise(0.08)}>
+              {m.photo
+                ? <div data-testid="memory-photo" role="img" aria-label={m.title + ' photo'} className="j-img" style={{ ...bgImg(m.photo), backgroundSize: 'cover', backgroundPosition: 'center' }} />
+                : <button className="j-img j-empty" style={{ background: m.tint }} onClick={() => setEdit({ item: m })}><Camera size={16} />Add a photo</button>}
+            </motion.div>
+          </div>
+        ))}
+        {!memories.length && <Empty title="No memories yet" sub="Add the first chapter with n m." />}
+      </div>
+      <motion.div className="card mt24" {...rise()} style={{ maxWidth: 600, margin: '24px auto 0', textAlign: 'center', background: 'var(--accent-t)', border: 0 }} data-testid="on-this-day"><div className="eyebrow">On this day · {onThisDay.year}</div><div className="disp mt4" style={{ fontSize: 24 }}>{onThisDay.text}</div></motion.div>
+      <motion.div className="flex col ai-c" {...rise()} style={{ textAlign: 'center', padding: '40px 0 16px', gap: 6 }}><div className="eyebrow">Next chapter</div><div className="disp" style={{ fontSize: 44 }}>30 January 2027</div><div className="ink2">Holy Matrimony · St. Francis Assisi Church, Poonthoppu</div></motion.div>
       {edit && <EntityModal kind="memory" item={edit.item} onClose={() => setEdit(null)} />}
     </div>
   );

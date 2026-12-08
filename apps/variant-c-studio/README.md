@@ -1,6 +1,6 @@
 # Variant C · Studio
 
-A clickable, front-end-only wireframe of The Forever Project for power users: keyboard-first, information-dense, collaborative, and the only variant with real 3D. All data is mock (`shared/mock`, plus `src/data/extra.ts`); user edits live in client state and persist to `localStorage` (key `forever-studio-v2`; reset from Settings).
+A clickable, front-end-only wireframe of The Forever Project for power users: keyboard-first, information-dense, collaborative, and the only variant with a 3D hero. All data is mock (`shared/mock`, plus `src/data/extra.ts`); user edits live in client state and persist to `localStorage` (key `forever-studio-v2`; reset from Settings).
 
 Stack: Vite, React 18, TypeScript (strict), react-router-dom, three + @react-three/fiber + drei, motion, cmdk, sonner, @dnd-kit, zustand, lucide-react, self-hosted Cormorant Garamond + Geist Sans (no CDNs).
 
@@ -17,7 +17,7 @@ python3 tests/smoke.py   # Playwright smoke test, 88 checks, 0 console errors (o
 
 ## Routes
 
-`/onboarding` · `/` Dashboard (Editorial / Command / Couple) · `/events` · `/events/:id` (run-sheet, guests, tasks, vendors, budget, shopping, inspiration) · `/events/calendar` · `/tasks` (List, Board, By event, Calendar; `?open=<id>` opens a task) · `/budget` · `/guests` · `/logistics` (3D seating, hotel rooms, transport, check-in) · `/vendors` · `/vendors/:id` · `/documents` · `/shopping` · `/inspiration` · `/decisions` · `/journey` · `/honeymoon` · My space: `/challenge` · `/grooming` · `/goals` · `/journal` · plus `/ai` · `/settings` · `/home-space` (life after the wedding).
+`/onboarding` · `/` Dashboard (Editorial / Command / Couple) · `/events` · `/events/:id` (run-sheet, guests, tasks, vendors, budget, shopping, inspiration) · `/events/calendar` · `/tasks` (List, Board, By event, Calendar; `?open=<id>` opens a task) · `/budget` · `/guests` · `/logistics` (seating plan, hotel rooms, transport, check-in) · `/vendors` · `/vendors/:id` · `/documents` · `/shopping` · `/inspiration` · `/decisions` · `/journey` · `/honeymoon` · My space: `/challenge` · `/grooming` · `/goals` · `/journal` · plus `/ai` · `/settings` · `/home-space` (life after the wedding).
 
 ## Keyboard shortcuts (press `?` in the app)
 
@@ -38,7 +38,7 @@ python3 tests/smoke.py   # Playwright smoke test, 88 checks, 0 console errors (o
 - **Collaboration feel**: presence in the header ("Helena is in Budget" with a live dot), notifications popover, activity feeds, sonner toasts on every action with Undo where sensible.
 - **Three dashboards** on the same data, persisted: Editorial (3D hero), Command (all modules' key numbers, insights, agenda), Couple (Thomas and Helena side by side, partner shows status only). All three show the live ticking countdown (days, hours, minutes, seconds) to the Holy Matrimony, 30 Jan 2027 11:00 AM at St. Francis Assisi Church, Poonthoppu, then "Married · N days ago".
 - **Insights** instead of raw numbers on Dashboard, Events (Needs attention) and Budget (including live over-allotment warnings).
-- **3D (lazy-loaded)**: hero with two interlocking gold rings that tilt toward the pointer plus white petals and candle motes; a reception-hall seating view (Assisi Auditorium: round tables, head table, cake table, stage) you can orbit, hover, and click. Static SVG fallback when WebGL is missing or reduced motion is on; the seating view falls back to a 2D plan.
+- **3D (lazy-loaded)**: hero with two interlocking gold rings that tilt toward the pointer plus white petals and candle motes. Static SVG fallback when WebGL is missing or reduced motion is on. Seating is a flat 2D plan of Assisi Auditorium (the orbiting 3D hall was removed in feedback round 3).
 - **Drag and drop (dnd-kit)**: task, vendor and shopping kanban (mouse and keyboard: Space lifts, arrows move, Space drops), transport board, seating (drag a household onto a table, or tap household then table), hotel room assignment, checklist reordering.
 - **Budget = the Sheets template**: categories with own budget, items, multiple payments (amount spent, notes, source), live totals, every cell editable inline, Columns menu to hide/show and add custom columns, contributions where each family side sees only its own share, upcoming payments with Mark paid.
 - **Guests**: dense table with RSVP pills per function (click to cycle), bulk actions, detail drawer, CSV import with duplicate review ("58 new · 4 possible duplicates · 2 missing phone"), coordinator preview with an Exit preview banner (Bride's side only).
@@ -69,3 +69,5 @@ python3 tests/smoke.py   # Playwright smoke test, 88 checks, 0 console errors (o
 ## Tests
 
 `tests/smoke.py`: 88 checks, 0 console/page errors. Visits every route at 1440x900 and 390x844, asserts no leftover old names or Hindu-ceremony terms, and covers each round-2 interaction. Screenshots are regenerated in `tests/screenshots/`.
+
+- **Our Journey** uses Variant A's layout: a centred "N days together" heading and an alternating text/photo timeline with a centre line, which collapses to one column on phones.

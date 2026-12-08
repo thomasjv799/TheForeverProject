@@ -28,7 +28,7 @@ export default function TasksPage() {
 
   const listPane = (
     <Page title="Tasks" eyebrow="Our space" testId="tasks-list" right={<button className="btn sm press" onClick={() => ui.set({ taskSheet: true })}><Plus size={14} />New</button>}>
-      <div className="grid" style={{ gridTemplateColumns: view === 'list' || mobile ? '1fr 1fr' : 'repeat(6, 1fr)', gap: 10, marginBottom: 16 }} data-testid="smart-tiles">
+      <div className="grid" style={{ gridTemplateColumns: mobile || (view === 'list' && sel) ? '1fr 1fr' : 'repeat(6, 1fr)', gap: 10, marginBottom: 16 }} data-testid="smart-tiles">
         {tiles.map(t => { const n = tasks.filter(smartFilter[t.k]).length; const on = smart === t.k; return (
           <button key={t.k} className={`tile press ${on ? 'sel' : ''}`} data-testid={'tile-' + t.k} aria-pressed={on} onClick={() => setSmart(t.k)}>
             <div className="hstack"><span className="rule-tile" style={{ background: t.c, width: 30, height: 30, borderRadius: '50%' }}><t.I size={16} /></span><span className="grow" /><span className="num" style={{ fontSize: 26 }}>{n}</span></div>

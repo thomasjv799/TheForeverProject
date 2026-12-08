@@ -237,7 +237,7 @@ def main():
                 if g.count():
                     m = page.locator('[data-testid=room-pool] [data-testid=guest-chip]').count(); drag(page, g, page.locator('[data-room=H1-206]')); assert page.locator('[data-testid=room-pool] [data-testid=guest-chip]').count() == m - 1, 'guest not roomed'
                 page.get_by_role('tab', name='Check-in mode').click(); page.get_by_role('button', name='Mark arrived').first.click(); expect(page.get_by_test_id('headcount')).to_be_visible()
-            check('logistics: reception hall, seat household, assign room, check-in', seating)
+            check("logistics: seating plan, seat household, assign room, check-in", seating)
 
             def vendors():
                 page.goto(BASE + '/vendors'); page.wait_for_selector('[data-testid=col-contacted]')

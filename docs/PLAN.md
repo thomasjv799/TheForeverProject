@@ -74,6 +74,13 @@ A second visual direction on its own canvas page, built on Apple's fluid-interfa
 
 Still in Variant A style only: Events, Guests, Logistics, Vendors, Members, Journey, AI assistant, onboarding, life after, empty states. Decide which variant to carry forward (or mix: e.g. A's editorial type, B's motion and materials).
 
+## Feedback applied (round 3)
+
+1. **No Bible verse, no church graphic behind the countdown.** `workspace.verse` is gone from the API and all three apps; Variant A's hero and onboarding no longer draw the arch.
+2. **Variant B used too little of the screen.** Tasks, Guests and Vendors now show the list full width until an item is opened; the detail column (and the narrower list beside it) appears only then. Page width is up to 1440px.
+3. **Vendor drag felt rough.** B: the card follows the pointer 1:1 (a CSS transform transition was fighting the drag), the column highlight no longer re-renders the board mid-drag, and a dropped card glides from where it was dropped into its new column. A: the card moves into the column under the pointer while dragging, so the gap opens where it will land.
+4. **Variant C:** the orbiting 3D reception hall is replaced by the flat 2D seating plan. Our Journey now uses Variant A's alternating timeline, which Thomas preferred.
+
 ## Feedback applied (round 2 · on the wireframe apps)
 
 Given while reviewing Variant A; applied to all three apps, each in its own style.
