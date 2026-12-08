@@ -13,24 +13,26 @@ Design phase. High-fidelity UI mockups exist for most core screens; several modu
 - Live design canvas (Claude Design): https://claude.ai/artifact/DiGF9BfKRhyES3f55iQ5sg
 - Original product/UI spec: [`docs/original-spec.md`](docs/original-spec.md)
 
-## Repo layout
+## How the repo is organised
+
+One product, one shared API, several UI variants. Every variant reads and writes the same data through the API in [`docs/API.md`](docs/API.md); only the presentation differs. A variant can be picked per user or device, or one can be chosen as the final design.
 
 ```
 README.md
-CLAUDE.md               context for picking the work up in Claude Code
+CLAUDE.md                     context for continuing in Claude Code
 docs/
-  PLAN.md               status, decisions, feedback log, backlog
-  original-spec.md      the master prompt + per-screen spec (Part A / Part B)
+  API.md                      shared data model and endpoints (draft), the contract every UI uses
+  PLAN.md                     status, design tokens, feedback log, budget template, backlog
+  original-spec.md            the master prompt + per-screen spec
 design/
-  canvas/               source of the design canvas, one file per artboard
-    canvas.json         artboard layout and titles
-    *.dc.html           artboards (Design Component format)
+  variant-a-editorial/        Variant A: Playfair + Inter, editorial look, all screens
+  variant-b-fluid/            Variant B: Apple-style fluid UI, springs and materials, in progress
 ```
 
-### About `design/canvas/`
+Each variant folder holds its own `canvas.json` (artboard layout) and a README.
 
-These files are the exact source of the Claude Design canvas. Each `*.dc.html` is one screen; the markup inside `<x-dc>` is plain HTML with inline styles, and the `<script data-dc-script>` block holds the screen's sample data and interactions (`renderVals()` returns the values the template binds with `{{ }}`).
+### About the `*.dc.html` files
 
-They render inside the Claude Design viewer (they load its `support.js` runtime), so opening them directly in a browser won't work. Treat them as a precise visual and data reference when building the real app: colours, spacing, copy, sample data and interactions are all there.
+These files are the exact source of the Claude Design canvas: one file per screen. The markup inside `<x-dc>` is plain HTML with inline styles. The `<script data-dc-script>` block holds the screen's sample data and interactions; `renderVals()` returns the values the template binds with `{{ }}`.
 
-Shared pieces: `Sidebar.dc.html`, `Topbar.dc.html` and `ModuleShell.dc.html` (empty-state template) are imported by the other screens.
+They render inside the Claude Design viewer (they load its `support.js` runtime), so opening them directly in a browser won't work. Treat them as a precise reference for colours, spacing, copy, sample data and interactions when building each UI.

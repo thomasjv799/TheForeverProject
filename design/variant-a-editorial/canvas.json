@@ -1,0 +1,337 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-07T17:20:01Z"
+ },
+ "title": "The Forever Project — Variant A · Editorial",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1920,
+   "title": "Dashboard · light",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "DashboardDark.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1920,
+   "title": "Dashboard · dark",
+   "expand": "fill"
+  },
+  "DashboardMobile.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 390,
+   "h": 1400,
+   "title": "Dashboard · mobile"
+  },
+  "Onboarding.dc.html": {
+   "x": 3510,
+   "y": 0,
+   "w": 1440,
+   "h": 820,
+   "title": "Onboarding · step 3 Functions",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "OnboardingMobile.dc.html": {
+   "x": 5030,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Onboarding · plan ready (mobile)"
+  },
+  "Events.dc.html": {
+   "x": 0,
+   "y": 2300,
+   "w": 1440,
+   "h": 1100,
+   "title": "Events & Sangeet detail",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Tasks.dc.html": {
+   "x": 1520,
+   "y": 2300,
+   "w": 1440,
+   "h": 1000,
+   "title": "Tasks · list + detail",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Budget.dc.html": {
+   "x": 3040,
+   "y": 2300,
+   "w": 1440,
+   "h": 1500,
+   "title": "Budget sheet · editable columns",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Guests.dc.html": {
+   "x": 4560,
+   "y": 2300,
+   "w": 1440,
+   "h": 1000,
+   "title": "Guests · toggle coordinator view",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Vendors.dc.html": {
+   "x": 0,
+   "y": 4180,
+   "w": 1440,
+   "h": 1000,
+   "title": "Vendors · kanban + summary",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CheckinMobile.dc.html": {
+   "x": 1520,
+   "y": 4180,
+   "w": 390,
+   "h": 844,
+   "title": "Check-in mode (mobile)"
+  },
+  "AIAssistant.dc.html": {
+   "x": 1990,
+   "y": 4180,
+   "w": 1440,
+   "h": 1000,
+   "title": "AI planning assistant",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Members.dc.html": {
+   "x": 3510,
+   "y": 4180,
+   "w": 1440,
+   "h": 1000,
+   "title": "Members & roles",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ChallengeMobile.dc.html": {
+   "x": 0,
+   "y": 5560,
+   "w": 390,
+   "h": 1540,
+   "title": "Forever Challenge · today (mobile)",
+   "is_interactive": true
+  },
+  "Journey.dc.html": {
+   "x": 470,
+   "y": 5560,
+   "w": 1440,
+   "h": 1700,
+   "title": "Our Journey",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LifeAfter.dc.html": {
+   "x": 1990,
+   "y": 5560,
+   "w": 1440,
+   "h": 760,
+   "title": "Life after the wedding · Home space",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Sidebar.dc.html": {
+   "x": 0,
+   "y": 7640,
+   "w": 248,
+   "h": 1000,
+   "title": "Component · Sidebar"
+  },
+  "Topbar.dc.html": {
+   "x": 328,
+   "y": 7640,
+   "w": 1192,
+   "h": 64,
+   "title": "Component · Top bar"
+  },
+  "Logistics.dc.html": {
+   "x": 5030,
+   "y": 4180,
+   "w": 1440,
+   "h": 1000,
+   "title": "Guest logistics · rooms & transport",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ModuleShell.dc.html": {
+   "x": 1600,
+   "y": 7640,
+   "w": 1440,
+   "h": 1000,
+   "title": "Component · Module empty state"
+  },
+  "Documents.dc.html": {
+   "x": 0,
+   "y": 9020,
+   "w": 1440,
+   "h": 1000,
+   "title": "Documents · empty state",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Shopping.dc.html": {
+   "x": 1520,
+   "y": 9020,
+   "w": 1440,
+   "h": 1000,
+   "title": "Shopping · empty state",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Decisions.dc.html": {
+   "x": 3040,
+   "y": 9020,
+   "w": 1440,
+   "h": 1000,
+   "title": "Decisions · empty state",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Inspiration.dc.html": {
+   "x": 4560,
+   "y": 9020,
+   "w": 1440,
+   "h": 1000,
+   "title": "Inspiration · empty state",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Honeymoon.dc.html": {
+   "x": 6080,
+   "y": 9020,
+   "w": 1440,
+   "h": 1000,
+   "title": "Honeymoon · empty state",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Grooming.dc.html": {
+   "x": 7600,
+   "y": 9020,
+   "w": 1440,
+   "h": 1000,
+   "title": "Grooming · empty state",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Goals.dc.html": {
+   "x": 9120,
+   "y": 9020,
+   "w": 1440,
+   "h": 1000,
+   "title": "Goals · empty state",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Journal.dc.html": {
+   "x": 10640,
+   "y": 9020,
+   "w": 1440,
+   "h": 1000,
+   "title": "Journal · empty state",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Vault.dc.html": {
+   "x": 12160,
+   "y": 9020,
+   "w": 1440,
+   "h": 1000,
+   "title": "Vault · empty state",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "DashboardDark.dc.html",
+  "DashboardMobile.dc.html",
+  "Onboarding.dc.html",
+  "OnboardingMobile.dc.html",
+  "Events.dc.html",
+  "Tasks.dc.html",
+  "Budget.dc.html",
+  "Guests.dc.html",
+  "Vendors.dc.html",
+  "CheckinMobile.dc.html",
+  "AIAssistant.dc.html",
+  "Members.dc.html",
+  "ChallengeMobile.dc.html",
+  "Journey.dc.html",
+  "LifeAfter.dc.html",
+  "Sidebar.dc.html",
+  "Topbar.dc.html",
+  "Logistics.dc.html",
+  "ModuleShell.dc.html",
+  "Documents.dc.html",
+  "Shopping.dc.html",
+  "Decisions.dc.html",
+  "Inspiration.dc.html",
+  "Honeymoon.dc.html",
+  "Grooming.dc.html",
+  "Goals.dc.html",
+  "Journal.dc.html",
+  "Vault.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -280,
+   "text": "Home · onboarding",
+   "kind": "title1",
+   "maxW": 5420
+  },
+  "t2": {
+   "x": 0,
+   "y": 2040,
+   "text": "Our space · plan together",
+   "kind": "title1",
+   "maxW": 6000
+  },
+  "t3": {
+   "x": 0,
+   "y": 3920,
+   "text": "Run the day · people & assistant",
+   "kind": "title1",
+   "maxW": 6470
+  },
+  "t4": {
+   "x": 0,
+   "y": 5300,
+   "text": "My space · prepare individually, grow together",
+   "kind": "title1",
+   "maxW": 3430
+  },
+  "t5": {
+   "x": 0,
+   "y": 7380,
+   "text": "Shared components",
+   "kind": "title1",
+   "maxW": 3040
+  },
+  "t6": {
+   "x": 0,
+   "y": 8760,
+   "text": "Empty states · every sidebar module",
+   "kind": "title1",
+   "maxW": 13600
+  }
+ },
+ "designSystems": []
+}

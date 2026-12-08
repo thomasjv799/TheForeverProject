@@ -1,0 +1,103 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-07T17:20:01Z"
+ },
+ "title": "The Forever Project — Variant B · Fluid",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "FluidHome.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1240,
+   "title": "Home · fluid (desktop)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FluidMobile.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Home · fluid (mobile) · drag the sheet",
+   "is_interactive": true
+  },
+  "FluidChallenge.dc.html": {
+   "x": 1990,
+   "y": 0,
+   "w": 390,
+   "h": 1560,
+   "title": "Forever Challenge · fluid (mobile)",
+   "is_interactive": true
+  },
+  "FluidTasks.dc.html": {
+   "x": 0,
+   "y": 1940,
+   "w": 1440,
+   "h": 1100,
+   "title": "Tasks · fluid",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FluidBudget.dc.html": {
+   "x": 1520,
+   "y": 1940,
+   "w": 1440,
+   "h": 1500,
+   "title": "Budget · fluid",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "FluidSidebar.dc.html": {
+   "x": 0,
+   "y": 3820,
+   "w": 260,
+   "h": 1000,
+   "title": "Component · Fluid sidebar"
+  }
+ },
+ "order": [
+  "FluidHome.dc.html",
+  "FluidMobile.dc.html",
+  "FluidChallenge.dc.html",
+  "FluidTasks.dc.html",
+  "FluidBudget.dc.html",
+  "FluidSidebar.dc.html"
+ ],
+ "notes": {
+  "f1": {
+   "x": 0,
+   "y": -280,
+   "text": "Variant B · Fluid, Apple-style",
+   "kind": "title1",
+   "maxW": 2380
+  },
+  "f2": {
+   "x": 2460,
+   "y": 0,
+   "w": 360,
+   "text": "What changed vs Variant A\n• System font, tight tracking on large titles\n• Translucent sidebar, header and tab bar\n• Grouped inset lists, no borders\n• Activity-style rings for readiness and the challenge\n• Week strip instead of a month grid; tap an event for an edit sheet\n• Sliding segmented control for Mine / Meera's / Shared\n• Mobile: drag or flick the Up next sheet. It follows your finger 1:1, rubber-bands at the ends, projects momentum and springs to the nearest detent",
+   "fill": "orange"
+  },
+  "f3": {
+   "x": 0,
+   "y": 1680,
+   "text": "Tasks & Budget",
+   "kind": "title1",
+   "maxW": 2960
+  },
+  "f4": {
+   "x": 0,
+   "y": 3560,
+   "text": "Component",
+   "kind": "title1",
+   "maxW": 1440
+  }
+ },
+ "designSystems": []
+}

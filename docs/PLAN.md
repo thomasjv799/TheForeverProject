@@ -1,5 +1,7 @@
 # The Forever Project: plan and status
 
+One shared API ([`API.md`](API.md)), multiple UI variants (`design/variant-*`).
+
 Last updated: 7 Dec 2026
 
 ## Design system (as built)
