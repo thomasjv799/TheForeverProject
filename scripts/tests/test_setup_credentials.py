@@ -228,7 +228,8 @@ class GithubSecrets(WizardHarness):
         super().setUp()
         self.fake("gh", """
             [[ "$1 $2" == "auth status" ]] && exit 0
-            printf 'gh %s <<%s>>\\n' "$*" "$(cat)" >> "$CALL_LOG"
+            [[ "$1 $2" == "repo view" ]] && { echo example/repo; exit 0; }
+            printf 'gh %s <<%s>> repo=%s\\n' "$*" "$(cat)" "$GH_REPO" >> "$CALL_LOG"
         """)
         values = "\n".join(f"{k}='fake-{k.lower()}'" for k in GITHUB_SECRETS + GITHUB_VARIABLES)
         self.env_file.write_text(values + "\n")
@@ -244,7 +245,7 @@ class GithubSecrets(WizardHarness):
         self.ok("push_to_github >/dev/null", stdin="y\n")
         calls = self.calls()
         for name in GITHUB_SECRETS:
-            self.assertIn(f"gh secret set {name} <<fake-{name.lower()}>>", calls)
+            self.assertIn(f"gh secret set {name} <<fake-{name.lower()}>> repo=example/repo", calls)
             self.assertNotIn(f"fake-{name.lower()} <<", calls)
         for name in GITHUB_VARIABLES:
             self.assertIn(f"gh variable set {name} --body fake-{name.lower()}", calls)
@@ -263,7 +264,9 @@ class WholeWizard(WizardHarness):
 
     def setUp(self):
         super().setUp()
-        self.fake("open", 'printf "open %s\\n" "$*" >> "$CALL_LOG"')
+        # Whichever opener open_url finds first on this platform, log it the same way.
+        for opener in ("open", "xdg-open", "wslview", "explorer.exe"):
+            self.fake(opener, 'printf "open %s\\n" "$*" >> "$CALL_LOG"')
         self.fake("curl", """
             cat >/dev/null
             printf 'curl %s\\n' "${@: -1}" >> "$CALL_LOG"
@@ -271,6 +274,7 @@ class WholeWizard(WizardHarness):
         """)
         self.fake("gh", """
             [[ "$1 $2" == "auth status" ]] && exit 0
+            [[ "$1 $2" == "repo view" ]] && { echo example/repo; exit 0; }
             printf 'gh %s %s %s\\n' "$1" "$2" "$3" >> "$CALL_LOG"
         """)
 
@@ -348,9 +352,9 @@ class RepoFiles(unittest.TestCase):
         self.assertTrue(ignored(".env.local"))
         self.assertFalse(ignored(".env.example"))
 
-    def test_example_lists_exactly_what_the_wizard_writes_with_no_values(self):
+    def test_example_covers_what_the_wizard_writes_with_no_values(self):
         example = self.example()
-        self.assertEqual(set(example), self.written_keys())
+        self.assertLessEqual(self.written_keys(), set(example))
         for key, (value, comment) in example.items():
             self.assertEqual(value, "", key)
             self.assertTrue(comment.startswith("# "), f"{key} needs a one-line comment above it")

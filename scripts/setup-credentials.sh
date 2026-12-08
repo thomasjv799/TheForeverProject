@@ -293,7 +293,8 @@ ask_valid() {
   while :; do
     if [[ "$hidden" == secret ]]; then ask_secret "$key" "$prompt"; else ask "$key" "$prompt"; fi
     "$check" "${!key}" && return 0
-    warn "That doesn't look right. Check you copied the whole value and try again."
+    warn "That doesn't look like the expected format. Check you copied the whole value."
+    if confirm "Use it anyway?"; then return 0; fi
   done
 }
 
@@ -320,7 +321,10 @@ push_to_github() {
   if (( ${#to_set[@]} + ${#to_var[@]} == 0 )); then note "Nothing saved yet to send."; return 0; fi
   if (( ${#to_set[@]} )); then say "Secrets:   ${to_set[*]}"; fi
   if (( ${#to_var[@]} )); then say "Variables: ${to_var[*]}"; fi
-  if ! confirm "Set these on GitHub for this repo (replacing any with the same name)?"; then
+  local repo
+  repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)
+  [[ -n "$repo" ]] && export GH_REPO="$repo"   # so every gh call below hits this repo
+  if ! confirm "Set these on GitHub for ${repo:-this repo} (replacing any with the same name)?"; then
     SKIPPED+=("GitHub secrets and variables: re-run and answer y at the last stage")
     note "Skipped. Nothing was sent to GitHub."
     return 0
