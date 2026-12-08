@@ -20,7 +20,7 @@ Each app covers all 20 screens in the spec on desktop and mobile, in light and d
 
 ## Set up credentials (backend)
 
-The backend needs a Cloudflare API token and account ID and a Google OAuth client. A guided script walks you through creating them, opens each page, and saves the values to `.env` (git-ignored). At the end it asks before saving them to the repo's GitHub Actions settings (four secrets and the `GOOGLE_REDIRECT_URI` variable), overwriting any with the same names:
+The backend needs a Cloudflare API token and account ID, an R2 bucket and key pair for Terraform state, a Neon Postgres database for dev, and a Google OAuth client. A guided script walks you through creating them, opens each page, and saves the values to `.env` (git-ignored). At the end it asks before saving them to the repo's GitHub Actions settings (seven secrets and the `TF_STATE_BUCKET` and `GOOGLE_REDIRECT_URI` variables), overwriting any with the same names:
 
 ```bash
 ./scripts/setup-credentials.sh

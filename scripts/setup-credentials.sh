@@ -210,6 +210,8 @@ DEV_WORKER="forever-api-dev"
 CALLBACK_PATH="/api/v1/auth/google/callback"
 # wrangler dev's default port, for signing in against a local backend.
 LOCAL_ORIGIN="http://localhost:8787"
+# R2 bucket that holds Terraform state (#5). It must exist before Terraform runs.
+TF_STATE_BUCKET="forever-tfstate"
 
 # cf_get PATH calls the Cloudflare API with the token. The token goes in as a
 # header on stdin so it never appears in the process list.
@@ -217,6 +219,16 @@ cf_get() {
   curl -sS --connect-timeout 10 --max-time 30 -H @- "https://api.cloudflare.com/client/v4$1" \
     <<<"Authorization: Bearer $CLOUDFLARE_API_TOKEN" 2>/dev/null || true
 }
+
+# cf_post PATH JSON is cf_get with a JSON body.
+cf_post() {
+  curl -sS --connect-timeout 10 --max-time 30 -X POST -H "Content-Type: application/json" \
+    --data "$2" -H @- "https://api.cloudflare.com/client/v4$1" \
+    <<<"Authorization: Bearer $CLOUDFLARE_API_TOKEN" 2>/dev/null || true
+}
+
+# cf_ok: success on stdin's Cloudflare response.
+cf_ok() { grep -Eq '"success"[[:space:]]*:[[:space:]]*true'; }
 
 # json_str KEY reads "KEY":"value" from compact JSON on stdin.
 json_str() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n1; }
@@ -228,7 +240,7 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || {
   printf 'Run this from inside The Forever Project repository.\n' >&2; exit 1; }
 cd "$root"
 
-TOTAL_STAGES=7
+TOTAL_STAGES=10
 
 banner "The Forever Project · dev credentials"
 
@@ -301,6 +313,82 @@ fi
 write_env CLOUDFLARE_WORKERS_SUBDOMAIN "$CLOUDFLARE_WORKERS_SUBDOMAIN"
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
+stage "Cloudflare: R2 bucket for Terraform state"
+say "Terraform keeps its state in an R2 bucket, which has to exist before"
+say "Terraform's first run. Checking for '$TF_STATE_BUCKET'…"
+local buckets="/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" resp
+if cf_get "$buckets/$TF_STATE_BUCKET" | cf_ok; then
+  printf '  %s✓ found%s %s\n' "$GREEN" "$RESET" "$TF_STATE_BUCKET"
+elif confirm "It doesn't exist yet. Create it now in your Cloudflare account?"; then
+  while true; do
+    resp=$(cf_post "$buckets" "{\"name\":\"$TF_STATE_BUCKET\"}")
+    if cf_ok <<<"$resp"; then
+      printf '  %s✓ created%s %s\n' "$GREEN" "$RESET" "$TF_STATE_BUCKET"
+      break
+    fi
+    warn "Cloudflare couldn't create it: $(json_str message <<<"$resp")"
+    if [[ "$resp" == *10042* || "$resp" == *"enable R2"* ]]; then
+      say "R2 isn't switched on for this account yet."
+      open_url "https://dash.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/r2/overview"
+      step "Enable R2. The free tier covers this, but Cloudflare may ask for a"
+      step "payment method first."
+    fi
+    if ! confirm "Try again?"; then
+      SKIPPED+=("R2 bucket $TF_STATE_BUCKET: create it in the dashboard, or re-run this script")
+      break
+    fi
+  done
+else
+  SKIPPED+=("R2 bucket $TF_STATE_BUCKET: create it in the dashboard, or re-run this script")
+fi
+write_env TF_STATE_BUCKET "$TF_STATE_BUCKET"
+
+# ── 5 ─────────────────────────────────────────────────────────────────────
+stage "Cloudflare: R2 access keys"
+say "Terraform reads and writes its state through R2's S3 API, which needs its"
+say "own key pair (the API token from stage 2 can't be used for this)."
+open_url "https://dash.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/r2/api-tokens"
+step "Create Account API token. Name: forever-tfstate"
+step "Permissions: Object Read & Write · Specify bucket: $TF_STATE_BUCKET · TTL: Forever"
+step "Create, then copy the Access Key ID and the Secret Access Key"
+note "  (the secret is shown once; ignore the 'Token value' above them)."
+while true; do
+  ask R2_ACCESS_KEY_ID "Paste the Access Key ID:"
+  if [[ "$R2_ACCESS_KEY_ID" =~ ^[0-9a-f]{32}$ ]]; then break; fi
+  warn "Access Key IDs are 32 characters, 0-9 and a-f."
+done
+write_env R2_ACCESS_KEY_ID "$R2_ACCESS_KEY_ID"
+while true; do
+  ask_secret R2_SECRET_ACCESS_KEY "Paste the Secret Access Key:"
+  if [[ "$R2_SECRET_ACCESS_KEY" =~ ^[0-9a-f]{64}$ ]]; then break; fi
+  warn "Secret Access Keys are 64 characters, 0-9 and a-f."
+done
+write_env R2_SECRET_ACCESS_KEY "$R2_SECRET_ACCESS_KEY"
+
+# ── 6 ─────────────────────────────────────────────────────────────────────
+stage "Neon: dev database"
+say "A free Postgres database for dev, which Hyperdrive (#4) connects to."
+open_url "https://console.neon.tech/app/projects"
+step "Sign in, then New project. Name: forever-dev · latest Postgres version ·"
+step "region AWS Asia Pacific (Singapore), the closest to Kerala → Create."
+step "On the project dashboard, click Connect. Branch: main · database: neondb."
+step "Turn Connection pooling OFF (Hyperdrive pools connections itself),"
+step "show the password, then copy the connection string."
+while true; do
+  ask_secret DEV_POSTGRES_URL "Paste the connection string:"
+  if [[ ! "$DEV_POSTGRES_URL" =~ ^postgres(ql)?:// ]]; then
+    warn "Connection strings start with postgresql://."
+  elif [[ "$DEV_POSTGRES_URL" == *-pooler.* ]]; then
+    warn "That's the pooled string (its host has -pooler). Turn Connection pooling"
+    warn "off in the Connect dialog and copy it again."
+  else
+    break
+  fi
+  DEV_POSTGRES_URL=""
+done
+write_env DEV_POSTGRES_URL "$DEV_POSTGRES_URL"
+
+# ── 7 ─────────────────────────────────────────────────────────────────────
 stage "Google: project"
 note "Google renames these pages now and then; if a label differs, look for the nearest match."
 open_url "https://console.cloud.google.com/projectcreate"
@@ -308,7 +396,7 @@ step "Name the project 'The Forever Project' → Create."
 step "Make sure it's selected in the project picker at the top before going on."
 pause "Done? Press Enter"
 
-# ── 5 ─────────────────────────────────────────────────────────────────────
+# ── 8 ─────────────────────────────────────────────────────────────────────
 stage "Google: consent screen"
 open_url "https://console.cloud.google.com/auth/branding"
 step "Google Auth Platform → Get started:"
@@ -321,7 +409,7 @@ note "  While the app is in Testing, only these people can sign in, and Google"
 note "  expires their refresh tokens after 7 days. Fine for dev."
 pause "Done? Press Enter"
 
-# ── 6 ─────────────────────────────────────────────────────────────────────
+# ── 9 ─────────────────────────────────────────────────────────────────────
 stage "Google: OAuth client"
 local dev_origin default_redirect saved input
 dev_origin="https://$DEV_WORKER.$CLOUDFLARE_WORKERS_SUBDOMAIN.workers.dev"
@@ -360,18 +448,24 @@ while true; do
 done
 write_env GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
 
-# ── 7 ─────────────────────────────────────────────────────────────────────
-# Issue #2 asks for all four as GitHub secrets, so CI (#5) can deploy without
-# asking again. The redirect URI isn't secret, so it's a variable.
+# ── 10 ────────────────────────────────────────────────────────────────────
+# Issue #2 asks for the Cloudflare and Google values as GitHub secrets, so CI
+# (#5) can deploy without asking again; R2 keys and the database URL join them.
+# The bucket name and redirect URI aren't secret, so they're variables.
 stage "GitHub: Actions secrets"
 say "CI deploys to dev with these, so later tickets never ask again:"
-note "  secrets:  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET"
-note "  variable: GOOGLE_REDIRECT_URI"
+note "  secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID,"
+note "             R2_SECRET_ACCESS_KEY, DEV_POSTGRES_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET"
+note "  variables: TF_STATE_BUCKET, GOOGLE_REDIRECT_URI"
 if confirm "Save them to this repository's GitHub settings now (overwrites existing ones)?"; then
   set_secret CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
   set_secret CLOUDFLARE_ACCOUNT_ID "$CLOUDFLARE_ACCOUNT_ID"
+  set_secret R2_ACCESS_KEY_ID "$R2_ACCESS_KEY_ID"
+  set_secret R2_SECRET_ACCESS_KEY "$R2_SECRET_ACCESS_KEY"
+  set_secret DEV_POSTGRES_URL "$DEV_POSTGRES_URL"
   set_secret GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"
   set_secret GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
+  set_var TF_STATE_BUCKET "$TF_STATE_BUCKET"
   set_var GOOGLE_REDIRECT_URI "$GOOGLE_REDIRECT_URI"
 else
   SKIPPED+=("GitHub secrets and variable: re-run this script and answer y at the last stage")
