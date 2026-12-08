@@ -10,3 +10,17 @@ Context for continuing The Forever Project in Claude Code.
 - Never show one partner's private details to the other; show status only (rings, "4/5 done").
 - The budget must follow the user's Sheets template (see `docs/PLAN.md`), with user-editable columns.
 - Next up: design the empty modules listed in the backlog, then the gaps in existing screens.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in thomasjv799/TheForeverProject, via the gh CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
