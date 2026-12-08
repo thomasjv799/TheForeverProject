@@ -8,7 +8,8 @@ Conventions for every table:
 - Every row except `workspace` and `user` carries `workspace_id`, and every query filters on it. A member can never reach another workspace's rows.
 - `created_at` and `updated_at` (instants with offset) on every row; not repeated below.
 - Money is an integer in rupees. Dates are `YYYY-MM-DD`. Instants are ISO 8601 with the Asia/Kolkata offset.
-- Columns are snake_case in the database and camelCase on the wire (`wedding_date_time` → `weddingDateTime`).
+- Columns are snake_case in the database and camelCase on the wire (`wedding_date_time` → `weddingDateTime`). The wire also nests or renames in a few places, and `openapi.yaml` is authoritative for the wire: `author_id` → `Comment.by`; `owner_id` → `owner`; file columns (`*_file_id`) are written as `*FileId` and read as a `FileRef` (`photo`, `receipt.file`, `file`); `receipt_amount` → `receipt.amount`; `rental_*` → `rental {}`; custom budget values are keyed by column **key** on the wire and by `column_id` in the database.
+- Times are `HH:MM` 24-hour IST, nullable, with a `time_note` where there is no clock time ("Sunday Mass").
 - "→ X" marks a foreign key to X. "computed" fields are derived on read and never stored.
 
 The SQL dialect (Postgres or D1/SQLite) is chosen in #4; nothing here depends on either.
@@ -21,16 +22,16 @@ The SQL dialect (Postgres or D1/SQLite) is chosen in #4; nothing here depends on
 | **session** | `id` (hashed token), `user_id`, `expires_at`, `last_seen_at`, `user_agent` | → user. Deleted on sign-out. 30 days, renewed on use. |
 | **workspace** | `id`, `wedding_date_time`, `church`, `reception_venue`, `place`, `tradition`, `tagline` | Has members, and owns every other row. Created by the first sign-in of someone without an invite. |
 | **member** | `id`, `workspace_id`, `user_id` (unique), `role` (`partner`, `coordinator`, `helper`), `name`, `short`, `initials`, `color`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `joined_at` | → workspace, → user. At most two partners per workspace; the two partners can't be removed. |
-| **invite** | `id`, `workspace_id`, `email`, `role`, `scope_sides[]`, `scope_function_ids[]`, `invited_by`, `revoked_at`, `accepted_at` | → workspace, → member (`invited_by`). Unique pending invite per email per workspace. Accepted when that email signs in with Google. |
+| **invite** | `id`, `workspace_id`, `email`, `role`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `invited_by`, `revoked_at`, `accepted_at` | → workspace, → member (`invited_by`). Unique pending invite per email per workspace. Accepted when that email signs in with Google. |
 | **activity** | `id`, `workspace_id`, `actor_id`, `verb`, `object_type`, `object_id`, `object_label`, `change_field`, `change_from`, `change_to`, `at` | → member. Written by the server on every change. Shown to a member only if they may see the object it's about. |
 
 ## Functions and calendar
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **function** (wedding function) | `id`, `name`, `subtitle`, `date`, `time`, `venue`, `notes`, `color`, `dress_code`, `swatches[]`, `guest_event` | Has run-sheet items, RSVPs (if `guest_event`), tasks, calendar events. Computed: `invited`, `confirmed` (from RSVPs × headcount), `readiness` (share of its tasks done), `status` (from date). |
+| **function** (wedding function) | `id`, `name`, `subtitle`, `date`, `time`, `time_note`, `venue`, `notes`, `color`, `dress_code`, `swatches[]`, `guest_event` | Has run-sheet items, RSVPs (if `guest_event`), tasks, calendar events. Computed: `invited`, `confirmed` (from RSVPs × headcount), `readiness` (share of its tasks done), `status` (from date). |
 | **run_sheet_item** | `id`, `function_id`, `time`, `segment`, `note`, `owner_member_id`, `owner_label`, `status` (`confirmed`, `draft`, `pending`), `position` | → function, → member (optional). |
-| **calendar_event** (appointment) | `id`, `title`, `date`, `time`, `place`, `who[]` (member ids), `function_id` | → function (optional), → member (each of `who`). |
+| **calendar_event** (appointment) | `id`, `title`, `date`, `time`, `time_note`, `place`, `who[]` (member ids), `function_id` | → function (optional), → member (each of `who`). |
 
 The calendar view (`GET /calendar`) is computed from functions, calendar events and dated tasks; it has no table.
 
@@ -49,12 +50,12 @@ Follows the couple's Sheets template: Budget line | Budget | Expense / Item | Am
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **budget_category** (budget line) | `id`, `name`, `budget`, `note`, `position` | Has items. Computed `totals`. |
-| **budget_item** | `id`, `category_id`, `name`, `amount`, `position` | → budget_category. Has payments. Computed `spent`. |
+| **budget_category** (budget line) | `id`, `name`, `budget`, `total`, `total_note`, `note`, `position` | Has items. `total`/`total_note` are the figures typed on the line's Total row ("63,000, Rounded"), kept as entered. Computed `totals`. |
+| **budget_item** | `id`, `category_id`, `name`, `amount`, `total`, `position` | → budget_category. Has payments. Computed `spent`. |
 | **payment** | `id`, `item_id`, `spent`, `date`, `note`, `source` | → budget_item. Has custom values. |
-| **budget_column** | `id`, `key`, `label`, `visible`, `custom`, `position` | Five template columns (`amount`, `spent`, `total`, `note`, `source`) are seeded with every workspace and can be hidden or renamed, not deleted. |
+| **budget_column** | `id`, `key`, `label`, `visible`, `custom`, `position` | Five template columns (`amount`, `spent`, `total`, `note`, `source`) are seeded with every workspace. Any column can be hidden, renamed or removed; removing a template column keeps its values (totals depend on them) so it can be put back by key. |
 | **payment_custom_value** | `payment_id`, `column_id`, `value` | → payment, → budget_column (custom only). Deleted with its column. |
-| **contribution** | `id`, `source` (`couple`, `bride_family`, `groom_family`), `amount`, `note` | Coordinators see their side's source only. |
+| **contribution** | `id`, `source` (`Couple`, `Bride's family`, `Groom's family`), `amount`, `note` | Coordinators see their side's source only: `bride` side ↔ `Bride's family`, `groom` side ↔ `Groom's family`; `friends` has no source. |
 
 Totals (budget, committed, spent, left, contributed) are computed by the server so every variant shows the same numbers.
 
@@ -64,8 +65,8 @@ Totals (budget, committed, spent, left, contributed) are computed by the server 
 |---|---|---|
 | **household** | `id`, `name`, `side` (`bride`, `groom`, `friends`), `city`, `table_id` | Has guests. → seating_table (optional). Computed `headcount` (sum of its guests). Seating and check-in work on households. |
 | **guest** (an invitation line: a person or couple) | `id`, `household_id`, `name`, `headcount`, `relation`, `parish`, `city`, `phone`, `tags[]`, `diet`, `allergies`, `notes` | → household. Its side is the household's. |
-| **rsvp** | `guest_id`, `function_id`, `value` (`yes`, `no`, `maybe`, `pending`) | → guest, → function (must have `guest_event`). Missing row = not invited. |
-| **accommodation** | `guest_id` (PK), `hotel_id`, `room`, `nights` | → guest, → hotel. Row present = accommodation needed. |
+| **rsvp** | `guest_id`, `function_id`, `value` (`yes`, `no`, `maybe`, `pending`) | → guest, → function (must have `guest_event`). Missing row = not invited. A household's RSVP is set for all its guests at once and read back as their common value, or `mixed`. |
+| **accommodation** | `guest_id` (PK), `hotel_id`, `room`, `check_in`, `check_out` | → guest, → hotel. Row present = accommodation needed. |
 | **pickup** | `guest_id` (PK), `mode`, `number`, `date`, `time`, `at`, `car`, `driver`, `status` (`unassigned`, `assigned`, `en route`, `done`) | → guest. Row present = pickup needed. |
 | **hotel** | `id`, `name`, `total_rooms`, `rooms[]`, `distance` | Has accommodations. Computed `occupied`. |
 | **seating_table** | `id`, `number`, `label`, `capacity` | Has households. Computed `seated`. Seating a household fails if `seated + headcount > capacity`. |
@@ -78,7 +79,7 @@ Totals (budget, committed, spent, left, contributed) are computed by the server 
 |---|---|---|
 | **vendor** | `id`, `name`, `category`, `status` (`researching`, `contacted`, `quote`, `booked`, `rejected`), `quote`, `rating`, `contact`, `phone`, `instagram`, `next_step`, `note`, `inclusions`, `deliverables` | Has payments. Computed `paid`, `balance`. |
 | **vendor_function** | `vendor_id`, `function_id` | Many-to-many vendor ↔ function. |
-| **vendor_payment** (instalment) | `id`, `vendor_id`, `instalment`, `amount`, `due`, `paid`, `paid_on` | → vendor. Unpaid instalments feed "upcoming payments" on Home. |
+| **vendor_payment** (instalment) | `id`, `vendor_id`, `instalment`, `amount`, `due`, `paid_on` (null while unpaid) | → vendor. Unpaid instalments feed "upcoming payments" on Home. |
 
 The category summary is computed from booked vendors and their payments.
 
@@ -107,7 +108,7 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 | **day_log** | `challenge_id`, `date`, `done` (JSON rule id → bool), `water_ml`, `weight_kg`, `note` | → challenge. Computed `status`. |
 | **weekly_photo** | `challenge_id`, `week`, `file_id` | → challenge, → file. |
 | **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done` | → member. |
-| **goal** | `id`, `owner_id`, `shared`, `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full (shown with owner `both`). |
+| **goal** | `id`, `owner_id`, `shared`, `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
 | **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date` | → member. Has history. Computed `streak`. |
 | **habit_log** | `habit_id`, `date`, `done` | → habit. |
 | **journal_entry** | `id`, `owner_id`, `date`, `text` | → member. Never leaves its owner: no status, no AI. |
@@ -121,7 +122,7 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 | **research_item** | `id`, `title`, `kind`, `link`, `notes`, `price`, `status` | Has votes. |
 | **research_vote** | `research_item_id`, `member_id`, `vote` (`up`, `down`) | → research_item, → member (partners). |
 | **trip_day** | `id`, `date`, `title`, `items[]` | |
-| **packing_item** | `id`, `item`, `owner_id`, `packed` | → member. `owner_id` null = shared list; set = that partner's personal list. |
+| **packing_item** | `id`, `item`, `owner_id`, `packed` | → member. `owner_id` null = shared list; set = that partner's personal list. The wire's `list` (`shared`, `mine`) is derived from it. |
 | **trip_document** | `id`, `name`, `done`, `file_id` | → file (optional). |
 
 ## Not modelled yet
@@ -130,4 +131,5 @@ These appear in `docs/API.md` or `shared/mock` but are out of scope for #1 (see 
 
 - `presence`, `notification`: real-time and notifications are out of scope.
 - `insight`, `ai`: the AI assistant backend is out of scope.
+- Budget `payment` and `vendor_payment` aren't linked yet; PLAN's backlog asks for a payment schedule linked to Budget.
 - `board`, `image`, `reaction` (Inspiration), `decision` (Decisions), `search`, `homeSpace` (Life after the wedding), `outfit plans` (Grooming's outfit tab; covered by shopping items for now).

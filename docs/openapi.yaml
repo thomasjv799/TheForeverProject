@@ -20,9 +20,13 @@ info:
     - The workspace comes from the session. No route takes a workspace id.
     - `POST` creates and returns the item (201). `PATCH` takes any subset of
       the writable fields and returns the updated item. `DELETE` returns 204.
+    - Times are 24-hour local times `HH:MM` (IST). Where a time is not a
+      clock time ("Sunday Mass"), `time` is null and `timeNote` says it.
     - Access is enforced by the server. A route returns 404 for an item the
-      caller may not see (so its existence does not leak) and 403 for an
-      item they may see but not change.
+      caller may not see (so its existence does not leak), and 403 for an
+      area their role has no access to or an item they may see but not change.
+    - Any route may return 429 when a member or IP exceeds the rate limit,
+      with `Retry-After`.
     - Errors are `application/problem+json` (RFC 9457).
   license:
     name: Proprietary
@@ -65,6 +69,30 @@ tags:
     description: Research with votes, the decided trip, days, packing and travel documents.
 
 paths:
+  /health:
+    get:
+      tags: [Auth]
+      operationId: getHealth
+      summary: Liveness check; no session needed
+      security: []
+      responses:
+        '200':
+          description: The API is up and can reach its database.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version]
+                properties:
+                  status: { type: string, const: ok }
+                  version: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503':
+          description: The database or storage is unreachable.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
   # ───────────────────────────── Auth ─────────────────────────────
   /auth/google/start:
     get:
@@ -81,6 +109,7 @@ paths:
         '302':
           description: Redirect to Google's consent page, with a signed `state`.
         '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /auth/google/callback:
     get:
       tags: [Auth]
@@ -105,6 +134,7 @@ paths:
               description: The `forever_session` cookie (HttpOnly, Secure, SameSite=Lax).
               schema: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /auth/signout:
     post:
       tags: [Auth]
@@ -675,7 +705,7 @@ paths:
       tags: [Budget]
       operationId: getBudget
       summary: The whole sheet with columns, contributions and server-computed totals (partner)
-      description: A coordinator receives only `contributions` for their side; everything else is empty.
+      description: Coordinators and helpers get 403; a coordinator reads their side's contributions from `GET /budget/contributions`.
       responses:
         '200':
           description: Budget sheet.
@@ -848,7 +878,7 @@ paths:
     post:
       tags: [Budget]
       operationId: createBudgetColumn
-      summary: Add a custom column
+      summary: Add a custom column, or put back a removed template column
       requestBody:
         required: true
         content:
@@ -859,7 +889,7 @@ paths:
                 - required: [label]
       responses:
         '201':
-          description: Created; `key` is generated and `custom` is true.
+          description: Created. With a template `key` it puts that column back; without one, `key` is generated and `custom` is true.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BudgetColumn' }
@@ -890,14 +920,30 @@ paths:
     delete:
       tags: [Budget]
       operationId: deleteBudgetColumn
-      summary: Remove a custom column and its values (template columns can only be hidden)
+      summary: Remove a column from the sheet
+      description: |
+        A custom column is deleted with its values. A template column (amount,
+        spent, total, note, source) leaves the sheet but its values are kept,
+        because totals depend on them; `POST /budget/columns` with its `key`
+        puts it back.
       responses:
-        '204': { description: 'Deleted.' }
+        '204': { description: 'Removed.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
   /budget/contributions:
+    get:
+      tags: [Budget]
+      operationId: listContributions
+      summary: Contributions (partner; coordinator gets their side's source only)
+      responses:
+        '200':
+          description: Contributions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Contribution' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Budget]
       operationId: createContribution
@@ -1044,6 +1090,38 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/CapacityProblem' }
+  /households/{householdId}/rsvp/{functionId}:
+    parameters:
+      - { $ref: '#/components/parameters/householdId' }
+      - { $ref: '#/components/parameters/functionId' }
+    put:
+      tags: [Guests]
+      operationId: setHouseholdRsvp
+      summary: Set the RSVP for one guest function for every guest in a household
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rsvp]
+              properties:
+                rsvp: { $ref: '#/components/schemas/RSVP' }
+      responses:
+        '200':
+          description: Updated household.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The function is not a guest function, so it takes no RSVPs.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
   /guests:
     get:
       tags: [Guests]
@@ -1576,7 +1654,7 @@ paths:
     patch:
       tags: [Vendors]
       operationId: updateVendorPayment
-      summary: Edit an instalment or mark it paid
+      summary: Edit an instalment, or mark it paid by setting `paidOn`
       requestBody:
         required: true
         content:
@@ -1635,6 +1713,7 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /files/{fileId}:
     parameters: [{ $ref: '#/components/parameters/fileId' }]
     get:
@@ -2684,6 +2763,14 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Rate limit exceeded; retry after the number of seconds in `Retry-After`.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Conflict:
       description: The change breaks a rule (e.g. removing a partner, deleting a mandatory rule, a duplicate invite).
       content:
@@ -2722,6 +2809,7 @@ components:
     Id: { type: string, readOnly: true, description: 'Opaque server-generated id.' }
     Money: { type: integer, minimum: 0, description: 'Integer rupees.' }
     Side: { type: string, enum: [bride, groom, friends] }
+    Time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: '24-hour local time (IST), e.g. 13:30.' }
     RSVP: { type: string, enum: [yes, no, maybe, pending] }
     Visibility:
       type: string
@@ -2804,7 +2892,9 @@ components:
         can:
           type: object
           description: Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md.
-          additionalProperties: { type: string, enum: [full, edit-scoped, read, status, none] }
+          propertyNames:
+            enum: [workspace, members, functions, runSheets, calendar, tasks, budget, contributions, guests, logistics, checkin, vendors, documents, shopping, journey, honeymoon, mySpace, partnerStatus]
+          additionalProperties: { type: string, enum: [full, scoped, read, status, none] }
 
     # ── home ──
     Home:
@@ -2850,8 +2940,8 @@ components:
           type: object
           properties:
             field: { type: string }
-            from: {}
-            to: {}
+            from: { type: [string, number, boolean, 'null'] }
+            to: { type: [string, number, boolean, 'null'] }
         at: { type: string, format: date-time }
 
     # ── functions ──
@@ -2872,7 +2962,8 @@ components:
         name: { type: string }
         subtitle: { type: string }
         date: { type: string, format: date }
-        time: { type: string, description: 'Display time, e.g. "11:00 AM".' }
+        time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
+        timeNote: { type: string, description: 'When there is no clock time, e.g. "Sunday Mass".' }
         venue: { type: string }
         notes: { type: string }
         color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
@@ -2890,12 +2981,13 @@ components:
     RunSheetItemInput:
       type: object
       properties:
-        time: { type: string }
+        time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
         segment: { type: string }
         note: { type: string }
         ownerMemberId: { type: [string, 'null'], description: 'Set when a member owns it.' }
         ownerLabel: { type: [string, 'null'], description: 'Free-text owner when not a member, e.g. "Grace Caterers".' }
         status: { type: string, enum: [confirmed, draft, pending] }
+        position: { type: integer, minimum: 0, description: 'Order among items with the same time.' }
     CalendarEvent:
       allOf:
         - $ref: '#/components/schemas/CalendarEventInput'
@@ -2908,7 +3000,8 @@ components:
       properties:
         title: { type: string }
         date: { type: string, format: date }
-        time: { type: string }
+        time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
+        timeNote: { type: string }
         place: { type: string }
         who: { type: array, items: { type: string }, description: 'Member ids.' }
         functionId: { type: [string, 'null'] }
@@ -2921,7 +3014,7 @@ components:
         id: { type: string }
         title: { type: string }
         date: { type: string, format: date }
-        time: { type: string }
+        time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
         place: { type: string }
         who: { type: array, items: { type: string } }
         functionId: { type: [string, 'null'] }
@@ -3019,6 +3112,11 @@ components:
       properties:
         name: { type: string }
         budget: { $ref: '#/components/schemas/Money' }
+        total:
+          type: [integer, 'null']
+          minimum: 0
+          description: 'The figure typed in the Total column on the line''s total row (e.g. 63,000 "Rounded"). Kept as entered; computed totals are in `totals`.'
+        totalNote: { type: string }
         note: { type: string }
         position: { type: integer, minimum: 0 }
     BudgetItem:
@@ -3036,6 +3134,7 @@ components:
         categoryId: { type: string }
         name: { type: string }
         amount: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'Committed amount for the item.' }
+        total: { type: [integer, 'null'], minimum: 0, description: 'The figure typed in the Total column for this item, if any.' }
         position: { type: integer, minimum: 0 }
     Payment:
       allOf:
@@ -3068,6 +3167,7 @@ components:
     BudgetColumnInput:
       type: object
       properties:
+        key: { type: string, writeOnly: true, enum: [amount, spent, total, note, source], description: 'Only to put back a removed template column.' }
         label: { type: string }
         visible: { type: boolean }
         position: { type: integer, minimum: 0 }
@@ -3081,7 +3181,7 @@ components:
     ContributionInput:
       type: object
       properties:
-        source: { type: string, enum: [couple, bride_family, groom_family] }
+        source: { type: string, enum: [Couple, "Bride's family", "Groom's family"], description: '"A bride''s-side coordinator manages Bride''s family; groom''s side, Groom''s family."' }
         amount: { $ref: '#/components/schemas/Money' }
         note: { type: string }
 
@@ -3096,6 +3196,14 @@ components:
             headcount: { type: integer, readOnly: true, description: 'Sum of its guests'' headcounts.' }
             guestIds: { type: array, readOnly: true, items: { type: string } }
             tableId: { type: [string, 'null'], readOnly: true, description: 'Reception table; set with PUT /households/{id}/seat.' }
+            rsvp:
+              type: object
+              readOnly: true
+              description: Guest function id → the household's RSVP; `mixed` when its guests differ.
+              additionalProperties:
+                oneOf:
+                  - { $ref: '#/components/schemas/RSVP' }
+                  - { const: mixed }
     HouseholdInput:
       type: object
       properties:
@@ -3114,7 +3222,8 @@ components:
             needed: { const: true }
             hotelId: { type: string }
             room: { type: string }
-            nights: { type: string, description: 'e.g. "28–31 Jan".' }
+            checkIn: { type: string, format: date }
+            checkOut: { type: string, format: date }
     Pickup:
       oneOf:
         - type: object
@@ -3128,7 +3237,7 @@ components:
             mode: { type: string, enum: [train, flight, bus, car] }
             number: { type: string, description: 'Flight or train number.' }
             date: { type: string, format: date }
-            time: { type: string }
+            time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
             at: { type: string, description: 'Station, airport or address.' }
     Guest:
       allOf:
@@ -3338,7 +3447,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/VendorPaymentInput'
         - type: object
-          required: [id, vendorId, vendor, amount, due, paid]
+          required: [id, vendorId, vendor, amount, due, paidOn]
           properties:
             id: { $ref: '#/components/schemas/Id' }
             vendorId: { type: string, readOnly: true }
@@ -3349,8 +3458,7 @@ components:
         instalment: { type: string, description: 'e.g. "Advance", "Balance".' }
         amount: { $ref: '#/components/schemas/Money' }
         due: { type: string, format: date }
-        paid: { type: boolean }
-        paidOn: { type: [string, 'null'], format: date }
+        paidOn: { type: [string, 'null'], format: date, description: 'Null while unpaid.' }
     VendorSummary:
       type: object
       required: [categories, totals]
@@ -3559,7 +3667,7 @@ components:
         title: { type: string }
         when: { type: string, description: 'Free text for routines, e.g. "Weekly until the wedding".' }
         date: { type: [string, 'null'], format: date }
-        time: { type: string }
+        time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
         place: { type: string }
         done: { type: boolean }
     Goal:
@@ -3569,7 +3677,7 @@ components:
           required: [id, owner, title, period, current, target, shared, milestones]
           properties:
             id: { $ref: '#/components/schemas/Id' }
-            owner: { type: string, readOnly: true, description: 'Member id, or `both` for a shared couple goal.' }
+            owner: { type: [string, 'null'], readOnly: true, description: 'Member id; null for a shared couple goal.' }
     GoalInput:
       type: object
       properties:

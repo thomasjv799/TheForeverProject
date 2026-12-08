@@ -18,19 +18,22 @@ The contract is three documents:
 - **Money is integer rupees**; formatting (`₹9,95,000`, `₹9.95L`) is the UI's job.
 - **Dates are ISO** (`2027-01-30`); instants carry the Asia/Kolkata offset. "53 days to forever" is computed in the UI from `workspace.weddingDateTime`.
 - **Totals are computed by the server** (budget, vendor balances, headcounts, readiness, streaks), so every variant shows the same numbers.
-- **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database.
+- **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database. Enum values also match the mock (`'Final month'`, `"Bride's family"`), so the apps change as little as possible.
+- **Times are `HH:MM`** (24-hour IST); `timeNote` covers "Sunday Mass".
+- **Rate limited.** Any route may return 429 with `Retry-After`.
 
 ## Modules
 
 | Module | Routes (under `/api/v1`) |
 |---|---|
+| Health | `/health` (no session) |
 | Auth | `/auth/google/start`, `/auth/google/callback`, `/auth/signout`, `/me` |
 | Workspace, members, invites | `/workspace`, `/members`, `/invites` |
 | Home | `/home`, `/activity` |
 | Functions, calendar, run-sheets | `/functions`, `/functions/{id}/run-sheet`, `/run-sheet-items/{id}`, `/calendar`, `/events` |
 | Tasks | `/tasks` (filters `list=today\|overdue\|mine\|partner\|week`), subtasks, comments |
 | Budget | `/budget`, categories, items, payments, columns, contributions |
-| Guests | `/households`, `/guests`, `/guests/{id}/rsvp/{functionId}`, `/guests/summary`, `/guests/import` |
+| Guests | `/households`, `/households/{id}/rsvp/{functionId}`, `/guests`, `/guests/{id}/rsvp/{functionId}`, `/guests/summary`, `/guests/import` |
 | Logistics | `/hotels`, `/pickups`, `/tables`, `/households/{id}/seat`, `/checkin/{functionId}` |
 | Vendors | `/vendors`, `/vendors/summary`, `/vendors/{id}/payments`, `/vendor-payments/{id}` |
 | Files | `/files` (upload), `/files/{id}` (download, authorised by the owning item) |
@@ -56,20 +59,34 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | No seating type; Variant C keeps `tables` and `TABLE_CAP` in `src/data/extra` | `SeatingTable { number, label, capacity }`, capacity per table, 409 when full | Capacity is enforced by the server. |
 | `Transport { guestId, car, driver, status }` separate from `Guest.pickup` | `PickupAssignment` (`/pickups/{guestId}`) joins the guest's pickup with car, driver and status | One record per pickup. |
 | `Vendor.paid`, `Vendor.functions` | `paid` computed from `payments[]`; `functionIds` | Payments and balances per vendor (story 46). |
-| `UpcomingPayment` list | Unpaid `VendorPayment`s, on Home as `upcomingPayments` | Same data, one source. |
-| `Contribution.source`: `'Couple' \| "Bride's family" \| "Groom's family"` | `couple \| bride_family \| groom_family` | Stable keys; labels are UI copy. |
+| `UpcomingPayment` list | `VendorPayment`s with `paidOn: null`, on Home as `upcomingPayments` | Same data, one source. |
+| `Contribution { source, amount }` | Adds `id`, `note` | Edited one at a time. |
+| `time: '10:30 AM'`, `'Sunday Mass'` (functions, calendar, run-sheets, grooming, pickups) | `time: 'HH:MM' \| null` + `timeNote` | Times are data; "10:30 AM" is UI formatting. |
+| `Guest.accommodation.nights: '28–31 Jan'` | `checkIn`, `checkOut` dates | Dates are ISO (story 40). |
+| `Guest.side` editable | Read-only, from the household | A household has one side. |
+| `Guest.rsvp` only per guest | Also `PUT /households/{id}/rsvp/{functionId}` and `Household.rsvp` (`mixed` when guests differ) | RSVPs per function per household (story 37). |
+| `runSheets: Record<functionId, item[]>`, items without ids | `RunSheetItem { id, functionId, position, … }` from `/functions/{id}/run-sheet` | Items are edited and reordered one at a time. |
+| `grooming { routines[], appointments[] }` (`GroomingRoutine`, `Appointment`) | One `GroomingItem` with `kind: routine \| appointment` | One list, one route. |
+| `Memory.photo`, `weeklyPhotos[].url` as URLs | `FileRef`, written via `photoFileId` / `PUT /me/challenge/photos/{week}` | Real uploads with access checks. |
+| Top-level `activity: { by, text, ago }[]` | `ActivityEntry { actorId, verb, object, change, at }` | Structured, so it can be filtered by access. |
+| `Trip.documents`, `packing` items without ids | `TripDocument { id, name, done, file }`, `PackingItem { id, item, list, packed }` | Edited one at a time. |
+| `BudgetCategory`, `BudgetItem` have no stored Total | `total` (and `totalNote` on the line) as typed in the Sheet | The template's Total column is entered by hand. |
 | `Task.comments[].ago`, `Task.activity: string[]` | `Comment.at` instant; `ActivityEntry` objects | "2h ago" is computed in the UI. |
 | `Task.subtasks[]` without ids | `Subtask` with `id` | Subtasks are edited one at a time. |
 | `Challenge.modeHelp` | Not in the API | UI copy. |
 | `Challenge.partnerSummary` | `GET /partner/status` → `PartnerStatus` | Partner data never rides inside your own challenge. |
 | `Challenge.weightKg[]` | `DayLog.weightKg` | Logged per day. |
-| `Goal.owner: MemberId \| 'both'`, `Goal.visibility` | `Goal.shared: boolean`; owner `both` for shared goals; `period: date \| week \| month` | My space items are private by rule; only couple goals are shared. |
+| `Goal.owner: MemberId \| 'both'`, `Goal.visibility` | `Goal.shared: boolean`; `owner` null for shared goals; `period: date \| week \| month` | My space items are private by rule; only couple goals are shared. |
 | `Doc.size: string`, no file | `Document.file: FileRef` (`size` in bytes) | Real uploads. |
 | `ShoppingItem.photo`, `receipt.url` (URLs or data URLs) | `photo`, `receipt.file` as `FileRef`; written via `photoFileId`, `receiptFileId` | Upload first, then attach (story 18). |
 | `ShoppingItem.hiddenFrom: MemberId` | `hiddenFrom` + `hiddenUntil` | Surprise until a reveal date. |
 | `Trip.packing { mine, partner, shared }` with full partner items | `packing { shared, mine, partner: { packed, total } }` | The other partner's personal list is status only. |
 | `Visibility: private \| summary \| shared` | `shared \| private` on items; status-only is a separate schema, not a value | Status-only must not be a flag a client could ignore. |
 | `RunSheetItem.owner: MemberId \| string` | `ownerMemberId` or `ownerLabel` | Separates members from free text. |
+
+### Carried over from the mock
+
+Not named in #1's module list, but kept because the wireframes already use them and they fit inside a named module: the registration checklist (Documents), budget contributions (Budget; Amma's scope is "Bride's side guests and contribution"), itinerary days (Honeymoon), `hiddenUntil` reveal dates (Shopping), and `Me.can` (lets the UI hide what the server would refuse).
 
 ### Not in the contract yet
 

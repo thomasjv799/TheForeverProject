@@ -12,46 +12,45 @@ What each role may see and change, area by area. The server enforces every line 
 
 ## Levels
 
-| Level | Meaning |
+| Level (`Me.can` value) | Meaning |
 |---|---|
-| **full** | See every field; create, change and delete. |
-| **edit (scoped)** | Full, but only for items inside the member's scope. Items outside it are **none**. |
-| **read** | See every field; change nothing. |
-| **status** | Counts, rings and streaks only, through a dedicated status schema (`PartnerStatus`, `Trip.packing.partner`). No titles, notes, logs, photos or text, ever. |
-| **none** | The area doesn't exist for this member. Lists come back empty or 403; single items come back 404, so their existence doesn't leak. |
+| **full** (`full`) | See every field; create, change and delete. |
+| **edit (scoped)** (`scoped`) | Full, but only for items inside the member's scope. Items outside it are **none**. |
+| **read** (`read`) | See every field; change nothing. |
+| **status** (`status`) | Counts, rings and streaks only, through a dedicated status schema (`PartnerStatus`, `Trip.packing.partner`). No titles, notes, logs, photos or text, ever. |
+| **none** (`none`) | The area doesn't exist for this member. Lists come back empty or 403; single items come back 404, so their existence doesn't leak. |
 
 ## The table
 
-| Area | Partner | Coordinator | Helper |
+| Area (`Me.can` key) | Partner | Coordinator | Helper |
 |---|---|---|---|
-| Workspace details | full | read | read |
-| Members list (name, avatar, role) | full: invite, change role or scope, remove, revoke invites | read | read |
+| Workspace details (`workspace`) | full | read | read |
+| Members list: name, avatar, role (`members`) | full: invite, change role or scope, remove, revoke invites | read | read |
 | Home | full | filtered: only areas below they may see | filtered: their tasks and the functions they belong to |
 | Activity feed | full | entries about items they may see | entries about their tasks |
-| Functions | full | read all; **edit (scoped)** functions in `scope.functionIds` | read the functions linked to their tasks |
-| Run-sheets | full | **edit (scoped)** for functions in scope; read the rest | read items they own |
-| Calendar | full | read functions; appointments where they are in `who` | their tasks' due dates and functions |
-| Tasks | full (except other partner's `private` tasks: none) | **edit (scoped)**: tasks linked to functions in scope or owned by them | only tasks they own: read, change `status`, tick subtasks, comment |
-| Budget sheet (categories, items, payments, columns) | full | none | none |
-| Budget contributions | full | **edit (scoped)**: their side's source only | none |
-| Households, guests, RSVPs | full | **edit (scoped)**: households whose side is in `scope.sides` | none |
+| Functions (`functions`) | full | **edit (scoped)**: functions in `scope.functionIds`. Other guest functions: name and date only, to label RSVP columns. Others: none | read the functions linked to their tasks |
+| Run-sheets (`runSheets`) | full | **edit (scoped)**: functions in scope; others none | read items they own |
+| Calendar (`calendar`) | full | functions in scope, and appointments where they are in `who` | their tasks' due dates and functions |
+| Tasks (`tasks`) | full (except other partner's `private` tasks: none) | **edit (scoped)**: tasks linked to functions in scope or owned by them | only tasks they own: read, change `status`, tick subtasks, comment |
+| Budget sheet: categories, items, payments, columns (`budget`) | full | none (403) | none (403) |
+| Budget contributions (`contributions`) | full | **edit (scoped)**: their side's source only (`bride` → `Bride's family`, `groom` → `Groom's family`) | none |
+| Households, guests, RSVPs (`guests`) | full | **edit (scoped)**: households whose side is in `scope.sides` | none |
 | Guest summary | full | computed over their sides only | none |
 | CSV import | full | **edit (scoped)**: rows must be on their sides | none |
-| Hotels, pickups | full | **edit (scoped)**: guests on their sides; hotels read | none |
-| Seating | full | **edit (scoped)**: seat households on their sides; tables read | none |
-| Check-in | full | mark households on their sides arrived; live headcount for the whole function | none |
-| Vendors and vendor payments | full | none | none |
-| Documents vault | full for `shared`; own `private` documents only | none | none |
-| Registration checklist | full | none | none |
-| Shopping | full, except items with `hiddenFrom` = them until `hiddenUntil` (none) | none | none |
-| Our Journey | full | none | none |
-| Honeymoon research, votes, trip, days, shared packing, documents | full | none | none |
+| Hotels, pickups, seating (`logistics`) | full | **edit (scoped)**: guests on their sides; hotels read | none |
+| Seating (part of `logistics`) | full | **edit (scoped)**: seat households on their sides; tables read | none |
+| Check-in (`checkin`) | full | mark households on their sides arrived; live headcount for the whole function | none |
+| Vendors and vendor payments (`vendors`) | full | none | none |
+| Documents vault and registration (`documents`) | full for `shared`; own `private` documents only | none | none |
+| Shopping (`shopping`) | full, except items with `hiddenFrom` = them until `hiddenUntil` (none) | none | none |
+| Our Journey (`journey`) | full | none | none |
+| Honeymoon research, votes, trip, days, shared packing, documents (`honeymoon`) | full | none | none |
 | Honeymoon personal packing | own list: full; other partner's list: **status** (`packed/total`) | none | none |
 | Files | follow the item the file is attached to; unattached files: uploader only | same | same |
 
 ## The My space rule
 
-My space is Forever Challenge, grooming, goals, habits and journal. For every item there:
+My space (`mySpace` for your own, `partnerStatus` for the other partner's) is Forever Challenge, grooming, goals, habits and journal. For every item there:
 
 | Who | Level |
 |---|---|
@@ -70,6 +69,8 @@ What `status` shows per area:
 | Journal | nothing | everything |
 
 `/me/*` routes always act on the caller's own My space; there's no route that takes another member's id for My space. Shared couple goals (`shared: true`) are the one exception: both partners see and edit them in full, because they belong to both.
+
+**Open question.** Story 59 says the partner sees "only my challenge rings and streak"; story 14 allows "rings, '4/5 done', streaks" more broadly. This contract follows story 14 (challenge, goals, habits and grooming as counts). If only the challenge should show, drop `goals`, `habits` and `grooming` from `PartnerStatus`.
 
 ## Enforcement notes
 
