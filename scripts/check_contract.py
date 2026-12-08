@@ -164,9 +164,14 @@ def parse_ts_interfaces(src: str) -> dict:
 
 
 def parse_access_table(md: str) -> dict:
-    """Parse the access matrix: rows `| `area` | partner | coordinator | helper | ...`."""
-    table = {}
+    """Parse the matrix under "## Access table": rows `| `area` | partner | coordinator | helper | notes |`."""
+    table, inside = {}, False
     for line in md.splitlines():
+        if line.startswith("## "):
+            inside = line.strip() == "## Access table"
+            continue
+        if not inside:
+            continue
         m = re.match(r"^\|\s*`([a-z0-9-]+)`\s*\|(.*)$", line)
         if not m:
             continue
@@ -346,8 +351,15 @@ class Checker:
             return
         text = dm.read_text()
         for name, schema in self.schemas.items():
-            if schema.get("x-entity") and f"### {name}" not in text:
+            if not schema.get("x-entity"):
+                continue
+            m = re.search(rf"^#+ {name}\n(.*?)(?=^#|\Z)", text, flags=re.M | re.S)
+            if not m:
                 self.err(f"data-model.md has no section for entity {name}")
+                continue
+            for field in self.properties(schema):
+                if f"`{field}`" not in m.group(1):
+                    self.err(f"data-model.md section {name} does not list field {field}")
 
     def run(self):
         self.check_tags()

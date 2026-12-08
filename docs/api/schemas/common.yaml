@@ -53,6 +53,7 @@ Role:
   enum: [partner, coordinator, helper]
 FileRef:
   type: object
+  x-entity: true
   description: A stored file. Download through GET /files/{fileId}/content; access follows the owning item.
   required: [fileId, name, contentType]
   properties:
@@ -60,17 +61,6 @@ FileRef:
     name: { type: string, maxLength: 200, example: rings-invoice.pdf }
     contentType: { type: string, example: application/pdf }
     sizeBytes: { type: integer, minimum: 0, example: 640000 }
-FileInput:
-  type: object
-  description: Attach a file uploaded earlier with POST /files.
-  required: [fileId]
-  properties:
-    fileId: { $ref: '#/Id' }
-Timestamps:
-  type: object
-  properties:
-    createdAt: { $ref: '#/DateTimeIST', readOnly: true }
-    updatedAt: { $ref: '#/DateTimeIST', readOnly: true }
 Problem:
   type: object
   description: RFC 9457 problem details.
