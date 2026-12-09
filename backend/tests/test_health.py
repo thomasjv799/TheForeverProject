@@ -5,8 +5,12 @@ from forever_api.app import create_app
 from forever_api.config import Settings
 
 
-def client_for(database_url: str, version: str = "test-sha") -> TestClient:
-    settings = Settings(database_url=database_url, version=version)
+async def storage_is_down() -> None:
+    raise OSError("storage unreachable")
+
+
+def client_for(database_url: str, version: str = "test-sha", check_storage=None) -> TestClient:
+    settings = Settings(database_url=database_url, version=version, check_storage=check_storage)
     return TestClient(create_app(lambda _request: settings))
 
 
@@ -26,3 +30,19 @@ def test_health_is_a_503_problem_when_the_database_is_down():
     assert problem["status"] == 503
     assert problem["type"] == "/problems/unavailable"
     assert problem["title"]
+
+
+def test_health_is_a_503_problem_when_storage_is_down(database_url):
+    response = client_for(database_url, check_storage=storage_is_down).get("/api/v1/health")
+
+    assert response.status_code == 503
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["type"] == "/problems/unavailable"
+
+
+def test_unknown_routes_are_404_problems(database_url):
+    response = client_for(database_url).get("/api/v1/no-such-route")
+
+    assert response.status_code == 404
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["status"] == 404

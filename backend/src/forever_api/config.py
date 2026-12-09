@@ -1,11 +1,11 @@
 """Settings come only from environment variables or Worker bindings.
 
 The cloud and the home server differ only here: on Workers the database is the
-HYPERDRIVE binding, at home it is DATABASE_URL. Nothing else in the app knows
-which it is running on.
+HYPERDRIVE binding, at home it is DATABASE_URL. Routes never know which one
+they are running on.
 """
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from urllib.parse import quote
 
@@ -14,6 +14,9 @@ from urllib.parse import quote
 class Settings:
     database_url: str
     version: str
+    # Raises if file storage is unreachable. None where no storage is set up
+    # yet (the home server gets MinIO later).
+    check_storage: Callable[[], Awaitable[None]] | None = None
 
 
 def from_environ(environ: Mapping[str, str]) -> Settings:
@@ -25,7 +28,7 @@ def from_environ(environ: Mapping[str, str]) -> Settings:
 
 
 def hyperdrive_url(user: str, password: str, host: str, port: int | str, database: str) -> str:
-    """A Postgres URL for a Hyperdrive binding's parts.
+    """A Postgres URL for a Hyperdrive binding's parts (used by worker.py).
 
     Hyperdrive terminates TLS itself; the Worker talks to it in plain text.
     """

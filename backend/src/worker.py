@@ -14,10 +14,18 @@ from forever_api.config import Settings, hyperdrive_url
 
 def settings_for(request: Request) -> Settings:
     env = request.scope["env"]
-    hd = env.HYPERDRIVE
+    hyperdrive = env.HYPERDRIVE
+
+    async def check_storage() -> None:
+        # A missing key is fine (None); an unreachable bucket raises.
+        await env.FILES.head("health-check")
+
     return Settings(
-        database_url=hyperdrive_url(hd.user, hd.password, hd.host, hd.port, hd.database),
+        database_url=hyperdrive_url(
+            hyperdrive.user, hyperdrive.password, hyperdrive.host, hyperdrive.port, hyperdrive.database
+        ),
         version=getattr(env, "APP_VERSION", None) or "dev",
+        check_storage=check_storage,
     )
 
 

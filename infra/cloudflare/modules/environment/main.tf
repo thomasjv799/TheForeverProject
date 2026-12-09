@@ -80,7 +80,12 @@ resource "cloudflare_worker" "api" {
   # points there until a custom domain arrives (#19).
   subdomain = {
     enabled          = true
-    previews_enabled = true
+    previews_enabled = false
+  }
+
+  # Wrangler tags the Worker on every deploy (cf:environment, cf:service).
+  lifecycle {
+    ignore_changes = [tags]
   }
 }
 

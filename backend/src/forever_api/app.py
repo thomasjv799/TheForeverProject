@@ -6,8 +6,11 @@ from collections.abc import Callable
 
 import asyncpg
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 
+from forever_api import db
 from forever_api.config import Settings
 
 API_PREFIX = "/api/v1"
@@ -15,11 +18,9 @@ API_PREFIX = "/api/v1"
 SettingsFor = Callable[[Request], Settings]
 
 
-def problem(status: int, type_: str, title: str, detail: str | None = None) -> JSONResponse:
+def problem(status: int, type_: str, title: str, **extra: object) -> JSONResponse:
     """An RFC 9457 problem response, as docs/openapi.yaml requires for errors."""
-    body: dict[str, object] = {"type": type_, "title": title, "status": status}
-    if detail:
-        body["detail"] = detail
+    body = {"type": type_, "title": title, "status": status, **extra}
     return JSONResponse(body, status_code=status, media_type="application/problem+json")
 
 
@@ -28,17 +29,31 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
     Workers the bindings arrive with each request."""
     app = FastAPI(title="The Forever Project API", openapi_url=None, docs_url=None, redoc_url=None)
 
+    # FastAPI's own errors (404, 405, 422) as problem+json too.
+    @app.exception_handler(HTTPException)
+    async def http_problem(_request: Request, exc: HTTPException):
+        return problem(exc.status_code, f"/problems/http-{exc.status_code}", str(exc.detail))
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_problem(_request: Request, exc: RequestValidationError):
+        errors = [
+            {"field": ".".join(str(p) for p in e["loc"]), "message": e["msg"]} for e in exc.errors()
+        ]
+        return problem(400, "/problems/validation", "The request is invalid", errors=errors)
+
     @app.get(f"{API_PREFIX}/health")
     async def health(request: Request):
         settings = settings_for(request)
         try:
-            conn = await asyncpg.connect(settings.database_url, timeout=5)
-            try:
+            async with db.connect(settings.database_url, timeout=5) as conn:
                 await conn.fetchval("SELECT 1")
-            finally:
-                await conn.close()
         except (OSError, asyncpg.PostgresError, TimeoutError):
             return problem(503, "/problems/unavailable", "The database is unreachable")
+        if settings.check_storage is not None:
+            try:
+                await settings.check_storage()
+            except Exception:  # any failure from the storage binding means "down"
+                return problem(503, "/problems/unavailable", "File storage is unreachable")
         return {"status": "ok", "version": settings.version}
 
     return app

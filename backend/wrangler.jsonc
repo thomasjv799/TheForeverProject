@@ -11,6 +11,7 @@
     "dev": {
       // Wrangler appends the environment: forever-api-dev.
       "workers_dev": true,
+      "preview_urls": false,
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "5e356f5722dc479389d014df5fd34b14" }],
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "forever-dev-files" }]
     }

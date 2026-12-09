@@ -14,6 +14,8 @@ from pathlib import Path
 
 import asyncpg
 
+from forever_api import db
+
 DEFAULT_DIR = Path(__file__).resolve().parents[2] / "migrations"
 
 # Any fixed number; held for the run so two deploys can't migrate at once.
@@ -27,8 +29,8 @@ class MigrationFailed(Exception):
 async def migrate(database_url: str, directory: Path = DEFAULT_DIR) -> list[str]:
     """Apply every migration in directory not yet applied; return their names."""
     files = sorted(directory.glob("*.sql"), key=lambda p: p.name)
-    conn = await asyncpg.connect(database_url)
-    try:
+    async with db.connect(database_url) as conn:
+        # Released when the connection closes.
         await conn.execute("SELECT pg_advisory_lock($1)", LOCK_KEY)
         await conn.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
@@ -48,8 +50,6 @@ async def migrate(database_url: str, directory: Path = DEFAULT_DIR) -> list[str]
                 raise MigrationFailed(f"{path.name}: {e}") from e
             applied.append(path.name)
         return applied
-    finally:
-        await conn.close()  # also releases the advisory lock
 
 
 def main() -> int:
