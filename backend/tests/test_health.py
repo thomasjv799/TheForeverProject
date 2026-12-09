@@ -46,3 +46,11 @@ def test_unknown_routes_are_404_problems(database_url):
     assert response.status_code == 404
     assert response.headers["content-type"] == "application/problem+json"
     assert response.json()["status"] == 404
+
+
+def test_wrong_method_is_a_405_problem_that_says_what_is_allowed(database_url):
+    response = client_for(database_url).post("/api/v1/health")
+
+    assert response.status_code == 405
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["allow"] == "GET"

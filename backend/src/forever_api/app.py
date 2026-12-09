@@ -2,7 +2,7 @@
 home server run it on CPython unchanged. The Workers entry point is worker.py.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 import asyncpg
 from fastapi import FastAPI, Request
@@ -18,10 +18,14 @@ API_PREFIX = "/api/v1"
 SettingsFor = Callable[[Request], Settings]
 
 
-def problem(status: int, type_: str, title: str, **extra: object) -> JSONResponse:
+def problem(
+    status: int, type_: str, title: str, headers: Mapping[str, str] | None = None, **extra: object
+) -> JSONResponse:
     """An RFC 9457 problem response, as docs/openapi.yaml requires for errors."""
     body = {"type": type_, "title": title, "status": status, **extra}
-    return JSONResponse(body, status_code=status, media_type="application/problem+json")
+    return JSONResponse(
+        body, status_code=status, headers=headers, media_type="application/problem+json"
+    )
 
 
 def create_app(settings_for: SettingsFor) -> FastAPI:
@@ -32,7 +36,9 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
     # FastAPI's own errors (404, 405, 422) as problem+json too.
     @app.exception_handler(HTTPException)
     async def http_problem(_request: Request, exc: HTTPException):
-        return problem(exc.status_code, f"/problems/http-{exc.status_code}", str(exc.detail))
+        return problem(
+            exc.status_code, f"/problems/http-{exc.status_code}", str(exc.detail), headers=exc.headers
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_problem(_request: Request, exc: RequestValidationError):
