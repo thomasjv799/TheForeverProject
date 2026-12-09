@@ -17,7 +17,7 @@ The test is written up in [feasibility-python-workers.md](../feasibility-python-
 
 ## Why
 
-- Everything the backend needs worked on a deployed Python Worker: health, Postgres and D1 read/write, R2 upload, and the Google redirect.
+- Everything the backend needs worked on a deployed Python Worker: health, Google sign-in (end to end, session stored in Postgres), Postgres and D1 read/write, and R2 upload.
 - Postgres in the same region added about 20 ms per query against D1's 11 ms. Both are small next to a network round trip of about 300 ms from Kerala, so the database speed doesn't separate them. That leaves the spec's reason for preferring Postgres: the same database in the cloud and at home.
 - The one real problem, Python bytes being too costly to pass to R2, is confined to uploads and is avoided by streaming, which uploads should do anyway.
 

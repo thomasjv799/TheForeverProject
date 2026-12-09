@@ -26,7 +26,7 @@ The spec keeps Python/FastAPI and Postgres unless one of these fails:
 | Postgres read/write (Hyperdrive, asyncpg) | Yes | |
 | D1 read/write | Yes | `.all()` already returns a Python dict; no `to_py()` needed. |
 | R2 upload | Yes, with a workaround | See below. |
-| Google sign-in | Start redirect works | Callback: **pending a real sign-in by Thomas.** |
+| Google sign-in | Yes | Full round trip with a real account: Google token exchange and userinfo via JS `fetch`, then a session row in Postgres and the `forever_session` cookie. |
 
 | Route | Round trip p50 / p95 | Database time p50 / p95 |
 |---|---|---|
@@ -51,7 +51,7 @@ The spec keeps Python/FastAPI and Postgres unless one of these fails:
 
 ## Verdict
 
-Criteria 1–4 pass. Sign-in is waiting only on the callback being tried with a real account. **Python/FastAPI stays, and Postgres through Hyperdrive is the database**, as the spec preferred. See the ADR.
+Criteria 1–4 pass. **Python/FastAPI stays, and Postgres through Hyperdrive is the database**, as the spec preferred. See the ADR.
 
 ## Re-running
 
