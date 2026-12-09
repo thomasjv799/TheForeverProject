@@ -108,6 +108,14 @@ async def _add_member(
     )
 
 
+async def other_partner(conn: asyncpg.Connection, caller: Caller) -> str | None:
+    """The workspace's other partner's member id, if there is one yet."""
+    return await conn.fetchval(
+        "SELECT id FROM members WHERE workspace_id = $1 AND role = 'partner' AND id <> $2 LIMIT 1",
+        caller.workspace_id, caller.member_id,
+    )
+
+
 async def caller_for(conn: asyncpg.Connection, user_id: str) -> Caller | None:
     row = await conn.fetchrow("SELECT id, workspace_id, role FROM members WHERE user_id = $1", user_id)
     if row is None:
@@ -334,4 +342,6 @@ async def remove_member(conn: asyncpg.Connection, workspace_id: str, member_id: 
             member_id,
         )
         await conn.execute("DELETE FROM sessions WHERE user_id = $1", row["user_id"])
+        # Their own My space goes with them; shared couple goals stay.
+        await conn.execute("DELETE FROM goals WHERE owner_id = $1 AND NOT shared", member_id)
         await conn.execute("DELETE FROM members WHERE id = $1", member_id)

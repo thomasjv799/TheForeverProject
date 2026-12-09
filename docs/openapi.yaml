@@ -3757,9 +3757,9 @@ components:
         period: { type: string, enum: [date, week, month], description: 'What kind of time frame the goal has.' }
         startDate: { type: string, format: date }
         targetDate: { type: string, format: date, description: 'The date, the last day of the week, or the last day of the month.' }
-        current: { type: number }
-        target: { type: number }
-        unit: { type: string }
+        current: { type: number, default: 0 }
+        target: { type: [number, 'null'], description: 'Null for goals tracked by milestones only.' }
+        unit: { type: [string, 'null'] }
         shared: { type: boolean, description: 'A couple goal both partners see and edit in full. Ignores `visibility` and never counts in status.' }
         visibility: { $ref: '#/components/schemas/MySpaceVisibility' }
         milestones:

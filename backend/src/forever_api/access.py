@@ -74,6 +74,16 @@ def may_edit(role: Role, area: str) -> bool:
     return _CAN[role][area] == "full"
 
 
+def may_use_my_space(role: Role) -> bool:
+    """Their own My space (goals, and later challenge, habits, grooming)."""
+    return _CAN[role]["mySpace"] == "full"
+
+
+def may_see_partner_status(role: Role) -> bool:
+    """The other partner's My space, as status only."""
+    return _CAN[role]["partnerStatus"] == "status"
+
+
 # What a member may change on themselves, whatever their role.
 OWN_DETAILS = frozenset({"name", "short", "initials", "color"})
 # What only someone who manages members may change, on anyone.

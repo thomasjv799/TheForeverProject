@@ -5,6 +5,7 @@ refuses anything else with 401, so a route added later can't forget it. Only
 health and the two Google routes are public.
 """
 
+import datetime
 import re
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
@@ -14,7 +15,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, db, google, membership, sessions
+from forever_api import access, db, google, membership, myspace, sessions
 from forever_api.config import Settings
 from forever_api.membership import Caller
 from forever_api.problems import Problem, forbidden, not_found, unauthenticated
@@ -255,3 +256,87 @@ async def revoke_invite(inviteId: str, caller: CurrentCaller, conn: Conn):
     if not await membership.revoke_invite(conn, caller, inviteId):
         raise not_found()
     return Response(status_code=204)
+
+
+# ── My space: goals (#7) ─────────────────────────────────────────────────────
+
+class Milestone(BaseModel):
+    label: str = Field(min_length=1, max_length=200)
+    date: datetime.date | None = None
+    done: bool
+
+
+class GoalChanges(BaseModel):
+    """Any subset of GoalInput; what's left out stays as it is."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    period: myspace.Period | None = None
+    startDate: datetime.date | None = None
+    targetDate: datetime.date | None = None
+    current: float | None = None
+    target: float | None = None
+    unit: str | None = Field(default=None, max_length=40)
+    shared: bool | None = None
+    visibility: myspace.Visibility | None = None
+    milestones: list[Milestone] | None = Field(default=None, max_length=50)
+
+    def fields(self) -> dict[str, object]:
+        """The fields the request set (null is a value only where the contract
+        allows it)."""
+        nullable = {"startDate", "targetDate", "target", "unit"}
+        changes = self.model_dump(mode="json", exclude_unset=True)
+        for field, value in changes.items():
+            if value is None and field not in nullable:
+                raise Problem(400, "/problems/validation", f"{field} can't be null")
+        for field in ("startDate", "targetDate"):
+            if changes.get(field) is not None:
+                changes[field] = getattr(self, field)
+        return changes
+
+
+def _require_my_space(caller: Caller) -> None:
+    _require(access.may_use_my_space(caller.role))
+
+
+@private.get("/me/goals")
+async def list_my_goals(caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await myspace.list_goals(conn, caller)
+
+
+@private.post("/me/goals", status_code=201)
+async def create_goal(body: GoalChanges, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    fields = body.fields()
+    missing = [f for f in ("title", "period") if f not in fields]
+    if missing:
+        raise Problem(400, "/problems/validation", f"A new goal needs {' and '.join(missing)}")
+    return await myspace.create_goal(conn, caller, fields)
+
+
+@private.patch("/me/goals/{goalId}")
+async def update_goal(goalId: str, body: GoalChanges, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    goal = await myspace.update_goal(conn, caller, goalId, body.fields())
+    if goal is None:
+        raise not_found()
+    return goal
+
+
+@private.delete("/me/goals/{goalId}", status_code=204)
+async def delete_goal(goalId: str, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    if not await myspace.delete_goal(conn, caller, goalId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+# ── Partner status (#7) ──────────────────────────────────────────────────────
+
+@private.get("/partner/status")
+async def get_partner_status(caller: CurrentCaller, conn: Conn):
+    _require(access.may_see_partner_status(caller.role))
+    partner_id = await membership.other_partner(conn, caller)
+    if partner_id is None:
+        raise Problem(404, "/problems/no-partner", "There's no other partner yet")
+    return await myspace.partner_status(conn, caller.workspace_id, partner_id)
