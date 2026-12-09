@@ -16,7 +16,7 @@ The contract is three documents:
 - **Access is data the server enforces.** The access-policy module decides, per member and item, full / scoped / read / status / none ([`access.md`](access.md)). A variant can never show more than the API returns.
 - **My space is private.** The other partner sees status only, through `GET /partner/status`, whose schema has no private fields at all.
 - **Money is integer rupees**; formatting (`₹9,95,000`, `₹9.95L`) is the UI's job.
-- **Dates are ISO** (`2027-01-30`); instants carry the Asia/Kolkata offset. "53 days to forever" is computed in the UI from `workspace.weddingDateTime`.
+- **Dates are ISO** (`2027-01-30`); instants carry the Asia/Kolkata offset. "53 days to forever" is computed in the UI from `workspace.weddingDateTime`, which is null until the couple sets it (a workspace is created at first sign-in).
 - **Totals are computed by the server** (budget, vendor balances, headcounts, readiness, streaks), so every variant shows the same numbers.
 - **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database. Enum values also match the mock (`'Final month'`, `"Bride's family"`), so the apps change as little as possible.
 - **Times are `HH:MM`** (24-hour IST); `timeNote` covers "Sunday Mass".

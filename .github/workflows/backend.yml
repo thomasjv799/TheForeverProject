@@ -97,6 +97,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Sign-in settings are present
+        # Checked before migrating, so a missing secret changes nothing on dev.
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          GOOGLE_REDIRECT_URI: ${{ vars.GOOGLE_REDIRECT_URI }}
+        run: |
+          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET SESSION_SECRET GOOGLE_REDIRECT_URI; do
+            if [[ -z "${!name}" ]]; then echo "$name is not set in GitHub" >&2; exit 1; fi
+          done
       - run: uv sync --locked
       - name: Migrate the dev database
         run: uv run python -m forever_api.migrate
@@ -112,9 +123,6 @@ jobs:
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           GOOGLE_REDIRECT_URI: ${{ vars.GOOGLE_REDIRECT_URI }}
         run: |
-          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET SESSION_SECRET GOOGLE_REDIRECT_URI; do
-            if [[ -z "${!name}" ]]; then echo "$name is not set in GitHub" >&2; exit 1; fi
-          done
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
           trap 'rm -f "$secrets_file"' EXIT
           (umask 077; jq -n --arg a "$GOOGLE_CLIENT_SECRET" --arg b "$SESSION_SECRET" \

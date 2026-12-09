@@ -157,3 +157,17 @@ def test_writes_from_a_foreign_origin_are_refused(api, google):
 
     assert foreign.status_code == 403
     assert allowed.status_code == 204
+
+
+def test_cancelling_at_google_is_a_clear_400(api):
+    from urllib.parse import parse_qs, urlsplit
+
+    browser = api()
+    start = browser.get("/api/v1/auth/google/start", follow_redirects=False)
+    state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+
+    response = browser.get("/api/v1/auth/google/callback",
+                           params={"error": "access_denied", "state": state}, follow_redirects=False)
+
+    assert response.status_code == 400
+    assert response.json()["type"] == "/problems/sign-in-failed"

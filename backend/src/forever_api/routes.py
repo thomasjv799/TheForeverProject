@@ -32,10 +32,17 @@ async def connection(request: Request) -> AsyncIterator[asyncpg.Connection]:
 Conn = Annotated[asyncpg.Connection, Depends(connection)]
 
 
-async def current_caller(request: Request, response: Response, conn: Conn) -> Caller:
+def session_token(request: Request) -> str:
+    """The session cookie, checked before any database connection is opened."""
     token = request.cookies.get(sessions.SESSION_COOKIE)
     if not token:
         raise unauthenticated()
+    return token
+
+
+async def current_caller(
+    response: Response, token: Annotated[str, Depends(session_token)], conn: Conn
+) -> Caller:
     found = await sessions.session_user(conn, token)
     if found is None:
         raise unauthenticated()
@@ -85,12 +92,14 @@ async def start_google_sign_in(request: Request, returnTo: str = "/"):
 
 
 @public.get("/auth/google/callback")
-async def finish_google_sign_in(request: Request, code: str, state: str):
+async def finish_google_sign_in(request: Request, state: str, code: str | None = None, error: str | None = None):
     settings = _sign_in_settings(request)
     assert settings.google is not None and settings.fetch_json is not None
     pending = sessions.open_pending(settings.session_secret, request.cookies.get(sessions.STATE_COOKIE))
     if pending is None or not _same(pending.state, state):
         raise Problem(400, "/problems/sign-in-failed", "This sign-in expired or wasn't started here; try again")
+    if error is not None or not code:  # e.g. access_denied: cancelled at Google
+        raise Problem(400, "/problems/sign-in-failed", "Sign-in was cancelled at Google")
     try:
         who = await google.identify(settings.google, settings.fetch_json, code, pending.verifier)
     except google.SignInFailed as e:

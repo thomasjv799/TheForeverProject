@@ -22,7 +22,7 @@ export interface Workspace {
   couple: [MemberId, MemberId];
   weddingDate: ISODate;
   weddingTime: string;          // "11:00" (24h, local IST) for live countdowns
-  weddingDateTime: string;      // ISO with offset, e.g. "2027-01-30T11:00:00+05:30"
+  weddingDateTime: string | null; // ISO with offset, e.g. "2027-01-30T11:00:00+05:30"; null until the couple sets it
   church: string;
   receptionVenue: string;
   place: string;                // "Poonthoppu, Alappuzha"

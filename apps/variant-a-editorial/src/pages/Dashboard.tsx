@@ -8,13 +8,14 @@ import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } 
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames } from '../components/shared';
 import { nextFunction, eventTone, toneColor, catTotals } from '../lib';
 
-const WEDDING_MS = Date.parse(workspace.weddingDateTime);
+const WEDDING_MS = workspace.weddingDateTime ? Date.parse(workspace.weddingDateTime) : null;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Ticking countdown to the Wedding Mass, using the real clock. After the date: "Married · N days ago". */
 export function Countdown() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  if (WEDDING_MS === null) return <div data-testid="countdown">Set the wedding date to start the countdown</div>;
   const diff = WEDDING_MS - now;
   if (diff <= 0) {
     const ago = Math.floor(-diff / 864e5);
