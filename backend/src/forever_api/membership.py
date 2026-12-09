@@ -342,6 +342,8 @@ async def remove_member(conn: asyncpg.Connection, workspace_id: str, member_id: 
             member_id,
         )
         await conn.execute("DELETE FROM sessions WHERE user_id = $1", row["user_id"])
-        # Their own My space goes with them; shared couple goals stay.
-        await conn.execute("DELETE FROM goals WHERE owner_id = $1 AND NOT shared", member_id)
-        await conn.execute("DELETE FROM members WHERE id = $1", member_id)
+        # myspace imports Caller from here, so import it at call time.
+        from forever_api import myspace
+
+        await myspace.forget_member(conn, workspace_id, member_id)
+        await conn.execute("DELETE FROM members WHERE workspace_id = $1 AND id = $2", workspace_id, member_id)

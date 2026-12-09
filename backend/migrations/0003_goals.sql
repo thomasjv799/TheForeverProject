@@ -19,8 +19,9 @@ CREATE TABLE goals (
   milestones    jsonb NOT NULL DEFAULT '[]',
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now(),
-  -- A personal goal always has its owner; when they're removed it goes too
-  -- (deleted in membership.remove_member's transaction, or by this check).
+  -- A personal goal always has its owner. Removing a member deletes their own
+  -- goals first (myspace.forget_member); if that were skipped, this check
+  -- would make the removal fail rather than orphan the goal.
   CHECK (shared OR owner_id IS NOT NULL)
 );
 CREATE INDEX goals_owner ON goals (owner_id) WHERE NOT shared;

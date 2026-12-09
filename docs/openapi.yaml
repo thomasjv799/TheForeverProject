@@ -3746,7 +3746,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/GoalInput'
         - type: object
-          required: [id, owner, title, period, current, target, shared, milestones]
+          required: [id, owner, title, period, current, target, shared, visibility, milestones]
           properties:
             id: { $ref: '#/components/schemas/Id' }
             owner: { type: [string, 'null'], readOnly: true, description: 'Member id; null for a shared couple goal.' }
@@ -3755,12 +3755,12 @@ components:
       properties:
         title: { type: string }
         period: { type: string, enum: [date, week, month], description: 'What kind of time frame the goal has.' }
-        startDate: { type: string, format: date }
-        targetDate: { type: string, format: date, description: 'The date, the last day of the week, or the last day of the month.' }
+        startDate: { type: [string, 'null'], format: date }
+        targetDate: { type: [string, 'null'], format: date, description: 'The date, the last day of the week, or the last day of the month.' }
         current: { type: number, default: 0 }
         target: { type: [number, 'null'], description: 'Null for goals tracked by milestones only.' }
         unit: { type: [string, 'null'] }
-        shared: { type: boolean, description: 'A couple goal both partners see and edit in full. Ignores `visibility` and never counts in status.' }
+        shared: { type: boolean, description: 'A couple goal both partners see and edit in full. Ignores `visibility` and never counts in status. Setting it to false makes the goal the caller''s own.' }
         visibility: { $ref: '#/components/schemas/MySpaceVisibility' }
         milestones:
           type: array

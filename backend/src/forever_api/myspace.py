@@ -9,10 +9,11 @@ Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.
 
 import json
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import asyncpg
 
+from forever_api.access import OWN_OR_SHARED
 from forever_api.ids import new_id
 from forever_api.membership import Caller
 
@@ -33,9 +34,7 @@ GOAL_FIELDS = {
     "milestones": "milestones",
 }
 
-# The caller's own goals and the shared ones, in their workspace. $1 is the
-# workspace, $2 the caller's member id.
-_MINE = "workspace_id = $1 AND ((NOT shared AND owner_id = $2) OR shared)"
+_MINE = OWN_OR_SHARED
 
 
 def _date(value: date | None) -> str | None:
@@ -79,15 +78,21 @@ async def create_goal(conn: asyncpg.Connection, caller: Caller, fields: dict[str
     row = await conn.fetchrow(
         f"INSERT INTO goals ({', '.join(columns)}) VALUES ({placeholders}) RETURNING *", *values
     )
-    assert row is not None
+    if row is None:
+        raise LookupError("insert returned no row")
     return _goal_json(row)
 
 
 async def update_goal(
     conn: asyncpg.Connection, caller: Caller, goal_id: str, fields: dict[str, Any]
 ) -> dict[str, Any] | None:
-    """None if the caller has no such goal (the partner's own goals included)."""
+    """None if the caller has no such goal (the partner's own goals included).
+
+    Unsharing a couple goal makes it the caller's own: it leaves the other
+    partner's list, and never lands in their My space."""
     sets = [f"{GOAL_FIELDS[f]} = ${i}" for i, f in enumerate(fields, start=4)]
+    if fields.get("shared") is False:
+        sets.append("owner_id = $2")
     row = await conn.fetchrow(
         f"UPDATE goals SET {', '.join(sets + ['updated_at = now()'])}"
         f" WHERE id = $3 AND {_MINE} RETURNING *",
@@ -106,14 +111,21 @@ async def delete_goal(conn: asyncpg.Connection, caller: Caller, goal_id: str) ->
 
 # ── Status for the other partner ─────────────────────────────────────────────
 
-def _goal_progress(current: float, target: float | None, milestones: list[dict[str, Any]]) -> tuple[bool, float]:
-    """(done, progress 0..1) for one goal, by the design's rules."""
-    if target is not None and target > 0:
-        return current >= target, min(current / target, 1.0)
+class Progress(NamedTuple):
+    done: bool
+    share: float  # 0..1
+
+
+def _goal_progress(current: float, target: float | None, milestones: list[dict[str, Any]]) -> Progress:
+    """One goal, by the design's rules: a set target decides; without one,
+    milestones do; with neither, nothing is done yet."""
+    if target is not None:
+        done = current >= target
+        return Progress(done, min(current / target, 1.0) if target > 0 else float(done))
     if milestones:
         finished = sum(1 for m in milestones if m.get("done"))
-        return finished == len(milestones), finished / len(milestones)
-    return False, 0.0
+        return Progress(finished == len(milestones), finished / len(milestones))
+    return Progress(False, 0.0)
 
 
 async def goals_status(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> dict[str, Any] | None:
@@ -128,9 +140,9 @@ async def goals_status(conn: asyncpg.Connection, workspace_id: str, member_id: s
         return None
     measured = [_goal_progress(r["current"], r["target"], json.loads(r["milestones"])) for r in rows]
     return {
-        "done": sum(1 for done, _ in measured if done),
+        "done": sum(1 for p in measured if p.done),
         "total": len(measured),
-        "progress": round(sum(p for _, p in measured) / len(measured), 2),
+        "progress": round(sum(p.share for p in measured) / len(measured), 2),
     }
 
 
@@ -143,3 +155,11 @@ async def partner_status(conn: asyncpg.Connection, workspace_id: str, partner_id
         "habits": None,
         "grooming": None,
     }
+
+
+async def forget_member(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> None:
+    """A member is being removed: their own My space goes with them; shared
+    couple goals stay. Call inside the removal's transaction."""
+    await conn.execute(
+        "DELETE FROM goals WHERE workspace_id = $1 AND owner_id = $2 AND NOT shared", workspace_id, member_id
+    )

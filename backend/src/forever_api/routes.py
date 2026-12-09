@@ -266,8 +266,9 @@ class Milestone(BaseModel):
     done: bool
 
 
-class GoalChanges(BaseModel):
-    """Any subset of GoalInput; what's left out stays as it is."""
+class GoalInput(BaseModel):
+    """docs/openapi.yaml GoalInput. PATCH takes any subset; POST also needs
+    title and period."""
 
     title: str | None = Field(default=None, min_length=1, max_length=200)
     period: myspace.Period | None = None
@@ -284,13 +285,12 @@ class GoalChanges(BaseModel):
         """The fields the request set (null is a value only where the contract
         allows it)."""
         nullable = {"startDate", "targetDate", "target", "unit"}
-        changes = self.model_dump(mode="json", exclude_unset=True)
+        changes = self.model_dump(exclude_unset=True)
         for field, value in changes.items():
             if value is None and field not in nullable:
                 raise Problem(400, "/problems/validation", f"{field} can't be null")
-        for field in ("startDate", "targetDate"):
-            if changes.get(field) is not None:
-                changes[field] = getattr(self, field)
+        if self.milestones is not None:
+            changes["milestones"] = [m.model_dump(mode="json", exclude_none=True) for m in self.milestones]
         return changes
 
 
@@ -305,7 +305,7 @@ async def list_my_goals(caller: CurrentCaller, conn: Conn):
 
 
 @private.post("/me/goals", status_code=201)
-async def create_goal(body: GoalChanges, caller: CurrentCaller, conn: Conn):
+async def create_goal(body: GoalInput, caller: CurrentCaller, conn: Conn):
     _require_my_space(caller)
     fields = body.fields()
     missing = [f for f in ("title", "period") if f not in fields]
@@ -315,7 +315,7 @@ async def create_goal(body: GoalChanges, caller: CurrentCaller, conn: Conn):
 
 
 @private.patch("/me/goals/{goalId}")
-async def update_goal(goalId: str, body: GoalChanges, caller: CurrentCaller, conn: Conn):
+async def update_goal(goalId: str, body: GoalInput, caller: CurrentCaller, conn: Conn):
     _require_my_space(caller)
     goal = await myspace.update_goal(conn, caller, goalId, body.fields())
     if goal is None:

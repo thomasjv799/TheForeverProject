@@ -226,3 +226,34 @@ def test_removing_a_former_partner_takes_their_goals_but_keeps_shared_ones(thoma
 
     assert thomas.get(GOALS).json() == [shared]
     assert thomas.get(STATUS).status_code == 404
+
+
+def test_unsharing_a_couple_goal_makes_it_the_callers_own(thomas, helena):
+    goal = add_goal(thomas, title="Ours", shared=True)
+
+    unshared = helena.patch(f"{GOALS}/{goal['id']}", json={"shared": False})
+
+    assert unshared.status_code == 200
+    assert unshared.json()["owner"] == member_id(helena)
+    assert thomas.get(GOALS).json() == []
+    assert [g["id"] for g in helena.get(GOALS).json()] == [goal["id"]]
+
+
+def test_unsharing_works_after_the_creator_is_removed(thomas, helena):
+    goal = add_goal(helena, title="Ours", shared=True)
+    helena_id = member_id(helena)
+    thomas.patch(f"/api/v1/members/{helena_id}", json={"role": "coordinator"})
+    thomas.delete(f"/api/v1/members/{helena_id}")
+
+    response = thomas.patch(f"{GOALS}/{goal['id']}", json={"shared": False})
+
+    assert response.status_code == 200
+    assert response.json()["owner"] == member_id(thomas)
+
+
+def test_a_set_target_decides_done_even_at_zero(thomas, helena):
+    add_goal(helena, title="z", current=0, target=0)                     # done, 1.0
+    add_goal(helena, title="t", current=1, target=4,
+             milestones=[{"label": "a", "done": True}])                  # target decides: 0.25
+
+    assert thomas.get(STATUS).json()["goals"] == {"done": 1, "total": 2, "progress": 0.62}

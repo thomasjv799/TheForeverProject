@@ -46,14 +46,14 @@ PartnerStatus:
 Over the partner's own goals where `shared` is false and `visibility` is `summary`:
 
 - **`total`**: how many of those goals there are. If it would be 0, `goals` is `null` instead.
-- **`done`**: how many of them are done. A goal is done when:
-  - `target` is set and `current >= target`; or, failing that,
-  - it has at least one milestone and every milestone is done.
-  - Otherwise it is not done.
+- **`done`**: how many of them are done. Whether a goal is done depends on what it has:
+  - **A target** (`target` not null): the target alone decides; it is done when `current >= target`. Milestones don't count.
+  - **No target, but milestones**: it is done when every milestone is done.
+  - **Neither**: it is not done.
 - **`progress`**: the average of each goal's own progress, rounded to two decimals. A goal's progress is:
-  - `min(current / target, 1)` when `target` is a positive number;
-  - otherwise, the share of its milestones that are done, if it has any;
-  - otherwise `1` if the goal is done, else `0`.
+  - **With a target**: `min(current / target, 1)`, or for a target of 0, `1` if done and `0` if not.
+  - **No target, but milestones**: the share of its milestones that are done.
+  - **Neither**: `0`.
 
 ### The other areas (built with their modules)
 
@@ -75,7 +75,7 @@ All checks go through `forever_api/access.py`.
 Two more rules for goals:
 
 - `GET /me/goals` returns the caller's own goals plus all shared goals of the workspace. It never returns the other partner's own goals, whatever their visibility.
-- On the wire a shared goal has `owner: null`. Either partner may edit or delete it.
+- On the wire a shared goal has `owner: null`. Either partner may edit or delete it. Setting `shared` to false makes it the caller's own goal, so it never lands in the other partner's My space.
 
 ## Data
 

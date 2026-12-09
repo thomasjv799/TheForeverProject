@@ -79,6 +79,14 @@ def may_use_my_space(role: Role) -> bool:
     return _CAN[role]["mySpace"] == "full"
 
 
+# Which My space rows a member reaches through /me/*: their own, plus the
+# couple's shared ones, in their workspace. Never the other partner's own,
+# whatever their visibility (the partner gets those only as numbers, through
+# /partner/status). SQL over a table with workspace_id, owner_id and shared;
+# $1 is the caller's workspace, $2 their member id.
+OWN_OR_SHARED = "workspace_id = $1 AND ((NOT shared AND owner_id = $2) OR shared)"
+
+
 def may_see_partner_status(role: Role) -> bool:
     """The other partner's My space, as status only."""
     return _CAN[role]["partnerStatus"] == "status"
