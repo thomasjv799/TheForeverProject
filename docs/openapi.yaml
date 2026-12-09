@@ -224,6 +224,13 @@ paths:
       tags: [Workspace]
       operationId: updateMember
       summary: Change a member's role or scope (partner), or your own display details
+      description: >-
+        A partner may change anyone's `role` and `scope`; any member may change
+        their own `name`, `short`, `initials` and `color`. A request with any
+        field the caller may not change is refused whole (403). A `scope` sent
+        replaces the old one whole. Becoming a partner clears the scope. 409 problem types: `/problems/partner-limit`
+        (a third partner, counting pending partner invites) and
+        `/problems/last-partner` (the workspace would have no partner left).
       requestBody:
         required: true
         content:
@@ -244,6 +251,9 @@ paths:
       tags: [Workspace]
       operationId: removeMember
       summary: Remove a member (partner). The two partners cannot be removed.
+      description: >-
+        Ends the member's sessions and revokes the invites they sent that are
+        still pending. 409 `/problems/partner-not-removable` for a partner.
       responses:
         '204': { description: 'Removed; their sessions end.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
