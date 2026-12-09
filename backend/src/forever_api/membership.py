@@ -1,0 +1,241 @@
+"""Who belongs to which workspace: sign-in resolution, members and invites.
+
+Plain functions over an asyncpg connection, so they hold the rules (one
+workspace per person, at most two partners, invites by verified email) and the
+routes stay thin.
+"""
+
+from dataclasses import dataclass
+from typing import Any
+
+import asyncpg
+
+from forever_api.access import Role
+from forever_api.google import GoogleIdentity
+from forever_api.ids import ist, new_id
+from forever_api.problems import Problem
+
+MAX_PARTNERS = 2
+# Assigned in join order; members can change theirs later.
+COLORS = ("#2F6F73", "#7B4B7A", "#8A6A2E", "#55654B", "#C77B5A", "#4F6D8C")
+
+
+@dataclass(frozen=True)
+class Caller:
+    """The signed-in member making a request."""
+
+    user_id: str
+    member_id: str
+    workspace_id: str
+    role: Role
+
+
+def initials_of(name: str) -> str:
+    words = [w for w in name.split() if w[:1].isalpha()]
+    if not words:
+        return (name.strip()[:1] or "?").upper()
+    first, last = words[0][0], words[-1][0] if len(words) > 1 else ""
+    return (first + last).upper()
+
+
+async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity) -> str:
+    """Record the Google account and settle its membership; return the user id.
+
+    A member signs straight in. Otherwise a pending invite for the verified
+    email joins its workspace in the invited role, and anyone else gets a new
+    workspace as its first partner.
+    """
+    try:
+        async with conn.transaction():
+            user_id = str(await conn.fetchval(
+                "INSERT INTO users (id, google_sub, email, name, avatar_url) VALUES ($1, $2, $3, $4, $5)"
+                " ON CONFLICT (google_sub) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name,"
+                " avatar_url = EXCLUDED.avatar_url, updated_at = now()"
+                " RETURNING id",
+                new_id(), who.sub, who.email, who.name, who.avatar_url,
+            ))
+            if await conn.fetchval("SELECT 1 FROM members WHERE user_id = $1", user_id):
+                return user_id
+
+            invite = await conn.fetchrow(
+                "SELECT * FROM invites WHERE lower(email) = lower($1)"
+                " AND revoked_at IS NULL AND accepted_at IS NULL"
+                " ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
+                who.email,
+            )
+            if invite is not None:
+                await _lock_workspace(conn, invite["workspace_id"])
+                await _add_member(
+                    conn, invite["workspace_id"], user_id, who.name, invite["role"],
+                    invite["scope_sides"], invite["scope_function_ids"], invite["scope_note"],
+                )
+                await conn.execute(
+                    "UPDATE invites SET accepted_at = now(), updated_at = now() WHERE id = $1", invite["id"]
+                )
+            else:
+                workspace_id = new_id()
+                await conn.execute("INSERT INTO workspaces (id) VALUES ($1)", workspace_id)
+                await _add_member(conn, workspace_id, user_id, who.name, "partner", [], [], None)
+            return user_id
+    except asyncpg.UniqueViolationError as e:
+        # Another Google account already holds this email.
+        raise Problem(409, "/problems/email-in-use", "Another account already uses this email") from e
+
+
+async def _one(conn: asyncpg.Connection, sql: str, *args: object) -> asyncpg.Record:
+    row = await conn.fetchrow(sql, *args)
+    if row is None:
+        raise LookupError(sql)
+    return row
+
+
+async def _lock_workspace(conn: asyncpg.Connection, workspace_id: str) -> None:
+    """Serialise membership changes in one workspace (the partner limit)."""
+    await conn.execute("SELECT 1 FROM workspaces WHERE id = $1 FOR UPDATE", workspace_id)
+
+
+async def _add_member(
+    conn: asyncpg.Connection, workspace_id: str, user_id: str, name: str, role: Role,
+    sides: list[str], function_ids: list[str], note: str | None,
+) -> None:
+    count = await conn.fetchval("SELECT count(*) FROM members WHERE workspace_id = $1", workspace_id) or 0
+    await conn.execute(
+        "INSERT INTO members (id, workspace_id, user_id, role, name, short, initials, color,"
+        " scope_sides, scope_function_ids, scope_note)"
+        " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        new_id(), workspace_id, user_id, role, name, name.split()[0] if name.split() else name,
+        initials_of(name), COLORS[count % len(COLORS)], sides, function_ids, note,
+    )
+
+
+async def caller_for(conn: asyncpg.Connection, user_id: str) -> Caller | None:
+    row = await conn.fetchrow("SELECT id, workspace_id, role FROM members WHERE user_id = $1", user_id)
+    if row is None:
+        return None
+    return Caller(user_id, row["id"], row["workspace_id"], row["role"])
+
+
+# ── Wire shapes (docs/openapi.yaml) ──────────────────────────────────────────
+
+_MEMBER_SELECT = (
+    "SELECT m.*, u.email, u.avatar_url FROM members m JOIN users u ON u.id = m.user_id"
+)
+
+
+def _scope(row: asyncpg.Record) -> dict[str, Any]:
+    scope: dict[str, Any] = {"sides": list(row["scope_sides"]), "functionIds": list(row["scope_function_ids"])}
+    if row["scope_note"]:
+        scope["note"] = row["scope_note"]
+    return scope
+
+
+def _member_json(row: asyncpg.Record) -> dict[str, Any]:
+    member: dict[str, Any] = {
+        "id": row["id"],
+        "name": row["name"],
+        "initials": row["initials"],
+        "color": row["color"],
+        "role": row["role"],
+        "scope": _scope(row),
+        "email": row["email"],
+        "avatarUrl": row["avatar_url"],
+        "joinedAt": ist(row["joined_at"]),
+    }
+    if row["short"]:
+        member["short"] = row["short"]
+    return member
+
+
+async def member(conn: asyncpg.Connection, member_id: str) -> dict[str, Any]:
+    row = await _one(conn, f"{_MEMBER_SELECT} WHERE m.id = $1", member_id)
+    return _member_json(row)
+
+
+async def members(conn: asyncpg.Connection, workspace_id: str) -> list[dict[str, Any]]:
+    rows = await conn.fetch(f"{_MEMBER_SELECT} WHERE m.workspace_id = $1 ORDER BY m.joined_at, m.id", workspace_id)
+    return [_member_json(r) for r in rows]
+
+
+async def workspace(conn: asyncpg.Connection, workspace_id: str) -> dict[str, Any]:
+    row = await _one(conn, "SELECT * FROM workspaces WHERE id = $1", workspace_id)
+    partner_ids = await conn.fetch(
+        "SELECT id FROM members WHERE workspace_id = $1 AND role = 'partner' ORDER BY joined_at, id",
+        workspace_id,
+    )
+    body: dict[str, Any] = {
+        "id": row["id"],
+        "partnerIds": [r["id"] for r in partner_ids],
+        "weddingDateTime": ist(row["wedding_date_time"]),
+    }
+    for column, field in (("church", "church"), ("reception_venue", "receptionVenue"), ("place", "place"),
+                          ("tradition", "tradition"), ("tagline", "tagline")):
+        if row[column] is not None:
+            body[field] = row[column]
+    return body
+
+
+# ── Invites ──────────────────────────────────────────────────────────────────
+
+_PENDING = "revoked_at IS NULL AND accepted_at IS NULL"
+
+
+def _invite_json(row: asyncpg.Record) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "email": row["email"],
+        "role": row["role"],
+        "scope": _scope(row),
+        "invitedBy": row["invited_by"],
+        "createdAt": ist(row["created_at"]),
+    }
+
+
+async def pending_invites(conn: asyncpg.Connection, workspace_id: str) -> list[dict[str, Any]]:
+    rows = await conn.fetch(
+        f"SELECT * FROM invites WHERE workspace_id = $1 AND {_PENDING} ORDER BY created_at, id", workspace_id
+    )
+    return [_invite_json(r) for r in rows]
+
+
+async def create_invite(
+    conn: asyncpg.Connection, by: Caller, email: str, role: Role,
+    sides: list[str], function_ids: list[str], note: str | None,
+) -> dict[str, Any]:
+    """Invite an email to the caller's workspace. Partners ignore scope."""
+    email = email.strip().lower()
+    if role == "partner":
+        sides, function_ids, note = [], [], None
+    try:
+        async with conn.transaction():
+            await _lock_workspace(conn, by.workspace_id)
+            if await conn.fetchval(
+                "SELECT 1 FROM members m JOIN users u ON u.id = m.user_id WHERE lower(u.email) = $1", email
+            ):
+                raise Problem(409, "/problems/already-a-member", "This person already belongs to a workspace")
+            if role == "partner":
+                partners = await conn.fetchval(
+                    "SELECT (SELECT count(*) FROM members WHERE workspace_id = $1 AND role = 'partner')"
+                    f" + (SELECT count(*) FROM invites WHERE workspace_id = $1 AND role = 'partner' AND {_PENDING})",
+                    by.workspace_id,
+                ) or 0
+                if partners >= MAX_PARTNERS:
+                    raise Problem(409, "/problems/partner-limit", "A workspace has at most two partners")
+            row = await _one(
+                conn,
+                "INSERT INTO invites (id, workspace_id, email, role, scope_sides, scope_function_ids,"
+                " scope_note, invited_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+                new_id(), by.workspace_id, email, role, sides, function_ids, note, by.member_id,
+            )
+    except asyncpg.UniqueViolationError as e:
+        raise Problem(409, "/problems/duplicate-invite", "This email already has a pending invite") from e
+    return _invite_json(row)
+
+
+async def revoke_invite(conn: asyncpg.Connection, by: Caller, invite_id: str) -> bool:
+    """Revoke a pending invite in the caller's workspace; False if there's none."""
+    revoked = await conn.fetchval(
+        f"UPDATE invites SET revoked_at = now(), updated_at = now()"
+        f" WHERE id = $1 AND workspace_id = $2 AND {_PENDING} RETURNING id",
+        invite_id, by.workspace_id,
+    )
+    return revoked is not None

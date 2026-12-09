@@ -6,7 +6,19 @@ FastAPI on Cloudflare Python Workers, Postgres through Hyperdrive ([ADR 0001](..
 - `src/worker.py`: the Workers entry point, the only Workers-specific file. It turns bindings into `Settings`.
 - `migrations/`: forward-only SQL, applied by `python -m forever_api.migrate`.
 
-Configuration comes only from the environment: `DATABASE_URL` and `APP_VERSION` for a plain process (`forever_api.main:app`), or the `HYPERDRIVE` binding and the `APP_VERSION` var on Workers.
+Configuration comes only from the environment, either as variables for a plain process (`forever_api.main:app`) or as Worker bindings. The names are the same in both places, except where the table says otherwise.
+
+| Name | What it is | On Workers |
+|---|---|---|
+| `DATABASE_URL` | Postgres connection string | Replaced by the `HYPERDRIVE` binding |
+| `APP_VERSION` | Version that `/health` reports | Var, set by CI to the commit SHA |
+| `GOOGLE_CLIENT_ID` | OAuth client ID | Var, from CI |
+| `GOOGLE_REDIRECT_URI` | `{origin}/api/v1/auth/google/callback`, exactly as registered with Google | Var, from CI |
+| `GOOGLE_CLIENT_SECRET` | OAuth client secret | Secret, from CI ([ADR 0002](../docs/adr/0002-worker-secrets-ship-with-each-deploy.md)) |
+| `SESSION_SECRET` | Signs the ten-minute OAuth state cookie. Use any long random string, e.g. `openssl rand -base64 32`. | Secret, from CI |
+| `ALLOWED_ORIGINS` | Comma-separated list of other origins allowed to send POST, PATCH or DELETE. Optional; the API's own origin is always allowed. | Var, once the app needs one |
+
+Sign-in answers 503 until the Google values and `SESSION_SECRET` are all set. Sessions are rows in Postgres, and the `forever_session` cookie holds only a random token, never anything signed.
 
 ## Tests
 

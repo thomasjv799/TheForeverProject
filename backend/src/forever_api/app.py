@@ -2,36 +2,44 @@
 home server run it on CPython unchanged. The Workers entry point is worker.py.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 
 import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from forever_api import db
+from forever_api import db, routes
 from forever_api.config import Settings
+from forever_api.problems import Problem, problem
 
 API_PREFIX = "/api/v1"
 
 SettingsFor = Callable[[Request], Settings]
 
-
-def problem(
-    status: int, type_: str, title: str, headers: Mapping[str, str] | None = None, **extra: object
-) -> JSONResponse:
-    """An RFC 9457 problem response, as docs/openapi.yaml requires for errors."""
-    body = {"type": type_, "title": title, "status": status, **extra}
-    return JSONResponse(
-        body, status_code=status, headers=headers, media_type="application/problem+json"
-    )
+UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 def create_app(settings_for: SettingsFor) -> FastAPI:
     """Build the app. settings_for reads settings per request, because on
     Workers the bindings arrive with each request."""
     app = FastAPI(title="The Forever Project API", openapi_url=None, docs_url=None, redoc_url=None)
+    app.state.settings_for = settings_for
+
+    @app.middleware("http")
+    async def refuse_cross_site_writes(request: Request, call_next):
+        """SameSite=Lax already keeps the cookie off cross-site POSTs; this
+        refuses any unsafe request from an origin we don't serve, as well."""
+        origin = request.headers.get("origin")
+        if request.method in UNSAFE_METHODS and origin is not None:
+            own = f"{request.url.scheme}://{request.url.netloc}"
+            if origin.rstrip("/") != own and origin.rstrip("/") not in settings_for(request).allowed_origins:
+                return problem(403, "/problems/cross-origin", "Requests from this origin aren't allowed")
+        return await call_next(request)
+
+    @app.exception_handler(Problem)
+    async def raised_problem(_request: Request, exc: Problem):
+        return exc.response()
 
     # FastAPI's own errors (404, 405, 422) as problem+json too.
     @app.exception_handler(HTTPException)
@@ -62,4 +70,6 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
                 return problem(503, "/problems/unavailable", "File storage is unreachable")
         return {"status": "ok", "version": settings.version}
 
+    app.include_router(routes.public, prefix=API_PREFIX)
+    app.include_router(routes.private, prefix=API_PREFIX)
     return app

@@ -1,0 +1,195 @@
+"""Sign-in, session and membership routes (#6).
+
+Every route on `private` needs a live session: the router-level dependency
+refuses anything else with 401, so a route added later can't forget it. Only
+health and the two Google routes are public.
+"""
+
+import re
+from collections.abc import AsyncIterator
+from typing import Annotated, Literal
+
+import asyncpg
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field, field_validator
+
+from forever_api import access, db, google, membership, sessions
+from forever_api.config import Settings
+from forever_api.membership import Caller
+from forever_api.problems import Problem, forbidden, not_found, unauthenticated
+
+
+def settings_of(request: Request) -> Settings:
+    return request.app.state.settings_for(request)
+
+
+async def connection(request: Request) -> AsyncIterator[asyncpg.Connection]:
+    async with db.connect(settings_of(request).database_url) as conn:
+        yield conn
+
+
+Conn = Annotated[asyncpg.Connection, Depends(connection)]
+
+
+async def current_caller(request: Request, response: Response, conn: Conn) -> Caller:
+    token = request.cookies.get(sessions.SESSION_COOKIE)
+    if not token:
+        raise unauthenticated()
+    found = await sessions.session_user(conn, token)
+    if found is None:
+        raise unauthenticated()
+    caller = await membership.caller_for(conn, found.user_id)
+    if caller is None:  # removed from the workspace
+        raise unauthenticated()
+    if found.renewed:
+        sessions.set_session_cookie(response, token)
+    return caller
+
+
+CurrentCaller = Annotated[Caller, Depends(current_caller)]
+
+public = APIRouter()
+private = APIRouter(dependencies=[Depends(current_caller)])
+
+
+# ── Google sign-in ───────────────────────────────────────────────────────────
+
+def _safe_return_to(value: str) -> str:
+    """Only app paths: no other origins, no protocol-relative tricks."""
+    if (
+        not value.startswith("/")
+        or value.startswith("//")
+        or value.startswith("/\\")
+        or any(ord(c) < 0x20 or c == "\\" for c in value)
+    ):
+        raise Problem(400, "/problems/validation", "returnTo must be a path in this app")
+    return value
+
+
+def _sign_in_settings(request: Request) -> Settings:
+    settings = settings_of(request)
+    if settings.google is None or not settings.session_secret or settings.fetch_json is None:
+        raise Problem(503, "/problems/unavailable", "Sign-in isn't set up")
+    return settings
+
+
+@public.get("/auth/google/start")
+async def start_google_sign_in(request: Request, returnTo: str = "/"):
+    settings = _sign_in_settings(request)
+    assert settings.google is not None
+    pending = sessions.PendingSignIn(sessions.new_state(), google.new_pkce_verifier(), _safe_return_to(returnTo))
+    response = RedirectResponse(google.consent_url(settings.google, pending.state, pending.verifier), 302)
+    sessions.set_state_cookie(response, sessions.seal_pending(settings.session_secret, pending))
+    return response
+
+
+@public.get("/auth/google/callback")
+async def finish_google_sign_in(request: Request, code: str, state: str):
+    settings = _sign_in_settings(request)
+    assert settings.google is not None and settings.fetch_json is not None
+    pending = sessions.open_pending(settings.session_secret, request.cookies.get(sessions.STATE_COOKIE))
+    if pending is None or not _same(pending.state, state):
+        raise Problem(400, "/problems/sign-in-failed", "This sign-in expired or wasn't started here; try again")
+    try:
+        who = await google.identify(settings.google, settings.fetch_json, code, pending.verifier)
+    except google.SignInFailed as e:
+        raise Problem(400, "/problems/sign-in-failed", str(e)) from e
+
+    async with db.connect(settings.database_url) as conn:
+        user_id = await membership.sign_in(conn, who)
+        token = await sessions.start_session(conn, user_id, request.headers.get("user-agent"))
+
+    response = RedirectResponse(pending.return_to, 302)
+    sessions.set_session_cookie(response, token)
+    sessions.clear_state_cookie(response)
+    return response
+
+
+def _same(a: str, b: str) -> bool:
+    import hmac
+
+    return hmac.compare_digest(a.encode(), b.encode())
+
+
+@private.post("/auth/signout", status_code=204)
+async def sign_out(request: Request, conn: Conn):
+    await sessions.end_session(conn, request.cookies.get(sessions.SESSION_COOKIE, ""))
+    response = Response(status_code=204)
+    sessions.clear_session_cookie(response)
+    return response
+
+
+# ── The signed-in member ─────────────────────────────────────────────────────
+
+@private.get("/me")
+async def get_me(caller: CurrentCaller, conn: Conn):
+    return {
+        "member": await membership.member(conn, caller.member_id),
+        "workspace": await membership.workspace(conn, caller.workspace_id),
+        "can": access.can(caller.role),
+    }
+
+
+# ── Workspace and members ────────────────────────────────────────────────────
+
+@private.get("/workspace")
+async def get_workspace(caller: CurrentCaller, conn: Conn):
+    return await membership.workspace(conn, caller.workspace_id)
+
+
+@private.get("/members")
+async def list_members(caller: CurrentCaller, conn: Conn):
+    return await membership.members(conn, caller.workspace_id)
+
+
+# ── Invites ──────────────────────────────────────────────────────────────────
+
+# Deliberately loose: Google is the real check, at sign-in.
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class ScopeInput(BaseModel):
+    sides: list[Literal["bride", "groom", "friends"]] = []
+    functionIds: list[str] = []
+    note: str | None = Field(default=None, max_length=200)
+
+
+class InviteInput(BaseModel):
+    email: str = Field(max_length=320)
+    role: access.Role
+    scope: ScopeInput = ScopeInput()
+
+    @field_validator("email")
+    @classmethod
+    def looks_like_an_email(cls, value: str) -> str:
+        if not EMAIL.match(value.strip()):
+            raise ValueError("must be an email address")
+        return value
+
+
+def _require_member_manager(caller: Caller) -> None:
+    if not access.may_manage_members(caller.role):
+        raise forbidden()
+
+
+@private.get("/invites")
+async def list_invites(caller: CurrentCaller, conn: Conn):
+    _require_member_manager(caller)
+    return await membership.pending_invites(conn, caller.workspace_id)
+
+
+@private.post("/invites", status_code=201)
+async def create_invite(body: InviteInput, caller: CurrentCaller, conn: Conn):
+    _require_member_manager(caller)
+    return await membership.create_invite(
+        conn, caller, body.email, body.role, list(body.scope.sides), body.scope.functionIds, body.scope.note
+    )
+
+
+@private.delete("/invites/{inviteId}", status_code=204)
+async def revoke_invite(inviteId: str, caller: CurrentCaller, conn: Conn):
+    _require_member_manager(caller)
+    if not await membership.revoke_invite(conn, caller, inviteId):
+        raise not_found()
+    return Response(status_code=204)

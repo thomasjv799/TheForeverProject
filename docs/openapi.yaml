@@ -248,7 +248,12 @@ paths:
       tags: [Workspace]
       operationId: createInvite
       summary: Invite someone by email as partner, coordinator or helper (partner)
-      description: Only one more partner can be invited; a workspace has at most two.
+      description: |
+        Only one more partner can be invited; a workspace has at most two, counting
+        pending partner invites. 409 problem types: `/problems/partner-limit`,
+        `/problems/duplicate-invite` (a pending invite for this email exists) and
+        `/problems/already-a-member` (the email already belongs to a workspace;
+        one workspace per person).
       requestBody:
         required: true
         content:
@@ -2836,7 +2841,7 @@ components:
     WorkspaceInput:
       type: object
       properties:
-        weddingDateTime: { type: string, format: date-time, description: 'Holy Matrimony start, with offset; drives the live countdown.' }
+        weddingDateTime: { type: [string, 'null'], format: date-time, description: 'Holy Matrimony start, with offset; drives the live countdown. Null until the couple sets it (a workspace is created at first sign-in).' }
         church: { type: string }
         receptionVenue: { type: string }
         place: { type: string }
