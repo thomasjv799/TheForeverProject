@@ -227,8 +227,8 @@ paths:
       description: >-
         A partner may change anyone's `role` and `scope`; any member may change
         their own `name`, `short`, `initials` and `color`. A request with any
-        field the caller may not change is refused whole (403). Becoming a
-        partner clears the scope. 409 problem types: `/problems/partner-limit`
+        field the caller may not change is refused whole (403). A `scope` sent
+        replaces the old one whole. Becoming a partner clears the scope. 409 problem types: `/problems/partner-limit`
         (a third partner, counting pending partner invites) and
         `/problems/last-partner` (the workspace would have no partner left).
       requestBody:

@@ -160,6 +160,7 @@ def test_a_partner_changes_a_members_role_and_scope(thomas, amma, jerin):
     narrowed = thomas.patch(f"/api/v1/members/{member_id(amma)}", json={"scope": {"sides": []}}).json()
     assert narrowed["scope"]["sides"] == []
     assert narrowed["role"] == "coordinator"
+    assert "note" not in narrowed["scope"]  # a scope sent replaces the old one whole
 
 
 def test_coordinators_and_helpers_cannot_change_roles_or_scope(thomas, amma, jerin):

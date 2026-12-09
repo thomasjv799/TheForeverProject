@@ -22,7 +22,7 @@ The SQL dialect (Postgres or D1/SQLite) is chosen in #4; nothing here depends on
 | **session** | `id` (hashed token), `user_id`, `expires_at`, `last_seen_at`, `user_agent` | → user. Deleted on sign-out. 30 days, renewed on use. |
 | **workspace** | `id`, `wedding_date_time`, `church`, `reception_venue`, `place`, `tradition`, `tagline` | Has members, and owns every other row. Created by the first sign-in of someone without an invite. |
 | **member** | `id`, `workspace_id`, `user_id` (unique), `role` (`partner`, `coordinator`, `helper`), `name`, `short`, `initials`, `color`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `joined_at` | → workspace, → user. At most two partners per workspace; the two partners can't be removed. |
-| **invite** | `id`, `workspace_id`, `email`, `role`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `invited_by`, `revoked_at`, `accepted_at` | → workspace, → member (`invited_by`). Unique pending invite per email per workspace. Accepted when that email signs in with Google. |
+| **invite** | `id`, `workspace_id`, `email`, `role`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `invited_by`, `revoked_at`, `accepted_at` | → workspace, → member (`invited_by`, null once that member is removed). Unique pending invite per email per workspace. Accepted when that email signs in with Google. |
 | **activity** | `id`, `workspace_id`, `actor_id`, `verb`, `object_type`, `object_id`, `object_label`, `change_field`, `change_from`, `change_to`, `at` | → member. Written by the server on every change. Shown to a member only if they may see the object it's about. |
 
 ## Functions and calendar
