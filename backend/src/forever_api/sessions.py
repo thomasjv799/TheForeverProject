@@ -58,7 +58,7 @@ async def session_user(conn: asyncpg.Connection, token: str) -> SessionUser | No
         return None
     if row["stale"]:
         await conn.execute(
-            "UPDATE sessions SET last_seen_at = now(), expires_at = now() + $2 WHERE id = $1",
+            "UPDATE sessions SET last_seen_at = now(), expires_at = now() + $2, updated_at = now() WHERE id = $1",
             _hash(token), SESSION_LIFETIME,
         )
     return SessionUser(row["user_id"], renewed=row["stale"])

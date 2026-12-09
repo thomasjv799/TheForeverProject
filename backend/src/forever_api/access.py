@@ -58,6 +58,11 @@ def can(role: Role) -> dict[str, Level]:
     return dict(_CAN[role])
 
 
+def may_read(role: Role, area: str) -> bool:
+    """Whether the role sees the area at all (anything but none or status)."""
+    return _CAN[role][area] in ("full", "scoped", "read")
+
+
 def may_manage_members(role: Role) -> bool:
     """Invite, revoke, change roles: the members area at full."""
     return _CAN[role]["members"] == "full"

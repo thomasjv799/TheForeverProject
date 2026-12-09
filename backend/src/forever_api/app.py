@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from forever_api import db, routes
+from forever_api import db, routes, sessions
 from forever_api.config import Settings
 from forever_api.problems import Problem, problem
 
@@ -27,15 +27,19 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
     app.state.settings_for = settings_for
 
     @app.middleware("http")
-    async def refuse_cross_site_writes(request: Request, call_next):
-        """SameSite=Lax already keeps the cookie off cross-site POSTs; this
-        refuses any unsafe request from an origin we don't serve, as well."""
+    async def guard_and_renew(request: Request, call_next):
+        """Refuse unsafe requests from origins we don't serve (on top of
+        SameSite=Lax), and send a renewed session's cookie with any response."""
         origin = request.headers.get("origin")
         if request.method in UNSAFE_METHODS and origin is not None:
             own = f"{request.url.scheme}://{request.url.netloc}"
             if origin.rstrip("/") != own and origin.rstrip("/") not in settings_for(request).allowed_origins:
                 return problem(403, "/problems/cross-origin", "Requests from this origin aren't allowed")
-        return await call_next(request)
+        response = await call_next(request)
+        renewed = getattr(request.state, "renewed_session", None)
+        if renewed is not None and sessions.SESSION_COOKIE not in response.headers.get("set-cookie", ""):
+            sessions.set_session_cookie(response, renewed)
+        return response
 
     @app.exception_handler(Problem)
     async def raised_problem(_request: Request, exc: Problem):

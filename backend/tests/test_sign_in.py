@@ -171,3 +171,35 @@ def test_cancelling_at_google_is_a_clear_400(api):
 
     assert response.status_code == 400
     assert response.json()["type"] == "/problems/sign-in-failed"
+
+
+def age_sessions(database_url: str, days: int) -> None:
+    """Test setup: pretend every session was last used `days` ago."""
+    import asyncio
+
+    import asyncpg
+
+    async def run():
+        conn = await asyncpg.connect(database_url)
+        try:
+            await conn.execute(
+                "UPDATE sessions SET last_seen_at = now() - make_interval(days => $1)", days
+            )
+        finally:
+            await conn.close()
+
+    asyncio.run(run())
+
+
+def test_a_session_renews_on_use_whatever_the_response(api, google, migrated_database_url):
+    browser = api()
+    sign_in(browser, google, "thomas@example.com")
+    assert "forever_session" not in browser.get("/api/v1/me").headers.get("set-cookie", "")
+
+    for request in [lambda: browser.get("/api/v1/me"),
+                    lambda: browser.delete("/api/v1/invites/no-such-id"),  # a 404 problem
+                    lambda: browser.post("/api/v1/invites", json={"email": "x@example.com", "role": "partner"})]:
+        age_sessions(migrated_database_url, days=2)
+        response = request()
+        cookie = response.headers.get("set-cookie", "")
+        assert "forever_session=" in cookie and "Max-Age=2592000" in cookie, response.status_code

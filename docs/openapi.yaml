@@ -28,6 +28,11 @@ info:
     - Any route may return 429 when a member or IP exceeds the rate limit,
       with `Retry-After`.
     - Errors are `application/problem+json` (RFC 9457).
+    - Any `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` is neither the
+      API's own nor an allowed app origin gets 403 `/problems/cross-origin`.
+    - A route that needs a session returns 401 `/problems/unauthenticated`
+      without one. When a used session is renewed, any response may carry a
+      fresh `forever_session` cookie.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -107,9 +112,14 @@ paths:
           schema: { type: string, default: / }
       responses:
         '302':
-          description: Redirect to Google's consent page, with a signed `state`.
+          description: |
+            Redirect to Google's consent page with a random `state` and a PKCE
+            challenge. The state, PKCE verifier and `returnTo` travel in the
+            `forever_oauth` cookie (HttpOnly, Secure, SameSite=Lax, path
+            `/api/v1/auth`, ten minutes), signed by the server.
         '400': { $ref: '#/components/responses/BadRequest' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /auth/google/callback:
     get:
       tags: [Auth]
@@ -121,11 +131,14 @@ paths:
           that workspace in the invited role;
         - a person already a member signs in;
         - anyone else creates a new workspace and becomes its first partner.
-        Sets the session cookie and redirects to `returnTo`.
+        Sets the session cookie and redirects to `returnTo`. A missing, forged
+        or expired state, a cancelled consent (`error`), a code Google refuses
+        or an unverified Google email is a 400 `/problems/sign-in-failed`.
       security: []
       parameters:
-        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, description: 'Absent when the person cancelled at Google.', schema: { type: string } }
         - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: error, in: query, description: 'Set by Google instead of `code`, e.g. `access_denied`.', schema: { type: string } }
       responses:
         '302':
           description: Signed in; redirect to the app.
@@ -134,7 +147,13 @@ paths:
               description: The `forever_session` cookie (HttpOnly, Secure, SameSite=Lax).
               schema: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: Another Google account already uses this email (`/problems/email-in-use`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /auth/signout:
     post:
       tags: [Auth]
@@ -2773,6 +2792,11 @@ components:
       headers:
         Retry-After:
           schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: A dependency is down, or sign-in isn't configured on this server.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }

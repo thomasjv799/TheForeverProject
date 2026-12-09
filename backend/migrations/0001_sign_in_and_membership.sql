@@ -19,7 +19,8 @@ CREATE TABLE sessions (
   expires_at    timestamptz NOT NULL,
   last_seen_at  timestamptz NOT NULL DEFAULT now(),
   user_agent    text,
-  created_at    timestamptz NOT NULL DEFAULT now()
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX sessions_user_id ON sessions (user_id);
 

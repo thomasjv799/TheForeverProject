@@ -41,7 +41,7 @@ def session_token(request: Request) -> str:
 
 
 async def current_caller(
-    response: Response, token: Annotated[str, Depends(session_token)], conn: Conn
+    request: Request, token: Annotated[str, Depends(session_token)], conn: Conn
 ) -> Caller:
     found = await sessions.session_user(conn, token)
     if found is None:
@@ -50,7 +50,9 @@ async def current_caller(
     if caller is None:  # removed from the workspace
         raise unauthenticated()
     if found.renewed:
-        sessions.set_session_cookie(response, token)
+        # The app's middleware re-sets the cookie on whatever response goes
+        # out, including problems and routes that return a Response.
+        request.state.renewed_session = token
     return caller
 
 
@@ -134,7 +136,7 @@ async def sign_out(request: Request, conn: Conn):
 @private.get("/me")
 async def get_me(caller: CurrentCaller, conn: Conn):
     return {
-        "member": await membership.member(conn, caller.member_id),
+        "member": await membership.member(conn, caller.workspace_id, caller.member_id),
         "workspace": await membership.workspace(conn, caller.workspace_id),
         "can": access.can(caller.role),
     }
@@ -142,13 +144,20 @@ async def get_me(caller: CurrentCaller, conn: Conn):
 
 # ── Workspace and members ────────────────────────────────────────────────────
 
+def _require(allowed: bool) -> None:
+    if not allowed:
+        raise forbidden()
+
+
 @private.get("/workspace")
 async def get_workspace(caller: CurrentCaller, conn: Conn):
+    _require(access.may_read(caller.role, "workspace"))
     return await membership.workspace(conn, caller.workspace_id)
 
 
 @private.get("/members")
 async def list_members(caller: CurrentCaller, conn: Conn):
+    _require(access.may_read(caller.role, "members"))
     return await membership.members(conn, caller.workspace_id)
 
 
@@ -178,8 +187,7 @@ class InviteInput(BaseModel):
 
 
 def _require_member_manager(caller: Caller) -> None:
-    if not access.may_manage_members(caller.role):
-        raise forbidden()
+    _require(access.may_manage_members(caller.role))
 
 
 @private.get("/invites")

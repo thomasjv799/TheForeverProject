@@ -16,6 +16,7 @@ from forever_api.ids import ist, new_id
 from forever_api.problems import Problem
 
 MAX_PARTNERS = 2
+_PENDING = "revoked_at IS NULL AND accepted_at IS NULL"
 # Assigned in join order; members can change theirs later.
 COLORS = ("#2F6F73", "#7B4B7A", "#8A6A2E", "#55654B", "#C77B5A", "#4F6D8C")
 
@@ -58,8 +59,7 @@ async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity) -> str:
                 return user_id
 
             invite = await conn.fetchrow(
-                "SELECT * FROM invites WHERE lower(email) = lower($1)"
-                " AND revoked_at IS NULL AND accepted_at IS NULL"
+                f"SELECT * FROM invites WHERE lower(email) = lower($1) AND {_PENDING}"
                 " ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
                 who.email,
             )
@@ -146,8 +146,8 @@ def _member_json(row: asyncpg.Record) -> dict[str, Any]:
     return member
 
 
-async def member(conn: asyncpg.Connection, member_id: str) -> dict[str, Any]:
-    row = await _one(conn, f"{_MEMBER_SELECT} WHERE m.id = $1", member_id)
+async def member(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> dict[str, Any]:
+    row = await _one(conn, f"{_MEMBER_SELECT} WHERE m.workspace_id = $1 AND m.id = $2", workspace_id, member_id)
     return _member_json(row)
 
 
@@ -175,8 +175,6 @@ async def workspace(conn: asyncpg.Connection, workspace_id: str) -> dict[str, An
 
 
 # ── Invites ──────────────────────────────────────────────────────────────────
-
-_PENDING = "revoked_at IS NULL AND accepted_at IS NULL"
 
 
 def _invite_json(row: asyncpg.Record) -> dict[str, Any]:
