@@ -1,0 +1,28 @@
+[project]
+name = "forever-api"
+version = "0.1.0"
+description = "The Forever Project backend: FastAPI on Cloudflare Python Workers, Postgres through Hyperdrive (ADR 0001)."
+requires-python = ">=3.14"
+dependencies = [
+  "fastapi",
+  "asyncpg",
+]
+
+[dependency-groups]
+dev = [
+  "httpx2",
+  "pyright",
+  "pytest",
+  "workers-py",
+  "workers-runtime-sdk",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.pyright]
+include = ["src", "tests"]
+# worker.py imports Workers-only modules (asgi, js) that exist only in the runtime.
+exclude = ["src/worker.py", ".venv", "python_modules"]
+pythonVersion = "3.14"

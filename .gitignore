@@ -7,3 +7,17 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Terraform: providers and local state (state lives in R2).
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Python backend
+.venv/
+.venv-workers/
+__pycache__/
+.pytest_cache/
+python_modules/
+.wrangler/

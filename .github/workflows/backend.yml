@@ -1,0 +1,116 @@
+# Backend CI: API tests on every push, Terraform validate and plan for dev and
+# prod, and on main a deploy to dev (migrations, then code), checked by
+# calling /api/v1/health until it reports this commit.
+#
+# Secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID,
+# R2_SECRET_ACCESS_KEY, DEV_POSTGRES_URL, and PROD_POSTGRES_URL once prod has
+# a database (#19). Variable: TF_STATE_BUCKET.
+name: Backend
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEV_URL: https://forever-api-dev.thomasjvarghese49.workers.dev
+
+jobs:
+  test:
+    name: API tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: forever_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/forever_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Typecheck
+        run: uv run pyright
+      - name: Tests
+        run: uv run pytest -q
+
+  terraform:
+    name: Terraform (${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, prod]
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      DEV_POSTGRES_URL: ${{ secrets.DEV_POSTGRES_URL }}
+      PROD_POSTGRES_URL: ${{ secrets.PROD_POSTGRES_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Format
+        run: terraform fmt -check -recursive infra/cloudflare/modules infra/cloudflare/${{ matrix.environment }}
+      - run: infra/cloudflare/tf.sh ${{ matrix.environment }} init -input=false
+      - run: infra/cloudflare/tf.sh ${{ matrix.environment }} validate
+      - run: infra/cloudflare/tf.sh ${{ matrix.environment }} plan -input=false -lock=false -no-color
+
+  deploy-dev:
+    name: Deploy to dev
+    if: github.ref == 'refs/heads/main'
+    needs: [test, terraform]
+    runs-on: ubuntu-latest
+    environment:
+      name: dev
+      url: ${{ env.DEV_URL }}
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: uv sync --locked
+      - name: Migrate the dev database
+        run: uv run python -m forever_api.migrate
+        env:
+          DATABASE_URL: ${{ secrets.DEV_POSTGRES_URL }}
+          PYTHONPATH: src
+      - name: Deploy the Worker
+        run: uv run pywrangler deploy --env dev --var "APP_VERSION:${{ github.sha }}"
+      - name: Health reports this commit
+        # Right after a deploy a few requests can fail or reach the old
+        # version (docs/feasibility-python-workers.md), so retry for 3 minutes.
+        run: |
+          for attempt in $(seq 1 36); do
+            body="$(curl -sS -A forever-ci --max-time 15 "$DEV_URL/api/v1/health" || true)"
+            echo "attempt $attempt: $body"
+            if [[ "$body" == "{\"status\":\"ok\",\"version\":\"$GITHUB_SHA\"}" ]]; then exit 0; fi
+            sleep 5
+          done
+          echo "dev never reported $GITHUB_SHA as healthy" >&2
+          exit 1

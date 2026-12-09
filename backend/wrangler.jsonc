@@ -1,0 +1,19 @@
+{
+  // Deployed by CI with `pywrangler deploy --env dev`. The Worker, bucket and
+  // Hyperdrive config are Terraform's (infra/cloudflare); IDs come from
+  // `infra/cloudflare/tf.sh dev output`. No secrets here: those are Worker
+  // secrets set with `wrangler secret put`, or GitHub secrets.
+  "name": "forever-api",
+  "main": "src/worker.py",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["python_workers"],
+  "env": {
+    "dev": {
+      // Wrangler appends the environment: forever-api-dev.
+      "workers_dev": true,
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "5e356f5722dc479389d014df5fd34b14" }],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "forever-dev-files" }]
+    }
+    // prod arrives with the production launch (#19).
+  }
+}
