@@ -62,15 +62,22 @@ What `status` shows per area:
 
 | Area | Partner sees | Never shown |
 |---|---|---|
-| Forever Challenge | day, length, rules done today / total today, streak | rule names, day logs, water, weight, notes, weekly photos, mode |
-| Goals | goals done / total | titles, progress values, milestones, dates |
-| Habits | done today / total | titles, history |
-| Grooming | done / total | titles, dates, places |
+| Forever Challenge | day, length, rules done today / total today, streak, joint streak | rule names, day logs, water, weight, notes, weekly photos, mode |
+| Goals | `summary` goals done / total, and average progress (one ring) | titles, each goal's progress values, milestones, dates, `private` goals |
+| Habits | `summary` habits done today / total | titles, history, `private` habits |
+| Grooming | `summary` items done / total | titles, dates, places, `private` items |
 | Journal | nothing | everything |
 
 `/me/*` routes always act on the caller's own My space; there's no route that takes another member's id for My space. Shared couple goals (`shared: true`) are the one exception: both partners see and edit them in full, because they belong to both.
 
-**Open question.** Story 59 says the partner sees "only my challenge rings and streak"; story 14 allows "rings, '4/5 done', streaks" more broadly. This contract follows story 14 (challenge, goals, habits and grooming as counts). If only the challenge should show, drop `goals`, `habits` and `grooming` from `PartnerStatus`.
+**The owner decides, per item** (#7). Goals, habits and grooming items have `visibility`, either `summary` (the default) or `private`:
+
+- `summary` items count in the partner's status.
+- `private` items count for nobody but their owner.
+- The challenge always shows as status.
+- An area with nothing to show is `null`.
+
+Full rules are in [the partner-status design](superpowers/specs/2026-12-09-partner-status-design.md).
 
 ## Enforcement notes
 

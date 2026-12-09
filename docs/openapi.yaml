@@ -2400,6 +2400,29 @@ paths:
               schema: { $ref: '#/components/schemas/PartnerStatus' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: There is no other partner yet (`/problems/no-partner`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /partner/nudge:
+    post:
+      tags: [My space]
+      operationId: nudgePartner
+      summary: Send the other partner a gentle "keep going" (partner). Not built yet.
+      description: |
+        Designed in docs/superpowers/specs/2026-12-09-partner-status-design.md;
+        built when a notification channel exists. At most one a day per sender.
+      responses:
+        '204': { description: 'Nudge recorded.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: There is no other partner yet (`/problems/no-partner`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   # ──────────────────────────── Journey ───────────────────────────
   /memories:
@@ -2850,6 +2873,14 @@ components:
     Side: { type: string, enum: [bride, groom, friends] }
     Time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: '24-hour local time (IST), e.g. 13:30.' }
     RSVP: { type: string, enum: [yes, no, maybe, pending] }
+    MySpaceVisibility:
+      type: string
+      enum: [private, summary]
+      default: summary
+      description: |
+        What the other partner gets of a My space item. `summary`: it counts in
+        their `/partner/status` (numbers only, never its text). `private`: it
+        counts for nobody but its owner, indistinguishable from not existing.
     Visibility:
       type: string
       enum: [shared, private]
@@ -3710,6 +3741,7 @@ components:
         time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
         place: { type: string }
         done: { type: boolean }
+        visibility: { $ref: '#/components/schemas/MySpaceVisibility' }
     Goal:
       allOf:
         - $ref: '#/components/schemas/GoalInput'
@@ -3728,7 +3760,8 @@ components:
         current: { type: number }
         target: { type: number }
         unit: { type: string }
-        shared: { type: boolean, description: 'A couple goal both partners see in full.' }
+        shared: { type: boolean, description: 'A couple goal both partners see and edit in full. Ignores `visibility` and never counts in status.' }
+        visibility: { $ref: '#/components/schemas/MySpaceVisibility' }
         milestones:
           type: array
           items:
@@ -3762,6 +3795,7 @@ components:
         title: { type: string }
         cadence: { type: string, enum: [daily, weekly, monthly] }
         startDate: { type: string, format: date }
+        visibility: { $ref: '#/components/schemas/MySpaceVisibility' }
     JournalEntry:
       allOf:
         - $ref: '#/components/schemas/JournalEntryInput'
@@ -3777,39 +3811,52 @@ components:
         text: { type: string }
     PartnerStatus:
       type: object
-      description: Status only. This schema deliberately has no titles, notes, logs, photos or text.
+      description: |
+        Status only. This schema deliberately has no titles, notes, logs, photos
+        or text. Counts include only the partner's own items with
+        `visibility: summary`; shared couple goals never count. An area is null
+        when there's nothing to show (not built, not started, or all private).
+        Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.
       required: [memberId, challenge, goals, habits, grooming]
       properties:
         memberId: { type: string }
         challenge:
           oneOf:
             - type: object
-              required: [day, length, doneToday, totalToday, streak]
+              required: [day, length, doneToday, totalToday, streak, jointStreak]
               properties:
                 day: { type: integer }
                 length: { type: integer }
                 doneToday: { type: integer }
                 totalToday: { type: integer }
                 streak: { type: integer }
+                jointStreak: { type: integer, description: 'Consecutive days both partners completed their challenge day.' }
             - { type: 'null' }
         goals:
-          type: object
-          required: [done, total]
-          properties:
-            done: { type: integer }
-            total: { type: integer }
+          oneOf:
+            - type: object
+              required: [done, total, progress]
+              properties:
+                done: { type: integer, description: 'Goals at or past target, or with every milestone done.' }
+                total: { type: integer, minimum: 1 }
+                progress: { type: number, minimum: 0, maximum: 1, description: 'Average per-goal progress, two decimals; drives the ring.' }
+            - { type: 'null' }
         habits:
-          type: object
-          required: [doneToday, total]
-          properties:
-            doneToday: { type: integer }
-            total: { type: integer }
+          oneOf:
+            - type: object
+              required: [doneToday, total]
+              properties:
+                doneToday: { type: integer }
+                total: { type: integer }
+            - { type: 'null' }
         grooming:
-          type: object
-          required: [done, total]
-          properties:
-            done: { type: integer }
-            total: { type: integer }
+          oneOf:
+            - type: object
+              required: [done, total]
+              properties:
+                done: { type: integer }
+                total: { type: integer }
+            - { type: 'null' }
 
     # ── journey ──
     Memory:

@@ -107,10 +107,11 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 | **challenge_rule** | `id`, `challenge_id`, `label`, `detail`, `kind` (`check`, `water`), `mandatory`, `position` | → challenge. Three mandatory rules (30-min walk, sleep by 11 pm, 2.5 L water) are seeded and locked. |
 | **day_log** | `challenge_id`, `date`, `done` (JSON rule id → bool), `water_ml`, `weight_kg`, `note` | → challenge. Computed `status`. |
 | **weekly_photo** | `challenge_id`, `week`, `file_id` | → challenge, → file. |
-| **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done` | → member. |
-| **goal** | `id`, `owner_id`, `shared`, `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
-| **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date` | → member. Has history. Computed `streak`. |
+| **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done`, `visibility` (`private`, `summary`) | → member. |
+| **goal** | `id`, `owner_id`, `shared`, `visibility` (`private`, `summary`), `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
+| **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date`, `visibility` (`private`, `summary`) | → member. Has history. Computed `streak`. |
 | **habit_log** | `habit_id`, `date`, `done` | → habit. |
+| **nudge** | `id`, `from_member_id`, `to_member_id`, `at` | → member (both partners). One a day per sender. Not built until notifications exist. |
 | **journal_entry** | `id`, `owner_id`, `date`, `text` | → member. Never leaves its owner: no status, no AI. |
 
 ## Our Journey and honeymoon
