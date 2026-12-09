@@ -1,6 +1,6 @@
 # Feasibility test: Python on Workers, D1 vs Postgres (#4)
 
-Run 8–9 Dec 2026. The code lives on the `prototype/python-workers` branch (`prototype/worker`, `prototype/bench.py`, `infra/cloudflare/dev`) and is not merged. Decision: [ADR 0001](adr/0001-python-fastapi-and-postgres.md).
+Run 8–9 Dec 2026. The code lives on the `prototype/python-workers` branch (`prototype/worker`, `prototype/bench.py`, `infra/cloudflare/dev`) and is not merged. Decision (accepted): [ADR 0001](adr/0001-python-fastapi-and-postgres.md).
 
 ## Pass/fail criteria (set before measuring)
 

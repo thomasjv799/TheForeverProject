@@ -1,6 +1,6 @@
 # 1. Backend in Python/FastAPI on Workers, with Postgres through Hyperdrive
 
-- Status: **Proposed** (awaiting Thomas)
+- Status: **Accepted** (Thomas, 2026-12-09)
 - Date: 2026-12-09
 - Issue: #4 (spec #1)
 
