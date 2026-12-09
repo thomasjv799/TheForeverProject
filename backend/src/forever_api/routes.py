@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 import asyncpg
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from forever_api import access, db, google, membership, sessions
 from forever_api.config import Settings
@@ -161,16 +161,61 @@ async def list_members(caller: CurrentCaller, conn: Conn):
     return await membership.members(conn, caller.workspace_id)
 
 
-# ── Invites ──────────────────────────────────────────────────────────────────
-
-# Deliberately loose: Google is the real check, at sign-in.
-EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
 class ScopeInput(BaseModel):
     sides: list[Literal["bride", "groom", "friends"]] = []
     functionIds: list[str] = []
     note: str | None = Field(default=None, max_length=200)
+
+
+class WorkspaceInput(BaseModel):
+    """docs/openapi.yaml WorkspaceInput. Fields left out keep their values;
+    only the wedding time can be cleared, with null."""
+
+    weddingDateTime: AwareDatetime | None = None
+    church: str = Field(default="", max_length=200)
+    receptionVenue: str = Field(default="", max_length=200)
+    place: str = Field(default="", max_length=200)
+    tradition: str = Field(default="", max_length=200)
+    tagline: str = Field(default="", max_length=300)
+
+
+@private.patch("/workspace")
+async def update_workspace(body: WorkspaceInput, caller: CurrentCaller, conn: Conn):
+    _require(access.may_edit(caller.role, "workspace"))
+    return await membership.update_workspace(conn, caller.workspace_id, body.model_dump(exclude_unset=True))
+
+
+class MemberInput(BaseModel):
+    """docs/openapi.yaml MemberInput. Fields left out keep their values."""
+
+    name: str = Field(default="", min_length=1, max_length=120)
+    short: str = Field(default="", min_length=1, max_length=40)
+    initials: str = Field(default="", min_length=1, max_length=2)
+    color: str = Field(default="", pattern=r"^#[0-9A-Fa-f]{6}$")
+    role: access.Role = "helper"
+    scope: ScopeInput = ScopeInput()
+
+
+@private.patch("/members/{memberId}")
+async def update_member(memberId: str, body: MemberInput, caller: CurrentCaller, conn: Conn):
+    if await membership.find_member(conn, caller.workspace_id, memberId) is None:
+        raise not_found()
+    changes = body.model_dump(exclude_unset=True)
+    _require(access.may_update_member(caller.role, memberId == caller.member_id, changes))
+    return await membership.update_member(conn, caller.workspace_id, memberId, changes)
+
+
+@private.delete("/members/{memberId}", status_code=204)
+async def remove_member(memberId: str, caller: CurrentCaller, conn: Conn):
+    _require(access.may_manage_members(caller.role))
+    await membership.remove_member(conn, caller.workspace_id, memberId)
+    return Response(status_code=204)
+
+
+# ── Invites ──────────────────────────────────────────────────────────────────
+
+# Deliberately loose: Google is the real check, at sign-in.
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class InviteInput(BaseModel):

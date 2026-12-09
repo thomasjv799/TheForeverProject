@@ -5,6 +5,7 @@ checks roles itself. Item-level scope (sides, functions, task owners) arrives
 with the areas that need it.
 """
 
+from collections.abc import Iterable
 from typing import Literal
 
 Role = Literal["partner", "coordinator", "helper"]
@@ -66,3 +67,30 @@ def may_read(role: Role, area: str) -> bool:
 def may_manage_members(role: Role) -> bool:
     """Invite, revoke, change roles: the members area at full."""
     return _CAN[role]["members"] == "full"
+
+
+def may_edit(role: Role, area: str) -> bool:
+    """Whether the role may change anything in the area: the area at full."""
+    return _CAN[role][area] == "full"
+
+
+# What a member may change on themselves, whatever their role.
+OWN_DETAILS = frozenset({"name", "short", "initials", "color"})
+# What only someone who manages members may change, on anyone.
+MEMBERSHIP = frozenset({"role", "scope"})
+
+
+def may_update_member(role: Role, is_self: bool, fields: Iterable[str]) -> bool:
+    """Whether the caller may change these fields of a member: their own
+    display details, and anyone's role or scope if they manage members.
+    All or nothing, so a request that mixes in one refused field is refused."""
+    for field in fields:
+        if field in OWN_DETAILS:
+            if not is_self:
+                return False
+        elif field in MEMBERSHIP:
+            if not may_manage_members(role):
+                return False
+        else:
+            return False
+    return True

@@ -13,7 +13,7 @@ import asyncpg
 from forever_api.access import Role
 from forever_api.google import GoogleIdentity
 from forever_api.ids import ist, new_id
-from forever_api.problems import Problem
+from forever_api.problems import Problem, not_found
 
 MAX_PARTNERS = 2
 _PENDING = "revoked_at IS NULL AND accepted_at IS NULL"
@@ -237,3 +237,101 @@ async def revoke_invite(conn: asyncpg.Connection, by: Caller, invite_id: str) ->
         invite_id, by.workspace_id,
     )
     return revoked is not None
+
+
+# ── Editing the workspace and its members ────────────────────────────────────
+
+_WORKSPACE_COLUMNS = {
+    "weddingDateTime": "wedding_date_time",
+    "church": "church",
+    "receptionVenue": "reception_venue",
+    "place": "place",
+    "tradition": "tradition",
+    "tagline": "tagline",
+}
+
+
+async def update_workspace(conn: asyncpg.Connection, workspace_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """Set the given WorkspaceInput fields; the ones left out keep their values."""
+    if changes:
+        columns = [_WORKSPACE_COLUMNS[field] for field in changes]
+        assignments = ", ".join(f"{column} = ${i}" for i, column in enumerate(columns, start=2))
+        await conn.execute(
+            f"UPDATE workspaces SET {assignments}, updated_at = now() WHERE id = $1",
+            workspace_id, *changes.values(),
+        )
+    return await workspace(conn, workspace_id)
+
+
+async def find_member(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> dict[str, Any] | None:
+    """A member of this workspace, or None: other workspaces' members don't exist here."""
+    row = await conn.fetchrow(f"{_MEMBER_SELECT} WHERE m.workspace_id = $1 AND m.id = $2", workspace_id, member_id)
+    return _member_json(row) if row is not None else None
+
+
+async def _partner_count(conn: asyncpg.Connection, workspace_id: str, *, pending: bool) -> int:
+    sql = "SELECT count(*) FROM members WHERE workspace_id = $1 AND role = 'partner'"
+    if pending:  # a pending partner invite holds its slot
+        sql = f"SELECT ({sql}) + (SELECT count(*) FROM invites WHERE workspace_id = $1 AND role = 'partner' AND {_PENDING})"
+    return await conn.fetchval(sql, workspace_id) or 0
+
+
+async def update_member(
+    conn: asyncpg.Connection, workspace_id: str, member_id: str, changes: dict[str, Any]
+) -> dict[str, Any]:
+    """Apply MemberInput changes (access already checked), keeping one or two
+    partners. A partner has no scope, so becoming one clears it."""
+    async with conn.transaction():
+        await _lock_workspace(conn, workspace_id)
+        row = await conn.fetchrow(
+            "SELECT role FROM members WHERE workspace_id = $1 AND id = $2 FOR UPDATE", workspace_id, member_id
+        )
+        if row is None:
+            raise not_found()
+        role = changes.get("role", row["role"])
+        if role != row["role"]:
+            if role == "partner" and await _partner_count(conn, workspace_id, pending=True) >= MAX_PARTNERS:
+                raise Problem(409, "/problems/partner-limit", "A workspace has at most two partners")
+            if row["role"] == "partner" and await _partner_count(conn, workspace_id, pending=False) <= 1:
+                raise Problem(409, "/problems/last-partner", "A workspace needs at least one partner")
+
+        columns: dict[str, object] = {
+            field: changes[field] for field in ("name", "short", "initials", "color", "role") if field in changes
+        }
+        if role == "partner":
+            columns |= {"scope_sides": [], "scope_function_ids": [], "scope_note": None}
+        elif "scope" in changes:
+            scope = changes["scope"]
+            columns |= {
+                "scope_sides": scope.get("sides", []),
+                "scope_function_ids": scope.get("functionIds", []),
+                "scope_note": scope.get("note"),
+            }
+        if columns:
+            assignments = ", ".join(f"{column} = ${i}" for i, column in enumerate(columns, start=3))
+            await conn.execute(
+                f"UPDATE members SET {assignments}, updated_at = now() WHERE workspace_id = $1 AND id = $2",
+                workspace_id, member_id, *columns.values(),
+            )
+    return await member(conn, workspace_id, member_id)
+
+
+async def remove_member(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> None:
+    """Remove a non-partner from the workspace and end their sessions. The
+    invites they sent that are still pending are revoked with them."""
+    async with conn.transaction():
+        await _lock_workspace(conn, workspace_id)
+        row = await conn.fetchrow(
+            "SELECT user_id, role FROM members WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+            workspace_id, member_id,
+        )
+        if row is None:
+            raise not_found()
+        if row["role"] == "partner":
+            raise Problem(409, "/problems/partner-not-removable", "Partners can't be removed")
+        await conn.execute(
+            f"UPDATE invites SET revoked_at = now(), updated_at = now() WHERE invited_by = $1 AND {_PENDING}",
+            member_id,
+        )
+        await conn.execute("DELETE FROM sessions WHERE user_id = $1", row["user_id"])
+        await conn.execute("DELETE FROM members WHERE id = $1", member_id)
