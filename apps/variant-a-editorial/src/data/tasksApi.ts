@@ -93,8 +93,9 @@ export async function deleteTask(id: string): Promise<void> {
   await must(api.DELETE('/tasks/{taskId}', { params: { path: { taskId: id } } }));
 }
 
-export async function addSubtask(taskId: string, title: string): Promise<void> {
-  await must(api.POST('/tasks/{taskId}/subtasks', { params: { path: { taskId } }, body: { title } }));
+/** Returns the new subtask's id. */
+export async function addSubtask(taskId: string, title: string): Promise<string> {
+  return (await must(api.POST('/tasks/{taskId}/subtasks', { params: { path: { taskId } }, body: { title } }))).id;
 }
 
 export async function setSubtaskDone(taskId: string, subtaskId: string, done: boolean): Promise<void> {

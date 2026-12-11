@@ -155,6 +155,9 @@ const TASK_EDIT_DELAY = 400;
  * last one lands, then takes the server's, so no answer undoes a later edit. */
 const tasksInFlight = new Map<string, number>();
 
+/** Subtasks added in api mode, until their POST lands: local id -> the API's id. */
+const newSubtaskIds = new Map<string, Promise<string>>();
+
 const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
 
@@ -237,17 +240,26 @@ export const useStore = create<State>()(
         if (usesApi) tasksApi.deleteTask(id).catch(apiFailed);
       },
       addSubtask: (id, title) => {
-        // Shown at once; the API gives it an id when the task is next synced.
-        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, subtasks: [...t.subtasks, { title, done: false }] })) }));
-        if (usesApi) sync(id, tasksApi.addSubtask(id, title));
+        // Shown at once under a local id; ticks wait for the API's id.
+        const local = uid('sub');
+        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, subtasks: [...t.subtasks, { id: local, title, done: false }] })) }));
+        if (!usesApi) return;
+        const saved = tasksApi.addSubtask(id, title).then(apiId => {
+          // From now on the subtask carries the API's id; the map is only for ticks before this.
+          set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, subtasks: t.subtasks.map(x => x.id === local ? { ...x, id: apiId } : x) })) }));
+          return apiId;
+        });
+        newSubtaskIds.set(local, saved);
+        sync(id, saved.finally(() => newSubtaskIds.delete(local)));
       },
       toggleSubtask: (id, index) => {
         const sub = get().tasks.find(t => t.id === id)?.subtasks[index];
         if (!sub) return;
-        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, subtasks: t.subtasks.map((x, j) => j === index ? { ...x, done: !x.done } : x) })) }));
-        if (!usesApi) return;
-        if (sub.id) sync(id, tasksApi.setSubtaskDone(id, sub.id, !sub.done));
-        else get().say('Still saving that subtask; try again in a moment');
+        const done = !sub.done;
+        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, subtasks: t.subtasks.map((x, j) => j === index ? { ...x, done } : x) })) }));
+        if (!usesApi || !sub.id) return;
+        const apiId = newSubtaskIds.get(sub.id) ?? Promise.resolve(sub.id);
+        sync(id, apiId.then(subtaskId => tasksApi.setSubtaskDone(id, subtaskId, done)));
       },
       addComment: (id, text) => {
         set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, comments: [...t.comments, { by: s.viewer, text, ago: 'now' }] })) }));
@@ -286,6 +298,8 @@ export const useStore = create<State>()(
       version: 2,
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
+      // In api mode, never bring back tasks a mock-mode session saved here.
+      merge: (saved, current) => ({ ...current, ...(saved as Partial<State>), ...(usesApi ? { tasks: current.tasks } : {}) }),
       // In api mode, tasks live on the server, not in this browser.
       partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...(usesApi ? ['tasks'] : [])].includes(k))) as Partial<State>,
     },
