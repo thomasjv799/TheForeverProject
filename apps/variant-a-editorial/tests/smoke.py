@@ -1,5 +1,9 @@
-"""Smoke test for Variant A. Starts `vite preview` on :4171, visits every route at desktop and mobile,
-fails on console/page errors, and runs key interactions. Run from the app folder: python3 tests/smoke.py"""
+"""Smoke test for Variant A. Builds, starts `vite preview` on 127.0.0.1:4171, visits every route at desktop
+and mobile, fails on console/page errors, and runs key interactions. Run from the app folder:
+python3 tests/smoke.py
+
+SMOKE_DATA_SOURCE=api runs only the modules switched to the API (Tasks), against the API that
+FOREVER_API_URL names, signed in with FOREVER_SESSION (see README: "Mock or API")."""
 import os, re, struct, zlib, subprocess, sys, time, socket, signal
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -7,7 +11,8 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / 'tests' / 'screenshots'
 SHOTS.mkdir(parents=True, exist_ok=True)
-BASE = 'http://localhost:4171'
+BASE = 'http://127.0.0.1:4171'
+DATA_SOURCE = os.environ.get('SMOKE_DATA_SOURCE', 'mock')
 ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
           '/vendors', '/vendors/v4', '/documents', '/vault', '/challenge', '/challenge/setup', '/grooming', '/goals', '/journal', '/shopping',
           '/inspiration', '/journey', '/honeymoon', '/decisions', '/assistant', '/members', '/settings', '/after']
@@ -33,9 +38,9 @@ def port_open():
         return s.connect_ex(('127.0.0.1', 4171)) == 0
 
 def start_server():
-    if not (ROOT / 'dist' / 'index.html').exists():
-        subprocess.check_call(['npm', 'run', 'build'], cwd=ROOT)
-    p = subprocess.Popen(['npx', 'vite', 'preview', '--port', '4171', '--strictPort'], cwd=ROOT, stdin=subprocess.PIPE, stdout=open('/tmp/vite-preview.log', 'w'), stderr=subprocess.STDOUT, preexec_fn=os.setsid)
+    # Always build: the data source is fixed at build time.
+    subprocess.check_call(['npm', 'run', 'build'], cwd=ROOT, env={**os.environ, 'VITE_DATA_SOURCE': DATA_SOURCE})
+    p = subprocess.Popen(['npx', 'vite', 'preview', '--host', '127.0.0.1', '--port', '4171', '--strictPort'], cwd=ROOT, stdin=subprocess.PIPE, stdout=open('/tmp/vite-preview.log', 'w'), stderr=subprocess.STDOUT, preexec_fn=os.setsid)
     for _ in range(60):
         if port_open(): return p
         time.sleep(0.5)
@@ -70,6 +75,56 @@ def visit_all(browser, label, viewport):
             h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
             assert h <= 2 or label == 'desktop' or r in ('/budget',), f'horizontal overflow {h}px'
         check(f'{label} {r}', go)
+    ctx.close()
+
+def tasks_flow(browser):
+    """One task end to end through the screens: add, open, edit, tick, subtask, comment, reload, delete.
+    The reload proves where it was saved: localStorage in mock mode, the API in api mode."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    title = f'Smoke task {int(time.time())}'
+    def row():
+        return page.get_by_test_id('task-row').filter(has_text=title)
+    def detail():
+        return page.get_by_role('dialog', name='Task detail')
+    def open_detail():
+        row().first.click(); expect(detail()).to_be_visible()
+    def add():
+        page.goto(BASE + '/tasks'); settle(page)
+        page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
+        expect(row()).to_have_count(1)
+    check('tasks: add a task', add)
+    def edit():
+        open_detail()
+        detail().get_by_label('Due date').fill('2027-01-25')
+        detail().get_by_role('button', name='Mark done').click()
+        expect(detail().get_by_role('button', name='Reopen task')).to_be_visible()
+        detail().get_by_label('Add a subtask').fill('Call the florist'); detail().get_by_label('Add a subtask').press('Enter')
+        expect(detail().get_by_role('checkbox', name='Subtask Call the florist')).to_be_visible()
+        detail().get_by_role('checkbox', name='Subtask Call the florist').click()
+        expect(detail().get_by_role('checkbox', name='Subtask Call the florist')).to_have_attribute('aria-checked', 'true')
+        detail().get_by_label('Write a comment').fill('Booked for Friday'); detail().get_by_label('Write a comment').press('Enter')
+        expect(detail()).to_contain_text('Booked for Friday')
+        page.screenshot(path=str(SHOTS / f'tasks-detail-{DATA_SOURCE}.png'))
+        page.wait_for_timeout(1200)  # let debounced edits go out
+        page.keyboard.press('Escape')
+    check('tasks: edit, done, subtask, comment', edit)
+    def saved():
+        page.reload(); settle(page); page.wait_for_timeout(800)
+        open_detail()
+        expect(detail().get_by_label('Due date')).to_have_value('2027-01-25')
+        expect(detail().get_by_role('button', name='Reopen task')).to_be_visible()
+        expect(detail().get_by_role('checkbox', name='Subtask Call the florist')).to_have_attribute('aria-checked', 'true')
+        expect(detail()).to_contain_text('Booked for Friday')
+    check('tasks: edits survive a reload', saved)
+    def delete():
+        detail().get_by_role('button', name='Delete task').click()
+        page.get_by_test_id('confirm-yes').click()
+        expect(row()).to_have_count(0)
+        page.wait_for_timeout(800); page.reload(); settle(page); page.wait_for_timeout(800)
+        expect(row()).to_have_count(0)
+    check('tasks: delete', delete)
+    assert not errors, errors
     ctx.close()
 
 def interactions(browser):
@@ -348,6 +403,12 @@ def mobile_checks(browser):
     ctx.close()
 
 def main():
+    if DATA_SOURCE == 'api':
+        # Vite reads them from the environment or .env.local; check both the same way.
+        local = (ROOT / '.env.local').read_text() if (ROOT / '.env.local').exists() else ''
+        for key in ['FOREVER_API_URL', 'FOREVER_SESSION']:
+            if not (os.environ.get(key) or re.search(rf'^{key}=\S', local, re.M)):
+                raise SystemExit(f'SMOKE_DATA_SOURCE=api needs {key} (see README: "Mock or API")')
     srv = None
     for _ in range(20):
         if not port_open(): break
@@ -357,10 +418,15 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
-            print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)
-            print('Interactions'); interactions(browser)
-            print('Mobile interactions'); mobile_checks(browser)
+            print(f'Data source: {DATA_SOURCE}')
+            if DATA_SOURCE == 'api':
+                print('Tasks on the API'); tasks_flow(browser)
+            else:
+                print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
+                print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)
+                print('Interactions'); interactions(browser)
+                print('Tasks'); tasks_flow(browser)
+                print('Mobile interactions'); mobile_checks(browser)
             browser.close()
     finally:
         if srv:

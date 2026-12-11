@@ -112,3 +112,70 @@ def may_update_member(role: Role, is_self: bool, fields: Iterable[str]) -> bool:
         else:
             return False
     return True
+
+
+# ── Tasks (#8) ───────────────────────────────────────────────────────────────
+# Which tasks a member sees: SQL over `tasks t`, with $1 the caller's workspace
+# and $2 their member id. A private task is its creator's alone, whatever
+# their role. Past that, partners see every task; coordinators the tasks
+# linked to a function in their scope, plus those they own; helpers only
+# those they own.
+
+
+def task_owned_by(member: str) -> str:
+    """SQL: `member` (a placeholder such as $2) is one of task t's owners."""
+    return f"EXISTS (SELECT 1 FROM task_owners o WHERE o.task_id = t.id AND o.member_id = {member}::text)"
+
+
+# coalesce makes the subquery an array expression, not ANY (subquery).
+_IN_FUNCTION_SCOPE = (
+    "t.function_id = ANY(coalesce((SELECT m.scope_function_ids FROM members m WHERE m.id = $2), '{}'))"
+)
+
+_TASK_SCOPE: dict[Role, str] = {
+    "partner": "true",
+    "coordinator": f"({_IN_FUNCTION_SCOPE} OR {task_owned_by('$2')})",
+    "helper": task_owned_by("$2"),
+}
+
+
+def tasks_visible(role: Role) -> str:
+    return (
+        "t.workspace_id = $1 AND (t.visibility = 'shared' OR t.created_by = $2)"
+        f" AND {_TASK_SCOPE[role]}"
+    )
+
+
+# SQL, true when task $1 breaks the private-task rule: a private task has no
+# owner but its creator. Checked after every write that could break it.
+PRIVATE_TASK_HAS_OTHER_OWNER = (
+    "SELECT EXISTS (SELECT 1 FROM tasks t JOIN task_owners o ON o.task_id = t.id"
+    " WHERE t.id = $1 AND t.visibility = 'private' AND o.member_id <> t.created_by)"
+)
+
+
+def may_change_tasks(role: Role) -> bool:
+    """Create, edit any field, delete, add or remove subtasks: partners, and
+    coordinators (whose writes must leave the task in scope: tasks_visible
+    is checked again after the write). The table can't say this alone, since
+    helpers are `scoped` too but only tick (see below)."""
+    return role in ("partner", "coordinator")
+
+
+# What a helper may change on a task they own, and on its subtasks.
+HELPER_TASK_FIELDS = frozenset({"status"})
+HELPER_SUBTASK_FIELDS = frozenset({"done"})
+
+
+def may_edit_task(role: Role, fields: Iterable[str]) -> bool:
+    """On a task the caller can see: all or nothing, like may_update_member."""
+    return may_change_tasks(role) or set(fields) <= HELPER_TASK_FIELDS
+
+
+def may_edit_subtask(role: Role, fields: Iterable[str]) -> bool:
+    return may_change_tasks(role) or set(fields) <= HELPER_SUBTASK_FIELDS
+
+
+def may_delete_comment(caller_id: str, author_id: str) -> bool:
+    """Only its author, partners included (docs/access.md)."""
+    return caller_id == author_id

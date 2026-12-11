@@ -11,6 +11,8 @@ import type {
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
+import { usesApi } from './data/source';
+import * as tasksApi from './data/tasksApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -69,9 +71,15 @@ export interface State {
   say: (t: string) => void;
   upsert: <K extends ListKey>(k: K, item: ListItem<K>) => void;
   remove: (k: ListKey, id: string) => void;
+  // tasks: local in mock mode; through the API in api mode (data/source.ts)
+  loadTasks: () => Promise<void>;
   toggleTask: (id: string) => void;
   patchTask: (id: string, p: Partial<Task>) => void;
   addTask: (t: Partial<Task> & { title: string }) => void;
+  deleteTask: (id: string) => void;
+  addSubtask: (id: string, title: string) => void;
+  toggleSubtask: (id: string, index: number) => void;
+  addComment: (id: string, text: string) => void;
   saveEvent: (e: CalendarEvent) => void;
   deleteEvent: (id: string) => void;
   patchCategory: (id: string, p: Partial<BudgetCategory>) => void;
@@ -107,7 +115,8 @@ const initial = () => ({
   theme: 'light' as const,
   viewer: 'thomas' as MemberId,
   onboarded: false,
-  tasks: seedTasks,
+  // In api mode, tasks come only from the API (App loads them), never the seed.
+  tasks: usesApi ? [] : seedTasks,
   events: seedEvents,
   categories: budgetCategories,
   columns: budgetColumns,
@@ -138,6 +147,15 @@ const initial = () => ({
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** API task edits waiting to go out, merged per task: typing a title sends one PATCH. */
+const pendingTaskEdits = new Map<string, { fields: Partial<Task>; timer: ReturnType<typeof setTimeout> }>();
+const TASK_EDIT_DELAY = 400;
+/** API calls under way per task. The screen keeps its optimistic copy until the
+ * last one lands, then takes the server's, so no answer undoes a later edit. */
+const tasksInFlight = new Map<string, number>();
+
+const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
 
 /** Persist key and version. Bumped from v1 (previous data shape): old saved state is dropped on load. */
@@ -150,6 +168,26 @@ const safeStorage = createJSONStorage<Partial<State>>(() => ({
   setItem: (k, v) => { try { localStorage.setItem(k, v); } catch { /* quota exceeded: keep working in memory */ } },
   removeItem: k => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 }), { replacer: (_k, v) => (typeof v === 'string' && v.startsWith('blob:') ? undefined : v) });
+
+/** An API call failed: say why, then reload so the screen shows what's saved. */
+function apiFailed(e: unknown) {
+  useStore.getState().say((e as Error).message || 'Something went wrong');
+  void useStore.getState().loadTasks();
+}
+
+/** Send one change to a task. When the last call for it lands and no edit is
+ * waiting, show the server's copy (ids for new subtasks, mentions, times). */
+function sync(id: string, call: Promise<unknown>) {
+  tasksInFlight.set(id, (tasksInFlight.get(id) ?? 0) + 1);
+  call.then(async () => {
+    const left = (tasksInFlight.get(id) ?? 1) - 1;
+    if (left > 0) { tasksInFlight.set(id, left); return; }
+    tasksInFlight.delete(id);
+    if (pendingTaskEdits.has(id)) return;  // its PATCH will sync again
+    const saved = await tasksApi.getTask(id);
+    if (!tasksInFlight.has(id) && !pendingTaskEdits.has(id)) useStore.setState(s => ({ tasks: replaceTask(s.tasks, id, () => saved) }));
+  }).catch(e => { tasksInFlight.delete(id); apiFailed(e); });
+}
 
 export const useStore = create<State>()(
   persist(
@@ -166,11 +204,55 @@ export const useStore = create<State>()(
         return { [k]: list.some(x => x.id === it.id) ? list.map(x => x.id === it.id ? it : x) : [...list, it] } as Partial<State>;
       }),
       remove: (k, id) => set(s => ({ [k]: (s[k] as unknown as { id: string }[]).filter(x => x.id !== id) }) as Partial<State>),
-      toggleTask: id => set(s => ({ tasks: s.tasks.map(t => t.id === id ? { ...t, status: t.status === 'done' ? 'todo' : 'done' } : t) })),
-      patchTask: (id, p) => set(s => ({ tasks: s.tasks.map(t => t.id === id ? { ...t, ...p } : t) })),
-      addTask: t => set(s => ({
-        tasks: [{ id: uid('t'), owners: ['thomas'], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...t }, ...s.tasks],
-      })),
+      loadTasks: async () => {
+        if (!usesApi) return;
+        try { set({ tasks: await tasksApi.loadTasks() }); } catch (e) { get().say(`Couldn't load tasks: ${(e as Error).message}`); }
+      },
+      toggleTask: id => {
+        const t = get().tasks.find(x => x.id === id);
+        if (t) get().patchTask(id, { status: t.status === 'done' ? 'todo' : 'done' });
+      },
+      patchTask: (id, p) => {
+        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, ...p })) }));
+        if (!usesApi) return;
+        const pending = pendingTaskEdits.get(id);
+        if (pending) clearTimeout(pending.timer);
+        const fields = { ...pending?.fields, ...p };
+        const timer = setTimeout(() => { pendingTaskEdits.delete(id); sync(id, tasksApi.updateTask(id, fields)); }, TASK_EDIT_DELAY);
+        pendingTaskEdits.set(id, { fields, timer });
+      },
+      addTask: t => {
+        if (usesApi) {
+          tasksApi.createTask(t).then(saved => set(s => ({ tasks: [saved, ...s.tasks] }))).catch(apiFailed);
+          return;
+        }
+        set(s => ({
+          tasks: [{ id: uid('t'), owners: ['thomas'], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...t }, ...s.tasks],
+        }));
+      },
+      deleteTask: id => {
+        const pending = pendingTaskEdits.get(id);
+        if (pending) { clearTimeout(pending.timer); pendingTaskEdits.delete(id); }
+        set(s => ({ tasks: s.tasks.filter(t => t.id !== id) }));
+        if (usesApi) tasksApi.deleteTask(id).catch(apiFailed);
+      },
+      addSubtask: (id, title) => {
+        // Shown at once; the API gives it an id when the task is next synced.
+        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, subtasks: [...t.subtasks, { title, done: false }] })) }));
+        if (usesApi) sync(id, tasksApi.addSubtask(id, title));
+      },
+      toggleSubtask: (id, index) => {
+        const sub = get().tasks.find(t => t.id === id)?.subtasks[index];
+        if (!sub) return;
+        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, subtasks: t.subtasks.map((x, j) => j === index ? { ...x, done: !x.done } : x) })) }));
+        if (!usesApi) return;
+        if (sub.id) sync(id, tasksApi.setSubtaskDone(id, sub.id, !sub.done));
+        else get().say('Still saving that subtask; try again in a moment');
+      },
+      addComment: (id, text) => {
+        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, comments: [...t.comments, { by: s.viewer, text, ago: 'now' }] })) }));
+        if (usesApi) sync(id, tasksApi.addComment(id, text));
+      },
       saveEvent: e => set(s => ({ events: s.events.some(x => x.id === e.id) ? s.events.map(x => x.id === e.id ? e : x) : [...s.events, e] })),
       deleteEvent: id => set(s => ({ events: s.events.filter(e => e.id !== id) })),
       patchCategory: (id, p) => set(s => mapCat(s, id, c => ({ ...c, ...p }))),
@@ -204,7 +286,8 @@ export const useStore = create<State>()(
       version: 2,
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
-      partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast'].includes(k))) as Partial<State>,
+      // In api mode, tasks live on the server, not in this browser.
+      partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...(usesApi ? ['tasks'] : [])].includes(k))) as Partial<State>,
     },
   ),
 );

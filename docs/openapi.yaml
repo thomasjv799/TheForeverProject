@@ -566,7 +566,8 @@ paths:
           description: |
             Smart list. `today`: due today; `overdue`: past due and not done;
             `mine`: caller is an owner; `partner`: the other partner is an owner;
-            `week`: due in wedding week. Omit for all.
+            `week`: in the `Wedding week` bucket. Omit for all. "Today" is the
+            Asia/Kolkata date. Filters only narrow what the caller may see.
           schema: { type: string, enum: [today, overdue, mine, partner, week] }
         - { name: functionId, in: query, schema: { type: string } }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/TaskStatus' } }
@@ -618,7 +619,11 @@ paths:
       tags: [Tasks]
       operationId: updateTask
       summary: Edit a task, tick it done or reopen it
-      description: A helper may change only `status` on tasks assigned to them.
+      description: |
+        A helper may change only `status` on tasks assigned to them; any other
+        field is 403. A coordinator's edit must leave the task in their scope
+        (403 otherwise). Setting `status` to `done` sets `completedAt`; reopening
+        clears it. A task the caller can't see is 404 on every task route.
       requestBody:
         required: true
         content:
@@ -3095,6 +3100,12 @@ components:
     Bucket:
       type: string
       enum: [6+ months, 3-6 months, 1-3 months, Final month, Wedding week]
+      description: |
+        When a task falls, counted in days from `due` to the wedding date (both
+        as Asia/Kolkata dates): 7 or fewer (or after the wedding) `Wedding week`,
+        8-30 `Final month`, 31-91 `1-3 months`, 92-182 `3-6 months`, more
+        `6+ months`. A task with no `due`, or a workspace with no wedding date,
+        is `6+ months`.
     Task:
       allOf:
         - $ref: '#/components/schemas/TaskInput'
@@ -3112,7 +3123,7 @@ components:
       type: object
       properties:
         title: { type: string }
-        description: { type: string }
+        description: { type: [string, 'null'] }
         owners: { type: array, items: { type: string }, description: 'Member ids.' }
         functionId: { type: [string, 'null'] }
         due: { type: [string, 'null'], format: date }
@@ -3121,8 +3132,13 @@ components:
         bucket:
           allOf: [{ $ref: '#/components/schemas/Bucket' }]
           description: Computed from `due` against the wedding date unless set.
-        module: { type: string, description: 'Planning area the task belongs to, e.g. Vendors, Guests.' }
-        visibility: { $ref: '#/components/schemas/Visibility' }
+        module: { type: [string, 'null'], description: 'Planning area the task belongs to, e.g. Vendors, Guests.' }
+        visibility:
+          allOf: [{ $ref: '#/components/schemas/Visibility' }]
+          description: |
+            `shared` unless set. `private`: only the member who created the task sees it, in any list or
+            filter; everyone else gets 404. Its `owners` may hold no one but its
+            creator (anyone else is 400). Removing a member deletes their private tasks.
     Subtask:
       allOf:
         - $ref: '#/components/schemas/SubtaskInput'

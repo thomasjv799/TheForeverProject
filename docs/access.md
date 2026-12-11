@@ -31,7 +31,7 @@ What each role may see and change, area by area. The server enforces every line 
 | Functions (`functions`) | full | **edit (scoped)**: functions in `scope.functionIds`. Other guest functions: name and date only, to label RSVP columns. Others: none | read the functions linked to their tasks |
 | Run-sheets (`runSheets`) | full | **edit (scoped)**: functions in scope; others none | read items they own |
 | Calendar (`calendar`) | full | functions in scope, and appointments where they are in `who` | their tasks' due dates and functions |
-| Tasks (`tasks`) | full (except other partner's `private` tasks: none) | **edit (scoped)**: tasks linked to functions in scope or owned by them | only tasks they own: read, change `status`, tick subtasks, comment |
+| Tasks (`tasks`) | full (except other partner's `private` tasks: none) | **edit (scoped)**: tasks linked to functions in scope or owned by them; may only create or edit a task so that it stays in scope | only tasks they own: read, change `status`, tick subtasks, comment |
 | Budget sheet: categories, items, payments, columns (`budget`) | full | none (403) | none (403) |
 | Budget contributions (`contributions`) | full | **edit (scoped)**: their side's source only (`bride` → `Bride's family`, `groom` → `Groom's family`) | none |
 | Households, guests, RSVPs (`guests`) | full | **edit (scoped)**: households whose side is in `scope.sides` | none |
@@ -85,5 +85,7 @@ Full rules are in [the partner-status design](superpowers/specs/2026-12-09-partn
 - **Not found beats forbidden for single items.** Asking for a private item you may not see returns 404, so ids don't confirm existence.
 - **Filters can't widen scope.** `GET /guests?side=groom` from a bride's-side coordinator returns an empty list, not the groom's side.
 - **Totals follow scope.** Computed numbers (guest summary, budget totals) are computed over what the caller may see, except check-in's live headcount, which is whole-function by design so the caterer gets one number.
+- **Private tasks are their creator's.** A `private` task is seen only by the member who created it, whatever their role; it can have no other owner (#8).
+- **Comments are their author's.** Anyone who can see a task may comment; only the author may delete a comment, partners included.
 - **Files inherit.** Downloading a file runs the same check as reading its owning item.
 - **AI scope (future).** When the assistant exists it reads Our space only; My space and `private` items are never sent to it.

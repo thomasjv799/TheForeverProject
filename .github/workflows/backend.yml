@@ -1,4 +1,4 @@
-# Backend CI: API tests on every push, Terraform validate and plan for dev and
+# Backend CI: API tests and the generated client's check on every push, Terraform validate and plan for dev and
 # prod, and on main a deploy to dev (migrations, then code), checked by
 # calling /api/v1/health until it reports this commit.
 #
@@ -47,6 +47,21 @@ jobs:
         run: uv run pyright
       - name: Tests
         run: uv run pytest -q
+
+  client:
+    name: API client matches the spec
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shared/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: schema.d.ts is generated from docs/openapi.yaml
+        run: npm run check
 
   terraform:
     name: Terraform (${{ matrix.environment }})

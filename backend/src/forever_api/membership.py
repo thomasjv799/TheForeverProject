@@ -342,8 +342,9 @@ async def remove_member(conn: asyncpg.Connection, workspace_id: str, member_id: 
             member_id,
         )
         await conn.execute("DELETE FROM sessions WHERE user_id = $1", row["user_id"])
-        # myspace imports Caller from here, so import it at call time.
-        from forever_api import myspace
+        # myspace and tasks import Caller from here, so import them at call time.
+        from forever_api import myspace, tasks
 
         await myspace.forget_member(conn, workspace_id, member_id)
+        await tasks.forget_member(conn, workspace_id, member_id)
         await conn.execute("DELETE FROM members WHERE workspace_id = $1 AND id = $2", workspace_id, member_id)

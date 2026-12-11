@@ -15,7 +15,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
-    "paths": { "@mock": ["../../shared/mock/index.ts"], "@mock/*": ["../../shared/mock/*"] }
+    "paths": { "@mock": ["../../shared/mock/index.ts"], "@mock/*": ["../../shared/mock/*"], "@api/*": ["../../shared/api/*"] }
   },
-  "include": ["src", "../../shared/mock", "vite.config.ts"]
+  "include": ["src", "../../shared/mock", "../../shared/api/client.ts", "../../shared/api/schema.d.ts", "vite.config.ts"]
 }

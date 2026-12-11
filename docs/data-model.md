@@ -39,10 +39,10 @@ The calendar view (`GET /calendar`) is computed from functions, calendar events 
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **task** | `id`, `title`, `description`, `function_id`, `due`, `status` (`todo`, `doing`, `done`), `priority`, `bucket_override`, `module`, `visibility` (`shared`, `private`), `created_by`, `completed_at` | → function (optional), → member (`created_by`). Computed: `bucket` from `due` against the wedding date unless overridden. |
+| **task** | `id`, `title`, `description`, `function_id`, `due`, `status` (`todo`, `doing`, `done`), `priority`, `bucket_override`, `module`, `visibility` (`shared`, `private`), `created_by`, `completed_at` | → function (optional; the foreign key arrives with functions in #9). `created_by` is a member id kept as history, with no foreign key, so a shared task keeps it after its creator is removed; their private tasks are deleted with them. Computed: `bucket` from `due` against the wedding date unless overridden. |
 | **task_owner** | `task_id`, `member_id` | Many-to-many task ↔ member. A helper sees a task only through this link. |
 | **subtask** | `id`, `task_id`, `title`, `done`, `position` | → task. |
-| **comment** | `id`, `task_id`, `author_id`, `text`, `mentions[]` | → task, → member. |
+| **comment** | `id`, `task_id`, `author_id`, `text`, `mentions[]` | → task. `author_id` is a member id kept as history, like `task.created_by`. |
 
 ## Budget
 

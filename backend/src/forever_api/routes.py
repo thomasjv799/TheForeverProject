@@ -11,11 +11,11 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
 import asyncpg
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, db, google, membership, myspace, sessions
+from forever_api import access, db, google, membership, myspace, sessions, tasks
 from forever_api.config import Settings
 from forever_api.membership import Caller
 from forever_api.problems import Problem, forbidden, not_found, unauthenticated
@@ -340,3 +340,121 @@ async def get_partner_status(caller: CurrentCaller, conn: Conn):
     if partner_id is None:
         raise Problem(404, "/problems/no-partner", "There's no other partner yet")
     return await myspace.partner_status(conn, caller.workspace_id, partner_id)
+
+
+# ── Tasks (#8) ───────────────────────────────────────────────────────────────
+
+class TaskInput(BaseModel):
+    """docs/openapi.yaml TaskInput. PATCH takes any subset; POST also needs a
+    title."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    owners: list[str] | None = Field(default=None, max_length=50)
+    functionId: str | None = Field(default=None, max_length=100)
+    due: datetime.date | None = None
+    status: tasks.TaskStatus | None = None
+    priority: Literal["high", "medium", "low"] | None = None
+    bucket: tasks.Bucket | None = None
+    module: str | None = Field(default=None, max_length=60)
+    visibility: Literal["shared", "private"] | None = None
+
+    def fields(self) -> dict[str, object]:
+        nullable = {"description", "functionId", "due", "module"}
+        changes = self.model_dump(exclude_unset=True)
+        for field, value in changes.items():
+            if value is None and field not in nullable:
+                raise Problem(400, "/problems/validation", f"{field} can't be null")
+        return changes
+
+
+def _found(item: dict | None) -> dict:
+    """A task, subtask or comment, or 404 if the caller can't reach it."""
+    if item is None:
+        raise not_found()
+    return item
+
+
+@private.get("/tasks")
+async def list_tasks(
+    caller: CurrentCaller, conn: Conn, smart: Annotated[tasks.SmartList | None, Query(alias="list")] = None,
+    functionId: str | None = None, status: tasks.TaskStatus | None = None, ownerId: str | None = None,
+):
+    return await tasks.list_tasks(conn, caller, smart, functionId, status, ownerId)
+
+
+@private.post("/tasks", status_code=201)
+async def create_task(body: TaskInput, caller: CurrentCaller, conn: Conn):
+    _require(access.may_change_tasks(caller.role))
+    fields = body.fields()
+    if "title" not in fields:
+        raise Problem(400, "/problems/validation", "A new task needs a title")
+    return await tasks.create_task(conn, caller, fields)
+
+
+@private.get("/tasks/{taskId}")
+async def get_task(taskId: str, caller: CurrentCaller, conn: Conn):
+    return _found(await tasks.get_task(conn, caller, taskId))
+
+
+@private.patch("/tasks/{taskId}")
+async def update_task(taskId: str, body: TaskInput, caller: CurrentCaller, conn: Conn):
+    return _found(await tasks.update_task(conn, caller, taskId, body.fields()))
+
+
+@private.delete("/tasks/{taskId}", status_code=204)
+async def delete_task(taskId: str, caller: CurrentCaller, conn: Conn):
+    if not await tasks.delete_task(conn, caller, taskId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+class SubtaskInput(BaseModel):
+    """docs/openapi.yaml SubtaskInput. PATCH takes any subset; POST also needs
+    a title."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    done: bool | None = None
+
+    def fields(self) -> dict[str, object]:
+        changes = self.model_dump(exclude_unset=True)
+        if any(value is None for value in changes.values()):
+            raise Problem(400, "/problems/validation", "Subtask fields can't be null")
+        return changes
+
+
+@private.post("/tasks/{taskId}/subtasks", status_code=201)
+async def create_subtask(taskId: str, body: SubtaskInput, caller: CurrentCaller, conn: Conn):
+    fields = body.fields()
+    if "title" not in fields:
+        raise Problem(400, "/problems/validation", "A new subtask needs a title")
+    title, done = str(fields["title"]), bool(fields.get("done", False))
+    return _found(await tasks.add_subtask(conn, caller, taskId, title, done))
+
+
+@private.patch("/tasks/{taskId}/subtasks/{subtaskId}")
+async def update_subtask(taskId: str, subtaskId: str, body: SubtaskInput, caller: CurrentCaller, conn: Conn):
+    return _found(await tasks.update_subtask(conn, caller, taskId, subtaskId, body.fields()))
+
+
+@private.delete("/tasks/{taskId}/subtasks/{subtaskId}", status_code=204)
+async def delete_subtask(taskId: str, subtaskId: str, caller: CurrentCaller, conn: Conn):
+    if not await tasks.delete_subtask(conn, caller, taskId, subtaskId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+class CommentInput(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+
+
+@private.post("/tasks/{taskId}/comments", status_code=201)
+async def create_task_comment(taskId: str, body: CommentInput, caller: CurrentCaller, conn: Conn):
+    return _found(await tasks.add_comment(conn, caller, taskId, body.text))
+
+
+@private.delete("/tasks/{taskId}/comments/{commentId}", status_code=204)
+async def delete_task_comment(taskId: str, commentId: str, caller: CurrentCaller, conn: Conn):
+    if not await tasks.delete_comment(conn, caller, taskId, commentId):
+        raise not_found()
+    return Response(status_code=204)

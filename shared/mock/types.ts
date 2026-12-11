@@ -72,8 +72,9 @@ export interface Task {
   bucket: '6+ months' | '3-6 months' | '1-3 months' | 'Final month' | 'Wedding week';
   module: string;
   description?: string;
-  subtasks: { title: string; done: boolean }[];
-  comments: { by: MemberId; text: string; ago: string }[];
+  /** `id` is set when the task comes from the API, which addresses subtasks and comments by id. */
+  subtasks: { id?: ID; title: string; done: boolean }[];
+  comments: { id?: ID; by: MemberId; text: string; ago: string }[];
   activity: string[];
   visibility: Visibility;
 }

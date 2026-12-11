@@ -8,10 +8,31 @@ Vite + React 18 + TypeScript (strict), react-router-dom, motion, zustand (persis
 npm install
 npm run dev              # http://localhost:5173
 npm run build            # tsc + vite build, zero TS errors
-npm run preview          # http://localhost:4171
-python3 tests/smoke.py   # starts and stops its own preview server; Playwright; screenshots in tests/screenshots/
+npm run preview          # http://127.0.0.1:4171
+python3 tests/smoke.py   # builds, starts and stops its own preview server; Playwright; screenshots in tests/screenshots/
 ```
 Persistence: localStorage key `tfp-variant-a-v2` (version 2; the old v1 key and its state are discarded on load). Photos are downscaled (max 1200px JPEG) and stored as data URLs when small enough; oversize ones stay for the session only. "Reset demo data" in Members & settings clears edits.
+
+## Mock or API
+Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. API mode is switched over module by module; today only **Tasks** reads and writes the API (#8), through the generated client in `shared/api` (`npm install` here runs its `npm ci` too). Everything else stays on mock data.
+
+API mode calls `/api/v1` on this origin, and Vite proxies it (dev and preview) to the API. Sign-in cookies belong to the API's origin, so the proxy signs requests in for you:
+
+1. Sign in to the API in a browser (dev: `https://forever-api-dev.thomasjvarghese49.workers.dev/api/v1/auth/google/start`).
+2. Copy the `forever_session` cookie's value from the browser's dev tools.
+3. Put both in `.env.local` here (git-ignored); neither is `VITE_`-prefixed, so they never reach the browser:
+
+```
+FOREVER_API_URL=https://forever-api-dev.thomasjvarghese49.workers.dev
+FOREVER_SESSION=<the cookie's value>
+```
+
+```
+VITE_DATA_SOURCE=api npm run dev                 # the app on the API
+SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # the Tasks checks against the API
+```
+
+In API mode, members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars still show; tasks aren't saved in localStorage.
 
 ## Routes
 `/onboarding`, `/` (dashboard), `/events`, `/events/:id`, `/events/:id/programme` (print), `/tasks`, `/budget`, `/guests`, `/logistics`, `/checkin`, `/vendors`, `/vendors/:id`, `/documents`, `/inspiration`, `/shopping`, `/journey`, `/honeymoon`, `/decisions`, `/assistant`, `/members`, `/settings`, `/after`.

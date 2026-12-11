@@ -7,8 +7,8 @@ import { iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
 import { useStore, uid } from '../store';
 
 export const fnOf = (id?: string) => functions.find(f => f.id === id);
-export const dueTone = (due: string, done = false) => done ? '' : urgency(due) === 'past' ? 'rose' : urgency(due) === 'now' ? 'rose' : urgency(due) === 'soon' ? 'gold' : '';
-export const dueLabel = (due: string) => { const d = daysUntil(due); return d < 0 ? `${-d}d overdue` : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : fmtShort(due); };
+export const dueTone = (due: string, done = false) => done || !due ? '' : urgency(due) === 'past' ? 'rose' : urgency(due) === 'now' ? 'rose' : urgency(due) === 'soon' ? 'gold' : '';
+export const dueLabel = (due: string) => { if (!due) return 'No date'; const d = daysUntil(due); return d < 0 ? `${-d}d overdue` : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : fmtShort(due); };
 
 export function TaskRow({ t, onOpen, showOwner = true }: { t: Task; onOpen?: (t: Task) => void; showOwner?: boolean }) {
   const toggle = useStore(s => s.toggleTask);
@@ -21,7 +21,7 @@ export function TaskRow({ t, onOpen, showOwner = true }: { t: Task; onOpen?: (t:
         <div className="trunc" style={{ textDecoration: done ? 'line-through' : 'none', color: done ? 'var(--faint)' : 'var(--ink)', fontWeight: 500 }}>{t.title}</div>
         <div className="hstack tiny mute" style={{ gap: 6 }}>
           {f && <span><span className="dotc" style={{ background: f.color, marginRight: 4 }} />{f.name}</span>}
-          <span style={{ color: done ? undefined : urgency(t.due) === 'past' ? 'var(--rose)' : undefined }}>{dueLabel(t.due)}</span>
+          <span style={{ color: done || !t.due ? undefined : urgency(t.due) === 'past' ? 'var(--rose)' : undefined }}>{dueLabel(t.due)}</span>
           {t.comments.length > 0 && <span><MessageSquare size={12} style={{ verticalAlign: -1 }} /> {t.comments.length}</span>}
         </div>
       </div>

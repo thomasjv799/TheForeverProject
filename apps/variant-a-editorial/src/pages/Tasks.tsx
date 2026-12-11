@@ -4,6 +4,8 @@ import { functions, member, members, workspace } from '@mock';
 import type { Task, MemberId } from '@mock';
 import { starterChecklist } from '../data/extra';
 import { useStore } from '../store';
+import { usesApi } from '../data/source';
+import { isApiMember } from '../data/tasksApi';
 import { Page, PageHead, Seg, Chip, Drawer, Avatars, Avatar, CheckBox, Vis, Field, Empty, ScrollHeading } from '../components/ui';
 import { Confirm } from '../components/forms';
 import { Trash2 } from 'lucide-react';
@@ -15,7 +17,7 @@ const cols: { id: Task['status']; label: string }[] = [{ id: 'todo', label: 'To 
 
 function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
   const t = useStore(s => s.tasks.find(x => x.id === id));
-  const { patchTask, toggleTask, say } = useStore();
+  const { patchTask, toggleTask, deleteTask, addSubtask, toggleSubtask, addComment, say } = useStore();
   const [comment, setComment] = useState(''); const [sub, setSub] = useState(''); const [del, setDel] = useState(false);
   if (!t) return <Drawer open={false} onClose={onClose} title="">{null}</Drawer>;
   const f = fnOf(t.functionId);
@@ -26,25 +28,25 @@ function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void })
       <p className="mute">{t.description ?? 'No description yet.'}</p>
       <div className="grid2" style={{ gap: 16 }}>
         <Field label="Status"><select className="select" value={t.status} onChange={e => patchTask(t.id, { status: e.target.value as Task['status'] })}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
-        <Field label="Due"><input type="date" className="input" value={t.due} onChange={e => patchTask(t.id, { due: e.target.value })} /></Field>
+        <Field label="Due"><input type="date" className="input" aria-label="Due date" value={t.due} onChange={e => patchTask(t.id, { due: e.target.value })} /></Field>
       </div>
-      <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Owners</span><div className="hstack">{members.map(m => <Chip key={m.id} on={t.owners.includes(m.id)} onClick={() => patchTask(t.id, { owners: t.owners.includes(m.id) ? t.owners.filter(o => o !== m.id) : [...t.owners, m.id] })}>{m.short}</Chip>)}</div></div>
+      <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Owners</span><div className="hstack">{members.filter(m => !usesApi || isApiMember(m.id)).map(m => <Chip key={m.id} on={t.owners.includes(m.id)} onClick={() => patchTask(t.id, { owners: t.owners.includes(m.id) ? t.owners.filter(o => o !== m.id) : [...t.owners, m.id] })}>{m.short}</Chip>)}</div></div>
       <div>
         <div className="eyebrow">Subtasks · {t.subtasks.filter(s => s.done).length}/{t.subtasks.length}</div>
-        <div className="rows">{t.subtasks.map((s, i) => <div className="row" key={i} style={{ minHeight: 40 }}><CheckBox on={s.done} label={`Subtask ${s.title}`} onChange={() => patchTask(t.id, { subtasks: t.subtasks.map((x, j) => j === i ? { ...x, done: !x.done } : x) })} /><span style={{ textDecoration: s.done ? 'line-through' : 'none' }} className="grow">{s.title}</span></div>)}</div>
-        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (sub.trim()) { patchTask(t.id, { subtasks: [...t.subtasks, { title: sub.trim(), done: false }] }); setSub(''); } }}><input className="input" placeholder="Add a subtask" aria-label="Add a subtask" value={sub} onChange={e => setSub(e.target.value)} /><button className="btn sm" type="submit">Add</button></form>
+        <div className="rows">{t.subtasks.map((s, i) => <div className="row" key={i} style={{ minHeight: 40 }}><CheckBox on={s.done} label={`Subtask ${s.title}`} onChange={() => toggleSubtask(t.id, i)} /><span style={{ textDecoration: s.done ? 'line-through' : 'none' }} className="grow">{s.title}</span></div>)}</div>
+        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (sub.trim()) { addSubtask(t.id, sub.trim()); setSub(''); } }}><input className="input" placeholder="Add a subtask" aria-label="Add a subtask" value={sub} onChange={e => setSub(e.target.value)} /><button className="btn sm" type="submit">Add</button></form>
       </div>
       <div>
         <div className="eyebrow">Comments</div>
         <div className="rows">{t.comments.map((c, i) => <div className="row" key={i} style={{ alignItems: 'flex-start' }}><Avatar id={c.by} size="sm" /><div className="grow"><div className="small"><b>{member(c.by)?.short}</b> <span className="mute">{c.ago}</span></div><div>{c.text.split(/(@\w+)/g).map((p, k) => p.startsWith('@') ? <span key={k} style={{ color: 'var(--rose)', fontWeight: 500 }}>{p}</span> : p)}</div></div></div>)}{t.comments.length === 0 && <div className="small mute" style={{ padding: '10px 0' }}>No comments yet.</div>}</div>
-        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (comment.trim()) { patchTask(t.id, { comments: [...t.comments, { by: 'thomas', text: comment.trim(), ago: 'now' }] }); setComment(''); say('Comment added'); } }}><input className="input" placeholder="Write a comment, @mention Helena" aria-label="Write a comment" value={comment} onChange={e => setComment(e.target.value)} /><button className="btn sm" type="submit">Post</button></form>
+        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (comment.trim()) { addComment(t.id, comment.trim()); setComment(''); say('Comment added'); } }}><input className="input" placeholder="Write a comment, @mention Helena" aria-label="Write a comment" value={comment} onChange={e => setComment(e.target.value)} /><button className="btn sm" type="submit">Post</button></form>
       </div>
       <div>
         <div className="eyebrow">Activity</div>
         <ul className="small mute" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{[...t.activity, 'Task created'].map((a, i) => <li key={i}>{a}</li>)}</ul>
       </div>
       <div className="hstack"><button className="btn" onClick={() => { toggleTask(t.id); }}>{t.status === 'done' ? 'Reopen task' : 'Mark done'}</button><button className="btn danger" onClick={() => setDel(true)}><Trash2 size={15} /> Delete task</button></div>
-      <Confirm open={del} title="Delete this task?" text={t.title} onYes={() => { useStore.getState().remove('tasks', t.id); say('Task deleted'); onClose(); }} onClose={() => setDel(false)} />
+      <Confirm open={del} title="Delete this task?" text={t.title} onYes={() => { deleteTask(t.id); say('Task deleted'); onClose(); }} onClose={() => setDel(false)} />
     </Drawer>
   );
 }

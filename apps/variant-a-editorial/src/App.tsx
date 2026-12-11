@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { useStore } from './store';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import { EventsPage, EventDetail, Programme } from './pages/Events';
@@ -15,6 +17,9 @@ import MembersPage, { Assistant, LifeAfter } from './pages/Members';
 import Onboarding from './pages/Onboarding';
 
 export default function App() {
+  // Mock mode keeps its seeded, saved tasks; api mode fetches them once here.
+  const loadTasks = useStore(s => s.loadTasks);
+  useEffect(() => { void loadTasks(); }, [loadTasks]);
   return (
     <Routes>
       <Route path="/onboarding" element={<Onboarding />} />
