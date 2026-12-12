@@ -274,6 +274,64 @@ def budget_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def guests_flow(browser):
+    """Api mode only. A guest added in the drawer is saved with a household,
+    counted by the server, gets an RSVP and survives a reload; a CSV import is
+    reviewed and saved; everything made is removed."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp = int(time.time())
+    name, home, wedding = f'Smoke Guest {stamp}', f'Smoke Household {stamp}', f'Smoke Wedding {stamp}'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def invited():
+        return api('GET', '/guests/summary').json()['invited']
+    def open_guests():
+        page.goto(BASE + '/guests'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(800)
+    made = {}
+    try:
+        def add():
+            r = api('POST', '/functions', data={'name': wedding, 'date': '2027-01-30', 'guestEvent': True})
+            assert r.status == 201, r.text(); made['fn'] = r.json()['id']
+            made['before'] = invited()
+            open_guests()
+            page.get_by_test_id('add-guest').click()
+            dlg = page.get_by_role('dialog')
+            dlg.get_by_label('Guest name').fill(name)
+            dlg.get_by_label('Household').fill(home)
+            dlg.get_by_label('Headcount').fill('3')
+            dlg.get_by_label(f'RSVP {wedding}').get_by_text('Yes').click()
+            page.get_by_test_id('save-guest').click()
+            expect(page.locator('[data-testid=guest-row]', has_text=name)).to_be_visible()
+            page.wait_for_timeout(800)
+            saved = [g for g in api('GET', '/guests').json() if g['name'] == name]
+            assert saved and saved[0]['household'] == home and saved[0]['headcount'] == 3, saved
+            assert saved[0]['rsvp'] == {made['fn']: 'yes'}, saved[0]['rsvp']
+            assert invited() == made['before'] + 3
+            expect(page.get_by_test_id('guests-invited')).to_have_text(str(made['before'] + 3))
+        check('guests: add in the drawer, saved with its household and counted by the server', add)
+        def survives():
+            open_guests()
+            expect(page.locator('[data-testid=guest-row]', has_text=name)).to_be_visible()
+        check('guests: the guest survives a reload', survives)
+        def import_csv():
+            open_guests()
+            page.get_by_role('button', name='Import CSV').click()
+            csv = f'name,household,side,phone\n{name},{home},bride,\nSmoke Import {stamp},{home},bride,\n'
+            page.get_by_label('CSV file').set_input_files(files=[{'name': 'smoke.csv', 'mimeType': 'text/csv', 'buffer': csv.encode()}])
+            expect(page.get_by_test_id('import-counts')).to_contain_text('1 possible duplicates')
+            page.get_by_label(f'Resolve {name}').select_option('skip')
+            page.get_by_role('button', name='Import 1 guests').click()
+            expect(page.locator('[data-testid=guest-row]', has_text=f'Smoke Import {stamp}')).to_be_visible()
+            assert len([g for g in api('GET', '/guests').json() if g['household'] == home]) == 2
+        check('guests: a CSV import is reviewed and saved', import_csv)
+    finally:
+        for h in api('GET', '/households').json():
+            if h['name'] == home: api('DELETE', f"/households/{h['id']}")
+        if 'fn' in made: api('DELETE', f"/functions/{made['fn']}")
+    assert not errors, errors
+    ctx.close()
+
 def interactions(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
@@ -570,6 +628,7 @@ def main():
                 print('Tasks on the API'); tasks_flow(browser)
                 print('Calendar on the API'); calendar_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
+                print('Guests on the API'); guests_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)

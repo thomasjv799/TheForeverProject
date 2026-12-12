@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Upload, Leaf, Eye, Plus, Trash2, Plane, Train, Bus, Car, BedDouble } from 'lucide-react';
-import { functions, guestSummary, hotels } from '@mock';
+import { guestSummary as mockSummary, hotels } from '@mock';
+import type { WeddingFunction } from '@mock';
 import type { Guest, RSVP } from '@mock';
 import { csvImport } from '../data/extra';
+import * as guestsApi from '../data/guestsApi';
+import { usesApi } from '../data/source';
+import { useFunctions } from '../components/shared';
 import { useStore, uid } from '../store';
 import { Page, PageHead, Chip, Drawer, Modal, Field, Skel, Empty, Seg } from '../components/ui';
 import { Confirm, TagInput, Toggle2 } from '../components/forms';
 import { dayMonth, hotelShort } from '../lib';
 
-export const guestFns = functions.filter(f => f.guestEvent && f.status === 'upcoming');
+/** The guest functions still to come: the RSVP columns. */
+export const useGuestFns = () => { const fns = useFunctions(); return useMemo(() => fns.filter(f => f.guestEvent && f.status === 'upcoming'), [fns]); };
 const shortFn = (id: string, name: string) => id === 'wedding' ? 'Wedding Mass' : name;
 export const Rsvp = ({ v }: { v: RSVP }) => <span className={`rsvp ${v}`}>{v === 'yes' ? 'Yes' : v === 'no' ? 'No' : v === 'maybe' ? 'Maybe' : '…'}</span>;
 const sideLabel = { bride: "Bride's", groom: "Groom's", friends: 'Friends' } as const;
@@ -28,10 +33,10 @@ export const pickupLine = (g: Guest): string | null => {
   const p = g.pickup;
   return `Pickup · ${[p.number || p.mode, dayMonth(p.date), p.time].filter(Boolean).join(' ')}`;
 };
-export const newGuest = (): Guest => ({ id: uid('g'), name: '', household: '', headcount: 1, side: 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', allergies: '', phone: '', rsvp: Object.fromEntries(guestFns.map(f => [f.id, 'pending' as RSVP])), accommodation: { needed: false }, pickup: { needed: false }, notes: '' });
+export const newGuest = (guestFns: WeddingFunction[]): Guest => ({ id: uid('g'), name: '', household: '', headcount: 1, side: 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', allergies: '', phone: '', rsvp: Object.fromEntries(guestFns.map(f => [f.id, 'pending' as RSVP])), accommodation: { needed: false }, pickup: { needed: false }, notes: '' });
 
 function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
-  const guests = useStore(s => s.guests);
+  const guests = useStore(s => s.guests); const guestFns = useGuestFns();
   const p = <K extends keyof Guest>(k: K, v: Guest[K]) => set({ ...g, [k]: v });
   const acc = g.accommodation; const pk = g.pickup;
   const hotel = acc.needed ? hotels.find(h => h.id === acc.hotelId) : undefined;
@@ -92,8 +97,14 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
   );
 }
 
+const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: { bride: 0, groom: 0, friends: 0 }, outOfTown: 0 };
+
 export default function GuestsPage() {
-  const { guests, say, upsert, remove } = useStore();
+  const { guests, say, saveGuest, deleteGuest, tagGuests } = useStore();
+  const guestFns = useGuestFns();
+  const loaded = useStore(s => s.guestSummary);
+  // Api mode shows the server's numbers only: nothing until they arrive.
+  const guestSummary = usesApi ? { ...NO_GUESTS, ...loaded, bySide: { ...NO_GUESTS.bySide, ...loaded?.bySide } } : mockSummary;
   const [loading, setLoading] = useState(!seen);
   useEffect(() => { if (!loading) return; const t = setTimeout(() => { seen = true; setLoading(false); }, 600); return () => clearTimeout(t); }, [loading]);
   const [side, setSide] = useState<'all' | Guest['side']>('all');
@@ -108,8 +119,12 @@ export default function GuestsPage() {
   const rows = useMemo(() => guests.filter(g => (coord ? g.side === 'bride' : side === 'all' || g.side === side) && (rsvp === 'all' || Object.values(g.rsvp).includes(rsvp)) && (!q || (g.name + g.household + g.city + g.relation).toLowerCase().includes(q.toLowerCase()))), [guests, side, rsvp, q, coord]);
   const toggle = (id: string) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
   const open = (g: Guest) => { setDraft(JSON.parse(JSON.stringify(g))); setIsNew(false); };
-  const add = () => { setDraft(newGuest()); setIsNew(true); };
-  const save = () => { if (!draft) return; const g = { ...draft, name: draft.name.trim() || 'New guest', household: draft.household.trim() || draft.name.trim() || 'New' }; upsert('guests', g); say(isNew ? 'Guest added' : 'Guest saved'); setDraft(null); };
+  const add = () => { setDraft(newGuest(guestFns)); setIsNew(true); };
+  const save = () => {
+    if (!draft) return;
+    const g = { ...draft, name: draft.name.trim() || 'New guest', household: draft.household.trim() || draft.name.trim() || 'New' };
+    saveGuest(g, isNew).then(() => { say(isNew ? 'Guest added' : 'Guest saved'); setDraft(null); }, e => say(`Couldn't save: ${(e as Error).message}`));
+  };
   const people = guests.reduce((a, g) => a + g.headcount, 0);
   if (loading) return (
     <Page><div data-testid="guests-skeleton" aria-busy="true"><Skel w={240} h={44} /><div className="stack" style={{ marginTop: 28 }}>{Array.from({ length: 8 }, (_, i) => <Skel key={i} h={48} />)}</div></div></Page>
@@ -130,7 +145,7 @@ export default function GuestsPage() {
       {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</span></div>}
       {!coord && (
         <div className="grid4" style={{ gap: 24 }}>
-          <div className="stat"><b>{guestSummary.invited}</b><span>invited</span></div><div className="stat"><b className="sage">{guestSummary.confirmed}</b><span>confirmed</span></div><div className="stat"><b className="rose">{guestSummary.declined}</b><span>declined</span></div><div className="stat"><b>{guestSummary.pending}</b><span>pending</span></div>
+          <div className="stat"><b data-testid="guests-invited">{guestSummary.invited}</b><span>invited</span></div><div className="stat"><b className="sage">{guestSummary.confirmed}</b><span>confirmed</span></div><div className="stat"><b className="rose">{guestSummary.declined}</b><span>declined</span></div><div className="stat"><b>{guestSummary.pending}</b><span>pending</span></div>
         </div>
       )}
       <div className="hstack">
@@ -142,7 +157,7 @@ export default function GuestsPage() {
       {sel.length > 0 && (
         <div className="banner sage" role="toolbar" aria-label="Bulk actions"><b>{sel.length} selected</b>
           <select className="select" aria-label="Invite to function" defaultValue="" onChange={e => { if (e.target.value) { sel.forEach(id => useStore.getState().setRsvp(id, e.target.value, 'pending')); say(`Invited ${sel.length} to ${e.target.value}`); e.target.value = ''; } }}><option value="">Invite to function…</option>{guestFns.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
-          <button className="btn sm" onClick={() => { useStore.setState(s => ({ guests: s.guests.map(x => sel.includes(x.id) && !x.tags.includes('VIP') ? { ...x, tags: [...x.tags, 'VIP'] } : x) })); say('Tagged VIP'); }}>Tag VIP</button>
+          <button className="btn sm" onClick={() => { tagGuests(sel, 'VIP'); say('Tagged VIP'); }}>Tag VIP</button>
           <button className="btn sm" onClick={() => say('Exported CSV (mock)')}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
         </div>
       )}
@@ -168,18 +183,18 @@ export default function GuestsPage() {
         foot={draft && <>{!isNew && <button type="button" className="btn danger" style={{ marginRight: 'auto' }} onClick={() => setDel(true)}><Trash2 size={15} /> Delete guest</button>}<button type="button" className="btn" onClick={() => setDraft(null)}>Cancel</button><button type="button" className="btn primary" data-testid="save-guest" onClick={save}>{isNew ? 'Add guest' : 'Save changes'}</button></>}>
         {draft && <GuestForm g={draft} set={setDraft} />}
       </Drawer>
-      <Confirm open={del} title={`Delete ${draft?.name || 'this guest'}?`} text="They will be removed from the list, rooms and transport." onYes={() => { if (draft) { remove('guests', draft.id); say('Guest deleted'); setDraft(null); } }} onClose={() => setDel(false)} yes="Delete guest" />
-      <ImportDialog open={imp} onClose={() => setImp(false)} />
+      <Confirm open={del} title={`Delete ${draft?.name || 'this guest'}?`} text="They will be removed from the list, rooms and transport." onYes={() => { if (draft) { deleteGuest(draft.id); say('Guest deleted'); setDraft(null); } }} onClose={() => setDel(false)} yes="Delete guest" />
+      {usesApi ? <ApiImportDialog open={imp} onClose={() => setImp(false)} /> : <ImportDialog open={imp} onClose={() => setImp(false)} />}
     </Page>
   );
 }
 function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { say } = useStore();
+  const { say } = useStore(); const guestFns = useGuestFns();
   const [choice, setChoice] = useState<Record<string, 'merge' | 'both' | 'skip'>>({});
   const dups = csvImport.incoming.filter(r => r.match); const fresh = csvImport.incoming.filter(r => !r.match);
   const commit = () => {
     const add = [...fresh, ...dups.filter(d => choice[d.name] === 'both')];
-    useStore.setState(s => ({ guests: [...s.guests, ...add.map(r => ({ ...newGuest(), id: uid('g'), name: r.name, household: r.name.split(' ').pop() ?? '', side: 'friends' as const, relation: 'Imported', city: r.city, tags: ['Imported'], diet: 'Non-veg' as const, phone: r.phone }))] }));
+    useStore.setState(s => ({ guests: [...s.guests, ...add.map(r => ({ ...newGuest(guestFns), id: uid('g'), name: r.name, household: r.name.split(' ').pop() ?? '', side: 'friends' as const, relation: 'Imported', city: r.city, tags: ['Imported'], diet: 'Non-veg' as const, phone: r.phone }))] }));
     say(`Imported ${add.length} guests`); onClose();
   };
   return (
@@ -191,6 +206,59 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void })
             {r.match ? <><Chip tone="gold">Duplicate</Chip><select className="select" style={{ width: 150 }} aria-label={`Resolve ${r.name}`} value={choice[r.name] ?? 'merge'} onChange={e => setChoice(c => ({ ...c, [r.name]: e.target.value as 'merge' }))}><option value="merge">Merge</option><option value="both">Keep both</option><option value="skip">Skip</option></select></> : <Chip tone={r.phone ? 'sage' : 'rose'}>{r.phone ? 'New' : 'Missing phone'}</Chip>}</div>
         ))}
       </div>
+    </Modal>
+  );
+}
+
+/** Api mode: pick a CSV, review what the server found, save the chosen rows. */
+function ApiImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { say, loadGuests } = useStore();
+  const [job, setJob] = useState<guestsApi.ImportJob | null>(null);
+  const [file, setFile] = useState('');
+  const [choice, setChoice] = useState<Record<number, guestsApi.ImportAction>>({});
+  const [busy, setBusy] = useState(false);
+  const close = () => { if (job) void guestsApi.discardImport(job.id).catch(() => undefined); setJob(null); setChoice({}); onClose(); };
+  const read = async (f: File | undefined) => {
+    if (!f) return;
+    setBusy(true);
+    try { setJob(await guestsApi.startImport(await f.text())); setFile(f.name); setChoice({}); }
+    catch (e) { say(`Couldn't read that file: ${(e as Error).message}`); }
+    finally { setBusy(false); }
+  };
+  const action = (r: guestsApi.ImportJob['rows'][number]): guestsApi.ImportAction => choice[r.row] ?? (r.duplicateOf ? 'merge' : 'create');
+  const commit = async () => {
+    if (!job) return;
+    setBusy(true);
+    try {
+      const done = await guestsApi.commitImport(job.id, job.rows.map(r => ({ row: r.row, action: action(r) })));
+      say(`Imported ${done.created} new, merged ${done.merged}`); setJob(null); setChoice({}); onClose(); void loadGuests();
+    } catch (e) { say(`Couldn't import: ${(e as Error).message}`); }
+    finally { setBusy(false); }
+  };
+  const saving = job ? job.rows.filter(r => action(r) !== 'skip').length : 0;
+  return (
+    <Modal open={open} onClose={close} title="Import guests from CSV" foot={<><button className="btn" onClick={close}>Cancel</button>{job && <button className="btn primary" disabled={busy} onClick={commit}>Import {saving} guests</button>}</>}>
+      {!job ? (
+        <div className="stack">
+          <p className="small mute">The first line names the columns: name (required), household, side, headcount, relation, parish, city, phone, tags (separated by ;), diet, allergies, notes. Nothing is saved until you review it.</p>
+          <input type="file" accept=".csv,text/csv" aria-label="CSV file" disabled={busy} onChange={e => void read(e.target.files?.[0])} />
+        </div>
+      ) : (
+        <>
+          <div className="hstack"><Chip tone="solid">{file}</Chip><span className="small mute" data-testid="import-counts">{job.rows.length} rows · {job.newCount} new · {job.duplicateCount} possible duplicates · {job.missingPhoneCount} missing a phone number</span></div>
+          {(job.errors ?? []).length > 0 && <div className="banner" role="status">{(job.errors ?? []).map(e => <div key={e.row} className="small">Row {e.row}: {e.message}</div>)}</div>}
+          <div className="rows">
+            {job.rows.map(r => (
+              <div key={r.row} className="row" data-testid="import-row"><div className="grow"><b>{r.guest.name}</b><div className="tiny mute">{r.guest.phone || 'No phone'} · {r.guest.city ?? ''} · {r.householdName} · {r.side ? sideLabel[r.side] : ''}</div></div>
+                {r.duplicateOf && <Chip tone="gold">Duplicate</Chip>}
+                <select className="select" style={{ width: 150 }} aria-label={`Resolve ${r.guest.name}`} value={action(r)} onChange={e => setChoice(c => ({ ...c, [r.row]: e.target.value as guestsApi.ImportAction }))}>
+                  {r.duplicateOf && <option value="merge">Merge</option>}<option value="create">{r.duplicateOf ? 'Keep both' : 'Add'}</option><option value="skip">Skip</option>
+                </select>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </Modal>
   );
 }

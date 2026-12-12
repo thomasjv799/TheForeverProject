@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, budget, calendar, db, google, membership, myspace, sessions, tasks
+from forever_api import access, budget, calendar, db, google, guests, membership, myspace, sessions, tasks
 from forever_api.config import Settings
 from forever_api.membership import Caller
 from forever_api.problems import Problem, forbidden, not_found, unauthenticated
@@ -810,3 +810,168 @@ async def delete_contribution(contributionId: str, caller: CurrentCaller, conn: 
     if not await budget.delete_contribution(conn, caller, contributionId):
         raise not_found()
     return Response(status_code=204)
+
+
+# ── Guests and RSVPs (#11) ───────────────────────────────────────────────────
+
+Side = Literal["bride", "groom", "friends"]
+Rsvp = Literal["yes", "no", "maybe", "pending"]
+Diet = Literal["Non-veg", "Veg", "Vegan", "No beef", "No pork"]
+
+
+def _guests_area(caller: Caller) -> None:
+    """Partners and coordinators (scoped by side); helpers get 403."""
+    _require(access.may_read(caller.role, "guests"))
+
+
+class HouseholdInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    side: Side | None = None
+    city: str | None = Field(default=None, max_length=120)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+class GuestInput(BaseModel):
+    """docs/openapi.yaml GuestInput. `rsvp` is the whole invitation: guest
+    functions left out are not invited."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    householdId: str | None = None
+    headcount: int | None = Field(default=None, ge=1, le=50)
+    relation: str | None = Field(default=None, max_length=120)
+    parish: str | None = Field(default=None, max_length=120)
+    city: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=40)
+    tags: list[Annotated[str, Field(min_length=1, max_length=40)]] | None = Field(default=None, max_length=20)
+    diet: Diet | None = None
+    allergies: str | None = Field(default=None, max_length=500)
+    notes: str | None = Field(default=None, max_length=2000)
+    rsvp: dict[str, Rsvp] | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+class RsvpInput(BaseModel):
+    rsvp: Rsvp
+
+
+@private.get("/households")
+async def list_households(caller: CurrentCaller, conn: Conn, side: Side | None = None):
+    _guests_area(caller)
+    return await guests.list_households(conn, caller, side)
+
+
+@private.post("/households", status_code=201)
+async def create_household(body: HouseholdInput, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    fields = body.fields()
+    _require_fields(fields, "name", "side")
+    return await guests.create_household(conn, caller, fields)
+
+
+@private.patch("/households/{householdId}")
+async def update_household(householdId: str, body: HouseholdInput, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    return _found(await guests.update_household(conn, caller, householdId, body.fields()))
+
+
+@private.delete("/households/{householdId}", status_code=204)
+async def delete_household(householdId: str, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    if not await guests.delete_household(conn, caller, householdId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.put("/households/{householdId}/rsvp/{functionId}")
+async def set_household_rsvp(householdId: str, functionId: str, body: RsvpInput, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    return _found(await guests.set_household_rsvp(conn, caller, householdId, functionId, body.rsvp))
+
+
+@private.get("/guests")
+async def list_guests(
+    caller: CurrentCaller, conn: Conn,
+    side: Side | None = None, functionId: str | None = None, rsvp: Rsvp | None = None,
+    tag: str | None = None, q: Annotated[str | None, Query(max_length=120)] = None,
+):
+    _guests_area(caller)
+    return await guests.list_guests(conn, caller, side=side, function_id=functionId, rsvp=rsvp, tag=tag, q=q or None)
+
+
+@private.post("/guests", status_code=201)
+async def create_guest(body: GuestInput, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    fields = body.fields()
+    _require_fields(fields, "name", "householdId")
+    return await guests.create_guest(conn, caller, fields)
+
+
+@private.get("/guests/summary")
+async def guest_summary(caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    return await guests.summary(conn, caller)
+
+
+@private.get("/guests/{guestId}")
+async def get_guest(guestId: str, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    return _found(await guests.get_guest(conn, caller, guestId))
+
+
+@private.patch("/guests/{guestId}")
+async def update_guest(guestId: str, body: GuestInput, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    return _found(await guests.update_guest(conn, caller, guestId, body.fields()))
+
+
+@private.delete("/guests/{guestId}", status_code=204)
+async def delete_guest(guestId: str, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    if not await guests.delete_guest(conn, caller, guestId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.put("/guests/{guestId}/rsvp/{functionId}")
+async def set_guest_rsvp(guestId: str, functionId: str, body: RsvpInput, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    return _found(await guests.set_rsvp(conn, caller, guestId, functionId, body.rsvp))
+
+
+class ImportDecision(BaseModel):
+    row: int
+    action: Literal["create", "merge", "skip"]
+
+
+class ImportCommit(BaseModel):
+    decisions: list[ImportDecision] = Field(max_length=guests.MAX_IMPORT_ROWS)
+
+
+@private.post("/guests/import", status_code=201)
+async def start_guest_import(request: Request, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    return await guests.start_import(conn, caller, await request.body())
+
+
+@private.get("/guests/import/{jobId}")
+async def get_guest_import(jobId: str, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    return _found(await guests.get_import(conn, caller, jobId))
+
+
+@private.delete("/guests/import/{jobId}", status_code=204)
+async def discard_guest_import(jobId: str, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    if not await guests.discard_import(conn, caller, jobId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.post("/guests/import/{jobId}/commit")
+async def commit_guest_import(jobId: str, body: ImportCommit, caller: CurrentCaller, conn: Conn):
+    _guests_area(caller)
+    return _found(await guests.commit_import(conn, caller, jobId, [d.model_dump() for d in body.decisions]))

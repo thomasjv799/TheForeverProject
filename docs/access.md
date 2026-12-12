@@ -28,7 +28,7 @@ What each role may see and change, area by area. The server enforces every line 
 | Members list: name, avatar, role (`members`) | full: invite, change role or scope, remove, revoke invites | read | read |
 | Home | full | filtered: only areas below they may see | filtered: their tasks and the functions they belong to |
 | Activity feed | full | entries about items they may see | entries about their tasks |
-| Functions (`functions`) | full | **edit (scoped)**: functions in `scope.functionIds`; can't create or delete. Others: none (#9; other guest functions' names and dates, to label RSVP columns, arrive with guests in #11) | read the functions linked to their tasks |
+| Functions (`functions`) | full | **edit (scoped)**: functions in `scope.functionIds`; can't create or delete. Other guest functions: listed with name, date, time and their sides' RSVP counts only, to label RSVP columns (#11); no editing, no run-sheet. Other functions: none | read the functions linked to their tasks |
 | Run-sheets (`runSheets`) | full | **edit (scoped)**: functions in scope; others none | read items they own (`ownerMemberId`), and those items' functions |
 | Calendar (`calendar`) | full; only partners add, edit or delete appointments | read: functions in scope, appointments linked to them or where they are in `who`, and the dated tasks they may see | read: their tasks' due dates, those tasks' functions, and appointments where they are in `who` |
 | Tasks (`tasks`) | full (except other partner's `private` tasks: none) | **edit (scoped)**: tasks linked to functions in scope or owned by them; may only create or edit a task so that it stays in scope | only tasks they own: read, change `status`, tick subtasks, comment |

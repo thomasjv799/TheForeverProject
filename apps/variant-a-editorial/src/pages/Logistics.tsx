@@ -5,7 +5,7 @@ import { hotels, transport, fmtShort } from '@mock';
 import type { Guest } from '@mock';
 import { useStore } from '../store';
 import { Page, PageHead, Chip, Seg, ScrollHeading, Empty } from '../components/ui';
-import { guestFns } from './Guests';
+import { useGuestFns } from './Guests';
 
 const ICON = { train: Train, flight: Plane, bus: Bus, car: Car } as const;
 const roomOf = (g: Guest) => (g.accommodation.needed ? g.accommodation : undefined);
@@ -86,15 +86,16 @@ export default function LogisticsPage() {
 }
 
 export function CheckIn() {
-  const guests = useStore(s => s.guests); const arrived = useStore(s => s.arrived);
-  const [q, setQ] = useState(''); const [fid, setFid] = useState('wedding');
+  const guests = useStore(s => s.guests); const arrived = useStore(s => s.arrived); const guestFns = useGuestFns();
+  const [q, setQ] = useState(''); const [picked, setPicked] = useState<string | null>(null);
+  const fid = picked ?? guestFns.find(f => f.id === 'wedding')?.id ?? guestFns[0]?.id ?? '';
   const list = guests.filter(g => g.rsvp[fid] === 'yes' && (!q || (g.name + g.household).toLowerCase().includes(q.toLowerCase())));
   const expected = guests.filter(g => g.rsvp[fid] === 'yes').reduce((a, g) => a + g.headcount, 0);
   const here = guests.filter(g => arrived[g.id] && g.rsvp[fid] === 'yes').reduce((a, g) => a + g.headcount, 0);
   return (
     <Page>
       <PageHead title="Check-in" sub="For the ushers and the volunteers at the desk. Search a name, tap Arrived. The headcount updates live for the caterer."><Link className="btn" to="/logistics">Back to logistics</Link></PageHead>
-      <div className="hstack">{guestFns.map(f => <Chip key={f.id} on={fid === f.id} onClick={() => setFid(f.id)}>{f.id === 'wedding' ? 'Wedding Mass' : f.name}</Chip>)}</div>
+      <div className="hstack">{guestFns.map(f => <Chip key={f.id} on={fid === f.id} onClick={() => setPicked(f.id)}>{f.id === 'wedding' ? 'Wedding Mass' : f.name}</Chip>)}</div>
       <div className="panel" style={{ display: 'flex', gap: 40, alignItems: 'baseline' }} aria-live="polite"><div className="stat"><b data-testid="headcount">{here}</b><span>arrived</span></div><div className="stat"><b>{expected}</b><span>expected (confirmed)</span></div></div>
       <input className="input" style={{ fontSize: 20, padding: '16px 18px', minHeight: 56 }} placeholder="Search a guest name" aria-label="Search guest" value={q} onChange={e => setQ(e.target.value)} />
       <div className="rows">{list.map(g => (

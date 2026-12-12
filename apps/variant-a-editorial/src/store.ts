@@ -17,6 +17,7 @@ import { usesApi } from './data/source';
 import * as tasksApi from './data/tasksApi';
 import * as calendarApi from './data/calendarApi';
 import * as budgetApi from './data/budgetApi';
+import * as guestsApi from './data/guestsApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -108,6 +109,13 @@ export interface State {
   removeColumn: (key: string) => void;
   loadBudget: () => Promise<void>;
   setRsvp: (gid: string, fid: string, v: RSVP) => void;
+  /** In api mode, the server's guest summary (null in mock mode, where the page uses the mock's). */
+  guestSummary: guestsApi.GuestSummary | null;
+  loadGuests: () => Promise<void>;
+  /** Add or save a guest from the drawer. Resolves once it's saved; in api mode, to the server's copy. */
+  saveGuest: (g: Guest, isNew: boolean) => Promise<void>;
+  deleteGuest: (id: string) => void;
+  tagGuests: (ids: string[], tag: string) => void;
   // challenge
   setChallengeMode: (m: ChallengeState['mode']) => void;
   addRule: (label: string, detail: string) => void;
@@ -144,7 +152,8 @@ const initial = () => ({
   contributions: usesApi ? [] : seedContributions,
   budgetTotals: null as budgetApi.Sheet['totals'] | null,
   paidPayments: {} as Record<string, boolean>,
-  guests: seedGuests,
+  guests: usesApi ? [] : seedGuests,
+  guestSummary: null as guestsApi.GuestSummary | null,
   arrived: {} as Record<string, boolean>,
   carAssign: {} as Record<string, { car: string; driver: string }>,
   vendors: seedVendors,
@@ -182,7 +191,7 @@ const tasksInFlight = new Map<string, number>();
 const newSubtaskIds = new Map<string, Promise<string>>();
 
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -219,6 +228,17 @@ function budgetWrite(write: () => Promise<unknown>) {
   budgetApi.enqueue(write)
     .then(idle => { if (idle) void useStore.getState().loadBudget(); })
     .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadBudget(); });
+}
+
+async function refreshSummary() {
+  try { useStore.setState({ guestSummary: await guestsApi.loadSummary() }); } catch { /* the next load will try again */ }
+}
+
+/** A guest write in api mode: refresh the summary after, reload the list if it fails. */
+function guestWrite(write: () => Promise<unknown>) {
+  write()
+    .then(() => refreshSummary())
+    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadGuests(); });
 }
 
 function calendarFailed(e: unknown) {
@@ -404,7 +424,35 @@ export const useStore = create<State>()(
           set({ categories: b.categories, columns: b.columns, contributions: b.contributions, budgetTotals: b.totals });
         } catch (e) { get().say(`Couldn't load the budget: ${(e as Error).message}`); }
       },
-      setRsvp: (gid, fid, v) => set(s => ({ guests: s.guests.map(g => g.id === gid ? { ...g, rsvp: { ...g.rsvp, [fid]: v } } : g) })),
+      setRsvp: (gid, fid, v) => {
+        set(s => ({ guests: s.guests.map(g => g.id === gid ? { ...g, rsvp: { ...g.rsvp, [fid]: v } } : g) }));
+        if (usesApi) guestWrite(() => guestsApi.setRsvp(gid, fid, v));
+      },
+      loadGuests: async () => {
+        if (!usesApi) return;
+        try {
+          const [guests, guestSummary] = await Promise.all([guestsApi.loadGuests(), guestsApi.loadSummary()]);
+          set({ guests, guestSummary });
+        } catch (e) { get().say(`Couldn't load guests: ${(e as Error).message}`); }
+      },
+      saveGuest: async (g, isNew) => {
+        if (!usesApi) { get().upsert('guests', g); return; }
+        const before = isNew ? undefined : get().guests.find(x => x.id === g.id);
+        const guestFunctions = new Set(get().functions.filter(f => f.guestEvent).map(f => f.id));
+        const saved = await guestsApi.saveGuest(g, before, guestFunctions);
+        // Rooms and pickups aren't on the API until #12: keep what the drawer set.
+        get().upsert('guests', { ...saved, accommodation: g.accommodation, pickup: g.pickup });
+        void refreshSummary();
+      },
+      deleteGuest: id => {
+        get().remove('guests', id);
+        if (usesApi) guestWrite(() => guestsApi.deleteGuest(id));
+      },
+      tagGuests: (ids, tag) => {
+        const tagged = get().guests.filter(g => ids.includes(g.id) && !g.tags.includes(tag)).map(g => ({ ...g, tags: [...g.tags, tag] }));
+        tagged.forEach(g => get().upsert('guests', g));
+        if (usesApi) for (const g of tagged) guestWrite(() => guestsApi.setTags(g.id, g.tags));
+      },
       setChallengeMode: m => set(s => ({ chal: { ...s.chal, mode: m } })),
       addRule: (label, detail) => set(s => ({ chal: { ...s.chal, rules: [...s.chal.rules, { id: uid('r'), label, detail, kind: 'check', mandatory: false }] } })),
       patchRule: (id, p) => set(s => ({ chal: { ...s.chal, rules: s.chal.rules.map(r => r.id === id && !r.mandatory ? { ...r, ...p, mandatory: false } : r) } })),

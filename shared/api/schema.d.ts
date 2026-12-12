@@ -245,7 +245,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Wedding functions with readiness and RSVP counts */
+        /**
+         * Wedding functions with readiness and RSVP counts
+         * @description A coordinator also gets every other guest function as a label (for RSVP
+         *     columns): `id`, `name`, `date`, `time`, `guestEvent`, `status` and the
+         *     counts over their sides; everything else is null, empty or 0.
+         */
         get: operations["listFunctions"];
         put?: never;
         /** Add a function (partner) */
@@ -265,7 +270,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** One function */
+        /**
+         * One function
+         * @description A coordinator gets another guest function as the same label `listFunctions` gives.
+         */
         get: operations["getFunction"];
         put?: never;
         post?: never;
@@ -881,7 +889,23 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload a CSV; nothing is saved until the import is committed */
+        /**
+         * Upload a CSV; nothing is saved until the import is committed
+         * @description The first line names the columns, in any order and any case: `name`
+         *     (required), `household`, `side` (bride, groom or friends; default
+         *     friends), `headcount` (default 1), `relation`, `parish`, `city`,
+         *     `phone`, `tags` (separated by `;`), `diet`, `allergies`, `notes`.
+         *     A row repeating an earlier row's guest (same name, same or missing
+         *     phone) goes to `errors`.
+         *     Other columns are ignored. Up to 2,000 rows and 1 MB.
+         *
+         *     A row with a bad value, or a side the caller can't manage, goes to
+         *     `errors` instead of `rows`. A row whose name (ignoring case and extra
+         *     spaces) matches a guest the caller can see, with the same phone digits
+         *     or a phone missing on either side, gets `duplicateOf`. A household is
+         *     matched by name and side when the rows are saved, and made if missing.
+         *     The import is the caller's alone and expires after 24 hours.
+         */
         post: operations["startGuestImport"];
         delete?: never;
         options?: never;
@@ -920,7 +944,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Save the reviewed rows */
+        /**
+         * Save the reviewed rows
+         * @description `create` adds the row as a new guest; `merge` fills the duplicate
+         *     (`duplicateOf`) with the fields the row gives, adding its tags; `skip`,
+         *     or leaving a row out, saves nothing. 403 if a row's side is no longer
+         *     one the caller manages. 400 for a row that isn't in `rows` or a merge
+         *     without a duplicate; 409 if the import was already committed.
+         */
         post: operations["commitGuestImport"];
         delete?: never;
         options?: never;
@@ -1991,9 +2022,9 @@ export interface components {
         };
         WeddingFunction: components["schemas"]["WeddingFunctionInput"] & {
             id: components["schemas"]["Id"];
-            /** @description Headcount invited (guest functions only). */
+            /** @description Heads invited, over the guests the caller may see (guest functions only). */
             readonly invited: number;
-            /** @description Headcount with RSVP yes. */
+            /** @description Heads with RSVP yes, over the guests the caller may see. */
             readonly confirmed: number;
             /** @description Share of this function's tasks done, rounded down, over the tasks the caller may see; 0 when there are none. */
             readonly readiness: number;
@@ -2297,6 +2328,7 @@ export interface components {
             bySide: {
                 [key: string]: number;
             };
+            /** @description Heads of invited guests who need a room. */
             outOfTown: number;
             /** @description Function id → headcounts. */
             byFunction: {
@@ -2314,6 +2346,7 @@ export interface components {
             row: number;
             guest: components["schemas"]["GuestInput"];
             householdName?: string;
+            side?: components["schemas"]["Side"];
             missingPhone?: boolean;
             /** @description Id of an existing guest this row probably duplicates. */
             duplicateOf?: string | null;

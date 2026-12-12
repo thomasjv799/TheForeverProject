@@ -348,6 +348,10 @@ paths:
       tags: [Functions]
       operationId: listFunctions
       summary: Wedding functions with readiness and RSVP counts
+      description: |
+        A coordinator also gets every other guest function as a label (for RSVP
+        columns): `id`, `name`, `date`, `time`, `guestEvent`, `status` and the
+        counts over their sides; everything else is null, empty or 0.
       responses:
         '200':
           description: Functions, by date.
@@ -382,6 +386,7 @@ paths:
       tags: [Functions]
       operationId: getFunction
       summary: One function
+      description: A coordinator gets another guest function as the same label `listFunctions` gives.
       responses:
         '200':
           description: Function.
@@ -1302,6 +1307,21 @@ paths:
       tags: [Guests]
       operationId: startGuestImport
       summary: Upload a CSV; nothing is saved until the import is committed
+      description: |
+        The first line names the columns, in any order and any case: `name`
+        (required), `household`, `side` (bride, groom or friends; default
+        friends), `headcount` (default 1), `relation`, `parish`, `city`,
+        `phone`, `tags` (separated by `;`), `diet`, `allergies`, `notes`.
+        A row repeating an earlier row's guest (same name, same or missing
+        phone) goes to `errors`.
+        Other columns are ignored. Up to 2,000 rows and 1 MB.
+
+        A row with a bad value, or a side the caller can't manage, goes to
+        `errors` instead of `rows`. A row whose name (ignoring case and extra
+        spaces) matches a guest the caller can see, with the same phone digits
+        or a phone missing on either side, gets `duplicateOf`. A household is
+        matched by name and side when the rows are saved, and made if missing.
+        The import is the caller's alone and expires after 24 hours.
       requestBody:
         required: true
         content:
@@ -1344,6 +1364,12 @@ paths:
       tags: [Guests]
       operationId: commitGuestImport
       summary: Save the reviewed rows
+      description: |
+        `create` adds the row as a new guest; `merge` fills the duplicate
+        (`duplicateOf`) with the fields the row gives, adding its tags; `skip`,
+        or leaving a row out, saves nothing. 403 if a row's side is no longer
+        one the caller manages. 400 for a row that isn't in `rows` or a merge
+        without a duplicate; 409 if the import was already committed.
       requestBody:
         required: true
         content:
@@ -3036,8 +3062,8 @@ components:
           required: [id, name, date, guestEvent, invited, confirmed, readiness, status]
           properties:
             id: { $ref: '#/components/schemas/Id' }
-            invited: { type: integer, readOnly: true, description: 'Headcount invited (guest functions only).' }
-            confirmed: { type: integer, readOnly: true, description: 'Headcount with RSVP yes.' }
+            invited: { type: integer, readOnly: true, description: 'Heads invited, over the guests the caller may see (guest functions only).' }
+            confirmed: { type: integer, readOnly: true, description: 'Heads with RSVP yes, over the guests the caller may see.' }
             readiness: { type: integer, minimum: 0, maximum: 100, readOnly: true, description: 'Share of this function''s tasks done, rounded down, over the tasks the caller may see; 0 when there are none.' }
             status: { type: string, enum: [done, upcoming], readOnly: true, description: '`done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before.' }
     WeddingFunctionInput:
@@ -3376,7 +3402,7 @@ components:
         bySide:
           type: object
           additionalProperties: { type: integer }
-        outOfTown: { type: integer }
+        outOfTown: { type: integer, description: 'Heads of invited guests who need a room.' }
         byFunction:
           type: object
           description: Function id → headcounts.
@@ -3396,6 +3422,7 @@ components:
         row: { type: integer, description: '1-based CSV line.' }
         guest: { $ref: '#/components/schemas/GuestInput' }
         householdName: { type: string }
+        side: { $ref: '#/components/schemas/Side' }
         missingPhone: { type: boolean }
         duplicateOf:
           type: [string, 'null']

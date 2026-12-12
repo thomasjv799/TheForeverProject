@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { isFunctionRow } from '../data/calendarApi';
 import { motion, useScroll, useTransform, useReducedMotion } from 'motion/react';
 import { Plus, Flame } from 'lucide-react';
-import { readiness, guestSummary, challenge, upcomingPayments, daysUntil, fmtDate, fmtShort, inr, member, urgency } from '@mock';
+import { readiness, guestSummary as mockSummary, challenge, upcomingPayments, daysUntil, fmtDate, fmtShort, inr, member, urgency } from '@mock';
+import { usesApi } from '../data/source';
 import { useStore } from '../store';
 import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames, useFunctions } from '../components/shared';
@@ -66,6 +67,8 @@ function Hero() {
   );
 }
 
+const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: { bride: 0, groom: 0, friends: 0 }, outOfTown: 0 };
+
 export default function Dashboard() {
   const { events, tasks, categories, chal, activity, paidPayments, guests, functions, workspace } = useStore();
   const set = useStore(s => s.set);
@@ -85,7 +88,10 @@ export default function Dashboard() {
   const todayLog = chal.log.find(d => d.date === workspace.today);
   const doneToday = todayLog ? chal.rules.filter(r => r.kind === 'water' ? todayLog.waterMl >= challenge.waterTargetMl : todayLog.done[r.id]).length : 0;
   const ready = functions.filter(f => f.status === 'upcoming');
-  const guestFns = functions.filter(f => f.guestEvent && f.status === 'upcoming');
+  const guestFns = useFunctions().filter(f => f.guestEvent && f.status === 'upcoming');
+  const loaded = useStore(s => s.guestSummary);
+  // Api mode shows the server's numbers only: nothing until they arrive.
+  const guestSummary = usesApi ? { ...NO_GUESTS, ...loaded, bySide: { ...NO_GUESTS.bySide, ...loaded?.bySide } } : mockSummary;
   const headcount = guests.reduce((a, g) => a + g.headcount, 0);
   const col = (title: string, list: typeof tasks, who: string) => (
     <div>
@@ -155,7 +161,7 @@ export default function Dashboard() {
         <div className="stack divider-v" style={{ padding: '0 32px' }}>
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h3">Guests</h3><Link to="/guests" className="small mute">Open list →</Link></div>
           <div className="stat"><b>{guestSummary.invited}</b><span>invited · {guestSummary.confirmed} confirmed · {guestSummary.pending} pending</span></div>
-          {guestFns.map(f => <div key={f.id} className="hstack small" style={{ flexWrap: 'nowrap' }}><span style={{ width: 130 }} className="trunc">{f.name}</span><div className="grow"><Bar pct={(f.confirmed / f.invited) * 100} tone="sage" /></div><span className="mute num">{f.confirmed}/{f.invited}</span></div>)}
+          {guestFns.map(f => <div key={f.id} className="hstack small" style={{ flexWrap: 'nowrap' }}><span style={{ width: 130 }} className="trunc">{f.name}</span><div className="grow"><Bar pct={f.invited ? (f.confirmed / f.invited) * 100 : 0} tone="sage" /></div><span className="mute num">{f.confirmed}/{f.invited}</span></div>)}
           <div className="tiny mute">{guests.length} households on the list · {headcount} people</div>
         </div>
         <div className="stack divider-v" style={{ paddingLeft: 32 }}>

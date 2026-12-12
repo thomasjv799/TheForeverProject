@@ -202,6 +202,11 @@ def functions_visible(role: Role) -> str:
     return f"f.workspace_id = $1 AND $2::text IS NOT NULL AND {_FUNCTION_SCOPE[role]}"
 
 
+def function_in_scope(role: Role) -> str:
+    """SQL over `functions f`: the caller sees the whole function, not only its label."""
+    return _FUNCTION_SCOPE[role]
+
+
 def may_add_or_delete_functions(role: Role) -> bool:
     """Create or delete a function: partners only."""
     return _CAN[role]["functions"] == "full"
@@ -267,3 +272,48 @@ def contributions_visible(role: Role) -> str:
 def may_change_contributions(role: Role) -> bool:
     """Partners for every source; coordinators for the ones they see."""
     return _CAN[role]["contributions"] in ("full", "scoped")
+
+
+# ── Guests and RSVPs (#11) ───────────────────────────────────────────────────
+# SQL over `households h`, $1 the workspace, $2 the member. A coordinator
+# reaches the households on their scope.sides; helpers none. Guests follow
+# their household; totals are computed over what this rule lets through.
+
+_IN_SIDE_SCOPE = "h.side = ANY(coalesce((SELECT m.scope_sides FROM members m WHERE m.id = $2), '{}'))"
+_HOUSEHOLD_SCOPE: dict[Role, str] = {
+    "partner": "true",
+    "coordinator": _IN_SIDE_SCOPE,
+    "helper": "false",
+}
+
+
+def households_visible(role: Role) -> str:
+    return f"h.workspace_id = $1 AND $2::text IS NOT NULL AND {_HOUSEHOLD_SCOPE[role]}"
+
+
+_SIDES_MANAGED: dict[Role, str] = {
+    "partner": "ARRAY['bride', 'groom', 'friends']",
+    "coordinator": "coalesce((SELECT m.scope_sides FROM members m WHERE m.id = $1), '{}')",
+    "helper": "'{}'::text[]",
+}
+
+
+def sides_managed(role: Role) -> str:
+    """SQL, with $1 the member: the sides whose households the caller may add to."""
+    # `WHERE $1::text IS NOT NULL` types $1 for the rules that don't use it.
+    return f"SELECT {_SIDES_MANAGED[role]} WHERE $1::text IS NOT NULL"
+
+
+def may_change_guests(role: Role) -> bool:
+    """Add, edit and delete households, guests and RSVPs the caller sees:
+    partners, and coordinators (whose writes must stay on their sides:
+    households_visible is checked again after the write)."""
+    return _CAN[role]["guests"] in ("full", "scoped")
+
+
+def functions_labelled(role: Role) -> str:
+    """SQL over `functions f`: the functions a caller may list. Beyond those
+    they see, a coordinator gets the name and date of every other guest
+    function, to label RSVP columns; nothing else of it."""
+    extra = " OR f.guest_event" if role == "coordinator" else ""
+    return f"f.workspace_id = $1 AND $2::text IS NOT NULL AND ({_FUNCTION_SCOPE[role]}{extra})"

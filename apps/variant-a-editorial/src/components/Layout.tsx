@@ -82,7 +82,7 @@ function QuickAdd({ children }: { children?: never }) {
 }
 
 export function QuickModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { addTask, addItem, categories, say } = useStore();
+  const { addTask, addItem, saveGuest, categories, functions, say } = useStore();
   const [kind, setKind] = useState(sessionStorage.getItem('quickKind') ?? 'Task');
   useEffect(() => { const f = () => setKind(sessionStorage.getItem('quickKind') ?? 'Task'); window.addEventListener('quickkind', f); return () => window.removeEventListener('quickkind', f); }, []);
   const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState('2026-12-20');
@@ -91,7 +91,9 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
     else if (kind === 'Expense') {
       if (cat) addItem(cat, { name: title || 'New expense', amount: Number(amount) || 0 });
     } else if (kind === 'Guest') {
-      useStore.setState(s => ({ guests: [...s.guests, { id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: 'Alappuzha', tags: [], diet: 'Non-veg', phone: '', rsvp: { madhuram: 'pending', wedding: 'pending', reception: 'pending' }, accommodation: { needed: false }, pickup: { needed: false } }] }));
+      const rsvp = Object.fromEntries(functions.filter(f => f.guestEvent && f.status === 'upcoming').map(f => [f.id, 'pending' as const]));
+      void saveGuest({ id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp, accommodation: { needed: false }, pickup: { needed: false } }, true)
+        .catch(e => say(`Couldn't add the guest: ${(e as Error).message}`));
     } else if (kind === 'Note') {
       useStore.setState(s => ({ journal: [{ id: uid('j'), owner: 'thomas', date: '2026-12-08', text: title || 'A note' }, ...s.journal] }));
     } else if (kind === 'Memory') {

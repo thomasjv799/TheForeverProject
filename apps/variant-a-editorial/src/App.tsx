@@ -21,8 +21,9 @@ export default function App() {
   const loadTasks = useStore(s => s.loadTasks);
   const loadCalendar = useStore(s => s.loadCalendar);
   const loadBudget = useStore(s => s.loadBudget);
+  const loadGuests = useStore(s => s.loadGuests);
   // Tasks first: it learns the members the calendar's `who` lists name.
-  useEffect(() => { void loadTasks().then(loadCalendar); void loadBudget(); }, [loadTasks, loadCalendar, loadBudget]);
+  useEffect(() => { void loadTasks().then(loadCalendar); void loadBudget(); void loadGuests(); }, [loadTasks, loadCalendar, loadBudget, loadGuests]);
   return (
     <Routes>
       <Route path="/onboarding" element={<Onboarding />} />

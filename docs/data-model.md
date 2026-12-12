@@ -71,7 +71,7 @@ Totals (budget, committed, spent, left, contributed) are computed by the server 
 | **hotel** | `id`, `name`, `total_rooms`, `rooms[]`, `distance` | Has accommodations. Computed `occupied`. |
 | **seating_table** | `id`, `number`, `label`, `capacity` | Has households. Computed `seated`. Seating a household fails if `seated + headcount > capacity`. |
 | **checkin** | `function_id`, `household_id`, `arrived`, `arrived_headcount`, `checked_in_by`, `at` | → function, → household, → member. Live headcount per function is computed from these rows. |
-| **import_job** | `id`, `created_by`, `rows` (parsed JSON), `expires_at`, `committed_at` | → member. Nothing reaches `guest` until commit; expires after 24 hours. Duplicates are found by normalised name + phone within the workspace. |
+| **import_job** | `id`, `workspace_id`, `created_by`, `rows` (parsed JSON), `errors` (JSON), `expires_at`, `committed_at` | → member. Nothing reaches `guest` until commit; expires after 24 hours. Duplicates are found by normalised name + phone within the workspace. |
 
 ## Vendors
 

@@ -13,7 +13,10 @@ import asyncpg
 from forever_api.access import (
     Role,
     events_visible,
+    function_in_scope,
+    functions_labelled,
     functions_visible,
+    households_visible,
     may_change_events,
     may_add_or_delete_functions,
     may_edit_function,
@@ -44,18 +47,42 @@ FUNCTION_FIELDS = {
 
 
 def _function_select(role: Role) -> str:
-    """Functions with readiness counted over the tasks the caller may see."""
+    """Functions with readiness counted over the tasks the caller may see,
+    heads invited and confirmed over the guests they may see, and whether the
+    caller sees the whole function (`in_scope`) or only its label."""
     return f"""
-SELECT f.*, r.done, r.total
+SELECT f.*, r.done, r.total, coalesce(v.invited, 0) AS invited, coalesce(v.confirmed, 0) AS confirmed,
+       ({function_in_scope(role)}) AS in_scope
   FROM functions f
   LEFT JOIN LATERAL (
     SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
       FROM tasks t WHERE t.function_id = f.id AND {tasks_visible(role)}
   ) r ON true
+  LEFT JOIN LATERAL (
+    SELECT sum(g.headcount) AS invited, sum(g.headcount) FILTER (WHERE x.value = 'yes') AS confirmed
+      FROM rsvps x JOIN guests g ON g.id = x.guest_id JOIN households h ON h.id = g.household_id
+     WHERE x.function_id = f.id AND {households_visible(role)}
+  ) v ON true
 """
 
 
+# Of a function the caller only lists (a coordinator's other guest functions),
+# these and nothing more.
+_LABEL_FIELDS = ("id", "name", "date", "time", "guestEvent", "invited", "confirmed", "status")
+
+
+def _blank(value: Any) -> Any:
+    return [] if isinstance(value, list) else 0 if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def _function_json(row: asyncpg.Record) -> dict[str, Any]:
+    full = _full_function_json(row)
+    if row["in_scope"]:
+        return full
+    return {k: v if k in _LABEL_FIELDS else _blank(v) for k, v in full.items()}
+
+
+def _full_function_json(row: asyncpg.Record) -> dict[str, Any]:
     return {
         "id": row["id"],
         "name": row["name"],
@@ -69,8 +96,8 @@ def _function_json(row: asyncpg.Record) -> dict[str, Any]:
         "dressCode": row["dress_code"],
         "swatches": list(row["swatches"]),
         "guestEvent": row["guest_event"],
-        "invited": 0,  # RSVPs arrive with guests (#11)
-        "confirmed": 0,
+        "invited": row["invited"],
+        "confirmed": row["confirmed"],
         "readiness": (100 * row["done"]) // row["total"] if row["total"] else 0,
         "status": "done" if row["date"] < today() else "upcoming",
     }
@@ -85,14 +112,17 @@ async def _visible_function(conn: asyncpg.Connection, caller: Caller, function_i
 
 async def list_functions(conn: asyncpg.Connection, caller: Caller) -> list[dict[str, Any]]:
     rows = await conn.fetch(
-        f"{_function_select(caller.role)} WHERE {functions_visible(caller.role)} ORDER BY f.date, f.time NULLS LAST, f.id",
+        f"{_function_select(caller.role)} WHERE {functions_labelled(caller.role)} ORDER BY f.date, f.time NULLS LAST, f.id",
         caller.workspace_id, caller.member_id,
     )
     return [_function_json(r) for r in rows]
 
 
 async def get_function(conn: asyncpg.Connection, caller: Caller, function_id: str) -> dict[str, Any] | None:
-    row = await _visible_function(conn, caller, function_id)
+    row = await conn.fetchrow(
+        f"{_function_select(caller.role)} WHERE {functions_labelled(caller.role)} AND f.id = $3",
+        caller.workspace_id, caller.member_id, function_id,
+    )
     return _function_json(row) if row is not None else None
 
 
