@@ -21,7 +21,7 @@ from forever_api.access import (
     tasks_visible,
 )
 from forever_api.ids import IST, ist, new_id
-from forever_api.membership import Caller, other_partner
+from forever_api.membership import Caller, other_partner, require_functions
 from forever_api.problems import Problem, forbidden
 
 SmartList = Literal["today", "overdue", "mine", "partner", "week"]
@@ -147,6 +147,7 @@ async def get_task(conn: asyncpg.Connection, caller: Caller, task_id: str) -> di
 async def list_tasks(
     conn: asyncpg.Connection, caller: Caller, smart: SmartList | None = None,
     function_id: str | None = None, status: TaskStatus | None = None, owner_id: str | None = None,
+    due_between: tuple[date, date] | None = None,
 ) -> list[dict[str, Any]]:
     """docs/openapi.yaml listTasks. Every filter narrows what tasks_visible
     allows; none widens it."""
@@ -172,6 +173,8 @@ async def list_tasks(
         where.append(f"t.status = {param(status)}")
     if owner_id is not None:
         where.append(task_owned_by(param(owner_id)))
+    if due_between is not None:
+        where.append(f"t.due BETWEEN {param(due_between[0])} AND {param(due_between[1])}")
     rows = await conn.fetch(
         f"{_SELECT} WHERE {' AND '.join(where)} ORDER BY t.due NULLS LAST, t.id", *args
     )
@@ -194,6 +197,11 @@ async def _set_owners(conn: asyncpg.Connection, caller: Caller, task_id: str, ow
     )
 
 
+async def _check_function(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> None:
+    if fields.get("functionId") is not None:
+        await require_functions(conn, caller.workspace_id, [fields["functionId"]])
+
+
 async def _check_written_task(conn: asyncpg.Connection, caller: Caller, task_id: str) -> None:
     """The task as just written, inside the write's transaction (raising
     rolls it back): it keeps the private-task rule, and the caller still
@@ -214,6 +222,7 @@ async def create_task(conn: asyncpg.Connection, caller: Caller, fields: dict[str
         columns.append("completed_at")
         placeholders.append("now()")
     async with conn.transaction():
+        await _check_function(conn, caller, fields)
         await conn.execute(
             f"INSERT INTO tasks ({', '.join(columns)}) VALUES ({', '.join(placeholders)})", *values
         )
@@ -233,6 +242,7 @@ async def update_task(
     async with conn.transaction():
         if not await _may_touch(conn, caller, task_id, may_edit_task(caller.role, changing)):
             return None
+        await _check_function(conn, caller, fields)
         placeholder = {f: f"${i}" for i, f in enumerate(fields, start=3)}
         sets = [f"{TASK_FIELDS[f]} = {p}" for f, p in placeholder.items()]
         if "status" in fields:

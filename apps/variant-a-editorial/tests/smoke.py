@@ -5,6 +5,7 @@ python3 tests/smoke.py
 SMOKE_DATA_SOURCE=api runs only the modules switched to the API (Tasks), against the API that
 FOREVER_API_URL names, signed in with FOREVER_SESSION (see README: "Mock or API")."""
 import os, re, struct, zlib, subprocess, sys, time, socket, signal
+from datetime import datetime, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -124,6 +125,69 @@ def tasks_flow(browser):
         page.wait_for_timeout(800); page.reload(); settle(page); page.wait_for_timeout(800)
         expect(row()).to_have_count(0)
     check('tasks: delete', delete)
+    assert not errors, errors
+    ctx.close()
+
+def calendar_flow(browser):
+    """Api mode only. A function and run-sheet item made through the API show on
+    the Events page; an appointment is added, survives a reload, and is deleted
+    through the screens; the countdown follows the workspace. Leaves nothing behind."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp = int(time.time())
+    name, appt, on = f'Smoke function {stamp}', f'Smoke appointment {stamp}', '2026-12-20'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    made = {}
+    def seed():
+        r = api('POST', '/functions', data={'name': name, 'date': '2026-12-28', 'time': '10:00', 'venue': 'Smoke Hall'})
+        assert r.status == 201, r.text(); made['fn'] = r.json()['id']
+        r = api('POST', f"/functions/{made['fn']}/run-sheet", data={'time': '10:30', 'segment': 'Smoke segment', 'status': 'confirmed'})
+        assert r.status == 201, r.text()
+    def day_view():
+        page.goto(BASE + '/events'); settle(page); page.wait_for_timeout(800)
+        page.locator(f'[data-date="{on}"]').first.click()
+    def listed():
+        return page.get_by_test_id('day-events').get_by_text(appt)
+    try:
+        check('calendar: seed a function and run-sheet through the API', seed)
+        def functions():
+            page.goto(BASE + '/events'); settle(page)
+            page.locator('[data-date="2026-12-28"]').first.click()
+            expect(page.get_by_test_id('day-events').get_by_text(name)).to_be_visible()  # on the calendar too
+            page.get_by_test_id('timeline').get_by_text(name).click()
+            expect(page.get_by_test_id('runsheet')).to_contain_text('Smoke segment')
+        check('events: the function and its run-sheet come from the API', functions)
+        def countdown():
+            ws = api('GET', '/workspace').json()
+            page.goto(BASE + '/'); settle(page); page.wait_for_timeout(800)
+            cd = page.get_by_test_id('countdown')
+            at = ws.get('weddingDateTime')
+            if not at:
+                expect(cd).to_contain_text('Set the wedding date'); return
+            left = datetime.fromisoformat(at) - datetime.now(timezone.utc)
+            if left.total_seconds() <= 0:
+                expect(cd).to_contain_text('Married'); return
+            shown = int(cd.locator('[data-unit=days]').inner_text())
+            assert abs(shown - left.days) <= 1, (shown, left.days, at)
+        check('dashboard: the countdown follows the workspace', countdown)
+        def appointment():
+            day_view()
+            page.get_by_role('button', name='Add event').first.click()
+            editor = page.get_by_test_id('event-editor')
+            editor.get_by_label('Event title').fill(appt); editor.get_by_label('Event time').fill('16:00')
+            editor.get_by_role('button', name='Save').click()
+            expect(listed()).to_be_visible()
+            page.wait_for_timeout(1000); day_view()
+            expect(listed()).to_be_visible()
+            listed().click()
+            page.get_by_test_id('event-editor').get_by_role('button', name='Delete').click()
+            expect(listed()).to_have_count(0)
+            page.wait_for_timeout(1000); day_view()
+            expect(listed()).to_have_count(0)
+        check('calendar: add, reload, delete an appointment', appointment)
+    finally:
+        if 'fn' in made: api('DELETE', f"/functions/{made['fn']}")
     assert not errors, errors
     ctx.close()
 
@@ -421,6 +485,7 @@ def main():
             print(f'Data source: {DATA_SOURCE}')
             if DATA_SOURCE == 'api':
                 print('Tasks on the API'); tasks_flow(browser)
+                print('Calendar on the API'); calendar_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)

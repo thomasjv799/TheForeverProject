@@ -1,0 +1,368 @@
+"""Wedding functions, their run-sheets, appointments and the calendar (#9).
+
+Every function takes the caller and reaches only what access.py lets them
+see. Something they can't see is None here, and 404 on the wire, before any
+question of whether they may change it.
+"""
+
+from datetime import date, timedelta
+from typing import Any
+
+import asyncpg
+
+from forever_api.access import (
+    Role,
+    events_visible,
+    functions_visible,
+    may_change_events,
+    may_add_or_delete_functions,
+    may_edit_function,
+    may_edit_run_sheets,
+    run_sheet_items_visible,
+    tasks_visible,
+)
+from forever_api.ids import new_id
+from forever_api.membership import Caller, require_functions, require_members
+from forever_api.problems import Problem, forbidden
+from forever_api.tasks import list_tasks, today
+
+async def _insert(conn: asyncpg.Connection, table: str, columns: dict[str, str], row: dict[str, Any], fields: dict[str, Any]) -> asyncpg.Record:
+    """INSERT `row` (column -> value) plus the wire `fields` mapped through `columns`; returns the row."""
+    values = {**row, **{columns[f]: v for f, v in fields.items()}}
+    placeholders = ", ".join(f"${i}" for i in range(1, len(values) + 1))
+    made = await conn.fetchrow(
+        f"INSERT INTO {table} ({', '.join(values)}) VALUES ({placeholders}) RETURNING *", *values.values()
+    )
+    assert made is not None
+    return made
+
+
+async def _update(conn: asyncpg.Connection, table: str, columns: dict[str, str], row_id: str, fields: dict[str, Any]) -> asyncpg.Record:
+    """UPDATE the wire `fields` (mapped through `columns`) on one row; returns it."""
+    sets = [f"{columns[f]} = ${i}" for i, f in enumerate(fields, start=2)]
+    changed = await conn.fetchrow(
+        f"UPDATE {table} SET {', '.join(sets + ['updated_at = now()'])} WHERE id = $1 RETURNING *", row_id, *fields.values()
+    )
+    assert changed is not None
+    return changed
+
+
+# Columns a caller may set, wire name -> column.
+FUNCTION_FIELDS = {
+    "name": "name",
+    "subtitle": "subtitle",
+    "date": "date",
+    "time": "time",
+    "timeNote": "time_note",
+    "venue": "venue",
+    "notes": "notes",
+    "color": "color",
+    "dressCode": "dress_code",
+    "swatches": "swatches",
+    "guestEvent": "guest_event",
+}
+
+
+def _function_select(role: Role) -> str:
+    """Functions with readiness counted over the tasks the caller may see."""
+    return f"""
+SELECT f.*, r.done, r.total
+  FROM functions f
+  LEFT JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+      FROM tasks t WHERE t.function_id = f.id AND {tasks_visible(role)}
+  ) r ON true
+"""
+
+
+def _function_json(row: asyncpg.Record) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "subtitle": row["subtitle"],
+        "date": row["date"].isoformat(),
+        "time": row["time"],
+        "timeNote": row["time_note"],
+        "venue": row["venue"],
+        "notes": row["notes"],
+        "color": row["color"],
+        "dressCode": row["dress_code"],
+        "swatches": list(row["swatches"]),
+        "guestEvent": row["guest_event"],
+        "invited": 0,  # RSVPs arrive with guests (#11)
+        "confirmed": 0,
+        "readiness": (100 * row["done"]) // row["total"] if row["total"] else 0,
+        "status": "done" if row["date"] < today() else "upcoming",
+    }
+
+
+async def _visible_function(conn: asyncpg.Connection, caller: Caller, function_id: str) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        f"{_function_select(caller.role)} WHERE {functions_visible(caller.role)} AND f.id = $3",
+        caller.workspace_id, caller.member_id, function_id,
+    )
+
+
+async def list_functions(conn: asyncpg.Connection, caller: Caller) -> list[dict[str, Any]]:
+    rows = await conn.fetch(
+        f"{_function_select(caller.role)} WHERE {functions_visible(caller.role)} ORDER BY f.date, f.time NULLS LAST, f.id",
+        caller.workspace_id, caller.member_id,
+    )
+    return [_function_json(r) for r in rows]
+
+
+async def get_function(conn: asyncpg.Connection, caller: Caller, function_id: str) -> dict[str, Any] | None:
+    row = await _visible_function(conn, caller, function_id)
+    return _function_json(row) if row is not None else None
+
+
+async def create_function(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> dict[str, Any]:
+    if not may_add_or_delete_functions(caller.role):
+        raise forbidden()
+    row = await _insert(conn, "functions", FUNCTION_FIELDS, {"id": new_id(), "workspace_id": caller.workspace_id}, fields)
+    made = await get_function(conn, caller, row["id"])
+    assert made is not None
+    return made
+
+
+async def update_function(
+    conn: asyncpg.Connection, caller: Caller, function_id: str, fields: dict[str, Any]
+) -> dict[str, Any] | None:
+    """None if the caller can't see the function."""
+    async with conn.transaction():
+        if await _visible_function(conn, caller, function_id) is None:
+            return None
+        if not may_edit_function(caller.role):
+            raise forbidden()
+        if fields:
+            await _update(conn, "functions", FUNCTION_FIELDS, function_id, fields)
+    return await get_function(conn, caller, function_id)
+
+
+async def delete_function(conn: asyncpg.Connection, caller: Caller, function_id: str) -> bool:
+    """Its run-sheet goes with it (cascade); tasks and appointments lose the
+    link (set null); coordinators' scopes drop it."""
+    async with conn.transaction():
+        if await _visible_function(conn, caller, function_id) is None:
+            return False
+        if not may_add_or_delete_functions(caller.role):
+            raise forbidden()
+        for table in ("members", "invites"):
+            await conn.execute(
+                f"UPDATE {table} SET scope_function_ids = array_remove(scope_function_ids, $2)"
+                " WHERE workspace_id = $1 AND $2 = ANY(scope_function_ids)",
+                caller.workspace_id, function_id,
+            )
+        await conn.execute("DELETE FROM functions WHERE id = $1", function_id)
+    return True
+
+
+# ── Run-sheets ───────────────────────────────────────────────────────────────
+
+ITEM_FIELDS = {
+    "time": "time",
+    "segment": "segment",
+    "note": "note",
+    "ownerMemberId": "owner_member_id",
+    "ownerLabel": "owner_label",
+    "status": "status",
+    "position": "position",
+}
+
+_ITEMS = "SELECT i.* FROM run_sheet_items i JOIN functions f ON f.id = i.function_id"
+_ITEM_ORDER = "ORDER BY i.time NULLS LAST, i.position, i.created_at, i.id"
+
+
+def _item_json(row: asyncpg.Record) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "functionId": row["function_id"],
+        "time": row["time"],
+        "segment": row["segment"],
+        "note": row["note"],
+        "ownerMemberId": row["owner_member_id"],
+        "ownerLabel": row["owner_label"],
+        "status": row["status"],
+        "position": row["position"],
+    }
+
+
+async def _require_owner(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> None:
+    if fields.get("ownerMemberId") is not None:
+        await require_members(conn, caller.workspace_id, [fields["ownerMemberId"]], "ownerMemberId")
+
+
+async def list_run_sheet(conn: asyncpg.Connection, caller: Caller, function_id: str) -> list[dict[str, Any]] | None:
+    """None if the caller can't see the function."""
+    if await _visible_function(conn, caller, function_id) is None:
+        return None
+    rows = await conn.fetch(
+        f"{_ITEMS} WHERE {run_sheet_items_visible(caller.role)} AND f.id = $3 {_ITEM_ORDER}",
+        caller.workspace_id, caller.member_id, function_id,
+    )
+    return [_item_json(r) for r in rows]
+
+
+async def add_run_sheet_item(
+    conn: asyncpg.Connection, caller: Caller, function_id: str, fields: dict[str, Any]
+) -> dict[str, Any] | None:
+    async with conn.transaction():
+        if await _visible_function(conn, caller, function_id) is None:
+            return None
+        if not may_edit_run_sheets(caller.role):
+            raise forbidden()
+        await _require_owner(conn, caller, fields)
+        row = await _insert(conn, "run_sheet_items", ITEM_FIELDS, {"id": new_id(), "function_id": function_id}, fields)
+    return _item_json(row)
+
+
+async def _visible_item(conn: asyncpg.Connection, caller: Caller, item_id: str) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        f"{_ITEMS} WHERE {run_sheet_items_visible(caller.role)} AND i.id = $3",
+        caller.workspace_id, caller.member_id, item_id,
+    )
+
+
+async def update_run_sheet_item(
+    conn: asyncpg.Connection, caller: Caller, item_id: str, fields: dict[str, Any]
+) -> dict[str, Any] | None:
+    async with conn.transaction():
+        found = await _visible_item(conn, caller, item_id)
+        if found is None:
+            return None
+        if not may_edit_run_sheets(caller.role):
+            raise forbidden()
+        await _require_owner(conn, caller, fields)
+        if not fields:
+            return _item_json(found)
+        row = await _update(conn, "run_sheet_items", ITEM_FIELDS, item_id, fields)
+    return _item_json(row)
+
+
+async def delete_run_sheet_item(conn: asyncpg.Connection, caller: Caller, item_id: str) -> bool:
+    async with conn.transaction():
+        if await _visible_item(conn, caller, item_id) is None:
+            return False
+        if not may_edit_run_sheets(caller.role):
+            raise forbidden()
+        await conn.execute("DELETE FROM run_sheet_items WHERE id = $1", item_id)
+    return True
+
+
+# ── Appointments ─────────────────────────────────────────────────────────────
+
+EVENT_FIELDS = {
+    "title": "title",
+    "date": "date",
+    "time": "time",
+    "timeNote": "time_note",
+    "place": "place",
+    "who": "who",
+    "functionId": "function_id",
+}
+
+
+def _event_json(row: asyncpg.Record) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "date": row["date"].isoformat(),
+        "time": row["time"],
+        "timeNote": row["time_note"],
+        "place": row["place"],
+        "who": list(row["who"]),
+        "functionId": row["function_id"],
+    }
+
+
+async def _validated_event(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> dict[str, Any]:
+    """The fields with `who` de-duplicated; 400 if its function or members aren't this workspace's."""
+    if fields.get("functionId") is not None:
+        await require_functions(conn, caller.workspace_id, [fields["functionId"]])
+    if "who" in fields:
+        fields = {**fields, "who": list(dict.fromkeys(fields["who"]))}
+        await require_members(conn, caller.workspace_id, fields["who"], "who")
+    return fields
+
+
+async def _visible_event(conn: asyncpg.Connection, caller: Caller, event_id: str) -> asyncpg.Record | None:
+    return await conn.fetchrow(
+        f"SELECT e.* FROM calendar_events e WHERE {events_visible(caller.role)} AND e.id = $3",
+        caller.workspace_id, caller.member_id, event_id,
+    )
+
+
+async def create_event(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> dict[str, Any]:
+    if not may_change_events(caller.role):
+        raise forbidden()
+    fields = await _validated_event(conn, caller, fields)
+    row = await _insert(conn, "calendar_events", EVENT_FIELDS, {"id": new_id(), "workspace_id": caller.workspace_id}, fields)
+    return _event_json(row)
+
+
+async def update_event(
+    conn: asyncpg.Connection, caller: Caller, event_id: str, fields: dict[str, Any]
+) -> dict[str, Any] | None:
+    async with conn.transaction():
+        found = await _visible_event(conn, caller, event_id)
+        if found is None:
+            return None
+        if not may_change_events(caller.role):
+            raise forbidden()
+        if not fields:
+            return _event_json(found)
+        fields = await _validated_event(conn, caller, fields)
+        row = await _update(conn, "calendar_events", EVENT_FIELDS, event_id, fields)
+    return _event_json(row)
+
+
+async def delete_event(conn: asyncpg.Connection, caller: Caller, event_id: str) -> bool:
+    async with conn.transaction():
+        if await _visible_event(conn, caller, event_id) is None:
+            return False
+        if not may_change_events(caller.role):
+            raise forbidden()
+        await conn.execute("DELETE FROM calendar_events WHERE id = $1", event_id)
+    return True
+
+
+# ── The calendar ─────────────────────────────────────────────────────────────
+
+MAX_CALENDAR_DAYS = 366
+
+
+async def get_calendar(conn: asyncpg.Connection, caller: Caller, start: date, end: date) -> list[dict[str, Any]]:
+    """Functions, appointments and dated tasks the caller may see, from
+    `start` to `end` inclusive, by date then time (untimed last)."""
+    if end < start or end - start > timedelta(days=MAX_CALENDAR_DAYS):
+        raise Problem(400, "/problems/validation", f"to must be on or after from, at most {MAX_CALENDAR_DAYS} days later")
+    args = (caller.workspace_id, caller.member_id, start, end)
+    entries: list[dict[str, Any]] = []
+    for f in await conn.fetch(
+        f"SELECT f.* FROM functions f WHERE {functions_visible(caller.role)} AND f.date BETWEEN $3 AND $4", *args
+    ):
+        entries.append({
+            "kind": "function", "id": f["id"], "title": f["name"], "date": f["date"].isoformat(),
+            "time": f["time"], "timeNote": f["time_note"], "place": f["venue"], "who": [], "functionId": f["id"],
+        })
+    for e in await conn.fetch(
+        f"SELECT e.* FROM calendar_events e WHERE {events_visible(caller.role)} AND e.date BETWEEN $3 AND $4", *args
+    ):
+        entries.append({"kind": "event", **_event_json(e)})
+    for t in await list_tasks(conn, caller, due_between=(start, end)):
+        entries.append({
+            "kind": "task", "id": t["id"], "title": t["title"], "date": t["due"], "time": None,
+            "timeNote": None, "place": None, "who": t["owners"], "functionId": t["functionId"],
+        })
+    kinds = {"event": 0, "function": 1, "task": 2}
+    entries.sort(key=lambda x: (x["date"], x["time"] is None, x["time"] or "", kinds[x["kind"]], x["title"], x["id"]))
+    return entries
+
+
+async def forget_member(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> None:
+    """A removed member leaves every appointment's `who`. (Run-sheet owners
+    clear by foreign key.)"""
+    await conn.execute(
+        "UPDATE calendar_events SET who = array_remove(who, $2) WHERE workspace_id = $1 AND $2 = ANY(who)",
+        workspace_id, member_id,
+    )

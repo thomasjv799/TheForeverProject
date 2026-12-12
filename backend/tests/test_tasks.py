@@ -29,9 +29,20 @@ def helena(api, google, thomas):
 
 
 @pytest.fixture
-def amma(api, google, thomas):
+def fn(thomas):
+    """Two functions' ids, by short name."""
+    made = {}
+    for name in ("wedding", "reception"):
+        response = thomas.post("/api/v1/functions", json={"name": name.title(), "date": "2027-01-30"})
+        assert response.status_code == 201, response.text
+        made[name] = response.json()["id"]
+    return made
+
+
+@pytest.fixture
+def amma(api, google, thomas, fn):
     return join(api, google, thomas, "amma@example.com", "Mary Joseph", "coordinator",
-                scope={"sides": ["bride"], "functionIds": ["wedding"]})
+                scope={"sides": ["bride"], "functionIds": [fn["wedding"]]})
 
 
 @pytest.fixture
@@ -56,17 +67,17 @@ def ids(response):
 
 # ── A partner ────────────────────────────────────────────────────────────────
 
-def test_a_partner_creates_reads_lists_edits_and_deletes_a_task(thomas):
+def test_a_partner_creates_reads_lists_edits_and_deletes_a_task(thomas, fn):
     me = member_id(thomas)
     created = add_task(
         thomas, title="Book the parish choir", description="Ask Fr. Jose", owners=[me],
-        functionId="wedding", due="2026-12-10", priority="high", module="Vendors",
+        functionId=fn["wedding"], due="2026-12-10", priority="high", module="Vendors",
     )
 
     assert created["title"] == "Book the parish choir"
     assert created["description"] == "Ask Fr. Jose"
     assert created["owners"] == [me]
-    assert created["functionId"] == "wedding"
+    assert created["functionId"] == fn["wedding"]
     assert created["due"] == "2026-12-10"
     assert created["status"] == "todo"
     assert created["priority"] == "high"
@@ -264,10 +275,10 @@ def test_helpers_change_nothing_else(thomas, jerin):
 
 # ── Coordinators: functions in scope, or owned by them ───────────────────────
 
-def test_coordinators_see_tasks_in_their_functions_or_owned_by_them(thomas, amma):
-    in_scope = add_task(thomas, title="Wedding flowers", functionId="wedding")
-    theirs = add_task(thomas, title="Call the caterer", functionId="reception", owners=[member_id(amma)])
-    neither = add_task(thomas, title="Reception DJ", functionId="reception")
+def test_coordinators_see_tasks_in_their_functions_or_owned_by_them(thomas, amma, fn):
+    in_scope = add_task(thomas, title="Wedding flowers", functionId=fn["wedding"])
+    theirs = add_task(thomas, title="Call the caterer", functionId=fn["reception"], owners=[member_id(amma)])
+    neither = add_task(thomas, title="Reception DJ", functionId=fn["reception"])
     unlinked = add_task(thomas, title="Honeymoon")
 
     assert sorted(ids(amma.get(TASKS))) == sorted([in_scope["id"], theirs["id"]])
@@ -276,8 +287,8 @@ def test_coordinators_see_tasks_in_their_functions_or_owned_by_them(thomas, amma
     assert amma.patch(f"{TASKS}/{neither['id']}", json={"title": "x"}).status_code == 404
 
 
-def test_coordinators_create_and_edit_inside_their_scope(thomas, amma):
-    made = amma.post(TASKS, json={"title": "Bride's side list", "functionId": "wedding"})
+def test_coordinators_create_and_edit_inside_their_scope(thomas, amma, fn):
+    made = amma.post(TASKS, json={"title": "Bride's side list", "functionId": fn["wedding"]})
     assert made.status_code == 201, made.text
     owned = add_task(amma, title="Saree", owners=[member_id(amma)])
     url = f"{TASKS}/{made.json()['id']}"
@@ -287,16 +298,16 @@ def test_coordinators_create_and_edit_inside_their_scope(thomas, amma):
     assert amma.delete(f"{TASKS}/{owned['id']}").status_code == 204
 
 
-def test_coordinators_cannot_put_a_task_outside_their_scope(thomas, amma):
-    assert amma.post(TASKS, json={"title": "Reception DJ", "functionId": "reception"}).status_code == 403
+def test_coordinators_cannot_put_a_task_outside_their_scope(thomas, amma, fn):
+    assert amma.post(TASKS, json={"title": "Reception DJ", "functionId": fn["reception"]}).status_code == 403
     assert amma.post(TASKS, json={"title": "Nothing linked"}).status_code == 403
     assert thomas.get(TASKS).json() == []
 
-    task = add_task(amma, functionId="wedding")
+    task = add_task(amma, functionId=fn["wedding"])
     url = f"{TASKS}/{task['id']}"
-    assert amma.patch(url, json={"functionId": "reception"}).status_code == 403
+    assert amma.patch(url, json={"functionId": fn["reception"]}).status_code == 403
     assert amma.patch(url, json={"functionId": None}).status_code == 403
-    assert amma.get(url).json()["functionId"] == "wedding"
+    assert amma.get(url).json()["functionId"] == fn["wedding"]
 
 
 # ── Private tasks: their creator's alone ─────────────────────────────────────
@@ -334,9 +345,9 @@ def test_making_a_task_shared_shows_it_to_everyone(thomas, helena):
 
 # ── Removing a member ────────────────────────────────────────────────────────
 
-def test_removing_a_member_keeps_their_shared_work_and_drops_their_private_tasks(thomas, amma):
+def test_removing_a_member_keeps_their_shared_work_and_drops_their_private_tasks(thomas, amma, fn):
     them = member_id(amma)
-    created = add_task(amma, title="Bride's side list", functionId="wedding", owners=[them, member_id(thomas)])
+    created = add_task(amma, title="Bride's side list", functionId=fn["wedding"], owners=[them, member_id(thomas)])
     amma.post(f"{TASKS}/{created['id']}/comments", json={"text": "Started"})
     add_task(amma, title="Private", visibility="private", owners=[them])
 
@@ -385,24 +396,24 @@ def test_lists_come_by_due_date_with_undated_last(thomas):
     assert ids(thomas.get(TASKS)) == [sooner["id"], later["id"], undated["id"]]
 
 
-def test_filters_by_function_status_and_owner(thomas, helena):
+def test_filters_by_function_status_and_owner(thomas, helena, fn):
     her = member_id(helena)
-    wedding = add_task(thomas, functionId="wedding", status="doing")
-    reception = add_task(thomas, functionId="reception", owners=[her])
+    wedding = add_task(thomas, functionId=fn["wedding"], status="doing")
+    reception = add_task(thomas, functionId=fn["reception"], owners=[her])
 
-    assert ids(thomas.get(TASKS, params={"functionId": "wedding"})) == [wedding["id"]]
+    assert ids(thomas.get(TASKS, params={"functionId": fn["wedding"]})) == [wedding["id"]]
     assert ids(thomas.get(TASKS, params={"status": "doing"})) == [wedding["id"]]
     assert ids(thomas.get(TASKS, params={"ownerId": her})) == [reception["id"]]
-    assert ids(thomas.get(TASKS, params={"status": "doing", "functionId": "reception"})) == []
+    assert ids(thomas.get(TASKS, params={"status": "doing", "functionId": fn["reception"]})) == []
     assert thomas.get(TASKS, params={"status": "blocked"}).status_code == 400
 
 
-def test_filters_never_widen_what_a_member_sees(thomas, helena, amma, jerin):
+def test_filters_never_widen_what_a_member_sees(thomas, helena, amma, jerin, fn):
     me = member_id(thomas)
     add_task(thomas, title="Secret", visibility="private", owners=[me])
-    dj = add_task(thomas, title="Reception DJ", functionId="reception", owners=[me])
+    dj = add_task(thomas, title="Reception DJ", functionId=fn["reception"], owners=[me])
 
-    for params in [{}, {"list": "partner"}, {"ownerId": me}, {"status": "todo"}, {"functionId": "reception"}]:
+    for params in [{}, {"list": "partner"}, {"ownerId": me}, {"status": "todo"}, {"functionId": fn["reception"]}]:
         assert ids(helena.get(TASKS, params=params)) == [dj["id"]], params
         assert jerin.get(TASKS, params=params).json() == [], params
         assert amma.get(TASKS, params=params).json() == [], params

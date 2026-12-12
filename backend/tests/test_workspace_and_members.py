@@ -147,14 +147,15 @@ def test_member_edits_are_validated(thomas):
 # ── PATCH /members/{memberId}: role and scope ───────────────────────────────
 
 def test_a_partner_changes_a_members_role_and_scope(thomas, amma, jerin):
+    fn = thomas.post("/api/v1/functions", json={"name": "Reception", "date": "2027-01-30"}).json()["id"]
     response = thomas.patch(f"/api/v1/members/{member_id(jerin)}", json={
-        "role": "coordinator", "scope": {"sides": ["groom"], "functionIds": ["fn-1"], "note": "Groom's side"},
+        "role": "coordinator", "scope": {"sides": ["groom"], "functionIds": [fn], "note": "Groom's side"},
     })
 
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["role"] == "coordinator"
-    assert body["scope"] == {"sides": ["groom"], "functionIds": ["fn-1"], "note": "Groom's side"}
+    assert body["scope"] == {"sides": ["groom"], "functionIds": [fn], "note": "Groom's side"}
     assert jerin.get("/api/v1/me").json()["can"]["guests"] == "scoped"
 
     narrowed = thomas.patch(f"/api/v1/members/{member_id(amma)}", json={"scope": {"sides": []}}).json()

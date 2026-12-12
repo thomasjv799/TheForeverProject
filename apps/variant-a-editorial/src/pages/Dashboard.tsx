@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { isFunctionRow } from '../data/calendarApi';
 import { motion, useScroll, useTransform, useReducedMotion } from 'motion/react';
 import { Plus, Flame } from 'lucide-react';
-import { workspace, functions, readiness, guestSummary, challenge, upcomingPayments, daysUntil, fmtDate, fmtShort, inr, member, urgency } from '@mock';
+import { readiness, guestSummary, challenge, upcomingPayments, daysUntil, fmtDate, fmtShort, inr, member, urgency } from '@mock';
 import { useStore } from '../store';
 import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } from '../components/ui';
-import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames } from '../components/shared';
+import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames, useFunctions } from '../components/shared';
 import { nextFunction, eventTone, toneColor, catTotals } from '../lib';
 
-const WEDDING_MS = workspace.weddingDateTime ? Date.parse(workspace.weddingDateTime) : null;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Ticking countdown to the Wedding Mass, using the real clock. After the date: "Married · N days ago". */
 export function Countdown() {
+  const at = useStore(s => s.workspace.weddingDateTime);
+  const WEDDING_MS = at ? Date.parse(at) : null;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   if (WEDDING_MS === null) return <div data-testid="countdown">Set the wedding date to start the countdown</div>;
@@ -47,15 +49,17 @@ function Hero() {
   const scale = useTransform(scrollYProgress, [0, 1], [1, reduce ? 1 : 0.7]);
   const y = useTransform(scrollYProgress, [0, 1], [0, reduce ? 0 : 30]);
   const op = useTransform(scrollYProgress, [0, 0.9], [1, reduce ? 1 : 0.4]);
-  const n = nextFunction();
+  const workspace = useStore(s => s.workspace);
+  const functions = useFunctions();
+  const n = nextFunction(functions);
   return (
     <div ref={ref} className="hero">
-      <div className="eyebrow">Thomas &amp; Helena · {workspace.place}</div>
+      <div className="eyebrow">Thomas &amp; Helena{workspace.place && ` · ${workspace.place}`}</div>
       <motion.div style={{ scale, y, opacity: op }}><Countdown /></motion.div>
-      <div className="mute" style={{ fontSize: 18 }} data-testid="wedding-line">{dateHuman(workspace.weddingDate)} · {workspace.church}, Poonthoppu</div>
+      <div className="mute" style={{ fontSize: 18 }} data-testid="wedding-line">{workspace.weddingDate ? [dateHuman(workspace.weddingDate), workspace.church].filter(Boolean).join(' · ') : 'Wedding date not set'}</div>
       <KasavuRule style={{ width: 'min(360px, 70%)' }} />
       <div className="hstack" style={{ justifyContent: 'center' }}>
-        <Chip tone="gold"><span className="dotc" style={{ background: 'var(--ok)' }} />Next: {n.name} in {daysUntil(n.date)} days · {fmtDate(n.date)}</Chip>
+        {n && <Chip tone="gold"><span className="dotc" style={{ background: 'var(--ok)' }} />Next: {n.name} in {daysUntil(n.date)} days · {fmtDate(n.date)}</Chip>}
         <Link className="btn" to="/events">View all {functions.length} functions</Link>
       </div>
     </div>
@@ -63,8 +67,9 @@ function Hero() {
 }
 
 export default function Dashboard() {
-  const { events, tasks, categories, chal, activity, paidPayments, guests } = useStore();
+  const { events, tasks, categories, chal, activity, paidPayments, guests, functions, workspace } = useStore();
   const set = useStore(s => s.set);
+  const nav = useNavigate();
   const [selected, setSelected] = useState(workspace.today);
   const [editing, setEditing] = useState<string | null>(null);
   const dayEvents = events.filter(e => e.date === selected);
@@ -101,7 +106,7 @@ export default function Dashboard() {
             {editing === 'new' && <EventEditor event={newEvent(selected)} onClose={() => setEditing(null)} />}
             {dayEvents.length === 0 && editing !== 'new' && <div className="mute" style={{ padding: '20px 4px' }}>Nothing planned for this day.</div>}
             {dayEvents.map(e => editing === e.id ? <EventEditor key={e.id} event={e} onClose={() => setEditing(null)} /> : (
-              <button key={e.id} type="button" className="row click" style={{ background: 'none', border: 0, borderBottom: '1px solid var(--line)', textAlign: 'left', width: '100%' }} onClick={() => setEditing(e.id)} data-testid="day-event">
+              <button key={e.id} type="button" className="row click" style={{ background: 'none', border: 0, borderBottom: '1px solid var(--line)', textAlign: 'left', width: '100%' }} onClick={() => isFunctionRow(e) ? nav(`/events/${e.id}`) : setEditing(e.id)} data-testid="day-event">
                 <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: toneColor[eventTone(e)] }} />
                 <div className="grow"><div style={{ fontWeight: 500, fontSize: 17 }}>{e.title}</div><div className="small mute">{[e.time, e.place].filter(Boolean).join(' · ') || 'All day'}</div></div>
                 <span className="small mute">{whoNames(e.who)}</span>

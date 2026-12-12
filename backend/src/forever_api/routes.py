@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, db, google, membership, myspace, sessions, tasks
+from forever_api import access, calendar, db, google, membership, myspace, sessions, tasks
 from forever_api.config import Settings
 from forever_api.membership import Caller
 from forever_api.problems import Problem, forbidden, not_found, unauthenticated
@@ -368,7 +368,7 @@ class TaskInput(BaseModel):
         return changes
 
 
-def _found(item: dict | None) -> dict:
+def _found[T](item: T | None) -> T:
     """A task, subtask or comment, or 404 if the caller can't reach it."""
     if item is None:
         raise not_found()
@@ -458,3 +458,160 @@ async def delete_task_comment(taskId: str, commentId: str, caller: CurrentCaller
     if not await tasks.delete_comment(conn, caller, taskId, commentId):
         raise not_found()
     return Response(status_code=204)
+
+
+
+# ── Functions, run-sheets and the calendar (#9) ──────────────────────────────
+
+TIME = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+COLOR = r"^#[0-9A-Fa-f]{6}$"
+
+
+def _changes(body: BaseModel, nullable: set[str]) -> dict[str, object]:
+    """The fields a request set; null only where the contract allows it."""
+    changes = body.model_dump(exclude_unset=True)
+    for field, value in changes.items():
+        if value is None and field not in nullable:
+            raise Problem(400, "/problems/validation", f"{field} can't be null")
+    return changes
+
+
+def _require_fields(fields: dict[str, object], *names: str) -> None:
+    missing = [n for n in names if n not in fields]
+    if missing:
+        raise Problem(400, "/problems/validation", f"This needs {' and '.join(missing)}")
+
+
+class FunctionInput(BaseModel):
+    """docs/openapi.yaml WeddingFunctionInput. PATCH takes any subset; POST
+    also needs name and date."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    subtitle: str | None = Field(default=None, max_length=200)
+    date: datetime.date | None = None
+    time: str | None = Field(default=None, pattern=TIME)
+    timeNote: str | None = Field(default=None, max_length=200)
+    venue: str | None = Field(default=None, max_length=300)
+    notes: str | None = Field(default=None, max_length=5000)
+    color: str | None = Field(default=None, pattern=COLOR)
+    dressCode: str | None = Field(default=None, max_length=200)
+    swatches: list[Annotated[str, Field(pattern=COLOR)]] | None = Field(default=None, max_length=3)
+    guestEvent: bool | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"subtitle", "time", "timeNote", "venue", "notes", "color", "dressCode"})
+
+
+@private.get("/functions")
+async def list_functions(caller: CurrentCaller, conn: Conn):
+    return await calendar.list_functions(conn, caller)
+
+
+@private.post("/functions", status_code=201)
+async def create_function(body: FunctionInput, caller: CurrentCaller, conn: Conn):
+    fields = body.fields()
+    _require_fields(fields, "name", "date")
+    return await calendar.create_function(conn, caller, fields)
+
+
+@private.get("/functions/{functionId}")
+async def get_function(functionId: str, caller: CurrentCaller, conn: Conn):
+    return _found(await calendar.get_function(conn, caller, functionId))
+
+
+@private.patch("/functions/{functionId}")
+async def update_function(functionId: str, body: FunctionInput, caller: CurrentCaller, conn: Conn):
+    return _found(await calendar.update_function(conn, caller, functionId, body.fields()))
+
+
+@private.delete("/functions/{functionId}", status_code=204)
+async def delete_function(functionId: str, caller: CurrentCaller, conn: Conn):
+    if not await calendar.delete_function(conn, caller, functionId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+
+class RunSheetItemInput(BaseModel):
+    """docs/openapi.yaml RunSheetItemInput. PATCH takes any subset; POST also
+    needs a segment (time may be null, for untimed items)."""
+
+    time: str | None = Field(default=None, pattern=TIME)
+    segment: str | None = Field(default=None, min_length=1, max_length=200)
+    note: str | None = Field(default=None, max_length=2000)
+    ownerMemberId: str | None = Field(default=None, max_length=100)
+    ownerLabel: str | None = Field(default=None, max_length=120)
+    status: Literal["confirmed", "draft", "pending"] | None = None
+    position: int | None = Field(default=None, ge=0)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"time", "note", "ownerMemberId", "ownerLabel"})
+
+
+@private.get("/functions/{functionId}/run-sheet")
+async def list_run_sheet(functionId: str, caller: CurrentCaller, conn: Conn):
+    return _found(await calendar.list_run_sheet(conn, caller, functionId))
+
+
+@private.post("/functions/{functionId}/run-sheet", status_code=201)
+async def create_run_sheet_item(functionId: str, body: RunSheetItemInput, caller: CurrentCaller, conn: Conn):
+    fields = body.fields()
+    _require_fields(fields, "segment")
+    return _found(await calendar.add_run_sheet_item(conn, caller, functionId, fields))
+
+
+@private.patch("/run-sheet-items/{itemId}")
+async def update_run_sheet_item(itemId: str, body: RunSheetItemInput, caller: CurrentCaller, conn: Conn):
+    return _found(await calendar.update_run_sheet_item(conn, caller, itemId, body.fields()))
+
+
+@private.delete("/run-sheet-items/{itemId}", status_code=204)
+async def delete_run_sheet_item(itemId: str, caller: CurrentCaller, conn: Conn):
+    if not await calendar.delete_run_sheet_item(conn, caller, itemId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+
+class EventInput(BaseModel):
+    """docs/openapi.yaml CalendarEventInput. PATCH takes any subset; POST
+    also needs title and date."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    date: datetime.date | None = None
+    time: str | None = Field(default=None, pattern=TIME)
+    timeNote: str | None = Field(default=None, max_length=200)
+    place: str | None = Field(default=None, max_length=300)
+    who: list[str] | None = Field(default=None, max_length=20)
+    functionId: str | None = Field(default=None, max_length=100)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"time", "timeNote", "place", "functionId"})
+
+
+@private.post("/events", status_code=201)
+async def create_event(body: EventInput, caller: CurrentCaller, conn: Conn):
+    fields = body.fields()
+    _require_fields(fields, "title", "date")
+    return await calendar.create_event(conn, caller, fields)
+
+
+@private.patch("/events/{eventId}")
+async def update_event(eventId: str, body: EventInput, caller: CurrentCaller, conn: Conn):
+    return _found(await calendar.update_event(conn, caller, eventId, body.fields()))
+
+
+@private.delete("/events/{eventId}", status_code=204)
+async def delete_event(eventId: str, caller: CurrentCaller, conn: Conn):
+    if not await calendar.delete_event(conn, caller, eventId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.get("/calendar")
+async def get_calendar(
+    caller: CurrentCaller, conn: Conn,
+    start: Annotated[datetime.date, Query(alias="from")],
+    end: Annotated[datetime.date, Query(alias="to")],
+):
+    return await calendar.get_calendar(conn, caller, start, end)

@@ -435,7 +435,7 @@ paths:
     post:
       tags: [Functions]
       operationId: createRunSheetItem
-      summary: Add a timed item (partner; coordinator for functions in scope)
+      summary: Add an item, timed or not (partner; coordinator for functions in scope)
       requestBody:
         required: true
         content:
@@ -443,7 +443,7 @@ paths:
             schema:
               allOf:
                 - $ref: '#/components/schemas/RunSheetItemInput'
-                - required: [time, segment]
+                - required: [segment]
       responses:
         '201':
           description: Created.
@@ -489,6 +489,10 @@ paths:
       tags: [Functions]
       operationId: getCalendar
       summary: Functions, appointments and dated tasks between two dates
+      description: |
+        Inclusive of both dates, at most 366 days apart. Only what the caller
+        may see (docs/access.md, Calendar): tasks come through the same rule as
+        `GET /tasks`, so private tasks never appear for anyone but their creator.
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date } }
         - { name: to, in: query, required: true, schema: { type: string, format: date } }
@@ -2922,7 +2926,7 @@ components:
       description: What a coordinator is responsible for. Ignored for partners; helpers are scoped by task assignment instead.
       properties:
         sides: { type: array, items: { $ref: '#/components/schemas/Side' } }
-        functionIds: { type: array, items: { type: string } }
+        functionIds: { type: array, items: { type: string }, description: 'Functions in this workspace; any other id is 400.' }
         note: { type: string, description: 'Shown in the members list, e.g. "Bride''s side guests and contribution".' }
     Member:
       allOf:
@@ -3029,21 +3033,21 @@ components:
             id: { $ref: '#/components/schemas/Id' }
             invited: { type: integer, readOnly: true, description: 'Headcount invited (guest functions only).' }
             confirmed: { type: integer, readOnly: true, description: 'Headcount with RSVP yes.' }
-            readiness: { type: integer, minimum: 0, maximum: 100, readOnly: true, description: 'Share of this function''s tasks done.' }
-            status: { type: string, enum: [done, upcoming], readOnly: true, description: 'From the date.' }
+            readiness: { type: integer, minimum: 0, maximum: 100, readOnly: true, description: 'Share of this function''s tasks done, rounded down, over the tasks the caller may see; 0 when there are none.' }
+            status: { type: string, enum: [done, upcoming], readOnly: true, description: '`done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before.' }
     WeddingFunctionInput:
       type: object
       properties:
         name: { type: string }
-        subtitle: { type: string }
+        subtitle: { type: [string, 'null'] }
         date: { type: string, format: date }
         time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
-        timeNote: { type: string, description: 'When there is no clock time, e.g. "Sunday Mass".' }
-        venue: { type: string }
-        notes: { type: string }
-        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
-        dressCode: { type: string }
-        swatches: { type: array, items: { type: string }, maxItems: 3 }
+        timeNote: { type: [string, 'null'], description: 'When there is no clock time, e.g. "Sunday Mass".' }
+        venue: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+        color: { type: [string, 'null'], pattern: '^#[0-9A-Fa-f]{6}$' }
+        dressCode: { type: [string, 'null'] }
+        swatches: { type: array, items: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }, maxItems: 3 }
         guestEvent: { type: boolean, description: 'Guests are invited and RSVP.' }
     RunSheetItem:
       allOf:
@@ -3058,7 +3062,7 @@ components:
       properties:
         time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
         segment: { type: string }
-        note: { type: string }
+        note: { type: [string, 'null'] }
         ownerMemberId: { type: [string, 'null'], description: 'Set when a member owns it.' }
         ownerLabel: { type: [string, 'null'], description: 'Free-text owner when not a member, e.g. "Grace Caterers".' }
         status: { type: string, enum: [confirmed, draft, pending] }
@@ -3076,10 +3080,10 @@ components:
         title: { type: string }
         date: { type: string, format: date }
         time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
-        timeNote: { type: string }
-        place: { type: string }
-        who: { type: array, items: { type: string }, description: 'Member ids.' }
-        functionId: { type: [string, 'null'] }
+        timeNote: { type: [string, 'null'] }
+        place: { type: [string, 'null'] }
+        who: { type: array, items: { type: string }, description: 'Member ids in this workspace; any other id is 400.' }
+        functionId: { type: [string, 'null'], description: 'A function in this workspace (400 otherwise). Deleting the function clears it.' }
     CalendarEntry:
       type: object
       description: One row in the calendar, from a function, an appointment or a dated task.
@@ -3090,8 +3094,8 @@ components:
         title: { type: string }
         date: { type: string, format: date }
         time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
-        timeNote: { type: string }
-        place: { type: string }
+        timeNote: { type: [string, 'null'] }
+        place: { type: [string, 'null'] }
         who: { type: array, items: { type: string } }
         functionId: { type: [string, 'null'] }
 
@@ -3125,7 +3129,7 @@ components:
         title: { type: string }
         description: { type: [string, 'null'] }
         owners: { type: array, items: { type: string }, description: 'Member ids.' }
-        functionId: { type: [string, 'null'] }
+        functionId: { type: [string, 'null'], description: 'A function in this workspace (400 otherwise). Deleting the function clears it.' }
         due: { type: [string, 'null'], format: date }
         status: { $ref: '#/components/schemas/TaskStatus' }
         priority: { type: string, enum: [high, medium, low] }

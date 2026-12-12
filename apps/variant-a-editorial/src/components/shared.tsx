@@ -1,19 +1,25 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Trash2, MessageSquare } from 'lucide-react';
-import { functions, member, members, urgency, daysUntil, fmtShort, workspace } from '@mock';
+import { member, members, urgency, daysUntil, fmtShort, workspace } from '@mock';
 import type { CalendarEvent, Task, MemberId } from '@mock';
 import { Avatars, Chip, CheckBox, Field } from './ui';
 import { iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
 import { useStore, uid } from '../store';
+import { usesApi } from '../data/source';
+import { isApiMember } from '../data/apiBase';
 
-export const fnOf = (id?: string) => functions.find(f => f.id === id);
+/** Members the screens may offer as owners or attendees: in api mode, only those on the API. */
+export const offerable = <T extends { id: string }>(list: T[]) => list.filter(m => !usesApi || isApiMember(m.id));
+
+/** The wedding functions, from the store. */
+export const useFunctions = () => useStore(s => s.functions);
 export const dueTone = (due: string, done = false) => done || !due ? '' : urgency(due) === 'past' ? 'rose' : urgency(due) === 'now' ? 'rose' : urgency(due) === 'soon' ? 'gold' : '';
 export const dueLabel = (due: string) => { if (!due) return 'No date'; const d = daysUntil(due); return d < 0 ? `${-d}d overdue` : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : fmtShort(due); };
 
 export function TaskRow({ t, onOpen, showOwner = true }: { t: Task; onOpen?: (t: Task) => void; showOwner?: boolean }) {
   const toggle = useStore(s => s.toggleTask);
   const done = t.status === 'done';
-  const f = fnOf(t.functionId);
+  const f = useFunctions().find(x => x.id === t.functionId);
   return (
     <div className={`row ${onOpen ? 'click' : ''}`} onClick={() => onOpen?.(t)} data-testid="task-row">
       <CheckBox on={done} onChange={() => toggle(t.id)} label={`Mark ${t.title} done`} />
@@ -82,7 +88,7 @@ export function EventEditor({ event, onClose }: { event: CalendarEvent; onClose:
         <Field label="Time"><input className="input" aria-label="Event time" placeholder="e.g. 4:00 PM" value={e.time ?? ''} onChange={x => setE({ ...e, time: x.target.value })} /></Field>
       </div>
       <Field label="Place"><input className="input" aria-label="Event place" value={e.place ?? ''} onChange={x => setE({ ...e, place: x.target.value })} /></Field>
-      <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Who</span><div className="hstack">{members.map(m => <Chip key={m.id} on={e.who.includes(m.id)} onClick={() => toggleWho(m.id)}>{m.short}</Chip>)}</div></div>
+      <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Who</span><div className="hstack">{offerable(members).map(m => <Chip key={m.id} on={e.who.includes(m.id)} onClick={() => toggleWho(m.id)}>{m.short}</Chip>)}</div></div>
       <div className="hstack">
         <button type="submit" className="btn primary sm">Save</button>
         <button type="button" className="btn sm" onClick={onClose}>Cancel</button>

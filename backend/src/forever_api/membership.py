@@ -196,6 +196,24 @@ def _invite_json(row: asyncpg.Record) -> dict[str, Any]:
     }
 
 
+async def require_functions(conn: asyncpg.Connection, workspace_id: str, function_ids: list[str]) -> None:
+    """400 unless every id names a function in this workspace."""
+    wanted = set(function_ids)
+    if wanted and await conn.fetchval(
+        "SELECT count(*) FROM functions WHERE workspace_id = $1 AND id = ANY($2::text[])", workspace_id, list(wanted)
+    ) != len(wanted):
+        raise Problem(400, "/problems/validation", "Every function id must name a function in this workspace")
+
+
+async def require_members(conn: asyncpg.Connection, workspace_id: str, member_ids: list[str], field: str) -> None:
+    """400 unless every id names a member of this workspace."""
+    wanted = set(member_ids)
+    if wanted and await conn.fetchval(
+        "SELECT count(*) FROM members WHERE workspace_id = $1 AND id = ANY($2::text[])", workspace_id, list(wanted)
+    ) != len(wanted):
+        raise Problem(400, "/problems/validation", f"Everyone in {field} must be a member of this workspace")
+
+
 async def pending_invites(conn: asyncpg.Connection, workspace_id: str) -> list[dict[str, Any]]:
     rows = await conn.fetch(
         f"SELECT * FROM invites WHERE workspace_id = $1 AND {_PENDING} ORDER BY created_at, id", workspace_id
@@ -211,6 +229,7 @@ async def create_invite(
     email = email.strip().lower()
     if role == "partner":
         sides, function_ids, note = [], [], None
+    await require_functions(conn, by.workspace_id, function_ids)
     try:
         async with conn.transaction():
             await _lock_workspace(conn, by.workspace_id)
@@ -310,6 +329,7 @@ async def update_member(
             columns |= {"scope_sides": [], "scope_function_ids": [], "scope_note": None}
         elif "scope" in changes:
             scope = changes["scope"]
+            await require_functions(conn, workspace_id, scope.get("functionIds", []))
             columns |= {
                 "scope_sides": scope.get("sides", []),
                 "scope_function_ids": scope.get("functionIds", []),
@@ -342,9 +362,10 @@ async def remove_member(conn: asyncpg.Connection, workspace_id: str, member_id: 
             member_id,
         )
         await conn.execute("DELETE FROM sessions WHERE user_id = $1", row["user_id"])
-        # myspace and tasks import Caller from here, so import them at call time.
-        from forever_api import myspace, tasks
+        # These modules import Caller from here, so import them at call time.
+        from forever_api import calendar, myspace, tasks
 
         await myspace.forget_member(conn, workspace_id, member_id)
         await tasks.forget_member(conn, workspace_id, member_id)
+        await calendar.forget_member(conn, workspace_id, member_id)
         await conn.execute("DELETE FROM members WHERE workspace_id = $1 AND id = $2", workspace_id, member_id)

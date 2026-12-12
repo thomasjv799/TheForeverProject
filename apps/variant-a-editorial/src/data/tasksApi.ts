@@ -1,37 +1,17 @@
 /**
  * Tasks through the API (#8). The screens keep the mock `Task` shape, so this
  * module adapts both ways:
- * - member ids: the API's ids become the mock's member slugs where a member's
- *   short name matches one (Thomas, Helena, Amma, Jerin); others keep their id;
+ * - member ids: as in apiBase;
  * - comments: `at` becomes the `ago` the screens show;
  * - dates: a task with no due date has `due: ''`.
  */
-import { createApi, must, type Schemas } from '@api/client';
-import { members as mockMembers } from '@mock';
-import type { MemberId, Task } from '@mock';
+import { must, type Schemas } from '@api/client';
+import type { Task } from '@mock';
+import { api, loadMembers, memberId, slug } from './apiBase';
+
 
 type ApiTask = Schemas['Task'];
-type ApiMember = Schemas['Member'];
 export type TaskFields = Schemas['TaskInput'];
-
-const api = createApi('/api/v1');
-
-/** API member id <-> what the screens call that member. */
-let toSlug = new Map<string, MemberId>();
-let toId = new Map<string, string>();
-
-function learnMembers(list: ApiMember[]) {
-  toSlug = new Map(); toId = new Map();
-  for (const m of list) {
-    const slug = mockMembers.find(x => x.short.toLowerCase() === (m.short ?? m.name?.split(' ')[0] ?? '').toLowerCase())?.id;
-    const shown = (slug ?? m.id) as MemberId;
-    toSlug.set(m.id, shown); toId.set(shown, m.id);
-  }
-}
-const slug = (id: string) => toSlug.get(id) ?? (id as MemberId);
-/** Whether a member the screens show (by slug) is a member on the API. */
-export const isApiMember = (shown: string) => toId.has(shown);
-const memberId = (shown: string) => toId.get(shown) ?? shown;
 
 export function ago(at: string, now = Date.now()): string {
   const mins = Math.max(0, Math.round((now - Date.parse(at)) / 60000));
@@ -77,7 +57,7 @@ export function toApi(p: Partial<Task>): TaskFields {
 }
 
 export async function loadTasks(): Promise<Task[]> {
-  learnMembers(await must(api.GET('/members')));
+  await loadMembers();
   return (await must(api.GET('/tasks'))).map(fromApi);
 }
 

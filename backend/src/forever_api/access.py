@@ -128,13 +128,14 @@ def task_owned_by(member: str) -> str:
 
 
 # coalesce makes the subquery an array expression, not ANY (subquery).
-_IN_FUNCTION_SCOPE = (
-    "t.function_id = ANY(coalesce((SELECT m.scope_function_ids FROM members m WHERE m.id = $2), '{}'))"
-)
+def in_function_scope(column: str) -> str:
+    """SQL: `column` names a function in the caller's ($2) scope.functionIds."""
+    return f"{column} = ANY(coalesce((SELECT m.scope_function_ids FROM members m WHERE m.id = $2), '{{}}'))"
+
 
 _TASK_SCOPE: dict[Role, str] = {
     "partner": "true",
-    "coordinator": f"({_IN_FUNCTION_SCOPE} OR {task_owned_by('$2')})",
+    "coordinator": f"({in_function_scope('t.function_id')} OR {task_owned_by('$2')})",
     "helper": task_owned_by("$2"),
 }
 
@@ -179,3 +180,65 @@ def may_edit_subtask(role: Role, fields: Iterable[str]) -> bool:
 def may_delete_comment(caller_id: str, author_id: str) -> bool:
     """Only its author, partners included (docs/access.md)."""
     return caller_id == author_id
+
+
+# ── Functions, run-sheets and the calendar (#9) ──────────────────────────────
+# SQL over `functions f`, with $1 the caller's workspace and $2 their member
+# id. Partners see every function; coordinators those in scope.functionIds;
+# helpers those linked to a task they may see or holding a run-sheet item they own.
+
+_FUNCTION_SCOPE: dict[Role, str] = {
+    "partner": "true",
+    "coordinator": in_function_scope("f.id"),
+    "helper": (
+        f"(EXISTS (SELECT 1 FROM tasks t WHERE t.function_id = f.id AND {tasks_visible('helper')})"
+        " OR EXISTS (SELECT 1 FROM run_sheet_items i WHERE i.function_id = f.id AND i.owner_member_id = $2))"
+    ),
+}
+
+
+def functions_visible(role: Role) -> str:
+    # `$2::text IS NOT NULL` types $2 for the partner rule, which doesn't use it.
+    return f"f.workspace_id = $1 AND $2::text IS NOT NULL AND {_FUNCTION_SCOPE[role]}"
+
+
+def may_add_or_delete_functions(role: Role) -> bool:
+    """Create or delete a function: partners only."""
+    return _CAN[role]["functions"] == "full"
+
+
+def may_edit_function(role: Role) -> bool:
+    """Edit a function the caller sees: partners, and coordinators (who see
+    only their scope)."""
+    return role in ("partner", "coordinator")
+
+
+def run_sheet_items_visible(role: Role) -> str:
+    """SQL over `run_sheet_items i JOIN functions f`: items of the functions
+    the caller sees; a helper sees only the items they own."""
+    own = " AND i.owner_member_id = $2" if role == "helper" else ""
+    return f"{functions_visible(role)}{own}"
+
+
+def may_edit_run_sheets(role: Role) -> bool:
+    """Add, edit, delete items of a function the caller sees: partners and
+    coordinators (who see only their scope). Helpers only read."""
+    return role in ("partner", "coordinator")
+
+
+# Appointments, over `calendar_events e`: partners see all; coordinators those
+# linked to a function in scope or listing them in `who`; helpers those listing
+# them in `who`. Only partners change them.
+_EVENT_SCOPE: dict[Role, str] = {
+    "partner": "true",
+    "coordinator": f"({in_function_scope('e.function_id')} OR $2 = ANY(e.who))",
+    "helper": "$2 = ANY(e.who)",
+}
+
+
+def events_visible(role: Role) -> str:
+    return f"e.workspace_id = $1 AND $2::text IS NOT NULL AND {_EVENT_SCOPE[role]}"
+
+
+def may_change_events(role: Role) -> bool:
+    return role == "partner"

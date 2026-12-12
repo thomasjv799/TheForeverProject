@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Printer, ArrowLeft, Plus } from 'lucide-react';
-import { functions, runSheets, guests as _g, member, inr, fmtDate, daysUntil, workspace, insights } from '@mock';
+import { member, inr, fmtDate, daysUntil, insights } from '@mock';
 import { useStore } from '../store';
 import { Page, PageHead, Bar, Chip, Tabs, Avatar, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule } from '../components/ui';
-import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, fnOf } from '../components/shared';
+import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, useFunctions } from '../components/shared';
 
-export const sheetFor = (id: string) => runSheets[id] ?? [];
+const useSheet = (id?: string) => useStore(s => (id && s.runSheets[id]) || NO_ITEMS);
+const NO_ITEMS: never[] = [];
 const statusTone = { confirmed: 'sage', draft: 'gold', pending: '' } as const;
 
 export function EventsPage() {
   const nav = useNavigate();
   const events = useStore(s => s.events);
+  const functions = useFunctions();
   const [sel, setSel] = useState<string>('2026-12-12');
   const [editing, setEditing] = useState<string | null>(null);
   const dayEv = events.filter(e => e.date === sel);
@@ -44,7 +46,7 @@ export function EventsPage() {
         <div>
           <ScrollHeading title={dateHuman(sel).replace(/^\w+day, /, '')} />
           {editing === 'new' && <EventEditor event={newEvent(sel)} onClose={() => setEditing(null)} />}
-          <div className="rows">
+          <div className="rows" data-testid="day-events">
             {dayEv.length === 0 && editing !== 'new' && <Empty title="A quiet day" text="No events on this date yet." action={<button className="btn sm" onClick={() => setEditing('new')}>Add one</button>} />}
             {dayEv.map(e => editing === e.id ? <EventEditor key={e.id} event={e} onClose={() => setEditing(null)} /> : <button key={e.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%' }} onClick={() => e.functionId ? nav(`/events/${e.functionId}`) : setEditing(e.id)}><div className="grow"><b>{e.title}</b><div className="small mute">{[e.time, e.place].filter(Boolean).join(' · ')}</div></div></button>)}
           </div>
@@ -60,11 +62,11 @@ export function EventsPage() {
 
 export function EventDetail() {
   const { id = 'wedding' } = useParams();
-  const f = fnOf(id);
+  const f = useFunctions().find(x => x.id === id);
+  const sheet = useSheet(f?.id);
   const guests = useStore(s => s.guests); const tasks = useStore(s => s.tasks); const vendors = useStore(s => s.vendors);
   const [tab, setTab] = useState<'run' | 'guests' | 'tasks' | 'vendors' | 'budget'>('run');
   if (!f) return <Page><Empty title="Function not found" text="That function does not exist." action={<Link className="btn" to="/events">Back to events</Link>} /></Page>;
-  const sheet = sheetFor(f.id);
   const rs = (v: string) => guests.filter(g => g.rsvp[f.id] === v);
   const ft = tasks.filter(t => t.functionId === f.id);
   const fv = vendors.filter(v => v.functions.includes(f.id) && v.status !== 'rejected');
@@ -110,9 +112,9 @@ export function EventDetail() {
 
 export function Programme() {
   const { id = 'wedding' } = useParams();
-  const f = fnOf(id); const nav = useNavigate();
+  const f = useFunctions().find(x => x.id === id); const nav = useNavigate();
+  const sheet = useSheet(f?.id);
   if (!f) return null;
-  const sheet = sheetFor(f.id);
   return (
     <div className="page">
       <div className="hstack no-print" style={{ justifyContent: 'space-between' }}>

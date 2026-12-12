@@ -19,7 +19,9 @@ import Onboarding from './pages/Onboarding';
 export default function App() {
   // Mock mode keeps its seeded, saved tasks; api mode fetches them once here.
   const loadTasks = useStore(s => s.loadTasks);
-  useEffect(() => { void loadTasks(); }, [loadTasks]);
+  const loadCalendar = useStore(s => s.loadCalendar);
+  // Tasks first: it learns the members the calendar's `who` lists name.
+  useEffect(() => { void loadTasks().then(loadCalendar); }, [loadTasks, loadCalendar]);
   return (
     <Routes>
       <Route path="/onboarding" element={<Onboarding />} />

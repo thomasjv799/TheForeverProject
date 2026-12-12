@@ -30,8 +30,8 @@ The SQL dialect (Postgres or D1/SQLite) is chosen in #4; nothing here depends on
 | Entity | Fields | Relationships |
 |---|---|---|
 | **function** (wedding function) | `id`, `name`, `subtitle`, `date`, `time`, `time_note`, `venue`, `notes`, `color`, `dress_code`, `swatches[]`, `guest_event` | Has run-sheet items, RSVPs (if `guest_event`), tasks, calendar events. Computed: `invited`, `confirmed` (from RSVPs × headcount), `readiness` (share of its tasks done), `status` (from date). |
-| **run_sheet_item** | `id`, `function_id`, `time`, `segment`, `note`, `owner_member_id`, `owner_label`, `status` (`confirmed`, `draft`, `pending`), `position` | → function, → member (optional). |
-| **calendar_event** (appointment) | `id`, `title`, `date`, `time`, `time_note`, `place`, `who[]` (member ids), `function_id` | → function (optional), → member (each of `who`). |
+| **run_sheet_item** | `id`, `function_id`, `time`, `segment`, `note`, `owner_member_id`, `owner_label`, `status` (`confirmed`, `draft`, `pending`), `position` | → function (deleted with it), → member (optional; cleared when the member is removed). |
+| **calendar_event** (appointment) | `id`, `title`, `date`, `time`, `time_note`, `place`, `who[]` (member ids), `function_id` | → function (optional; deleting the function unlinks it), → member (each of `who`; removing a member takes them out of `who`). |
 
 The calendar view (`GET /calendar`) is computed from functions, calendar events and dated tasks; it has no table.
 

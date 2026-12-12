@@ -289,7 +289,7 @@ export interface paths {
         /** Run-sheet for a function, by time */
         get: operations["listRunSheet"];
         put?: never;
-        /** Add a timed item (partner; coordinator for functions in scope) */
+        /** Add an item, timed or not (partner; coordinator for functions in scope) */
         post: operations["createRunSheetItem"];
         delete?: never;
         options?: never;
@@ -324,7 +324,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Functions, appointments and dated tasks between two dates */
+        /**
+         * Functions, appointments and dated tasks between two dates
+         * @description Inclusive of both dates, at most 366 days apart. Only what the caller
+         *     may see (docs/access.md, Calendar): tasks come through the same rule as
+         *     `GET /tasks`, so private tasks never appear for anyone but their creator.
+         */
         get: operations["getCalendar"];
         put?: never;
         post?: never;
@@ -1905,6 +1910,7 @@ export interface components {
         /** @description What a coordinator is responsible for. Ignored for partners; helpers are scoped by task assignment instead. */
         MemberScope: {
             sides?: components["schemas"]["Side"][];
+            /** @description Functions in this workspace; any other id is 400. */
             functionIds?: string[];
             /** @description Shown in the members list, e.g. "Bride's side guests and contribution". */
             note?: string;
@@ -1989,26 +1995,26 @@ export interface components {
             readonly invited: number;
             /** @description Headcount with RSVP yes. */
             readonly confirmed: number;
-            /** @description Share of this function's tasks done. */
+            /** @description Share of this function's tasks done, rounded down, over the tasks the caller may see; 0 when there are none. */
             readonly readiness: number;
             /**
-             * @description From the date.
+             * @description `done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before.
              * @enum {string}
              */
             readonly status: "done" | "upcoming";
         };
         WeddingFunctionInput: {
             name?: string;
-            subtitle?: string;
+            subtitle?: string | null;
             /** Format: date */
             date?: string;
             time?: components["schemas"]["Time"] | null;
             /** @description When there is no clock time, e.g. "Sunday Mass". */
-            timeNote?: string;
-            venue?: string;
-            notes?: string;
-            color?: string;
-            dressCode?: string;
+            timeNote?: string | null;
+            venue?: string | null;
+            notes?: string | null;
+            color?: string | null;
+            dressCode?: string | null;
             swatches?: string[];
             /** @description Guests are invited and RSVP. */
             guestEvent?: boolean;
@@ -2020,7 +2026,7 @@ export interface components {
         RunSheetItemInput: {
             time?: components["schemas"]["Time"] | null;
             segment?: string;
-            note?: string;
+            note?: string | null;
             /** @description Set when a member owns it. */
             ownerMemberId?: string | null;
             /** @description Free-text owner when not a member, e.g. "Grace Caterers". */
@@ -2038,10 +2044,11 @@ export interface components {
             /** Format: date */
             date?: string;
             time?: components["schemas"]["Time"] | null;
-            timeNote?: string;
-            place?: string;
-            /** @description Member ids. */
+            timeNote?: string | null;
+            place?: string | null;
+            /** @description Member ids in this workspace; any other id is 400. */
             who?: string[];
+            /** @description A function in this workspace (400 otherwise). Deleting the function clears it. */
             functionId?: string | null;
         };
         /** @description One row in the calendar, from a function, an appointment or a dated task. */
@@ -2053,8 +2060,8 @@ export interface components {
             /** Format: date */
             date: string;
             time?: components["schemas"]["Time"] | null;
-            timeNote?: string;
-            place?: string;
+            timeNote?: string | null;
+            place?: string | null;
             who?: string[];
             functionId?: string | null;
         };
@@ -2084,6 +2091,7 @@ export interface components {
             description?: string | null;
             /** @description Member ids. */
             owners?: string[];
+            /** @description A function in this workspace (400 otherwise). Deleting the function clears it. */
             functionId?: string | null;
             /** Format: date */
             due?: string | null;

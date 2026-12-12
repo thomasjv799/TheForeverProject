@@ -5,14 +5,17 @@ import {
   vendors as seedVendors, shopping as seedShopping, boards, challenge, habits as seedHabits, journal as seedJournal,
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
+  functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
+  WeddingFunction, RunSheetItem, Workspace,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
 import * as tasksApi from './data/tasksApi';
+import * as calendarApi from './data/calendarApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -35,6 +38,10 @@ export interface State {
   onboarded: boolean;
   tasks: Task[];
   events: CalendarEvent[];
+  /** Wedding functions and their run-sheets (by function id), and the workspace: read-only here. */
+  functions: WeddingFunction[];
+  runSheets: Record<string, RunSheetItem[]>;
+  workspace: Workspace;
   categories: BudgetCategory[];
   columns: BudgetColumn[];
   paidPayments: Record<string, boolean>;
@@ -73,6 +80,7 @@ export interface State {
   remove: (k: ListKey, id: string) => void;
   // tasks: local in mock mode; through the API in api mode (data/source.ts)
   loadTasks: () => Promise<void>;
+  loadCalendar: () => Promise<void>;
   toggleTask: (id: string) => void;
   patchTask: (id: string, p: Partial<Task>) => void;
   addTask: (t: Partial<Task> & { title: string }) => void;
@@ -117,7 +125,11 @@ const initial = () => ({
   onboarded: false,
   // In api mode, tasks come only from the API (App loads them), never the seed.
   tasks: usesApi ? [] : seedTasks,
-  events: seedEvents,
+  events: usesApi ? [] : seedEvents,
+  functions: usesApi ? [] : seedFunctions,
+  runSheets: usesApi ? {} : seedRunSheets,
+  // In api mode, an empty workspace until App loads the real one.
+  workspace: usesApi ? calendarApi.workspaceFromApi({ name: '', weddingDateTime: null } as never) : seedWorkspace,
   categories: budgetCategories,
   columns: budgetColumns,
   paidPayments: {} as Record<string, boolean>,
@@ -158,6 +170,17 @@ const tasksInFlight = new Map<string, number>();
 /** Subtasks added in api mode, until their POST lands: local id -> the API's id. */
 const newSubtaskIds = new Map<string, Promise<string>>();
 
+/** Slices that, in api mode, live on the server and never in this browser. */
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace'] as const;
+/** Slices this screen never edits, so a saved copy would only go stale. */
+const READ_ONLY = ['functions', 'runSheets', 'workspace'];
+
+/** The calendar loads this many days either side of today (the API serves at most 366):
+ * the month calendar spans about two months back and the run-up to the wedding. */
+const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
+/** Appointments added in api mode, until their POST lands: local id -> the API's copy. */
+const newEvents = new Map<string, Promise<CalendarEvent>>();
+
 const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
 
@@ -176,6 +199,11 @@ const safeStorage = createJSONStorage<Partial<State>>(() => ({
 function apiFailed(e: unknown) {
   useStore.getState().say((e as Error).message || 'Something went wrong');
   void useStore.getState().loadTasks();
+}
+
+function calendarFailed(e: unknown) {
+  useStore.getState().say((e as Error).message || 'Something went wrong');
+  void useStore.getState().loadCalendar();
 }
 
 /** Send one change to a task. When the last call for it lands and no edit is
@@ -210,6 +238,16 @@ export const useStore = create<State>()(
       loadTasks: async () => {
         if (!usesApi) return;
         try { set({ tasks: await tasksApi.loadTasks() }); } catch (e) { get().say(`Couldn't load tasks: ${(e as Error).message}`); }
+      },
+      loadCalendar: async () => {
+        if (!usesApi) return;
+        try {
+          const [workspace, { functions, runSheets }, events] = await Promise.all([
+            calendarApi.loadWorkspace(), calendarApi.loadFunctions(),
+            calendarApi.loadEvents(calendarApi.istDay(-CALENDAR_BEFORE), calendarApi.istDay(CALENDAR_AFTER)),
+          ]);
+          set({ workspace, functions, runSheets, events });
+        } catch (e) { get().say(`Couldn't load the calendar: ${(e as Error).message}`); }
       },
       toggleTask: id => {
         const t = get().tasks.find(x => x.id === id);
@@ -265,8 +303,26 @@ export const useStore = create<State>()(
         set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, comments: [...t.comments, { by: s.viewer, text, ago: 'now' }] })) }));
         if (usesApi) sync(id, tasksApi.addComment(id, text));
       },
-      saveEvent: e => set(s => ({ events: s.events.some(x => x.id === e.id) ? s.events.map(x => x.id === e.id ? e : x) : [...s.events, e] })),
-      deleteEvent: id => set(s => ({ events: s.events.filter(e => e.id !== id) })),
+      saveEvent: e => {
+        const isNew = !get().events.some(x => x.id === e.id);
+        set(s => ({ events: isNew ? [...s.events, e] : s.events.map(x => x.id === e.id ? e : x) }));
+        if (!usesApi || calendarApi.isFunctionRow(e)) return;
+        const created = newEvents.get(e.id);
+        const call = isNew ? calendarApi.createEvent(e)
+          : created ? created.then(c => calendarApi.updateEvent({ ...e, id: c.id }))  // edited before its POST landed
+          : calendarApi.updateEvent(e);
+        if (isNew) newEvents.set(e.id, call);
+        call.then(saved => set(s => ({ events: s.events.map(x => x.id === e.id ? saved : x) })))
+          .catch(calendarFailed)
+          .finally(() => { if (isNew) newEvents.delete(e.id); });
+      },
+      deleteEvent: id => {
+        const e = get().events.find(x => x.id === id);
+        set(s => ({ events: s.events.filter(x => x.id !== id) }));
+        if (!usesApi || !e || calendarApi.isFunctionRow(e)) return;
+        const created = newEvents.get(id);
+        (created ? created.then(c => calendarApi.deleteEvent(c.id)) : calendarApi.deleteEvent(id)).catch(calendarFailed);
+      },
       patchCategory: (id, p) => set(s => mapCat(s, id, c => ({ ...c, ...p }))),
       deleteCategory: id => set(s => ({ categories: s.categories.filter(c => c.id !== id) })),
       patchItem: (cid, iid, p) => set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id === iid ? { ...i, ...p } : i) }))),
@@ -298,10 +354,13 @@ export const useStore = create<State>()(
       version: 2,
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
-      // In api mode, never bring back tasks a mock-mode session saved here.
-      merge: (saved, current) => ({ ...current, ...(saved as Partial<State>), ...(usesApi ? { tasks: current.tasks } : {}) }),
-      // In api mode, tasks live on the server, not in this browser.
-      partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...(usesApi ? ['tasks'] : [])].includes(k))) as Partial<State>,
+      // In api mode, never bring back server data a mock-mode session saved here;
+      // read-only slices always come fresh.
+      merge: (saved, current) => {
+        const keep = [...READ_ONLY, ...(usesApi ? API_SLICES : [])];
+        return { ...current, ...(saved as Partial<State>), ...Object.fromEntries(keep.map(k => [k, current[k as keyof State]])) };
+      },
+      partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...READ_ONLY, ...(usesApi ? API_SLICES : [])].includes(k))) as Partial<State>,
     },
   ),
 );
