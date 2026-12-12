@@ -2181,7 +2181,7 @@ export interface components {
             note?: string;
             /** @description Who paid or which account. */
             source?: string;
-            /** @description Values for custom columns, keyed by column key. */
+            /** @description Values for custom columns, keyed by column key; any other key is 400. On PATCH the values merge, and an empty string clears one. */
             custom?: {
                 [key: string]: string;
             };
@@ -4180,7 +4180,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created. With a template `key` it puts that column back; without one, `key` is generated and `custom` is true. */
+            /** @description Created. With a template `key` it puts that column back (409 if it's already on the sheet); without one, `key` is generated and `custom` is true. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -4192,6 +4192,15 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description A template column with that key is already on the sheet (`/problems/column-exists`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     deleteBudgetColumn: {

@@ -932,13 +932,18 @@ paths:
                 - required: [label]
       responses:
         '201':
-          description: Created. With a template `key` it puts that column back; without one, `key` is generated and `custom` is true.
+          description: Created. With a template `key` it puts that column back (409 if it's already on the sheet); without one, `key` is generated and `custom` is true.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BudgetColumn' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: A template column with that key is already on the sheet (`/problems/column-exists`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
   /budget/columns/{columnId}:
     parameters: [{ $ref: '#/components/parameters/columnId' }]
     patch:
@@ -3244,7 +3249,7 @@ components:
         source: { type: string, description: 'Who paid or which account.' }
         custom:
           type: object
-          description: Values for custom columns, keyed by column key.
+          description: Values for custom columns, keyed by column key; any other key is 400. On PATCH the values merge, and an empty string clears one.
           additionalProperties: { type: string }
     BudgetColumn:
       allOf:

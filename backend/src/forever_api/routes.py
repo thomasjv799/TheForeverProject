@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, calendar, db, google, membership, myspace, sessions, tasks
+from forever_api import access, budget, calendar, db, google, membership, myspace, sessions, tasks
 from forever_api.config import Settings
 from forever_api.membership import Caller
 from forever_api.problems import Problem, forbidden, not_found, unauthenticated
@@ -615,3 +615,198 @@ async def get_calendar(
     end: Annotated[datetime.date, Query(alias="to")],
 ):
     return await calendar.get_calendar(conn, caller, start, end)
+
+
+
+# ── The budget sheet (#10) ───────────────────────────────────────────────────
+
+Money = Annotated[int, Field(ge=0)]
+
+
+def _budget_sheet(caller: Caller, *, write: bool = False) -> None:
+    """The whole sheet is the partners' (403 for coordinators and helpers)."""
+    _require((access.may_edit if write else access.may_read)(caller.role, "budget"))
+
+
+class CategoryInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    budget: Money | None = None
+    total: Money | None = None
+    totalNote: str | None = Field(default=None, max_length=200)
+    note: str | None = Field(default=None, max_length=2000)
+    position: int | None = Field(default=None, ge=0)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"total", "totalNote", "note"})
+
+
+class ItemInput(BaseModel):
+    categoryId: str | None = Field(default=None, max_length=100)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    amount: Money | None = None
+    total: Money | None = None
+    position: int | None = Field(default=None, ge=0)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"total"})
+
+
+class PaymentInput(BaseModel):
+    spent: Money | None = None
+    date: datetime.date | None = None
+    note: str | None = Field(default=None, max_length=2000)
+    source: str | None = Field(default=None, max_length=200)
+    custom: dict[str, Annotated[str, Field(max_length=2000)]] | None = Field(default=None, max_length=50)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"date", "note", "source"})
+
+
+@private.get("/budget")
+async def get_budget(caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller)
+    return await budget.get_budget(conn, caller)
+
+
+@private.post("/budget/categories", status_code=201)
+async def create_budget_category(body: CategoryInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "name")
+    return await budget.create_category(conn, caller, fields)
+
+
+@private.patch("/budget/categories/{categoryId}")
+async def update_budget_category(categoryId: str, body: CategoryInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    return _found(await budget.update_category(conn, caller, categoryId, body.fields()))
+
+
+@private.delete("/budget/categories/{categoryId}", status_code=204)
+async def delete_budget_category(categoryId: str, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    if not await budget.delete_category(conn, caller, categoryId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.post("/budget/categories/{categoryId}/items", status_code=201)
+async def create_budget_item(categoryId: str, body: ItemInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "name")
+    return _found(await budget.create_item(conn, caller, categoryId, fields))
+
+
+@private.patch("/budget/items/{itemId}")
+async def update_budget_item(itemId: str, body: ItemInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    return _found(await budget.update_item(conn, caller, itemId, body.fields()))
+
+
+@private.delete("/budget/items/{itemId}", status_code=204)
+async def delete_budget_item(itemId: str, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    if not await budget.delete_item(conn, caller, itemId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.post("/budget/items/{itemId}/payments", status_code=201)
+async def create_payment(itemId: str, body: PaymentInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "spent")
+    return _found(await budget.create_payment(conn, caller, itemId, fields))
+
+
+@private.patch("/budget/payments/{paymentId}")
+async def update_payment(paymentId: str, body: PaymentInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    return _found(await budget.update_payment(conn, caller, paymentId, body.fields()))
+
+
+@private.delete("/budget/payments/{paymentId}", status_code=204)
+async def delete_payment(paymentId: str, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    if not await budget.delete_payment(conn, caller, paymentId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+
+class ColumnInput(BaseModel):
+    key: Literal["amount", "spent", "total", "note", "source"] | None = None
+    label: str | None = Field(default=None, min_length=1, max_length=60)
+    visible: bool | None = None
+    position: int | None = Field(default=None, ge=0)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+@private.post("/budget/columns", status_code=201)
+async def create_budget_column(body: ColumnInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "label")
+    return await budget.create_column(conn, caller, fields)
+
+
+@private.patch("/budget/columns/{columnId}")
+async def update_budget_column(columnId: str, body: ColumnInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    fields = body.fields()
+    if "key" in fields:
+        raise Problem(400, "/problems/validation", "A column's key can't change; rename it with label")
+    return _found(await budget.update_column(conn, caller, columnId, fields))
+
+
+@private.delete("/budget/columns/{columnId}", status_code=204)
+async def delete_budget_column(columnId: str, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    if not await budget.delete_column(conn, caller, columnId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+class ContributionInput(BaseModel):
+    source: Literal["Couple", "Bride's family", "Groom's family"] | None = None
+    amount: Money | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"note"})
+
+
+def _contributions(caller: Caller) -> None:
+    """Partners and coordinators (scoped by side); helpers get 403."""
+    _require(access.may_read(caller.role, "contributions"))
+
+
+@private.get("/budget/contributions")
+async def list_contributions(caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    return await budget.list_contributions(conn, caller)
+
+
+@private.post("/budget/contributions", status_code=201)
+async def create_contribution(body: ContributionInput, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    fields = body.fields()
+    _require_fields(fields, "source", "amount")
+    return await budget.create_contribution(conn, caller, fields)
+
+
+@private.patch("/budget/contributions/{contributionId}")
+async def update_contribution(contributionId: str, body: ContributionInput, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    return _found(await budget.update_contribution(conn, caller, contributionId, body.fields()))
+
+
+@private.delete("/budget/contributions/{contributionId}", status_code=204)
+async def delete_contribution(contributionId: str, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    if not await budget.delete_contribution(conn, caller, contributionId):
+        raise not_found()
+    return Response(status_code=204)

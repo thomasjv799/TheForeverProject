@@ -191,6 +191,89 @@ def calendar_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def budget_flow(browser):
+    """Api mode only. A line, item, payment and custom column made through the
+    grid are saved, totalled by the server, survive a reload, and are removed."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp = int(time.time())
+    line, item, col = f'Smoke line {stamp}', f'Smoke item {stamp}', f'Smoke col {stamp}'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def sheet():
+        return page.get_by_test_id('budget-sheet')
+    def open_budget():
+        page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+    def edit(cell, text):
+        cell.click(); page.keyboard.press('Enter'); page.keyboard.type(text); page.keyboard.press('Enter')
+    def cell_of(row_text, key):
+        rid = sheet().locator('td[data-cell$=":item"]', has_text=row_text).first.get_attribute('data-cell').split(':')[0]
+        return sheet().locator(f'td[data-cell="{rid}:{key}"]')
+    def server_line():
+        found = [c for c in api('GET', '/budget').json()['categories'] if c['name'] == line]
+        return found[0] if found else None
+    def settled():
+        page.wait_for_timeout(2500)
+    try:
+        def build():
+            open_budget()
+            page.get_by_role('button', name='Add category').click()
+            edit(sheet().locator('td[data-cell^="cat-"][data-cell$=":item"]', has_text='New category').last, line)
+            edit(cell_of(line, 'amount'), '75000')
+            page.get_by_role('button', name=f'Add item to {line}').first.click()
+            expect(sheet().locator('td[data-cell^="item-"][data-cell$=":item"]:focus')).to_have_count(1)  # the grid focuses the new row a frame later
+            page.keyboard.press('Enter'); page.keyboard.type(item); page.keyboard.press('Enter')
+            edit(cell_of(item, 'amount'), '52000')
+            edit(cell_of(item, 'spent'), '2000')
+            settled()
+            saved = server_line()
+            assert saved and saved['totals'] == {'budget': 75000, 'committed': 52000, 'spent': 2000, 'left': 73000}, saved
+            expect(sheet().locator(f'td[data-cell="sub-{cell_of(line, "item").get_attribute("data-cell").split(":")[0][4:]}:amount"]')).to_contain_text('52,000')
+        check('budget: a line, item and payment through the grid, totalled by the server', build)
+        def custom_column():
+            page.get_by_role('button', name='Columns').click()
+            page.get_by_label('New column name').fill(col)
+            page.get_by_role('button', name='Add', exact=True).click()
+            page.keyboard.press('Escape')
+            expect(sheet().locator('th', has_text=col)).to_be_visible()
+            names = [t.strip() for t in sheet().locator('tr.names th').all_inner_texts()]
+            row = cell_of(item, 'item').get_attribute('data-cell').split(':')[0]
+            custom_cell = sheet().locator(f'tr[data-row="{row}"] td[data-cell]').nth(names.index(col) - 1)
+            edit(custom_cell, 'Paid by Thomas')
+            page.get_by_role('button', name='Columns').click()
+            page.get_by_label(f'Rename column {col}').click()
+            page.get_by_label(f'New name for column {col}').fill(col + ' x')
+            page.get_by_role('button', name='Save').click(); page.keyboard.press('Escape')
+            settled()
+            assert [c for c in api('GET', '/budget').json()['columns'] if c['label'] == col + ' x'], 'rename not saved'
+        check('budget: add, fill and rename a custom column', custom_column)
+        def survives():
+            open_budget()
+            expect(cell_of(line, 'amount')).to_contain_text('75,000')
+            expect(cell_of(item, 'spent')).to_contain_text('2,000')
+            expect(sheet().locator('th', has_text=col + ' x')).to_be_visible()
+            expect(sheet()).to_contain_text('Paid by Thomas')
+            payment = server_line()['items'][0]['payments'][0]
+            assert list(payment['custom'].values()) == ['Paid by Thomas'], payment
+        check('budget: it all survives a reload', survives)
+        def remove():
+            page.get_by_role('button', name='Columns').click()
+            page.get_by_label(f'Remove column {col} x').click(); page.keyboard.press('Escape')
+            page.get_by_role('button', name=f'Delete category {line}').click()
+            page.get_by_test_id('confirm-yes').click()
+            settled(); open_budget()
+            expect(sheet().locator('th', has_text=col)).to_have_count(0)
+            expect(sheet()).not_to_contain_text(line)
+            assert server_line() is None
+        check('budget: remove the column and the line', remove)
+    finally:
+        left = server_line()
+        if left: api('DELETE', f"/budget/categories/{left['id']}")
+        for c in api('GET', '/budget').json()['columns']:
+            if c['label'].startswith(col): api('DELETE', f"/budget/columns/{c['id']}")
+    assert not errors, errors
+    ctx.close()
+
 def interactions(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
@@ -486,6 +569,7 @@ def main():
             if DATA_SOURCE == 'api':
                 print('Tasks on the API'); tasks_flow(browser)
                 print('Calendar on the API'); calendar_flow(browser)
+                print('Budget on the API'); budget_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)

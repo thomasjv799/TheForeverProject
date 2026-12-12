@@ -82,14 +82,14 @@ function QuickAdd({ children }: { children?: never }) {
 }
 
 export function QuickModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { addTask, categories, say } = useStore();
+  const { addTask, addItem, categories, say } = useStore();
   const [kind, setKind] = useState(sessionStorage.getItem('quickKind') ?? 'Task');
   useEffect(() => { const f = () => setKind(sessionStorage.getItem('quickKind') ?? 'Task'); window.addEventListener('quickkind', f); return () => window.removeEventListener('quickkind', f); }, []);
   const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState('2026-12-20');
   const save = () => {
     if (kind === 'Task') addTask({ title: title || 'Untitled task', due });
     else if (kind === 'Expense') {
-      useStore.setState(s => ({ categories: s.categories.map(c => c.id === cat ? { ...c, items: [...c.items, { id: uid('i'), name: title || 'New expense', amount: Number(amount) || 0, payments: [] }] } : c) }));
+      if (cat) addItem(cat, { name: title || 'New expense', amount: Number(amount) || 0 });
     } else if (kind === 'Guest') {
       useStore.setState(s => ({ guests: [...s.guests, { id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: 'Alappuzha', tags: [], diet: 'Non-veg', phone: '', rsvp: { madhuram: 'pending', wedding: 'pending', reception: 'pending' }, accommodation: { needed: false }, pickup: { needed: false } }] }));
     } else if (kind === 'Note') {

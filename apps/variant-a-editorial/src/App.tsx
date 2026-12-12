@@ -20,8 +20,9 @@ export default function App() {
   // Mock mode keeps its seeded, saved tasks; api mode fetches them once here.
   const loadTasks = useStore(s => s.loadTasks);
   const loadCalendar = useStore(s => s.loadCalendar);
+  const loadBudget = useStore(s => s.loadBudget);
   // Tasks first: it learns the members the calendar's `who` lists name.
-  useEffect(() => { void loadTasks().then(loadCalendar); }, [loadTasks, loadCalendar]);
+  useEffect(() => { void loadTasks().then(loadCalendar); void loadBudget(); }, [loadTasks, loadCalendar, loadBudget]);
   return (
     <Routes>
       <Route path="/onboarding" element={<Onboarding />} />

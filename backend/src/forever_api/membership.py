@@ -76,6 +76,9 @@ async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity) -> str:
                 workspace_id = new_id()
                 await conn.execute("INSERT INTO workspaces (id) VALUES ($1)", workspace_id)
                 await _add_member(conn, workspace_id, user_id, who.name, "partner", [], [], None)
+                from forever_api import budget  # imports Caller from here
+
+                await budget.seed_columns(conn, workspace_id)
             return user_id
     except asyncpg.UniqueViolationError as e:
         # Another Google account already holds this email.

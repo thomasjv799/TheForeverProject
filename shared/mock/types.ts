@@ -84,7 +84,7 @@ export interface Task {
 export interface Payment { id: ID; spent: number; note: string; source: string; custom: Record<string, string>; }
 export interface BudgetItem { id: ID; name: string; amount: number; payments: Payment[]; }
 export interface BudgetCategory { id: ID; name: string; budget: number; note?: string; items: BudgetItem[]; }
-export interface BudgetColumn { key: 'amount' | 'spent' | 'total' | 'note' | 'source' | string; label: string; visible: boolean; custom: boolean; }
+export interface BudgetColumn { key: 'amount' | 'spent' | 'total' | 'note' | 'source' | string; label: string; visible: boolean; custom: boolean; /** Set when the column comes from the API. */ id?: ID; }
 export interface Contribution { source: 'Couple' | "Bride's family" | "Groom's family"; amount: number; }
 export interface UpcomingPayment { id: ID; vendor: string; instalment: string; amount: number; due: ISODate; }
 

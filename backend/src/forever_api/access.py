@@ -242,3 +242,28 @@ def events_visible(role: Role) -> str:
 
 def may_change_events(role: Role) -> bool:
     return role == "partner"
+
+
+# ── Budget contributions (#10) ───────────────────────────────────────────────
+# The sheet itself is the partners' (may_read/may_edit "budget"). Contributions
+# are scoped: SQL over `contributions c`, $1 the workspace, $2 the member. A
+# coordinator reaches the source of each side they cover; `friends` has none.
+
+_COORDINATOR_SOURCES = (
+    "(SELECT CASE s WHEN 'bride' THEN 'Bride''s family' WHEN 'groom' THEN 'Groom''s family' END"
+    " FROM members m, unnest(m.scope_sides) s WHERE m.id = $2)"
+)
+_CONTRIBUTION_SCOPE: dict[Role, str] = {
+    "partner": "true",
+    "coordinator": f"c.source IN {_COORDINATOR_SOURCES}",
+    "helper": "false",
+}
+
+
+def contributions_visible(role: Role) -> str:
+    return f"c.workspace_id = $1 AND $2::text IS NOT NULL AND {_CONTRIBUTION_SCOPE[role]}"
+
+
+def may_change_contributions(role: Role) -> bool:
+    """Partners for every source; coordinators for the ones they see."""
+    return _CAN[role]["contributions"] in ("full", "scoped")

@@ -24,28 +24,8 @@ from forever_api.access import (
 from forever_api.ids import new_id
 from forever_api.membership import Caller, require_functions, require_members
 from forever_api.problems import Problem, forbidden
+from forever_api.rows import insert_row, update_row
 from forever_api.tasks import list_tasks, today
-
-async def _insert(conn: asyncpg.Connection, table: str, columns: dict[str, str], row: dict[str, Any], fields: dict[str, Any]) -> asyncpg.Record:
-    """INSERT `row` (column -> value) plus the wire `fields` mapped through `columns`; returns the row."""
-    values = {**row, **{columns[f]: v for f, v in fields.items()}}
-    placeholders = ", ".join(f"${i}" for i in range(1, len(values) + 1))
-    made = await conn.fetchrow(
-        f"INSERT INTO {table} ({', '.join(values)}) VALUES ({placeholders}) RETURNING *", *values.values()
-    )
-    assert made is not None
-    return made
-
-
-async def _update(conn: asyncpg.Connection, table: str, columns: dict[str, str], row_id: str, fields: dict[str, Any]) -> asyncpg.Record:
-    """UPDATE the wire `fields` (mapped through `columns`) on one row; returns it."""
-    sets = [f"{columns[f]} = ${i}" for i, f in enumerate(fields, start=2)]
-    changed = await conn.fetchrow(
-        f"UPDATE {table} SET {', '.join(sets + ['updated_at = now()'])} WHERE id = $1 RETURNING *", row_id, *fields.values()
-    )
-    assert changed is not None
-    return changed
-
 
 # Columns a caller may set, wire name -> column.
 FUNCTION_FIELDS = {
@@ -119,7 +99,7 @@ async def get_function(conn: asyncpg.Connection, caller: Caller, function_id: st
 async def create_function(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> dict[str, Any]:
     if not may_add_or_delete_functions(caller.role):
         raise forbidden()
-    row = await _insert(conn, "functions", FUNCTION_FIELDS, {"id": new_id(), "workspace_id": caller.workspace_id}, fields)
+    row = await insert_row(conn, "functions", FUNCTION_FIELDS, {"id": new_id(), "workspace_id": caller.workspace_id}, fields)
     made = await get_function(conn, caller, row["id"])
     assert made is not None
     return made
@@ -135,7 +115,7 @@ async def update_function(
         if not may_edit_function(caller.role):
             raise forbidden()
         if fields:
-            await _update(conn, "functions", FUNCTION_FIELDS, function_id, fields)
+            await update_row(conn, "functions", FUNCTION_FIELDS, function_id, fields)
     return await get_function(conn, caller, function_id)
 
 
@@ -212,7 +192,7 @@ async def add_run_sheet_item(
         if not may_edit_run_sheets(caller.role):
             raise forbidden()
         await _require_owner(conn, caller, fields)
-        row = await _insert(conn, "run_sheet_items", ITEM_FIELDS, {"id": new_id(), "function_id": function_id}, fields)
+        row = await insert_row(conn, "run_sheet_items", ITEM_FIELDS, {"id": new_id(), "function_id": function_id}, fields)
     return _item_json(row)
 
 
@@ -235,7 +215,7 @@ async def update_run_sheet_item(
         await _require_owner(conn, caller, fields)
         if not fields:
             return _item_json(found)
-        row = await _update(conn, "run_sheet_items", ITEM_FIELDS, item_id, fields)
+        row = await update_row(conn, "run_sheet_items", ITEM_FIELDS, item_id, fields)
     return _item_json(row)
 
 
@@ -296,7 +276,7 @@ async def create_event(conn: asyncpg.Connection, caller: Caller, fields: dict[st
     if not may_change_events(caller.role):
         raise forbidden()
     fields = await _validated_event(conn, caller, fields)
-    row = await _insert(conn, "calendar_events", EVENT_FIELDS, {"id": new_id(), "workspace_id": caller.workspace_id}, fields)
+    row = await insert_row(conn, "calendar_events", EVENT_FIELDS, {"id": new_id(), "workspace_id": caller.workspace_id}, fields)
     return _event_json(row)
 
 
@@ -312,7 +292,7 @@ async def update_event(
         if not fields:
             return _event_json(found)
         fields = await _validated_event(conn, caller, fields)
-        row = await _update(conn, "calendar_events", EVENT_FIELDS, event_id, fields)
+        row = await update_row(conn, "calendar_events", EVENT_FIELDS, event_id, fields)
     return _event_json(row)
 
 

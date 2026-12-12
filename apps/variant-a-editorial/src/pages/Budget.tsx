@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { ChevronDown, ChevronRight, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X } from 'lucide-react';
-import { contributions, upcomingPayments, inr, fmtShort, daysUntil, insights } from '@mock';
-import type { BudgetCategory, BudgetColumn, BudgetItem, Payment } from '@mock';
-import { useStore, uid } from '../store';
+import { ChevronDown, ChevronRight, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
+import { upcomingPayments, inr, fmtShort, daysUntil, insights } from '@mock';
+import type { BudgetCategory, BudgetItem, Payment } from '@mock';
+import { useStore } from '../store';
 import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty } from '../components/ui';
 import { Confirm } from '../components/forms';
 import { catTotals, parseMoney } from '../lib';
@@ -24,10 +24,11 @@ const sumSpent = (it: BudgetItem) => it.payments.reduce((a, p) => a + p.spent, 0
 
 export default function BudgetPage() {
   const s = useStore();
-  const { categories, columns, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, paidPayments, say } = s;
+  const { categories, columns, contributions, budgetTotals, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, paidPayments, say } = s;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState(false);
   const [newCol, setNewCol] = useState('');
+  const [renaming, setRenaming] = useState<{ key: string; label: string } | null>(null);
   const [sel, setSel] = useState<{ rid: string; col: number }>({ rid: 'cat-' + categories[0]?.id, col: 1 });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -43,10 +44,19 @@ export default function BudgetPage() {
   const ACT_W = 96, RN_W = 44;
   const tableW = RN_W + ACT_W + cols.reduce((a, c) => a + c.w, 0);
 
-  const totals = categories.map(catTotals);
-  const budget = categories.reduce((a, c) => a + c.budget, 0);
-  const allotted = totals.reduce((a, c) => a + c.allotted, 0), spent = totals.reduce((a, c) => a + c.spent, 0);
-  const contribTotal = contributions.reduce((a, c) => a + c.amount, 0);
+  // In api mode the figures are the server's (refreshed once each edit lands); in mock mode, added up here.
+  const totals = categories.map(c => {
+    const own = catTotals(c), server = budgetTotals?.lines[c.id];
+    return server ? { ...own, allotted: server.committed, spent: server.spent, left: server.left } : own;
+  });
+  const sheetTotals = budgetTotals?.sheet;
+  const budget = sheetTotals?.budget ?? categories.reduce((a, c) => a + c.budget, 0);
+  const allotted = sheetTotals?.committed ?? totals.reduce((a, c) => a + c.allotted, 0);
+  const spent = sheetTotals?.spent ?? totals.reduce((a, c) => a + c.spent, 0);
+  // One bar per source, however many contributions it has.
+  const bySource = Object.entries(contributions.reduce<Record<string, number>>((a, c) => ({ ...a, [c.source]: (a[c.source] ?? 0) + c.amount }), {}))
+    .map(([source, amount]) => ({ source, amount }));
+  const contribTotal = sheetTotals?.contributed ?? contributions.reduce((a, c) => a + c.amount, 0);
 
   const rows: Row[] = useMemo(() => {
     const r: Row[] = [];
@@ -144,9 +154,7 @@ export default function BudgetPage() {
   };
   useEffect(() => { if (!rows.some(r => r.id === sel.rid)) setSel({ rid: rows[0].id, col: 1 }); }, [rows, sel.rid]);
 
-  const addColumn = () => { if (!newCol.trim()) return; s.set({ columns: [...columns, { key: 'c_' + uid(), label: newCol.trim(), visible: true, custom: true }] }); setNewCol(''); say('Column added'); };
-  const setCols = (c: BudgetColumn[]) => s.set({ columns: c });
-  const removePayment = (cid: string, iid: string, pid: string) => useStore.setState(st => ({ categories: st.categories.map(c => c.id !== cid ? c : { ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: i.payments.filter(p => p.id !== pid) }) }) }));
+  const addColumn = () => { if (!newCol.trim()) return; addCol(newCol.trim()); setNewCol(''); say('Column added'); };
 
   const cellEl = (row: Row, c: Col, ci: number) => {
     const cell = cellOf(row, c.key);
@@ -195,7 +203,7 @@ export default function BudgetPage() {
       <section className="split">
         <div>
           <ScrollHeading title="Contributions by source" />
-          <div className="stack">{contributions.map(c => <div key={c.source} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><span>{c.source}</span><span className="num">{inr(c.amount)} · {Math.round((c.amount / contribTotal) * 100)}%</span></div><Bar pct={(c.amount / contribTotal) * 100} tone={c.source === 'Couple' ? '' : c.source.startsWith('Bride') ? 'gold' : 'sage'} /></div>)}</div>
+          <div className="stack">{bySource.map(c => <div key={c.source} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><span>{c.source}</span><span className="num">{inr(c.amount)} · {Math.round((c.amount / contribTotal) * 100)}%</span></div><Bar pct={(c.amount / contribTotal) * 100} tone={c.source === 'Couple' ? '' : c.source.startsWith('Bride') ? 'gold' : 'sage'} /></div>)}</div>
         </div>
         <div>
           <ScrollHeading title="Upcoming payments" />
@@ -214,11 +222,22 @@ export default function BudgetPage() {
             <span className="small mute hide-m">Arrows move · Enter edits · Esc cancels · Tab moves right</span>
             <button className="btn sm" data-pop-trigger onClick={() => setMenu(m => !m)} aria-haspopup="menu" data-testid="columns-menu"><Columns3 size={15} /> Columns</button>
             <Popover open={menu} onClose={() => setMenu(false)} style={{ width: 300 }}>
-              <div className="eyebrow" style={{ padding: '6px 10px' }}>Show, hide or remove</div>
+              <div className="eyebrow" style={{ padding: '6px 10px' }}>Show, hide, rename or remove</div>
               {columns.map(c => (
+                renaming?.key === c.key ? (
+                <form key={c.key} className="hstack" style={{ flexWrap: 'nowrap', padding: 4 }} onSubmit={e => {
+                  e.preventDefault(); const label = renaming.label.trim();
+                  if (label && label !== c.label) { patchColumn(c.key, { label }); say('Column renamed'); }
+                  setRenaming(null);
+                }}>
+                  <input className="input" autoFocus aria-label={`New name for column ${c.label}`} value={renaming.label} onChange={e => setRenaming({ key: c.key, label: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }} />
+                  <button className="btn sm" type="submit">Save</button>
+                </form>
+                ) :
                 <div key={c.key} className="hstack" style={{ flexWrap: 'nowrap', gap: 0 }}>
-                  <button className="menu-item" aria-label={`${c.visible ? 'Hide' : 'Show'} column ${c.label}`} onClick={() => setCols(columns.map(x => x.key === c.key ? { ...x, visible: !x.visible } : x))}>{c.visible ? <Eye size={16} /> : <EyeOff size={16} className="faint" />}<span className="grow" style={{ opacity: c.visible ? 1 : 0.5 }}>{c.label}</span>{c.custom && <Chip>custom</Chip>}</button>
-                  {c.custom && <button className="icon-btn sm bare" aria-label={`Remove column ${c.label}`} onClick={() => { setCols(columns.filter(x => x.key !== c.key)); say('Column removed'); }}><X size={16} /></button>}
+                  <button className="menu-item" aria-label={`${c.visible ? 'Hide' : 'Show'} column ${c.label}`} onClick={() => patchColumn(c.key, { visible: !c.visible })}>{c.visible ? <Eye size={16} /> : <EyeOff size={16} className="faint" />}<span className="grow" style={{ opacity: c.visible ? 1 : 0.5 }}>{c.label}</span>{c.custom && <Chip>custom</Chip>}</button>
+                  <button className="icon-btn sm bare" aria-label={`Rename column ${c.label}`} onClick={() => setRenaming({ key: c.key, label: c.label })}><Pencil size={15} /></button>
+                  {c.custom && <button className="icon-btn sm bare" aria-label={`Remove column ${c.label}`} onClick={() => { removeColumn(c.key); say('Column removed'); }}><X size={16} /></button>}
                 </div>
               ))}
               <hr className="hair" style={{ margin: '8px 0' }} />
@@ -262,7 +281,7 @@ export default function BudgetPage() {
                       {row.kind === 'item' && <>
                         <button type="button" aria-label={`Add payment to ${row.item.name}`} title="Add payment" onClick={() => { const pid = addPayment(row.cat.id, row.item.id); const idx = row.item.payments.length; if (idx === 0) { setSel({ rid: row.id, col: Math.max(1, cols.findIndex(c => c.key === 'spent')) }); } else { setSel({ rid: 'pay-' + pid, col: Math.max(1, cols.findIndex(c => c.key === 'spent')) }); } say('Payment added'); }}><Plus size={17} /></button>
                         <button type="button" aria-label={`Delete ${row.item.name}`} title="Delete item" onClick={() => { deleteItem(row.cat.id, row.item.id); say('Item deleted'); }}><Trash2 size={16} /></button></>}
-                      {row.kind === 'pay' && <button type="button" aria-label={`Delete payment ${row.n} of ${row.item.name}`} title="Delete payment" onClick={() => { removePayment(row.cat.id, row.item.id, row.pay.id); say('Payment deleted'); }}><Trash2 size={16} /></button>}
+                      {row.kind === 'pay' && <button type="button" aria-label={`Delete payment ${row.n} of ${row.item.name}`} title="Delete payment" onClick={() => { deletePayment(row.cat.id, row.item.id, row.pay.id); say('Payment deleted'); }}><Trash2 size={16} /></button>}
                     </td>
                   </tr>
                 );

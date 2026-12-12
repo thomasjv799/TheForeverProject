@@ -5,17 +5,18 @@ import {
   vendors as seedVendors, shopping as seedShopping, boards, challenge, habits as seedHabits, journal as seedJournal,
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
-  functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace,
+  functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace,
+  WeddingFunction, RunSheetItem, Workspace, Contribution,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
 import * as tasksApi from './data/tasksApi';
 import * as calendarApi from './data/calendarApi';
+import * as budgetApi from './data/budgetApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -44,6 +45,9 @@ export interface State {
   workspace: Workspace;
   categories: BudgetCategory[];
   columns: BudgetColumn[];
+  contributions: Contribution[];
+  /** In api mode, the server's totals from the last load (null in mock mode, where the page adds up). */
+  budgetTotals: budgetApi.Sheet['totals'] | null;
   paidPayments: Record<string, boolean>;
   guests: Guest[];
   arrived: Record<string, boolean>;
@@ -94,10 +98,15 @@ export interface State {
   deleteCategory: (id: string) => void;
   patchItem: (cid: string, iid: string, p: { name?: string; amount?: number }) => void;
   patchPayment: (cid: string, iid: string, pid: string, p: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => void;
-  addItem: (cid: string) => string;
+  addItem: (cid: string, p?: { name?: string; amount?: number }) => string;
   deleteItem: (cid: string, iid: string) => void;
   addPayment: (cid: string, iid: string, p?: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => string;
   addCategory: () => void;
+  deletePayment: (cid: string, iid: string, pid: string) => void;
+  addColumn: (label: string) => void;
+  patchColumn: (key: string, p: { label?: string; visible?: boolean }) => void;
+  removeColumn: (key: string) => void;
+  loadBudget: () => Promise<void>;
   setRsvp: (gid: string, fid: string, v: RSVP) => void;
   // challenge
   setChallengeMode: (m: ChallengeState['mode']) => void;
@@ -130,8 +139,10 @@ const initial = () => ({
   runSheets: usesApi ? {} : seedRunSheets,
   // In api mode, an empty workspace until App loads the real one.
   workspace: usesApi ? calendarApi.workspaceFromApi({ name: '', weddingDateTime: null } as never) : seedWorkspace,
-  categories: budgetCategories,
-  columns: budgetColumns,
+  categories: usesApi ? [] : budgetCategories,
+  columns: usesApi ? [] : budgetColumns,
+  contributions: usesApi ? [] : seedContributions,
+  budgetTotals: null as budgetApi.Sheet['totals'] | null,
   paidPayments: {} as Record<string, boolean>,
   guests: seedGuests,
   arrived: {} as Record<string, boolean>,
@@ -171,7 +182,7 @@ const tasksInFlight = new Map<string, number>();
 const newSubtaskIds = new Map<string, Promise<string>>();
 
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -199,6 +210,15 @@ const safeStorage = createJSONStorage<Partial<State>>(() => ({
 function apiFailed(e: unknown) {
   useStore.getState().say((e as Error).message || 'Something went wrong');
   void useStore.getState().loadTasks();
+}
+
+/** Send a budget write after the ones before it; once none is left, show the
+ * server's sheet and totals. A failure says why and reloads. */
+function budgetWrite(write: () => Promise<unknown>) {
+  if (!usesApi) return;
+  budgetApi.enqueue(write)
+    .then(idle => { if (idle) void useStore.getState().loadBudget(); })
+    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadBudget(); });
 }
 
 function calendarFailed(e: unknown) {
@@ -323,14 +343,67 @@ export const useStore = create<State>()(
         const created = newEvents.get(id);
         (created ? created.then(c => calendarApi.deleteEvent(c.id)) : calendarApi.deleteEvent(id)).catch(calendarFailed);
       },
-      patchCategory: (id, p) => set(s => mapCat(s, id, c => ({ ...c, ...p }))),
-      deleteCategory: id => set(s => ({ categories: s.categories.filter(c => c.id !== id) })),
-      patchItem: (cid, iid, p) => set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id === iid ? { ...i, ...p } : i) }))),
-      patchPayment: (cid, iid, pid, p) => set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: i.payments.map(x => x.id === pid ? { ...x, ...p, custom: p.custom ? { ...x.custom, ...p.custom } : x.custom } : x) }) }))),
-      addItem: cid => { const id = uid('i'); set(s => mapCat(s, cid, c => ({ ...c, items: [...c.items, { id, name: 'New item', amount: 0, payments: [] }] }))); return id; },
-      deleteItem: (cid, iid) => set(s => mapCat(s, cid, c => ({ ...c, items: c.items.filter(i => i.id !== iid) }))),
-      addPayment: (cid, iid, p = {}) => { const id = uid('p'); set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: [...i.payments, { id, spent: 0, note: '', source: '', custom: {}, ...p }] }) }))); return id; },
-      addCategory: () => set(s => ({ categories: [...s.categories, { id: uid('c'), name: 'New category', budget: 0, items: [] }] })),
+      patchCategory: (id, p) => {
+        set(s => mapCat(s, id, c => ({ ...c, ...p })));
+        const { name, budget, note } = p;
+        budgetWrite(() => budgetApi.patchCategory(id, Object.fromEntries(Object.entries({ name, budget, note }).filter(([, v]) => v !== undefined))));
+      },
+      deleteCategory: id => { set(s => ({ categories: s.categories.filter(c => c.id !== id) })); budgetWrite(() => budgetApi.deleteCategory(id)); },
+      patchItem: (cid, iid, p) => {
+        set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id === iid ? { ...i, ...p } : i) })));
+        budgetWrite(() => budgetApi.patchItem(iid, p));
+      },
+      patchPayment: (cid, iid, pid, p) => {
+        set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: i.payments.map(x => x.id === pid ? { ...x, ...p, custom: p.custom ? { ...x.custom, ...p.custom } : x.custom } : x) }) })));
+        budgetWrite(() => budgetApi.patchPayment(pid, p));
+      },
+      addItem: (cid, p = {}) => {
+        const id = uid('i'); const item = { id, name: p.name || 'New item', amount: p.amount ?? 0, payments: [] };
+        set(s => mapCat(s, cid, c => ({ ...c, items: [...c.items, item] })));
+        budgetWrite(() => budgetApi.addItem(cid, id, { name: item.name, amount: item.amount }));
+        return id;
+      },
+      deleteItem: (cid, iid) => { set(s => mapCat(s, cid, c => ({ ...c, items: c.items.filter(i => i.id !== iid) }))); budgetWrite(() => budgetApi.deleteItem(iid)); },
+      addPayment: (cid, iid, p = {}) => {
+        const id = uid('p');
+        set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: [...i.payments, { id, spent: 0, note: '', source: '', custom: {}, ...p }] }) })));
+        budgetWrite(() => budgetApi.addPayment(iid, id, p));
+        return id;
+      },
+      addCategory: () => {
+        const id = uid('c');
+        set(s => ({ categories: [...s.categories, { id, name: 'New category', budget: 0, items: [] }] }));
+        budgetWrite(() => budgetApi.addCategory(id, { name: 'New category', budget: 0 }));
+      },
+      deletePayment: (cid, iid, pid) => {
+        set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: i.payments.filter(p => p.id !== pid) }) })));
+        budgetWrite(() => budgetApi.deletePayment(pid));
+      },
+      addColumn: label => {
+        const key = uid('c_');
+        set(s => ({ columns: [...s.columns, { key, label, visible: true, custom: true }] }));
+        budgetWrite(() => budgetApi.addColumn(key, label));
+      },
+      patchColumn: (key, p) => {
+        const column = get().columns.find(c => c.key === key);
+        set(s => ({ columns: s.columns.map(c => c.key === key ? { ...c, ...p } : c) }));
+        if (column) budgetWrite(() => budgetApi.patchColumn(column, p));
+      },
+      removeColumn: key => {
+        const column = get().columns.find(c => c.key === key);
+        set(s => ({ columns: s.columns.filter(c => c.key !== key) }));
+        if (column) budgetWrite(() => budgetApi.deleteColumn(column));
+      },
+      loadBudget: async () => {
+        if (!usesApi) return;
+        try {
+          const before = budgetApi.writesStarted();
+          const b = await budgetApi.loadBudget();
+          // An edit made while this was loading wins: its own write reloads when it lands.
+          if (budgetApi.writesStarted() !== before) return;
+          set({ categories: b.categories, columns: b.columns, contributions: b.contributions, budgetTotals: b.totals });
+        } catch (e) { get().say(`Couldn't load the budget: ${(e as Error).message}`); }
+      },
       setRsvp: (gid, fid, v) => set(s => ({ guests: s.guests.map(g => g.id === gid ? { ...g, rsvp: { ...g.rsvp, [fid]: v } } : g) })),
       setChallengeMode: m => set(s => ({ chal: { ...s.chal, mode: m } })),
       addRule: (label, detail) => set(s => ({ chal: { ...s.chal, rules: [...s.chal.rules, { id: uid('r'), label, detail, kind: 'check', mandatory: false }] } })),
