@@ -17,14 +17,15 @@ def problem(
 class Problem(Exception):
     """Raise anywhere in a request to answer with a problem response."""
 
-    def __init__(self, status: int, type_: str, title: str) -> None:
+    def __init__(self, status: int, type_: str, title: str, **extra: object) -> None:
         super().__init__(title)
         self.status = status
         self.type = type_
         self.title = title
+        self.extra = extra  # problem-specific members, e.g. CapacityProblem's
 
     def response(self) -> JSONResponse:
-        return problem(self.status, self.type, self.title)
+        return problem(self.status, self.type, self.title, None, **self.extra)
 
 
 def unauthenticated() -> Problem:

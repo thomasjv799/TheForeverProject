@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, budget, calendar, db, google, guests, membership, myspace, sessions, tasks
+from forever_api import access, budget, calendar, db, google, guests, logistics, membership, myspace, sessions, tasks
 from forever_api.config import Settings
 from forever_api.membership import Caller
 from forever_api.problems import Problem, forbidden, not_found, unauthenticated
@@ -833,6 +833,27 @@ class HouseholdInput(BaseModel):
         return _changes(self, set())
 
 
+class StayInput(BaseModel):
+    """docs/openapi.yaml Accommodation: needed, then (optionally) where and when."""
+
+    needed: bool
+    hotelId: str | None = None
+    room: str | None = Field(default=None, min_length=1, max_length=20)
+    checkIn: datetime.date | None = None
+    checkOut: datetime.date | None = None
+
+
+class PickupInput(BaseModel):
+    """docs/openapi.yaml Pickup: a mode is needed when a pickup is."""
+
+    needed: bool
+    mode: Literal["train", "flight", "bus", "car"] | None = None
+    number: str | None = Field(default=None, max_length=40)
+    date: datetime.date | None = None
+    time: str | None = Field(default=None, pattern=TIME)
+    at: str | None = Field(default=None, max_length=200)
+
+
 class GuestInput(BaseModel):
     """docs/openapi.yaml GuestInput. `rsvp` is the whole invitation: guest
     functions left out are not invited."""
@@ -849,9 +870,15 @@ class GuestInput(BaseModel):
     allergies: str | None = Field(default=None, max_length=500)
     notes: str | None = Field(default=None, max_length=2000)
     rsvp: dict[str, Rsvp] | None = None
+    accommodation: StayInput | None = None
+    pickup: PickupInput | None = None
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, set())
+        fields = _changes(self, set())
+        for name in ("accommodation", "pickup"):
+            if name in fields:
+                fields[name] = getattr(self, name).model_dump(exclude_none=True)
+        return fields
 
 
 class RsvpInput(BaseModel):
@@ -975,3 +1002,135 @@ async def discard_guest_import(jobId: str, caller: CurrentCaller, conn: Conn):
 async def commit_guest_import(jobId: str, body: ImportCommit, caller: CurrentCaller, conn: Conn):
     _guests_area(caller)
     return _found(await guests.commit_import(conn, caller, jobId, [d.model_dump() for d in body.decisions]))
+
+
+
+# ── Guest logistics (#12) ────────────────────────────────────────────────────
+
+def _logistics(caller: Caller) -> None:
+    """Partners, and coordinators for their sides; helpers get 403."""
+    _require(access.may_read(caller.role, "logistics"))
+
+
+class HotelInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    totalRooms: int | None = Field(default=None, ge=0, le=10000)
+    rooms: list[Annotated[str, Field(min_length=1, max_length=20)]] | None = Field(default=None, max_length=1000)
+    distance: str | None = Field(default=None, max_length=120)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+class TableInput(BaseModel):
+    number: int | None = Field(default=None, ge=1, le=10000)
+    label: str | None = Field(default=None, max_length=120)
+    capacity: int | None = Field(default=None, ge=1, le=1000)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+class SeatInput(BaseModel):
+    tableId: str | None
+
+
+class PickupAssignmentInput(BaseModel):
+    car: str | None = Field(default=None, max_length=120)
+    driver: str | None = Field(default=None, max_length=120)
+    status: Literal["unassigned", "assigned", "en route", "done"] | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+class ArrivedInput(BaseModel):
+    arrived: bool
+    headcount: int | None = Field(default=None, ge=0, le=1000)
+
+
+@private.get("/hotels")
+async def list_hotels(caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    return await logistics.list_hotels(conn, caller)
+
+
+@private.post("/hotels", status_code=201)
+async def create_hotel(body: HotelInput, caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    fields = body.fields()
+    _require_fields(fields, "name")
+    return await logistics.create_hotel(conn, caller, fields)
+
+
+@private.patch("/hotels/{hotelId}")
+async def update_hotel(hotelId: str, body: HotelInput, caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    return _found(await logistics.update_hotel(conn, caller, hotelId, body.fields()))
+
+
+@private.delete("/hotels/{hotelId}", status_code=204)
+async def delete_hotel(hotelId: str, caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    if not await logistics.delete_hotel(conn, caller, hotelId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.get("/pickups")
+async def list_pickups(caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    return await logistics.list_pickups(conn, caller)
+
+
+@private.patch("/pickups/{guestId}")
+async def update_pickup(guestId: str, body: PickupAssignmentInput, caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    return _found(await logistics.update_pickup(conn, caller, guestId, body.fields()))
+
+
+@private.get("/tables")
+async def list_tables(caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    return await logistics.list_tables(conn, caller)
+
+
+@private.post("/tables", status_code=201)
+async def create_table(body: TableInput, caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    fields = body.fields()
+    _require_fields(fields, "number", "capacity")
+    return await logistics.create_table(conn, caller, fields)
+
+
+@private.patch("/tables/{tableId}")
+async def update_table(tableId: str, body: TableInput, caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    return _found(await logistics.update_table(conn, caller, tableId, body.fields()))
+
+
+@private.delete("/tables/{tableId}", status_code=204)
+async def delete_table(tableId: str, caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    if not await logistics.delete_table(conn, caller, tableId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.put("/households/{householdId}/seat")
+async def seat_household(householdId: str, body: SeatInput, caller: CurrentCaller, conn: Conn):
+    _logistics(caller)
+    seated = _found(await logistics.seat_household(conn, caller, householdId, body.tableId))
+    return seated if seated else Response(status_code=204)
+
+
+@private.get("/checkin/{functionId}")
+async def get_checkin(functionId: str, caller: CurrentCaller, conn: Conn):
+    _require(access.may_read(caller.role, "checkin"))
+    return await logistics.checkin_status(conn, caller, functionId)
+
+
+@private.put("/checkin/{functionId}/households/{householdId}")
+async def set_arrived(functionId: str, householdId: str, body: ArrivedInput, caller: CurrentCaller, conn: Conn):
+    _require(access.may_read(caller.role, "checkin"))
+    return await logistics.set_arrived(conn, caller, functionId, householdId, body.arrived, body.headcount)

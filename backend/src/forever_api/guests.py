@@ -46,7 +46,27 @@ async def _rsvps(conn: asyncpg.Connection, guest_ids: list[str]) -> dict[str, di
     return by_guest
 
 
-def _guest_json(row: asyncpg.Record, rsvp: dict[str, str]) -> dict[str, Any]:
+def _present(row: asyncpg.Record | None, fields: dict[str, str]) -> dict[str, Any]:
+    """{needed: false} without a row; with one, needed and the fields it has."""
+    if row is None:
+        return {"needed": False}
+    out: dict[str, Any] = {"needed": True}
+    for wire, column in fields.items():
+        value = row[column]
+        if value is not None:
+            out[wire] = value.isoformat() if hasattr(value, "isoformat") else value
+    return out
+
+
+STAY_FIELDS = {"hotelId": "hotel_id", "room": "room", "checkIn": "check_in", "checkOut": "check_out"}
+PICKUP_FIELDS = {"mode": "mode", "number": "number", "date": "date", "time": "time", "at": "at"}
+
+
+def pickup_json(row: asyncpg.Record | None) -> dict[str, Any]:
+    return _present(row, PICKUP_FIELDS)
+
+
+def _guest_json(row: asyncpg.Record, rsvp: dict[str, str], stay: asyncpg.Record | None, pickup: asyncpg.Record | None) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": row["id"],
         "name": row["name"],
@@ -56,9 +76,8 @@ def _guest_json(row: asyncpg.Record, rsvp: dict[str, str]) -> dict[str, Any]:
         "headcount": row["headcount"],
         "tags": list(row["tags"]),
         "rsvp": rsvp,
-        # Rooms and pickups arrive with logistics (#12).
-        "accommodation": {"needed": False},
-        "pickup": {"needed": False},
+        "accommodation": _present(stay, STAY_FIELDS),
+        "pickup": pickup_json(pickup),
     }
     for wire in ("relation", "parish", "city", "phone", "diet", "allergies", "notes"):
         if row[wire] is not None:
@@ -67,8 +86,11 @@ def _guest_json(row: asyncpg.Record, rsvp: dict[str, str]) -> dict[str, Any]:
 
 
 async def _guests_json(conn: asyncpg.Connection, rows: list[asyncpg.Record]) -> list[dict[str, Any]]:
-    rsvps = await _rsvps(conn, [r["id"] for r in rows])
-    return [_guest_json(r, rsvps.get(r["id"], {})) for r in rows]
+    ids = [r["id"] for r in rows]
+    rsvps = await _rsvps(conn, ids)
+    stays = {r["guest_id"]: r for r in await conn.fetch("SELECT * FROM accommodations WHERE guest_id = ANY($1::text[])", ids)}
+    pickups = {r["guest_id"]: r for r in await conn.fetch("SELECT * FROM pickups WHERE guest_id = ANY($1::text[])", ids)}
+    return [_guest_json(r, rsvps.get(r["id"], {}), stays.get(r["id"]), pickups.get(r["id"])) for r in rows]
 
 
 def _household_rsvp(guest_ids: list[str], rsvps: dict[str, dict[str, str]]) -> dict[str, str]:
@@ -97,7 +119,7 @@ async def _households_json(conn: asyncpg.Connection, rows: list[asyncpg.Record])
             "side": r["side"],
             "headcount": sum(g["headcount"] for g in members[r["id"]]),
             "guestIds": guest_ids,
-            "tableId": None,  # seating comes with logistics (#12)
+            "tableId": r["table_id"],
             "rsvp": _household_rsvp(guest_ids, rsvps),
         }
         if r["city"] is not None:
@@ -267,11 +289,14 @@ async def create_guest(conn: asyncpg.Connection, caller: Caller, fields: dict[st
     if not may_change_guests(caller.role):
         raise forbidden()
     rsvp = fields.pop("rsvp", None) or {}
+    stay, pickup = fields.pop("accommodation", None), fields.pop("pickup", None)
     async with conn.transaction():
         await _require_household(conn, caller, fields["householdId"])
         await _check_rsvp_map(conn, caller.workspace_id, rsvp)
         made = await insert_row(conn, "guests", GUEST_FIELDS, {"id": new_id()}, fields)
         await _replace_rsvps(conn, made["id"], rsvp)
+        await _set_stay_and_pickup(conn, caller, made["id"], stay, pickup)
+        await _check_table_fits(conn, fields["householdId"])
     made_guest = await get_guest(conn, caller, made["id"])
     assert made_guest is not None
     return made_guest
@@ -279,18 +304,80 @@ async def create_guest(conn: asyncpg.Connection, caller: Caller, fields: dict[st
 
 async def update_guest(conn: asyncpg.Connection, caller: Caller, guest_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
     rsvp = fields.pop("rsvp", None)
+    stay, pickup = fields.pop("accommodation", None), fields.pop("pickup", None)
     async with conn.transaction():
         if await _guest(conn, caller, guest_id) is None:
             return None
         if not may_change_guests(caller.role):
             raise forbidden()
+        await _set_stay_and_pickup(conn, caller, guest_id, stay, pickup)
         if "householdId" in fields:
             await _require_household(conn, caller, fields["householdId"])
         if rsvp is not None:
             await _check_rsvp_map(conn, caller.workspace_id, rsvp)
             await _replace_rsvps(conn, guest_id, rsvp)
         await update_row(conn, "guests", GUEST_FIELDS, guest_id, fields)
+        if "headcount" in fields or "householdId" in fields:
+            await _check_table_fits(conn, str(await conn.fetchval("SELECT household_id FROM guests WHERE id = $1", guest_id)))
     return await get_guest(conn, caller, guest_id)
+
+
+async def _check_table_fits(conn: asyncpg.Connection, household_id: str) -> None:
+    """A seated household that grows past its table is refused, as seating it would be."""
+    row = await conn.fetchrow(
+        "SELECT t.capacity FROM seating_tables t JOIN households h ON h.table_id = t.id WHERE h.id = $1 FOR UPDATE OF t",
+        household_id,
+    )
+    if row is None:
+        return
+    seated = await conn.fetchval(
+        "SELECT coalesce(sum(g.headcount), 0) FROM guests g JOIN households h ON h.id = g.household_id"
+        " WHERE h.table_id = (SELECT table_id FROM households WHERE id = $1)",
+        household_id,
+    )
+    if seated > row["capacity"]:
+        raise Problem(409, "/problems/over-capacity", f"The household's table seats {row['capacity']}; this makes {seated}",
+                      capacity=row["capacity"], seated=seated, needed=0)
+
+
+async def _set_stay_and_pickup(
+    conn: asyncpg.Connection, caller: Caller, guest_id: str, stay: dict[str, Any] | None, pickup: dict[str, Any] | None,
+) -> None:
+    """`needed: false` removes the row; `needed: true` replaces it with what was
+    sent. A pickup keeps its car, driver and status."""
+    if stay is not None:
+        await conn.execute("DELETE FROM accommodations WHERE guest_id = $1", guest_id)
+        if stay.pop("needed"):
+            await _check_stay(conn, caller, stay)
+            await insert_row(conn, "accommodations", STAY_FIELDS, {"guest_id": guest_id}, stay)
+    if pickup is not None:
+        if not pickup.pop("needed"):
+            await conn.execute("DELETE FROM pickups WHERE guest_id = $1", guest_id)
+            return
+        if "mode" not in pickup:
+            raise Problem(400, "/problems/validation", "A pickup needs a mode")
+        details = {PICKUP_FIELDS[k]: pickup.get(k) for k in PICKUP_FIELDS}
+        await conn.execute(
+            f"INSERT INTO pickups (guest_id, {', '.join(details)}) VALUES ($1, {', '.join(f'${i}' for i in range(2, len(details) + 2))})"
+            f" ON CONFLICT (guest_id) DO UPDATE SET {', '.join(f'{c} = excluded.{c}' for c in details)}",
+            guest_id, *details.values(),
+        )
+
+
+async def _check_stay(conn: asyncpg.Connection, caller: Caller, stay: dict[str, Any]) -> None:
+    def bad(message: str) -> Problem:
+        return Problem(400, "/problems/validation", message)
+    if stay.get("checkIn") and stay.get("checkOut") and stay["checkOut"] < stay["checkIn"]:
+        raise bad("checkOut can't be before checkIn")
+    if stay.get("hotelId") is None:
+        if stay.get("room"):
+            raise bad("A room needs a hotel")
+        return
+    rooms = await conn.fetchval("SELECT rooms FROM hotels WHERE workspace_id = $1 AND id = $2", caller.workspace_id, stay["hotelId"])
+    if rooms is None:
+        raise bad("hotelId must be one of this wedding's hotels")
+    if stay.get("room") and rooms and stay["room"] not in rooms:
+        raise bad(f"Room {stay['room']} isn't in that hotel's block")
 
 
 async def delete_guest(conn: asyncpg.Connection, caller: Caller, guest_id: str) -> bool:
@@ -318,7 +405,8 @@ def _overall(answers: list[str]) -> str:
 async def summary(conn: asyncpg.Connection, caller: Caller) -> dict[str, Any]:
     """Heads, over the guests the caller sees who are invited to something."""
     rows = await conn.fetch(
-        f"""SELECT g.id, g.headcount, h.side, array_agg(r.function_id) AS functions, array_agg(r.value) AS answers
+        f"""SELECT g.id, g.headcount, h.side, array_agg(r.function_id) AS functions, array_agg(r.value) AS answers,
+                   EXISTS (SELECT 1 FROM accommodations a WHERE a.guest_id = g.id) AS away
               FROM guests g JOIN households h ON h.id = g.household_id
               JOIN rsvps r ON r.guest_id = g.id
              WHERE {households_visible(caller.role)}
@@ -334,6 +422,8 @@ async def summary(conn: asyncpg.Connection, caller: Caller) -> dict[str, Any]:
         out["invited"] += heads
         out[_overall(list(r["answers"]))] += heads
         out["bySide"][r["side"]] += heads
+        if r["away"]:
+            out["outOfTown"] += heads
         for function_id, answer in zip(r["functions"], r["answers"]):
             counts = out["byFunction"].setdefault(function_id, {"invited": 0, **{a: 0 for a in ANSWERS}})
             counts["invited"] += heads

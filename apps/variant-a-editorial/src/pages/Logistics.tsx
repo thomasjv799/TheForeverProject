@@ -1,17 +1,21 @@
-import { useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Train, Plane, Car, Bus, Smartphone } from 'lucide-react';
-import { hotels, transport, fmtShort } from '@mock';
-import type { Guest } from '@mock';
+import { fmtShort } from '@mock';
+import type { Guest, Transport } from '@mock';
 import { useStore } from '../store';
 import { Page, PageHead, Chip, Seg, ScrollHeading, Empty } from '../components/ui';
 import { useGuestFns } from './Guests';
+import { usesApi } from '../data/source';
+import * as logisticsApi from '../data/logisticsApi';
 
 const ICON = { train: Train, flight: Plane, bus: Bus, car: Car } as const;
 const roomOf = (g: Guest) => (g.accommodation.needed ? g.accommodation : undefined);
 
 export default function LogisticsPage() {
-  const guests = useStore(s => s.guests); const carAssign = useStore(s => s.carAssign); const say = useStore(s => s.say); const upsert = useStore(s => s.upsert);
+  const guests = useStore(s => s.guests); const hotels = useStore(s => s.hotels); const transport = useStore(s => s.transport);
+  const say = useStore(s => s.say); const saveGuest = useStore(s => s.saveGuest);
+  const [editing, setEditing] = useState<string | null>(null);
   const [tab, setTab] = useState<'rooms' | 'transport'>('rooms');
   const [pick, setPick] = useState<string | null>(null);
   const needRoom = guests.filter(g => g.accommodation.needed);
@@ -22,8 +26,9 @@ export default function LogisticsPage() {
     const g = guests.find(x => x.id === pick);
     if (!g) { say('Pick a guest from the list first'); return; }
     const a = roomOf(g);
-    upsert('guests', { ...g, accommodation: { needed: true, hotelId, room, nights: a?.nights } });
-    say(`Room ${room} assigned to ${g.name}`); setPick(null);
+    saveGuest({ ...g, accommodation: { ...a, needed: true, hotelId, room } }, false)
+      .then(() => say(`Room ${room} assigned to ${g.name}`), e => say((e as Error).message));
+    setPick(null);
   };
   return (
     <Page>
@@ -34,8 +39,10 @@ export default function LogisticsPage() {
       {tab === 'rooms' && (
         <div className="split">
           <div className="stack l">
+            {hotels.length === 0 && <Empty title="No hotels yet" text="Add the hotel where you blocked rooms, with its room numbers." />}
+            <AddHotel />
             {hotels.map(h => {
-              const occ = guests.filter(g => { const a = roomOf(g); return a?.hotelId === h.id && a.room; }).length;
+              const occ = h.occupied ?? new Set(guests.flatMap(g => { const a = roomOf(g); return a?.hotelId === h.id && a.room ? [a.room] : []; })).size;
               return (
                 <section key={h.id}>
                   <div className="section-title"><h2 style={{ fontSize: 24 }}>{h.name}</h2><span className="small mute">{occ} of {h.rooms.length} rooms taken · {h.totalRooms} blocked · {h.distance}</span></div>
@@ -65,15 +72,16 @@ export default function LogisticsPage() {
                 <div className="rows">{list.map(g => {
                   if (!g.pickup.needed) return null;
                   const p = g.pickup; const Icon = ICON[p.mode];
-                  const tr = transport.find(t => t.guestId === g.id); const local = carAssign[g.id]; const car = local?.car ?? tr?.car; const driver = local?.driver ?? tr?.driver;
-                  const status = local ? 'assigned' : tr?.status ?? 'unassigned';
+                  const tr = transport.find(t => t.guestId === g.id); const car = tr?.car; const driver = tr?.driver;
+                  const status = tr?.status ?? 'unassigned';
                   return (
-                    <div key={g.id} className="row" data-testid="pickup-row"><span className="mute"><Icon size={20} /></span>
+                    <Fragment key={g.id}><div className="row" data-testid="pickup-row"><span className="mute"><Icon size={20} /></span>
                       <div className="grow"><b>{g.name}</b> <span className="small mute">· {g.headcount} {g.headcount > 1 ? 'people' : 'person'}</span><div className="small mute">{[p.number, p.time, p.at].filter(Boolean).join(' · ') || 'Details to confirm'}</div></div>
                       <div className="small" style={{ minWidth: 140 }}>{car ? <><Car size={14} style={{ verticalAlign: -2 }} /> {car} · {driver}</> : <span className="mute">No car yet</span>}</div>
                       <Chip tone={status === 'en route' ? 'sage' : status === 'assigned' ? 'gold' : 'rose'}>{status}</Chip>
-                      {status === 'unassigned' && <button className="btn sm" onClick={() => { useStore.setState(s => ({ carAssign: { ...s.carAssign, [g.id]: { car: 'Innova', driver: 'Ramesh' } } })); say('Car assigned'); }}>Assign car</button>}
+                      <button className="btn sm" onClick={() => setEditing(editing === g.id ? null : g.id)} aria-expanded={editing === g.id}>{car ? 'Edit car' : 'Assign car'}</button>
                     </div>
+                    {editing === g.id && <CarForm t={tr ?? { guestId: g.id, car: '', driver: '', status: 'unassigned' }} name={g.name} onDone={() => setEditing(null)} />}</Fragment>
                   );
                 })}</div></section>
             );
@@ -85,7 +93,81 @@ export default function LogisticsPage() {
   );
 }
 
+const STATUSES: Transport['status'][] = ['unassigned', 'assigned', 'en route', 'done'];
+
+/** Car, driver and where the pickup stands. */
+function CarForm({ t, name, onDone }: { t: Transport; name: string; onDone: () => void }) {
+  const updatePickup = useStore(s => s.updatePickup); const say = useStore(s => s.say);
+  const [car, setCar] = useState(t.car); const [driver, setDriver] = useState(t.driver);
+  const [status, setStatus] = useState<Transport['status']>(t.status === 'unassigned' ? 'assigned' : t.status);
+  const save = () => updatePickup({ guestId: t.guestId, car: car.trim(), driver: driver.trim(), status })
+    .then(() => { say(`Pickup for ${name} saved`); onDone(); }, e => say((e as Error).message));
+  return (
+    <form className="hstack" style={{ flexWrap: 'wrap', gap: 8, padding: '8px 0 16px' }} aria-label={`Car for ${name}`} onSubmit={e => { e.preventDefault(); void save(); }}>
+      <input className="input" aria-label="Car" placeholder="Car, e.g. Innova KL-07" value={car} onChange={e => setCar(e.target.value)} />
+      <input className="input" aria-label="Driver" placeholder="Driver" value={driver} onChange={e => setDriver(e.target.value)} />
+      <select className="select" aria-label="Pickup status" value={status} onChange={e => setStatus(e.target.value as Transport['status'])}>{STATUSES.map(s => <option key={s} value={s}>{s}</option>)}</select>
+      <button className="btn primary sm" type="submit">Save</button>
+      <button className="btn sm" type="button" onClick={onDone}>Cancel</button>
+    </form>
+  );
+}
+
+/** One line: name, room numbers, distance. */
+function AddHotel() {
+  const addHotel = useStore(s => s.addHotel); const say = useStore(s => s.say);
+  const [open, setOpen] = useState(false); const [name, setName] = useState(''); const [rooms, setRooms] = useState(''); const [distance, setDistance] = useState('');
+  if (!open) return <div><button type="button" className="btn sm" onClick={() => setOpen(true)}>Add a hotel</button></div>;
+  const save = () => {
+    const list = rooms.split(/[,\s]+/).filter(Boolean);
+    if (!name.trim()) { say('Give the hotel a name'); return; }
+    addHotel({ name: name.trim(), rooms: list, distance: distance.trim() })
+      .then(() => { setOpen(false); setName(''); setRooms(''); setDistance(''); say(`${name.trim()} added`); }, e => say((e as Error).message));
+  };
+  return (
+    <form className="hstack" style={{ flexWrap: 'wrap', gap: 8 }} aria-label="Add a hotel" onSubmit={e => { e.preventDefault(); save(); }}>
+      <input className="input" aria-label="Hotel name" placeholder="Hotel name" value={name} onChange={e => setName(e.target.value)} />
+      <input className="input" aria-label="Room numbers" placeholder="Rooms, e.g. 101, 102, 103" value={rooms} onChange={e => setRooms(e.target.value)} />
+      <input className="input" aria-label="Distance" placeholder="Distance from the church" value={distance} onChange={e => setDistance(e.target.value)} />
+      <button className="btn primary sm" type="submit">Add hotel</button>
+      <button className="btn sm" type="button" onClick={() => setOpen(false)}>Cancel</button>
+    </form>
+  );
+}
+
 export function CheckIn() {
+  return usesApi ? <ApiCheckIn /> : <MockCheckIn />;
+}
+
+/** The desk on the API: households coming to the function, one tap each. The
+ * headcount is the whole function's, for the caterer. */
+function ApiCheckIn() {
+  const say = useStore(s => s.say); const guestFns = useGuestFns();
+  const [q, setQ] = useState(''); const [picked, setPicked] = useState<string | null>(null);
+  const [status, setStatus] = useState<logisticsApi.CheckinStatus | null>(null);
+  const fid = picked ?? (guestFns.find(f => /wedding/i.test(f.name)) ?? guestFns[0])?.id ?? '';
+  const load = useCallback(() => { if (fid) logisticsApi.loadCheckin(fid).then(setStatus, e => say((e as Error).message)); }, [fid, say]);
+  useEffect(load, [load]);
+  const toggle = (householdId: string, arrived: boolean) => {
+    setStatus(s => s && { ...s, households: s.households?.map(h => h.householdId === householdId ? { ...h, arrived } : h) });
+    logisticsApi.setArrived(fid, householdId, arrived).then(setStatus, e => { say((e as Error).message); load(); });
+  };
+  const list = (status?.households ?? []).filter(h => !q || (h.name ?? '').toLowerCase().includes(q.toLowerCase()));
+  return (
+    <Page>
+      <PageHead title="Check-in" sub="For the ushers and the volunteers at the desk. Search a family, tap Arrived. The headcount updates live for the caterer."><Link className="btn" to="/logistics">Back to logistics</Link></PageHead>
+      <div className="hstack">{guestFns.map(f => <Chip key={f.id} on={fid === f.id} onClick={() => setPicked(f.id)}>{f.name}</Chip>)}</div>
+      <div className="panel" style={{ display: 'flex', gap: 40, alignItems: 'baseline' }} aria-live="polite"><div className="stat"><b data-testid="headcount">{status?.arrived ?? 0}</b><span>arrived</span></div><div className="stat"><b>{status?.expected ?? 0}</b><span>expected (confirmed)</span></div></div>
+      <input className="input" style={{ fontSize: 20, padding: '16px 18px', minHeight: 56 }} placeholder="Search a family" aria-label="Search guest" value={q} onChange={e => setQ(e.target.value)} />
+      <div className="rows">{list.map(h => (
+        <div key={h.householdId} className="row" style={{ minHeight: 72 }}><div className="grow"><b style={{ fontSize: 18 }}>{h.name}</b><div className="small mute">{h.headcount} {h.headcount === 1 ? 'person' : 'people'}</div></div>
+          <button type="button" role="switch" aria-checked={!!h.arrived} aria-label={`Arrived ${h.name}`} className={`btn ${h.arrived ? 'primary' : ''}`} style={h.arrived ? { background: 'var(--sage)', borderColor: 'var(--sage)', color: '#fff' } : undefined} onClick={() => toggle(h.householdId ?? '', !h.arrived)}>{h.arrived ? 'Arrived' : 'Mark arrived'}</button></div>
+      ))}{status && list.length === 0 && <Empty title="No one found" text="Try another name or function." />}</div>
+    </Page>
+  );
+}
+
+function MockCheckIn() {
   const guests = useStore(s => s.guests); const arrived = useStore(s => s.arrived); const guestFns = useGuestFns();
   const [q, setQ] = useState(''); const [picked, setPicked] = useState<string | null>(null);
   const fid = picked ?? guestFns.find(f => f.id === 'wedding')?.id ?? guestFns[0]?.id ?? '';

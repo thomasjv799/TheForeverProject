@@ -1040,7 +1040,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reception tables with seated households and fill */
+        /**
+         * Reception tables with seated households and fill
+         * @description A table's fill counts every household at it, including ones the caller doesn't see, since capacity is physical.
+         */
         get: operations["listTables"];
         put?: never;
         /** Add a table */
@@ -1080,7 +1083,13 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Day-of check-in for a guest function, with live headcount */
+        /**
+         * Day-of check-in for a guest function, with live headcount
+         * @description A household is expected when any of its guests said yes; its headcount
+         *     is those guests' heads. `expected` and `arrived` count the whole
+         *     function; `households` lists the ones the caller sees. 404 for a
+         *     function that isn't a guest function.
+         */
         get: operations["getCheckin"];
         put?: never;
         post?: never;
@@ -2402,7 +2411,7 @@ export interface components {
         };
         SeatingTable: components["schemas"]["SeatingTableInput"] & {
             id: components["schemas"]["Id"];
-            /** @description Headcount seated. */
+            /** @description Headcount seated (every household at the table). */
             readonly seated: number;
             readonly householdIds: string[];
         };
@@ -4638,6 +4647,15 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description The household is seated and its table would go over capacity. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CapacityProblem"];
+                };
+            };
         };
     };
     getGuestSummary: {
@@ -4737,6 +4755,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description The household is seated and its table would go over capacity. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CapacityProblem"];
+                };
+            };
         };
     };
     setRsvp: {
@@ -5094,6 +5121,15 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description A table with that number exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     deleteTable: {
@@ -5216,6 +5252,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description No one in the household said yes to this function. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listVendors: {

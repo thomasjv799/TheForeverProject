@@ -1215,6 +1215,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: 'The household is seated and its table would go over capacity.', content: { application/problem+json: { schema: { $ref: '#/components/schemas/CapacityProblem' } } } }
   /guests/summary:
     get:
       tags: [Guests]
@@ -1261,6 +1262,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'The household is seated and its table would go over capacity.', content: { application/problem+json: { schema: { $ref: '#/components/schemas/CapacityProblem' } } } }
     delete:
       tags: [Guests]
       operationId: deleteGuest
@@ -1495,6 +1497,7 @@ paths:
       tags: [Logistics]
       operationId: listTables
       summary: Reception tables with seated households and fill
+      description: A table's fill counts every household at it, including ones the caller doesn't see, since capacity is physical.
       responses:
         '200':
           description: Tables.
@@ -1524,6 +1527,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: 'A table with that number exists.', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /tables/{tableId}:
     parameters: [{ $ref: '#/components/parameters/tableId' }]
     patch:
@@ -1565,6 +1569,11 @@ paths:
       tags: [Logistics]
       operationId: getCheckin
       summary: Day-of check-in for a guest function, with live headcount
+      description: |
+        A household is expected when any of its guests said yes; its headcount
+        is those guests' heads. `expected` and `arrived` count the whole
+        function; `households` lists the ones the caller sees. 404 for a
+        function that isn't a guest function.
       responses:
         '200':
           description: Check-in status.
@@ -1605,6 +1614,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'No one in the household said yes to this function.', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
 
   # ──────────────────────────── Vendors ───────────────────────────
   /vendors:
@@ -3504,7 +3514,7 @@ components:
           required: [id, number, capacity, seated, householdIds]
           properties:
             id: { $ref: '#/components/schemas/Id' }
-            seated: { type: integer, readOnly: true, description: 'Headcount seated.' }
+            seated: { type: integer, readOnly: true, description: 'Headcount seated (every household at the table).' }
             householdIds: { type: array, readOnly: true, items: { type: string } }
     SeatingTableInput:
       type: object

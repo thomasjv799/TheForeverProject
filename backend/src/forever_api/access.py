@@ -317,3 +317,30 @@ def functions_labelled(role: Role) -> str:
     function, to label RSVP columns; nothing else of it."""
     extra = " OR f.guest_event" if role == "coordinator" else ""
     return f"f.workspace_id = $1 AND $2::text IS NOT NULL AND ({_FUNCTION_SCOPE[role]}{extra})"
+
+
+# ── Guest logistics (#12) ────────────────────────────────────────────────────
+# Rooms, pickups and seats belong to guests and households, so they follow
+# households_visible. Hotels and tables are the workspace's: partners change
+# them, coordinators read them. Check-in lists the caller's households, but its
+# headcount is the whole function's, so the caterer gets one number.
+
+def may_change_hotels_and_tables(role: Role) -> bool:
+    """The workspace's hotels and tables: partners only."""
+    return may_edit(role, "logistics")
+
+
+def households_anywhere() -> str:
+    """Every household in the workspace, $2 typed: for counts that must be
+    whole (a table's fill, the caterer's headcount), never for listing."""
+    return "h.workspace_id = $1 AND $2::text IS NOT NULL"
+
+
+def may_change_logistics(role: Role) -> bool:
+    """Rooms, pickups and seats of the guests and households the caller sees."""
+    return _CAN[role]["logistics"] in ("full", "scoped")
+
+
+def may_check_in(role: Role) -> bool:
+    """Mark the households the caller sees arrived."""
+    return _CAN[role]["checkin"] in ("full", "scoped")

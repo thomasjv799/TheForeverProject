@@ -6,11 +6,12 @@ import {
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
   functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions,
+  hotels as seedHotels, transport as seedTransport,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Hotel, Transport,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -18,6 +19,7 @@ import * as tasksApi from './data/tasksApi';
 import * as calendarApi from './data/calendarApi';
 import * as budgetApi from './data/budgetApi';
 import * as guestsApi from './data/guestsApi';
+import * as logisticsApi from './data/logisticsApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -51,8 +53,11 @@ export interface State {
   budgetTotals: budgetApi.Sheet['totals'] | null;
   paidPayments: Record<string, boolean>;
   guests: Guest[];
+  hotels: Hotel[];
+  transport: Transport[];
   arrived: Record<string, boolean>;
-  carAssign: Record<string, { car: string; driver: string }>;
+  updatePickup: (t: Transport) => Promise<void>;
+  addHotel: (h: { name: string; rooms: string[]; distance: string }) => Promise<void>;
   vendors: Vendor[];
   shopping: ShoppingItem[];
   reactions: Record<string, Partial<Record<MemberId, Reaction>>>;
@@ -153,9 +158,10 @@ const initial = () => ({
   budgetTotals: null as budgetApi.Sheet['totals'] | null,
   paidPayments: {} as Record<string, boolean>,
   guests: usesApi ? [] : seedGuests,
+  hotels: usesApi ? [] : seedHotels,
+  transport: usesApi ? [] : seedTransport,
   guestSummary: null as guestsApi.GuestSummary | null,
   arrived: {} as Record<string, boolean>,
-  carAssign: {} as Record<string, { car: string; driver: string }>,
   vendors: seedVendors,
   shopping: seedShopping,
   reactions: Object.fromEntries(boards.flatMap(b => b.images.map(i => [i.id, i.reactions]))) as Record<string, Partial<Record<MemberId, Reaction>>>,
@@ -191,7 +197,7 @@ const tasksInFlight = new Map<string, number>();
 const newSubtaskIds = new Map<string, Promise<string>>();
 
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -431,8 +437,10 @@ export const useStore = create<State>()(
       loadGuests: async () => {
         if (!usesApi) return;
         try {
-          const [guests, guestSummary] = await Promise.all([guestsApi.loadGuests(), guestsApi.loadSummary()]);
-          set({ guests, guestSummary });
+          const [guests, guestSummary, hotels, transport] = await Promise.all([
+            guestsApi.loadGuests(), guestsApi.loadSummary(), logisticsApi.loadHotels(), logisticsApi.loadTransport(),
+          ]);
+          set({ guests, guestSummary, hotels, transport });
         } catch (e) { get().say(`Couldn't load guests: ${(e as Error).message}`); }
       },
       saveGuest: async (g, isNew) => {
@@ -440,13 +448,24 @@ export const useStore = create<State>()(
         const before = isNew ? undefined : get().guests.find(x => x.id === g.id);
         const guestFunctions = new Set(get().functions.filter(f => f.guestEvent).map(f => f.id));
         const saved = await guestsApi.saveGuest(g, before, guestFunctions);
-        // Rooms and pickups aren't on the API until #12: keep what the drawer set.
-        get().upsert('guests', { ...saved, accommodation: g.accommodation, pickup: g.pickup });
+        get().upsert('guests', saved);
         void refreshSummary();
+        // The hotels' occupancy is the server's, across every side.
+        if (JSON.stringify(before?.accommodation) !== JSON.stringify(g.accommodation)) set({ hotels: await logisticsApi.loadHotels() });
+        // A new or changed pickup shows in the pickup list.
+        if (JSON.stringify(before?.pickup) !== JSON.stringify(g.pickup)) set({ transport: await logisticsApi.loadTransport() });
       },
       deleteGuest: id => {
         get().remove('guests', id);
         if (usesApi) guestWrite(() => guestsApi.deleteGuest(id));
+      },
+      addHotel: async h => {
+        const made = usesApi ? await logisticsApi.addHotel(h) : { id: uid('h'), totalRooms: h.rooms.length, ...h };
+        set(s => ({ hotels: [...s.hotels, made] }));
+      },
+      updatePickup: async t => {
+        const saved = usesApi ? await logisticsApi.updatePickup(t) : t;
+        set(s => ({ transport: [...s.transport.filter(x => x.guestId !== t.guestId), saved] }));
       },
       tagGuests: (ids, tag) => {
         const tagged = get().guests.filter(g => ids.includes(g.id) && !g.tags.includes(tag)).map(g => ({ ...g, tags: [...g.tags, tag] }));

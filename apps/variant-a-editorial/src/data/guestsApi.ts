@@ -1,8 +1,7 @@
 /**
  * Guests and RSVPs through the API (#11), in the mock's Guest shape. A guest
  * names its household by name; this module finds that household by name and
- * side, or makes it. Rooms and pickups stay on the screen until logistics
- * (#12) is on the API.
+ * side, or makes it. Rooms and pickups travel on the guest (#12).
  */
 import { must, type Schemas } from '@api/client';
 import type { Guest, RSVP } from '@mock';
@@ -18,9 +17,19 @@ export function guestFromApi(g: Schemas['Guest']): Guest {
     relation: g.relation ?? '', parish: g.parish ?? '', city: g.city ?? '', tags: g.tags ?? [], diet: g.diet ?? 'Non-veg',
     allergies: g.allergies ?? '', phone: g.phone ?? '', notes: g.notes ?? '',
     rsvp: (g.rsvp ?? {}) as Record<string, RSVP>,
-    accommodation: { needed: false }, pickup: { needed: false },
+    accommodation: g.accommodation?.needed ? { ...g.accommodation, needed: true } : { needed: false },
+    pickup: g.pickup?.needed && g.pickup.mode ? { ...g.pickup, needed: true, mode: g.pickup.mode, time: g.pickup.time ?? undefined } : { needed: false },
   };
 }
+
+/** The room and pickup as the API takes them: `nights` is the mock's free text. */
+function stayFields(a: Guest['accommodation']): Schemas['Accommodation'] {
+  if (!a.needed) return { needed: false };
+  const { nights: _nights, ...rest } = a;
+  return Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== '')) as Schemas['Accommodation'];
+}
+const pickupFields = (p: Guest['pickup']): Schemas['Pickup'] =>
+  (p.needed ? Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== '')) : { needed: false }) as Schemas['Pickup'];
 
 export const loadGuests = async () => (await must(api.GET('/guests'))).map(guestFromApi);
 export const loadSummary = () => must(api.GET('/guests/summary'));
@@ -40,6 +49,7 @@ function guestFields(g: Guest, guestFunctions: Set<string>): GuestBody {
     name: g.name, headcount: g.headcount, relation: g.relation, parish: g.parish ?? '', city: g.city, phone: g.phone,
     tags: g.tags, diet: g.diet, allergies: g.allergies ?? '', notes: g.notes ?? '',
     rsvp: Object.fromEntries(Object.entries(g.rsvp).filter(([f]) => guestFunctions.has(f))),
+    accommodation: stayFields(g.accommodation), pickup: pickupFields(g.pickup),
   };
 }
 

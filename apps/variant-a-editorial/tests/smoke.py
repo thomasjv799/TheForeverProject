@@ -332,6 +332,71 @@ def guests_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def logistics_flow(browser):
+    """Api mode only. A hotel added on the Rooms tab, a room assigned by tapping,
+    a car assigned to a pickup and a family checked in all reach the server."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp = int(time.time())
+    hotel, home, fn_name = f'Smoke Hotel {stamp}', f'Smoke Logistics {stamp}', f'Smoke Reception {stamp}'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def open_page(path):
+        page.goto(BASE + path); page.wait_for_load_state('networkidle'); page.wait_for_timeout(800)
+    made = {}
+    try:
+        r = api('POST', '/functions', data={'name': fn_name, 'date': '2027-01-30', 'guestEvent': True})
+        assert r.status == 201, r.text(); made['fn'] = r.json()['id']
+        r = api('POST', '/households', data={'name': home, 'side': 'bride'}); made['home'] = r.json()['id']
+        r = api('POST', '/guests', data={'name': f'Smoke Traveller {stamp}', 'householdId': made['home'], 'headcount': 2,
+                                         'rsvp': {made['fn']: 'yes'}, 'accommodation': {'needed': True},
+                                         'pickup': {'needed': True, 'mode': 'train', 'date': '2027-01-29', 'time': '05:40'}})
+        assert r.status == 201, r.text(); made['guest'] = r.json()['id']
+        def rooms():
+            open_page('/logistics')
+            page.get_by_role('button', name='Add a hotel').click()
+            page.get_by_label('Hotel name').fill(hotel)
+            page.get_by_label('Room numbers').fill('901, 902')
+            page.get_by_role('button', name='Add hotel').click()
+            expect(page.get_by_role('heading', name=hotel)).to_be_visible()
+            page.get_by_test_id('unassigned-list').get_by_text(f'Smoke Traveller {stamp}').click()
+            page.get_by_label(f'Room 902 at {hotel}: free').click()
+            expect(page.get_by_label(f'Room 902 at {hotel}: Smoke Traveller {stamp}')).to_be_visible()
+            page.wait_for_timeout(800)
+            stay = api('GET', f"/guests/{made['guest']}").json()['accommodation']
+            assert stay.get('room') == '902', stay
+            open_page('/logistics')
+            expect(page.get_by_label(f'Room 902 at {hotel}: Smoke Traveller {stamp}')).to_be_visible()
+        check('logistics: a hotel is added and a room assigned, and both survive a reload', rooms)
+        def car():
+            open_page('/logistics')
+            page.get_by_role('tab', name='Transport').click()
+            row = page.locator('[data-testid=pickup-row]', has_text=f'Smoke Traveller {stamp}')
+            row.get_by_role('button', name='Assign car').click()
+            form = page.get_by_role('form', name=f'Car for Smoke Traveller {stamp}')
+            form.get_by_label('Car').fill('Innova KL-07')
+            form.get_by_label('Driver').fill('Ramesh')
+            form.get_by_label('Pickup status').select_option('en route')
+            form.get_by_role('button', name='Save').click()
+            expect(row.get_by_text('en route')).to_be_visible()
+            mine = [p for p in api('GET', '/pickups').json() if p['guestId'] == made['guest']]
+            assert mine and (mine[0]['status'], mine[0].get('car'), mine[0].get('driver')) == ('en route', 'Innova KL-07', 'Ramesh'), mine
+        check('logistics: a car, driver and status set on a pickup are saved', car)
+        def checkin():
+            open_page('/checkin')
+            page.get_by_role('button', name=fn_name).click()
+            page.get_by_label(f'Arrived {home}').click()
+            expect(page.get_by_test_id('headcount')).to_have_text('2')
+            assert api('GET', f"/checkin/{made['fn']}").json()['arrived'] == 2
+        check('check-in: marking a family arrived updates the live headcount', checkin)
+    finally:
+        if 'home' in made: api('DELETE', f"/households/{made['home']}")
+        for h in api('GET', '/hotels').json():
+            if h['name'] == hotel: api('DELETE', f"/hotels/{h['id']}")
+        if 'fn' in made: api('DELETE', f"/functions/{made['fn']}")
+    assert not errors, errors
+    ctx.close()
+
 def interactions(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
@@ -629,6 +694,7 @@ def main():
                 print('Calendar on the API'); calendar_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
                 print('Guests on the API'); guests_flow(browser)
+                print('Logistics on the API'); logistics_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Upload, Leaf, Eye, Plus, Trash2, Plane, Train, Bus, Car, BedDouble } from 'lucide-react';
-import { guestSummary as mockSummary, hotels } from '@mock';
+import { guestSummary as mockSummary } from '@mock';
 import type { WeddingFunction } from '@mock';
-import type { Guest, RSVP } from '@mock';
+import type { Guest, Hotel, RSVP } from '@mock';
 import { csvImport } from '../data/extra';
 import * as guestsApi from '../data/guestsApi';
 import { usesApi } from '../data/source';
@@ -23,7 +23,7 @@ const MODE_ICON = { train: Train, flight: Plane, bus: Bus, car: Car } as const;
 let seen = false;
 
 /** Smart one-line summaries shared by the list, cards and logistics. */
-export const stayLine = (g: Guest): { text: string; tone: '' | 'sage' | 'amber' } => {
+export const stayLine = (g: Guest, hotels: Hotel[]): { text: string; tone: '' | 'sage' | 'amber' } => {
   if (!g.accommodation.needed) return { text: 'Local · no room needed', tone: '' };
   const a = g.accommodation; const h = hotels.find(x => x.id === a.hotelId);
   return h && a.room ? { text: `Room ${a.room} · ${hotelShort(h.name)}`, tone: 'sage' } : { text: 'Needs room · not assigned', tone: 'amber' };
@@ -36,7 +36,7 @@ export const pickupLine = (g: Guest): string | null => {
 export const newGuest = (guestFns: WeddingFunction[]): Guest => ({ id: uid('g'), name: '', household: '', headcount: 1, side: 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', allergies: '', phone: '', rsvp: Object.fromEntries(guestFns.map(f => [f.id, 'pending' as RSVP])), accommodation: { needed: false }, pickup: { needed: false }, notes: '' });
 
 function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
-  const guests = useStore(s => s.guests); const guestFns = useGuestFns();
+  const guests = useStore(s => s.guests); const hotels = useStore(s => s.hotels); const guestFns = useGuestFns();
   const p = <K extends keyof Guest>(k: K, v: Guest[K]) => set({ ...g, [k]: v });
   const acc = g.accommodation; const pk = g.pickup;
   const hotel = acc.needed ? hotels.find(h => h.id === acc.hotelId) : undefined;
@@ -75,7 +75,10 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
           <div className="grid3" style={{ gap: 12 }}>
             <Field label="Hotel"><select className="select" style={{ width: '100%' }} aria-label="Hotel" value={acc.hotelId ?? ''} onChange={e => p('accommodation', { needed: true, hotelId: e.target.value || undefined, room: undefined, nights: acc.nights })}><option value="">Not chosen</option>{hotels.map(h => <option key={h.id} value={h.id}>{hotelShort(h.name)}</option>)}</select></Field>
             <Field label="Room"><select className="select" style={{ width: '100%' }} aria-label="Room" disabled={!hotel} value={acc.room ?? ''} onChange={e => p('accommodation', { ...acc, room: e.target.value || undefined })}><option value="">Not assigned</option>{freeRooms.map(r => <option key={r} value={r}>{r}</option>)}</select></Field>
-            <Field label="Nights"><input className="input" aria-label="Nights" placeholder="e.g. 28–31 Jan" value={acc.nights ?? ''} onChange={e => p('accommodation', { ...acc, nights: e.target.value })} /></Field>
+            {usesApi ? <>
+              <Field label="Check-in"><input className="input" type="date" aria-label="Check-in" value={acc.checkIn ?? ''} onChange={e => p('accommodation', { ...acc, checkIn: e.target.value || undefined })} /></Field>
+              <Field label="Check-out"><input className="input" type="date" aria-label="Check-out" min={acc.checkIn} value={acc.checkOut ?? ''} onChange={e => p('accommodation', { ...acc, checkOut: e.target.value || undefined })} /></Field>
+            </> : <Field label="Nights"><input className="input" aria-label="Nights" placeholder="e.g. 28–31 Jan" value={acc.nights ?? ''} onChange={e => p('accommodation', { ...acc, nights: e.target.value })} /></Field>}
           </div>
         )}
       </div>
@@ -87,7 +90,7 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
             <Field label="Mode"><select className="select" style={{ width: '100%' }} aria-label="Pickup mode" value={pk.mode} onChange={e => p('pickup', { ...pk, mode: e.target.value as 'train' | 'flight' | 'bus' | 'car' })}><option value="train">Train</option><option value="flight">Flight</option><option value="bus">Bus</option><option value="car">Car</option></select></Field>
             <Field label={pk.mode === 'train' ? 'Train number' : pk.mode === 'flight' ? 'Flight number' : 'Reference (optional)'}><input className="input" aria-label={pk.mode === 'train' ? 'Train number' : pk.mode === 'flight' ? 'Flight number' : 'Reference'} value={pk.number ?? ''} onChange={e => p('pickup', { ...pk, number: e.target.value })} /></Field>
             <Field label="Date"><input className="input" type="date" aria-label="Pickup date" value={pk.date ?? ''} onChange={e => p('pickup', { ...pk, date: e.target.value })} /></Field>
-            <Field label="Time"><input className="input" aria-label="Pickup time" placeholder="e.g. 3:10 AM" value={pk.time ?? ''} onChange={e => p('pickup', { ...pk, time: e.target.value })} /></Field>
+            <Field label="Time"><input className="input" type={usesApi ? 'time' : 'text'} aria-label="Pickup time" placeholder="e.g. 3:10 AM" value={pk.time ?? ''} onChange={e => p('pickup', { ...pk, time: e.target.value })} /></Field>
             <div style={{ gridColumn: '1 / -1' }}><Field label={pk.mode === 'flight' ? 'Airport' : pk.mode === 'train' ? 'Station' : 'Pickup point'}><input className="input" aria-label="Station or airport" value={pk.at ?? ''} onChange={e => p('pickup', { ...pk, at: e.target.value })} /></Field></div>
           </div>
         )}
@@ -100,7 +103,7 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
 const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: { bride: 0, groom: 0, friends: 0 }, outOfTown: 0 };
 
 export default function GuestsPage() {
-  const { guests, say, saveGuest, deleteGuest, tagGuests } = useStore();
+  const { guests, hotels, say, saveGuest, deleteGuest, tagGuests } = useStore();
   const guestFns = useGuestFns();
   const loaded = useStore(s => s.guestSummary);
   // Api mode shows the server's numbers only: nothing until they arrive.
@@ -129,7 +132,7 @@ export default function GuestsPage() {
   if (loading) return (
     <Page><div data-testid="guests-skeleton" aria-busy="true"><Skel w={240} h={44} /><div className="stack" style={{ marginTop: 28 }}>{Array.from({ length: 8 }, (_, i) => <Skel key={i} h={48} />)}</div></div></Page>
   );
-  const StayPick = ({ g }: { g: Guest }) => { const st = stayLine(g); const pu = pickupLine(g); return (
+  const StayPick = ({ g }: { g: Guest }) => { const st = stayLine(g, hotels); const pu = pickupLine(g); return (
     <div className="stack s" style={{ gap: 4 }}>
       <span className={`chip ${st.tone}`} data-testid="stay-chip" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{st.text}</span>
       {pu && <span className="tiny mute" data-testid="pickup-line">{pu}</span>}

@@ -38,7 +38,7 @@ What each role may see and change, area by area. The server enforces every line 
 | Guest summary | full | computed over their sides only | none |
 | CSV import | full | **edit (scoped)**: rows must be on their sides | none |
 | Hotels, pickups, seating (`logistics`) | full | **edit (scoped)**: guests on their sides; hotels read | none |
-| Seating (part of `logistics`) | full | **edit (scoped)**: seat households on their sides; tables read | none |
+| Seating (part of `logistics`) | full | **edit (scoped)**: seat households on their sides; tables read, with their real fill | none |
 | Check-in (`checkin`) | full | mark households on their sides arrived; live headcount for the whole function | none |
 | Vendors and vendor payments (`vendors`) | full | none | none |
 | Documents vault and registration (`documents`) | full for `shared`; own `private` documents only | none | none |

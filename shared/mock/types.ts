@@ -103,13 +103,13 @@ export interface Guest {
   allergies?: string;
   phone: string;
   rsvp: Record<string, RSVP>;   // functionId (guest events only) -> RSVP
-  accommodation: { needed: false } | { needed: true; hotelId?: ID; room?: string; nights?: string };
+  accommodation: { needed: false } | { needed: true; hotelId?: ID; room?: string; nights?: string; checkIn?: ISODate; checkOut?: ISODate };
   pickup: { needed: false } | { needed: true; mode: 'train' | 'flight' | 'bus' | 'car'; number?: string; date?: ISODate; time?: string; at?: string };
   notes?: string;
 }
 
-export interface Hotel { id: ID; name: string; totalRooms: number; rooms: string[]; distance: string; }
-export interface Transport { guestId: ID; car: string; driver: string; status: 'assigned' | 'en route' | 'unassigned'; }
+export interface Hotel { id: ID; name: string; totalRooms: number; rooms: string[]; distance: string; /** Rooms taken across every guest (the API's count). */ occupied?: number; }
+export interface Transport { guestId: ID; car: string; driver: string; status: 'assigned' | 'en route' | 'unassigned' | 'done'; }
 
 export interface Vendor {
   id: ID;
