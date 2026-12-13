@@ -464,6 +464,58 @@ def vendors_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def files_flow(browser):
+    """Api mode only. A document uploaded on the Documents page is stored and
+    its file downloads; a shopping item saved with a photo carries the API's
+    file, which the page shows. Both are removed afterwards."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp = int(time.time())
+    title = f'Smoke saree {stamp}'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    upload_name = f'smoke-{stamp}.png'
+    def my_doc():
+        found = [d for d in api('GET', '/documents').json() if d['name'] == upload_name]
+        return found[0] if found else None
+    def my_item():
+        found = [i for i in api('GET', '/shopping').json() if i['title'] == title]
+        return found[0] if found else None
+    try:
+        def document():
+            page.goto(BASE + '/documents'); page.wait_for_load_state('networkidle')
+            page.get_by_test_id('doc-upload').set_input_files(files=[{'name': upload_name, 'mimeType': 'image/png', 'buffer': open(PNG, 'rb').read()}])
+            expect(page.get_by_test_id('doc-list')).to_contain_text(upload_name)
+            d = my_doc()
+            assert d and d['visibility'] == 'shared' and d['file']['contentType'] == 'image/png', d
+            got = api('GET', d['file']['url'].removeprefix('/api/v1'))
+            assert got.status == 200 and got.headers['x-content-type-options'] == 'nosniff', got.status
+            assert got.body() == open(PNG, 'rb').read(), 'the stored bytes differ from the upload'
+        check('documents: an upload is stored and downloads', document)
+        def shopping():
+            page.goto(BASE + '/shopping'); page.wait_for_load_state('networkidle')
+            page.get_by_test_id('add-shop-item').click()
+            page.get_by_test_id('shop-photo-input').set_input_files(PNG); page.wait_for_timeout(500)
+            page.get_by_label('Item title').fill(title)
+            page.get_by_label('Price').fill('85000')
+            page.get_by_test_id('save-shop').click()
+            expect(page.get_by_text(title).first).to_be_visible()
+            page.wait_for_timeout(800)
+            it = my_item()
+            assert it and it['price'] == 85000 and it['photo'] and it['photo']['url'].startswith('/api/v1/files/'), it
+            page.reload(); page.wait_for_load_state('networkidle')
+            img = page.locator(f'img[src="{it["photo"]["url"]}"]').first
+            expect(img).to_be_visible()
+            assert page.evaluate('(el) => el.naturalWidth', img.element_handle()) > 0
+        check('shopping: an item saved with a photo shows the stored file', shopping)
+    finally:
+        d = my_doc()
+        if d: api('DELETE', f"/documents/{d['id']}")
+        it = my_item()
+        if it: api('DELETE', f"/shopping/{it['id']}")
+    assert not errors, errors
+    ctx.close()
+
 def interactions(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
@@ -763,6 +815,7 @@ def main():
                 print('Guests on the API'); guests_flow(browser)
                 print('Logistics on the API'); logistics_flow(browser)
                 print('Vendors on the API'); vendors_flow(browser)
+                print('Files, documents and shopping on the API'); files_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)

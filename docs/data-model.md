@@ -87,7 +87,7 @@ The category summary is computed from booked vendors and their payments.
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **file** | `id`, `uploaded_by`, `name`, `size`, `content_type`, `storage_key`, `owner_type`, `owner_id` | → member. `owner_type`/`owner_id` point at the item it's attached to (document, shopping item photo or receipt, memory, weekly photo, trip document); null until attached, deleted after 24 hours if never attached. Bytes live in R2 (cloud) or MinIO (home) under `storage_key`. |
+| **file** | `id`, `uploaded_by`, `name`, `size`, `content_type`, `owner_type`, `owner_id` | → member. `owner_type`/`owner_id` point at the item it's attached to (document, shopping item photo or receipt, memory, weekly photo, trip document); null until attached, deleted after 24 hours if never attached. Bytes live in R2 (cloud) or a local directory (`FILES_DIR`) under the file's id. Migration 0010 allows only the document and shopping kinds; later kinds widen its check. |
 | **document** | `id`, `name`, `folder`, `file_id`, `owner_id`, `visibility`, `added` | → file, → member. |
 | **registration** | `workspace_id` (PK), `route`, `parish`, `office`, `steps` (JSON), `documents` (JSON, each may point at a document), `witnesses[]` | One per workspace. |
 

@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
+from forever_api.storage import DirFileStore, FileStore
+
 # Outbound HTTP returning (status, parsed JSON). Plain Python uses urllib
 # (forever_api.http); Workers pass JS fetch (worker.py); tests pass a fake
 # Google. Arguments: method, url, headers, body.
@@ -41,6 +43,8 @@ class Settings:
     # Origins, besides the API's own, allowed to make unsafe requests
     # (POST, PATCH, DELETE) with the session cookie.
     allowed_origins: frozenset[str] = frozenset()
+    # Uploaded files' bytes. None: uploads and downloads answer 503.
+    files: FileStore | None = None
 
 
 def google_from(client_id: str | None, client_secret: str | None, redirect_uri: str | None) -> GoogleConfig | None:
@@ -69,7 +73,13 @@ def from_environ(environ: Mapping[str, str]) -> Settings:
         session_secret=environ.get("SESSION_SECRET", ""),
         fetch_json=urllib_fetch_json,
         allowed_origins=origins_from(environ.get("ALLOWED_ORIGINS")),
+        files=_dir_store(environ.get("FILES_DIR")),
     )
+
+
+def _dir_store(path: str | None) -> FileStore | None:
+    """Files under a local directory (FILES_DIR); the Worker uses R2 instead."""
+    return DirFileStore(path) if path else None
 
 
 def hyperdrive_url(user: str, password: str, host: str, port: int | str, database: str) -> str:

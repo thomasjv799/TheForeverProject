@@ -13,10 +13,12 @@ from typing import Annotated, Literal
 import asyncpg
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
+from starlette.datastructures import UploadFile
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, budget, calendar, db, google, guests, logistics, membership, myspace, sessions, tasks, vendors
+from forever_api import access, budget, calendar, db, documents, files, google, guests, logistics, membership, myspace, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
+from forever_api.storage import FileStore
 from forever_api.membership import Caller
 from forever_api.problems import Problem, forbidden, not_found, unauthenticated
 
@@ -1236,5 +1238,170 @@ async def update_vendor_payment(paymentId: str, body: VendorPaymentInput, caller
 async def delete_vendor_payment(paymentId: str, caller: CurrentCaller, conn: Conn):
     _vendors_area(caller, write=True)
     if not await vendors.delete_payment(conn, caller, paymentId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+
+# ── Files, documents and shopping (#14) ──────────────────────────────────────
+
+def _store(request: Request) -> FileStore:
+    store = settings_of(request).files
+    if store is None:
+        raise Problem(503, "/problems/no-storage", "File storage isn't set up here")
+    return store
+
+
+Store = Annotated[FileStore, Depends(_store)]
+
+
+@private.post("/files", status_code=201)
+async def upload_file(request: Request, caller: CurrentCaller, conn: Conn, store: Store):
+    _require(access.may_upload(caller.role))
+    form = await request.form(max_part_size=files.MAX_BYTES + 1)
+    upload = form.get("file")
+    if not isinstance(upload, UploadFile):
+        raise Problem(400, "/problems/validation", "Send the file as the multipart field `file`")
+    data = await upload.read()
+    return await files.upload(conn, store, caller, upload.filename or "file", upload.content_type or "", data)
+
+
+@private.get("/files/{fileId}")
+async def download_file(fileId: str, caller: CurrentCaller, conn: Conn, store: Store):
+    got = await files.download(conn, store, caller, fileId)
+    quoted = re.sub(r'[^A-Za-z0-9 ._-]', "_", got.name)
+    return Response(got.data, media_type=got.content_type, headers={
+        "Content-Disposition": f'{"inline" if got.inline else "attachment"}; filename="{quoted}"',
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",  # access can change: a surprise, a private document
+    })
+
+
+@private.delete("/files/{fileId}", status_code=204)
+async def delete_file(fileId: str, caller: CurrentCaller, conn: Conn, store: Store):
+    await files.delete_unattached(conn, store, caller, fileId)
+    return Response(status_code=204)
+
+
+DocumentFolder = Literal["Contracts", "Receipts", "IDs", "Church", "Registration", "Other"]
+
+
+class DocumentInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    folder: DocumentFolder | None = None
+    fileId: str | None = None
+    visibility: Literal["shared", "private"] | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+def _documents_area(caller: Caller, write: bool = False) -> None:
+    """Partners only (docs/access.md)."""
+    _require((access.may_edit if write else access.may_read)(caller.role, "documents"))
+
+
+@private.get("/documents")
+async def list_documents(caller: CurrentCaller, conn: Conn, folder: DocumentFolder | None = None):
+    _documents_area(caller)
+    return await documents.list_documents(conn, caller, folder)
+
+
+@private.post("/documents", status_code=201)
+async def create_document(body: DocumentInput, caller: CurrentCaller, conn: Conn):
+    _documents_area(caller, write=True)
+    fields = {"visibility": "shared", **body.fields()}
+    _require_fields(fields, "name", "folder", "fileId")
+    return await documents.create_document(conn, caller, fields)
+
+
+@private.patch("/documents/{documentId}")
+async def update_document(documentId: str, body: DocumentInput, caller: CurrentCaller, conn: Conn):
+    _documents_area(caller, write=True)
+    fields = body.fields()
+    if "fileId" in fields:
+        raise Problem(400, "/problems/validation", "A document's file can't be swapped: add a new document")
+    return _found(await documents.update_document(conn, caller, documentId, fields))
+
+
+@private.delete("/documents/{documentId}", status_code=204)
+async def delete_document(documentId: str, caller: CurrentCaller, conn: Conn, store: Store):
+    _documents_area(caller, write=True)
+    if not await documents.delete_document(conn, store, caller, documentId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+ShoppingStage = Literal["idea", "ordered", "trial", "alteration", "ready"]
+ShoppingList = Literal["Outfits", "Jewellery", "Gifts", "Church & ceremony", "Return gifts"]
+
+
+class RentalInput(BaseModel):
+    pickup: datetime.date
+    return_: datetime.date = Field(alias="return")
+    deposit: Money | None = None
+
+
+class ShoppingItemInput(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    list: ShoppingList | None = None
+    forMember: str | None = Field(default=None, max_length=120)
+    functionId: str | None = None
+    price: Money | None = None
+    stage: ShoppingStage | None = None
+    store: str | None = Field(default=None, max_length=200)
+    tint: str | None = Field(default=None, max_length=40)
+    photoFileId: str | None = None
+    receiptFileId: str | None = None
+    receiptAmount: Money | None = None
+    hiddenFrom: str | None = None
+    hiddenUntil: datetime.date | None = None
+    pickupDate: datetime.date | None = None
+    trialDate: datetime.date | None = None
+    rental: RentalInput | None = None
+
+    def fields(self) -> dict[str, object]:
+        fields = _changes(self, {"functionId", "photoFileId", "receiptFileId", "hiddenFrom", "hiddenUntil", "pickupDate", "trialDate", "rental"})
+        if "rental" in fields:
+            rental = self.rental
+            if rental is not None and rental.return_ < rental.pickup:
+                raise Problem(400, "/problems/validation", "A rental can't be returned before it's picked up")
+            del fields["rental"]
+            fields["rentalPickup"] = rental.pickup if rental else None
+            fields["rentalReturn"] = rental.return_ if rental else None
+            fields["rentalDeposit"] = rental.deposit if rental else None
+        return fields
+
+
+def _shopping_area(caller: Caller, write: bool = False) -> None:
+    """Partners only (docs/access.md)."""
+    _require((access.may_edit if write else access.may_read)(caller.role, "shopping"))
+
+
+@private.get("/shopping")
+async def list_shopping(caller: CurrentCaller, conn: Conn, stage: ShoppingStage | None = None, list: ShoppingList | None = None):
+    _shopping_area(caller)
+    return await shopping.list_items(conn, caller, stage, list)
+
+
+@private.post("/shopping", status_code=201)
+async def create_shopping_item(body: ShoppingItemInput, caller: CurrentCaller, conn: Conn):
+    _shopping_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "title", "list")
+    return await shopping.create_item(conn, caller, fields)
+
+
+@private.patch("/shopping/{shoppingItemId}")
+async def update_shopping_item(shoppingItemId: str, body: ShoppingItemInput, request: Request, caller: CurrentCaller, conn: Conn):
+    _shopping_area(caller, write=True)
+    # The store only deletes a replaced photo or receipt, which needed it to upload.
+    return _found(await shopping.update_item(conn, settings_of(request).files, caller, shoppingItemId, body.fields()))
+
+
+@private.delete("/shopping/{shoppingItemId}", status_code=204)
+async def delete_shopping_item(shoppingItemId: str, caller: CurrentCaller, conn: Conn, store: Store):
+    _shopping_area(caller, write=True)
+    if not await shopping.delete_item(conn, store, caller, shoppingItemId):
         raise not_found()
     return Response(status_code=204)

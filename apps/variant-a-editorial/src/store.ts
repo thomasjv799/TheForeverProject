@@ -16,12 +16,15 @@ import type {
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
 import { localToday } from './lib';
+import { pickFile, prettySize } from './images';
 import * as tasksApi from './data/tasksApi';
 import * as calendarApi from './data/calendarApi';
 import * as budgetApi from './data/budgetApi';
 import * as guestsApi from './data/guestsApi';
 import * as logisticsApi from './data/logisticsApi';
 import * as vendorsApi from './data/vendorsApi';
+import * as documentsApi from './data/documentsApi';
+import * as shoppingApi from './data/shoppingApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -70,6 +73,9 @@ export interface State {
   setVendorPaymentPaid: (vendorId: string, paymentId: string, paidOn: string | null) => void;
   deleteVendorPayment: (vendorId: string, paymentId: string) => void;
   shopping: ShoppingItem[];
+  loadShopping: () => Promise<void>;
+  saveShopping: (it: ShoppingItem, isNew: boolean) => Promise<void>;
+  deleteShopping: (id: string) => void;
   reactions: Record<string, Partial<Record<MemberId, Reaction>>>;
   boards: Board[];
   chal: ChallengeState;
@@ -88,6 +94,11 @@ export interface State {
   permissions: Record<MemberId, Record<string, boolean>>;
   homeSetup: typeof homeSpace.setup;
   docs: Doc[];
+  loadDocuments: () => Promise<void>;
+  /** Resolves false when the file is kept for this session only (mock mode, too large to store). */
+  addDocument: (file: File, folder: Doc['folder'], visibility: 'shared' | 'private') => Promise<boolean>;
+  updateDocument: (d: Doc, change: { name?: string; folder?: Doc['folder']; visibility?: 'shared' | 'private' }) => void;
+  deleteDocument: (id: string) => void;
   // ui (not persisted)
   aiOpen: boolean;
   quickOpen: boolean;
@@ -173,7 +184,7 @@ const initial = () => ({
   guestSummary: null as guestsApi.GuestSummary | null,
   arrived: {} as Record<string, boolean>,
   vendors: usesApi ? [] : seedVendors,
-  shopping: seedShopping,
+  shopping: usesApi ? [] : seedShopping,
   reactions: Object.fromEntries(boards.flatMap(b => b.images.map(i => [i.id, i.reactions]))) as Record<string, Partial<Record<MemberId, Reaction>>>,
   boards,
   chal: seedChallenge(),
@@ -191,7 +202,7 @@ const initial = () => ({
   activity: seedActivity,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
-  docs: seedDocs,
+  docs: usesApi ? [] : seedDocs,
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -207,7 +218,7 @@ const tasksInFlight = new Map<string, number>();
 const newSubtaskIds = new Map<string, Promise<string>>();
 
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -248,6 +259,11 @@ function budgetWrite(write: () => Promise<unknown>) {
 
 async function refreshSummary() {
   try { useStore.setState({ guestSummary: await guestsApi.loadSummary() }); } catch { /* the next load will try again */ }
+}
+
+/** A write in api mode that shows its own result: on failure, say so and reload. */
+function apiWrite(write: () => Promise<unknown>, reload: () => Promise<void>) {
+  write().catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); });
 }
 
 /** Vendors and the summary again from the server: paid and balance are its sums. */
@@ -518,6 +534,42 @@ export const useStore = create<State>()(
       deleteVendorPayment: (vendorId, paymentId) => {
         set(s => ({ vendors: s.vendors.map(v => v.id !== vendorId ? v : { ...v, payments: v.payments?.filter(p => p.id !== paymentId) }) }));
         if (usesApi) vendorWrite(() => vendorsApi.deletePayment(paymentId));
+      },
+      loadShopping: async () => {
+        if (!usesApi) return;
+        try { set({ shopping: await shoppingApi.loadShopping() }); } catch (e) { get().say(`Couldn't load shopping: ${(e as Error).message}`); }
+      },
+      saveShopping: async (it, isNew) => {
+        if (!usesApi) { get().upsert('shopping', it); return; }
+        const saved = await shoppingApi.saveItem(it, isNew ? undefined : get().shopping.find(x => x.id === it.id));
+        if (isNew) set(s => ({ shopping: [...s.shopping, saved] })); else get().upsert('shopping', saved);
+      },
+      deleteShopping: id => {
+        get().remove('shopping', id);
+        if (usesApi) apiWrite(() => shoppingApi.deleteItem(id), () => get().loadShopping());
+      },
+      loadDocuments: async () => {
+        if (!usesApi) return;
+        try { set({ docs: await documentsApi.loadDocuments() }); } catch (e) { get().say(`Couldn't load documents: ${(e as Error).message}`); }
+      },
+      addDocument: async (file, folder, visibility) => {
+        if (usesApi) {
+          const doc = await documentsApi.addDocument(file, folder, visibility);
+          set(s => ({ docs: [...s.docs, doc] }));
+          return true;
+        }
+        const r = await pickFile(file);
+        const doc: documentsApi.DocX = { id: uid('d'), folder, name: file.name, size: prettySize(file.size), added: seedWorkspace.today, owner: get().viewer, visibility, url: r.url };
+        set(s => ({ docs: [...s.docs, doc] }));
+        return r.persisted;
+      },
+      updateDocument: (d, change) => {
+        get().upsert('docs', { ...d, ...change });
+        if (usesApi) apiWrite(() => documentsApi.updateDocument(d.id, change), () => get().loadDocuments());
+      },
+      deleteDocument: id => {
+        get().remove('docs', id);
+        if (usesApi) apiWrite(() => documentsApi.deleteDocument(id), () => get().loadDocuments());
       },
       updatePickup: async t => {
         const saved = usesApi ? await logisticsApi.updatePickup(t) : t;

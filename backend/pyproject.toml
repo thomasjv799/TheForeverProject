@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 dependencies = [
   "fastapi",
   "asyncpg",
+  "python-multipart>=0.0.34",
 ]
 
 [dependency-groups]

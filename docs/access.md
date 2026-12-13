@@ -41,8 +41,8 @@ What each role may see and change, area by area. The server enforces every line 
 | Seating (part of `logistics`) | full | **edit (scoped)**: seat households on their sides; tables read, with their real fill | none |
 | Check-in (`checkin`) | full | mark households on their sides arrived; live headcount for the whole function | none |
 | Vendors and vendor payments (`vendors`) | full | none | none |
-| Documents vault and registration (`documents`) | full for `shared`; own `private` documents only | none | none |
-| Shopping (`shopping`) | full, except items with `hiddenFrom` = them until `hiddenUntil` (none) | none | none |
+| Documents vault and registration (`documents`) | full for `shared` (only a document's owner renames, moves, shares or deletes it); own `private` documents only | none | none |
+| Shopping (`shopping`) | full, except items with `hiddenFrom` = them until `hiddenUntil` (none); only who added an item makes it a surprise | none | none |
 | Our Journey (`journey`) | full | none | none |
 | Honeymoon research, votes, trip, days, shared packing, documents (`honeymoon`) | full | none | none |
 | Honeymoon personal packing | own list: full; other partner's list: **status** (`packed/total`) | none | none |

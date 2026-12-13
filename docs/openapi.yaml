@@ -1775,7 +1775,9 @@ paths:
         An uploaded file is visible only to its uploader until an item refers to
         it (a document, shopping photo or receipt, memory photo, weekly
         challenge photo). From then on it follows that item's access rules.
-        Unattached files are deleted after 24 hours.
+        Unattached files are deleted after 24 hours. An item takes only an
+        unattached file its caller uploaded (400 otherwise, 409 if another item
+        already has it); replacing or deleting the item deletes the file.
       requestBody:
         required: true
         content:
@@ -1793,6 +1795,11 @@ paths:
               schema: { $ref: '#/components/schemas/FileRef' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: 'Only partners upload: nothing else can own a file.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '413':
           description: File larger than 20 MB.
           content:
@@ -1805,6 +1812,10 @@ paths:
       tags: [Files]
       operationId: downloadFile
       summary: Download a file the caller may see through its owning item
+      description: |
+        Sent with `X-Content-Type-Options: nosniff`. Images and PDFs are served
+        inline with their type; anything else downloads as
+        `application/octet-stream`, so an upload never renders as a page.
       responses:
         '200':
           description: File bytes.
@@ -1860,6 +1871,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /documents/{documentId}:
     parameters: [{ $ref: '#/components/parameters/documentId' }]
     patch:
@@ -1960,6 +1972,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /shopping/{shoppingItemId}:
     parameters: [{ $ref: '#/components/parameters/shoppingItemId' }]
     patch:
@@ -1981,6 +1994,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
     delete:
       tags: [Shopping]
       operationId: deleteShoppingItem
@@ -3642,7 +3656,7 @@ components:
         name: { type: string }
         folder: { $ref: '#/components/schemas/DocumentFolder' }
         fileId: { type: string, writeOnly: true }
-        visibility: { $ref: '#/components/schemas/Visibility' }
+        visibility: { $ref: '#/components/schemas/Visibility', description: 'Defaults to `shared` on create.' }
     Registration:
       type: object
       required: [route, steps, documents, witnesses]
@@ -3706,7 +3720,7 @@ components:
         photoFileId: { type: [string, 'null'], writeOnly: true }
         receiptFileId: { type: [string, 'null'], writeOnly: true }
         receiptAmount: { $ref: '#/components/schemas/Money' }
-        hiddenFrom: { type: [string, 'null'], description: 'Member id this item is hidden from (a surprise).' }
+        hiddenFrom: { type: [string, 'null'], description: 'Member id this item is hidden from (a surprise). Only who added the item sets it (403), and never to themselves (400).' }
         hiddenUntil: { type: [string, 'null'], format: date }
         pickupDate: { type: [string, 'null'], format: date }
         trialDate: { type: [string, 'null'], format: date }

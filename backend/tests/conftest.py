@@ -110,6 +110,7 @@ def api(migrated_database_url, google):
 
     from forever_api.app import create_app
     from forever_api.config import GoogleConfig, Settings
+    from forever_api.storage import MemoryFileStore
 
     settings = Settings(
         database_url=migrated_database_url,
@@ -122,6 +123,7 @@ def api(migrated_database_url, google):
         session_secret="test-session-secret",
         fetch_json=google.fetch_json,
         allowed_origins=frozenset({"https://app.example.test"}),
+        files=MemoryFileStore(),
     )
     app = create_app(lambda _request: settings)
 

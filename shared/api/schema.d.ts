@@ -1228,7 +1228,9 @@ export interface paths {
          * @description An uploaded file is visible only to its uploader until an item refers to
          *     it (a document, shopping photo or receipt, memory photo, weekly
          *     challenge photo). From then on it follows that item's access rules.
-         *     Unattached files are deleted after 24 hours.
+         *     Unattached files are deleted after 24 hours. An item takes only an
+         *     unattached file its caller uploaded (400 otherwise, 409 if another item
+         *     already has it); replacing or deleting the item deletes the file.
          */
         post: operations["uploadFile"];
         delete?: never;
@@ -1246,7 +1248,12 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Download a file the caller may see through its owning item */
+        /**
+         * Download a file the caller may see through its owning item
+         * @description Sent with `X-Content-Type-Options: nosniff`. Images and PDFs are served
+         *     inline with their type; anything else downloads as
+         *     `application/octet-stream`, so an upload never renders as a page.
+         */
         get: operations["downloadFile"];
         put?: never;
         post?: never;
@@ -2518,6 +2525,7 @@ export interface components {
             name?: string;
             folder?: components["schemas"]["DocumentFolder"];
             fileId?: string;
+            /** @description Defaults to `shared` on create. */
             visibility?: components["schemas"]["Visibility"];
         };
         Registration: {
@@ -2564,7 +2572,7 @@ export interface components {
             photoFileId?: string | null;
             receiptFileId?: string | null;
             receiptAmount?: components["schemas"]["Money"];
-            /** @description Member id this item is hidden from (a surprise). */
+            /** @description Member id this item is hidden from (a surprise). Only who added the item sets it (403), and never to themselves (400). */
             hiddenFrom?: string | null;
             /** Format: date */
             hiddenUntil?: string | null;
@@ -5524,6 +5532,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            /** @description Only partners upload: nothing else can own a file. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description File larger than 20 MB. */
             413: {
                 headers: {
@@ -5632,6 +5649,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     deleteDocument: {
@@ -5786,6 +5804,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     deleteShoppingItem: {
@@ -5839,6 +5858,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getMyChallenge: {

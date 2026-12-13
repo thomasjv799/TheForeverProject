@@ -1,0 +1,126 @@
+"""Uploaded files (#14): store, download, delete, and attach to an item.
+
+A file is its uploader's alone until an item (a document, a shopping photo or
+receipt) takes it; from then on access.files_visible lets through whoever may
+see that item. An item takes only a file its caller uploaded and nothing has
+taken yet, so nobody can reach someone else's upload by attaching it.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Literal
+
+import asyncpg
+
+from forever_api.access import files_visible
+from forever_api.ids import new_id
+from forever_api.membership import Caller
+from forever_api.problems import Problem, not_found
+from forever_api.storage import FileStore
+
+MAX_BYTES = 20 * 1024 * 1024
+UNATTACHED_HOURS = 24
+# Shown in the browser; anything else downloads, as bytes, so an upload can
+# never run as a page on the API's origin.
+INLINE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/avif", "application/pdf"})
+
+OwnerType = Literal["document", "shopping_photo", "shopping_receipt"]
+
+
+def file_ref(row: Mapping[str, Any]) -> dict[str, Any]:
+    """docs/openapi.yaml FileRef, from a `files` row."""
+    return {"id": row["id"], "name": row["name"], "size": row["size"], "contentType": row["content_type"], "url": f"/api/v1/files/{row['id']}"}
+
+
+async def upload(conn: asyncpg.Connection, store: FileStore, caller: Caller, name: str, content_type: str, data: bytes) -> dict[str, Any]:
+    if len(data) > MAX_BYTES:
+        raise Problem(413, "/problems/too-large", "Files can be at most 20 MB")
+    await _sweep(conn, store, caller)
+    file_id = new_id()
+    # The row commits only once the bytes are stored, so no row points at nothing
+    # and a failed insert leaves no bytes behind.
+    async with conn.transaction():
+        row = await conn.fetchrow(
+            "INSERT INTO files (id, workspace_id, uploaded_by, name, size, content_type) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+            file_id, caller.workspace_id, caller.member_id, name[:200] or "file", len(data), content_type or "application/octet-stream",
+        )
+        await store.put(file_id, data, content_type)
+    assert row is not None
+    return file_ref(row)
+
+
+async def _sweep(conn: asyncpg.Connection, store: FileStore, caller: Caller) -> None:
+    """Files nothing took within a day go (the contract's 24 hours); done on
+    upload, since nothing else runs on a schedule yet."""
+    stale = await conn.fetch(
+        f"DELETE FROM files WHERE workspace_id = $1 AND owner_type IS NULL AND created_at < now() - interval '{UNATTACHED_HOURS} hours' RETURNING id",
+        caller.workspace_id,
+    )
+    for r in stale:
+        await store.delete(r["id"])
+
+
+@dataclass(frozen=True)
+class Download:
+    data: bytes
+    content_type: str
+    name: str
+    inline: bool
+
+
+async def download(conn: asyncpg.Connection, store: FileStore, caller: Caller, file_id: str) -> Download:
+    row = await conn.fetchrow(f"SELECT * FROM files f WHERE {files_visible(caller.role)} AND f.id = $3", caller.workspace_id, caller.member_id, file_id)
+    stored = await store.get(file_id) if row is not None else None
+    if row is None or stored is None:
+        raise not_found()
+    inline = row["content_type"] in INLINE_TYPES
+    return Download(stored.data, row["content_type"] if inline else "application/octet-stream", row["name"], inline)
+
+
+async def delete_unattached(conn: asyncpg.Connection, store: FileStore, caller: Caller, file_id: str) -> None:
+    """The uploader deletes a file nothing has taken; 409 once something has."""
+    async with conn.transaction():
+        row = await conn.fetchrow(f"SELECT * FROM files f WHERE {files_visible(caller.role)} AND f.id = $3 FOR UPDATE",
+                                  caller.workspace_id, caller.member_id, file_id)
+        if row is None or row["uploaded_by"] != caller.member_id:
+            raise not_found()
+        if row["owner_type"] is not None:
+            raise Problem(409, "/problems/file-attached", "This file belongs to an item: delete or change the item instead")
+        await conn.execute("DELETE FROM files WHERE id = $1 AND owner_type IS NULL", file_id)
+    await store.delete(file_id)
+
+
+async def attach(conn: asyncpg.Connection, caller: Caller, file_id: str, owner_type: OwnerType, owner_id: str) -> asyncpg.Record:
+    """Give the caller's unattached upload to an item (in the item's transaction)."""
+    row = await conn.fetchrow(
+        "UPDATE files SET owner_type = $4, owner_id = $5 WHERE id = $1 AND workspace_id = $2 AND uploaded_by = $3 AND owner_type IS NULL RETURNING *",
+        file_id, caller.workspace_id, caller.member_id, owner_type, owner_id,
+    )
+    if row is not None:
+        return row
+    taken = await conn.fetchval("SELECT 1 FROM files WHERE id = $1 AND workspace_id = $2 AND uploaded_by = $3", file_id, caller.workspace_id, caller.member_id)
+    if taken:
+        raise Problem(409, "/problems/file-attached", "That file already belongs to another item")
+    raise Problem(400, "/problems/validation", "fileId must be a file you uploaded")
+
+
+async def delete_rows(conn: asyncpg.Connection, caller: Caller, file_ids: list[str | None]) -> list[str]:
+    """Inside an item's transaction: delete the rows of the files it lets go
+    of. Returns the ids whose bytes delete_objects removes after the commit."""
+    ids = [f for f in file_ids if f]
+    if ids:
+        await conn.execute("DELETE FROM files WHERE workspace_id = $1 AND id = ANY($2::text[])", caller.workspace_id, ids)
+    return ids
+
+
+async def delete_objects(store: FileStore | None, ids: list[str]) -> None:
+    for file_id in ids:
+        if store is not None:
+            await store.delete(file_id)
+
+
+async def refs(conn: asyncpg.Connection, caller: Caller, ids: list[str | None]) -> dict[str, dict[str, Any]]:
+    """FileRefs for files of items the caller has already been shown."""
+    wanted = [i for i in ids if i]
+    rows = await conn.fetch("SELECT * FROM files WHERE workspace_id = $1 AND id = ANY($2::text[])", caller.workspace_id, wanted)
+    return {r["id"]: file_ref(r) for r in rows}

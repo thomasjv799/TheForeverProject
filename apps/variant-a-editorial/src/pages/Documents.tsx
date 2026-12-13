@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Folder, Lock, FileText, Upload, Check, Pencil, Trash2, Users, Plus, X, ExternalLink } from 'lucide-react';
-import { registration, fmtDate, workspace } from '@mock';
+import { registration, fmtDate } from '@mock';
 import type { Doc } from '@mock';
-import { useStore, uid } from '../store';
-import { pickFile, prettySize } from '../images';
+import { usesApi } from '../data/source';
+import type { DocX } from '../data/documentsApi';
+import { useStore } from '../store';
 import { Page, PageHead, Seg, Chip, ScrollHeading, CheckBox, Empty } from '../components/ui';
 import { Confirm } from '../components/forms';
 
-type DocX = Doc & { url?: string };
 const folders: Doc['folder'][] = ['Contracts', 'Receipts', 'IDs', 'Church', 'Registration', 'Other'];
 
 export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
   const nav = useNavigate();
-  const { docs, regSteps, regDocs, say, upsert, remove } = useStore();
+  const { docs, viewer, regSteps, regDocs, say, addDocument, updateDocument, deleteDocument } = useStore();
+  // Only a document's owner renames, moves, shares or deletes it (docs/access.md).
+  const mine = (d: Doc) => !usesApi || d.owner === viewer;
   const [folder, setFolder] = useState<Doc['folder'] | 'all'>('all');
   const [editId, setEditId] = useState<string | null>(null);
   const [name, setName] = useState(''); const [fold, setFold] = useState<Doc['folder']>('Other');
@@ -24,14 +26,14 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
   const uploadFiles = async (files: FileList | null) => {
     if (!files?.length) return;
     for (const f of Array.from(files)) {
-      const r = await pickFile(f);
-      upsert('docs', { id: uid('d'), folder: folder === 'all' ? 'Other' : folder, name: f.name, size: prettySize(f.size), added: workspace.today, owner: 'thomas', visibility: vault ? 'private' : 'shared', url: r.url } as DocX);
-      if (!r.persisted) say('Large file kept for this session only');
+      try {
+        if (!await addDocument(f, folder === 'all' ? 'Other' : folder, vault ? 'private' : 'shared')) say('Large file kept for this session only');
+      } catch (e) { say((e as Error).message); return; }
     }
     say(files.length > 1 ? `${files.length} files uploaded` : 'File uploaded');
   };
   const startEdit = (d: Doc) => { setEditId(d.id); setName(d.name); setFold(d.folder); };
-  const saveEdit = (d: Doc) => { upsert('docs', { ...d, name: name.trim() || d.name, folder: fold }); setEditId(null); say('Document updated'); };
+  const saveEdit = (d: Doc) => { updateDocument(d, { name: name.trim() || d.name, folder: fold }); setEditId(null); say('Document updated'); };
   return (
     <Page>
       <PageHead title={vault ? 'Private vault' : 'Documents'} sub={vault ? 'Only you can see these. Helena sees nothing, not even the file names.' : 'Contracts, receipts, church records and the paperwork for registering your marriage.'}>
@@ -50,9 +52,10 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
         ) : (
           <div key={d.id} className="row" data-testid="doc-row"><FileText size={20} className="mute" /><div className="grow"><b>{d.name}</b><div className="tiny mute">{d.folder} · {d.size} · added {fmtDate(d.added)}</div></div>
             {d.url && <a className="icon-btn sm bare" href={d.url} target="_blank" rel="noreferrer" aria-label={`Open ${d.name}`}><ExternalLink size={16} /></a>}
-            <button type="button" className={`vis ${d.visibility}`} style={{ background: 'none', cursor: 'pointer', minHeight: 36 }} aria-label={`${d.name} is ${d.visibility === 'private' ? 'private' : 'shared'}. Switch to ${d.visibility === 'private' ? 'shared' : 'private'}`} onClick={() => { upsert('docs', { ...d, visibility: d.visibility === 'private' ? 'shared' : 'private' }); say(d.visibility === 'private' ? 'Now shared with Helena' : 'Moved to your private vault'); }}>{d.visibility === 'private' ? <><Lock size={13} /> Private</> : <><Users size={13} /> Shared</>}</button>
-            <button type="button" className="icon-btn sm bare" aria-label={`Rename ${d.name}`} onClick={() => startEdit(d)}><Pencil size={16} /></button>
-            <button type="button" className="icon-btn sm bare" aria-label={`Delete ${d.name}`} onClick={() => setDel(d)}><Trash2 size={16} /></button>
+            {!mine(d) && <span className="vis shared"><Users size={13} /> Shared</span>}
+            {mine(d) && <button type="button" className={`vis ${d.visibility}`} style={{ background: 'none', cursor: 'pointer', minHeight: 36 }} aria-label={`${d.name} is ${d.visibility === 'private' ? 'private' : 'shared'}. Switch to ${d.visibility === 'private' ? 'shared' : 'private'}`} onClick={() => { updateDocument(d, { visibility: d.visibility === 'private' ? 'shared' : 'private' }); say(d.visibility === 'private' ? 'Now shared with Helena' : 'Moved to your private vault'); }}>{d.visibility === 'private' ? <><Lock size={13} /> Private</> : <><Users size={13} /> Shared</>}</button>}
+            {mine(d) && <button type="button" className="icon-btn sm bare" aria-label={`Rename ${d.name}`} onClick={() => startEdit(d)}><Pencil size={16} /></button>}
+            {mine(d) && <button type="button" className="icon-btn sm bare" aria-label={`Delete ${d.name}`} onClick={() => setDel(d)}><Trash2 size={16} /></button>}
           </div>
         ))}
         {list.length === 0 && <Empty title={vault ? 'Your vault is empty' : 'No documents here'} text="Upload a contract, receipt or ID to keep it in one place." />}
@@ -74,7 +77,7 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
           </div>
         </section>
       )}
-      <Confirm open={!!del} title={`Delete ${del?.name}?`} text="The file will be removed from the folder." onYes={() => { if (del) { remove('docs', del.id); say('Document deleted'); } }} onClose={() => setDel(null)} />
+      <Confirm open={!!del} title={`Delete ${del?.name}?`} text="The file will be removed from the folder." onYes={() => { if (del) { deleteDocument(del.id); say('Document deleted'); } }} onClose={() => setDel(null)} />
     </Page>
   );
 }

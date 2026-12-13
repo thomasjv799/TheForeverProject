@@ -197,6 +197,10 @@ export interface ShoppingItem {
   pickupDate?: ISODate;
   trialDate?: ISODate;
   rental?: { pickup: ISODate; return: ISODate; deposit?: number };
+  /** The day a surprise shows (API). */
+  hiddenUntil?: ISODate;
+  /** Who added it (API); only they can make it a surprise. */
+  createdBy?: MemberId;
 }
 
 export interface InspoImage { id: ID; caption: string; tint: string; ratio: number; reactions: Partial<Record<MemberId, 'heart' | 'maybe' | 'no'>>; }

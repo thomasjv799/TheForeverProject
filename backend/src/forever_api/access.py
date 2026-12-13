@@ -344,3 +344,53 @@ def may_change_logistics(role: Role) -> bool:
 def may_check_in(role: Role) -> bool:
     """Mark the households the caller sees arrived."""
     return _CAN[role]["checkin"] in ("full", "scoped")
+
+
+# ── Documents, shopping and their files (#14) ────────────────────────────────
+# Partners only (docs/access.md). A document is both partners' when shared and
+# its owner's when private; a shopping item is hidden from `hidden_from` until
+# `hidden_until` (for good when that's empty). A file follows the item it is
+# attached to, and an unattached file is its uploader's alone.
+
+_IST_TODAY = "(now() AT TIME ZONE 'Asia/Kolkata')::date"
+_NOTHING = "false AND $1::text IS NOT NULL AND $2::text IS NOT NULL"
+
+
+def may_upload(role: Role) -> bool:
+    """Only partners own anything a file can belong to."""
+    return may_edit(role, "documents") or may_edit(role, "shopping")
+
+
+def may_change_document(caller_id: str, owner_id: str) -> bool:
+    """Rename, move, share or delete: the owner only, shared or not."""
+    return caller_id == owner_id
+
+
+def may_hide_shopping_item(caller_id: str, created_by: str, hidden_from: str | None) -> bool:
+    """Only who added an item makes it a surprise, and never from themselves."""
+    return caller_id == created_by and hidden_from != caller_id
+
+
+def documents_visible(role: Role) -> str:
+    """SQL over `d`, with $1 the workspace and $2 the member."""
+    if not may_read(role, "documents"):
+        return _NOTHING
+    return "d.workspace_id = $1 AND (d.visibility = 'shared' OR d.owner_id = $2)"
+
+
+def shopping_visible(role: Role) -> str:
+    """SQL over `s`, with $1 the workspace and $2 the member."""
+    if not may_read(role, "shopping"):
+        return _NOTHING
+    return (f"s.workspace_id = $1 AND (s.hidden_from IS DISTINCT FROM $2"
+            f" OR (s.hidden_until IS NOT NULL AND s.hidden_until <= {_IST_TODAY}))")
+
+
+def files_visible(role: Role) -> str:
+    """SQL over `f`, with $1 the workspace and $2 the member: the files the
+    caller may download."""
+    return f"""f.workspace_id = $1 AND (
+        (f.owner_type IS NULL AND f.uploaded_by = $2)
+     OR (f.owner_type = 'document' AND EXISTS (SELECT 1 FROM documents d WHERE d.id = f.owner_id AND {documents_visible(role)}))
+     OR (f.owner_type IN ('shopping_photo', 'shopping_receipt')
+         AND EXISTS (SELECT 1 FROM shopping_items s WHERE s.id = f.owner_id AND {shopping_visible(role)})))"""

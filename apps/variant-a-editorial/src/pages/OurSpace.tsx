@@ -61,7 +61,7 @@ function PipeColumn({ stage, children, count }: { stage: (typeof shoppingStages)
 }
 
 export function Shopping() {
-  const { shopping, viewer, say, upsert, remove } = useStore();
+  const { shopping, viewer, say, saveShopping, deleteShopping } = useStore();
   const [list, setList] = useState<'All' | (typeof LISTS)[number]>('All');
   const [edit, setEdit] = useState<{ it: ShoppingItem; isNew: boolean } | null>(null);
   const [del, setDel] = useState<ShoppingItem | null>(null);
@@ -74,7 +74,8 @@ export function Shopping() {
   const bought = visible.filter(i => i.stage === 'ready');
   const total = visible.reduce((a, i) => a + i.price, 0);
   const rentals = shopping.filter(i => i.rental && i.hiddenFrom !== viewer && i.stage !== 'ready' || (i.rental && i.stage === 'ready' && daysUntil(i.rental.return) >= 0)).sort((a, b) => a.rental!.return.localeCompare(b.rental!.return));
-  const move = (it: ShoppingItem, s: ShoppingStage) => { upsert('shopping', { ...it, stage: s }); say(s === 'ready' ? `${it.title} marked bought` : `${it.title} moved to ${stageLabel(s)}`); };
+  const save = (it: ShoppingItem, isNew: boolean, done: string) => saveShopping(it, isNew).then(() => say(done), e => say((e as Error).message));
+  const move = (it: ShoppingItem, s: ShoppingStage) => { void save({ ...it, stage: s }, false, s === 'ready' ? `${it.title} marked bought` : `${it.title} moved to ${stageLabel(s)}`); };
   const onEnd = (e: DragEndEvent) => { setActive(null); const it = shopping.find(x => x.id === e.active.id); const to = e.over?.id as ShoppingStage | undefined; if (it && to && shoppingStages.some(s => s.id === to) && to !== it.stage && to !== 'ready') move(it, to); };
   const cardProps = (it: ShoppingItem) => ({ it, onEdit: () => setEdit({ it, isNew: false }), onDelete: () => setDel(it), onMove: (s: ShoppingStage) => move(it, s) });
   const activeIt = shopping.find(x => x.id === active);
@@ -109,14 +110,15 @@ export function Shopping() {
       </section>
 
       <Drawer open={!!edit} onClose={() => setEdit(null)} wide title={edit?.isNew ? 'Add an item' : `Edit ${edit?.it.title ?? ''}`} label="Shopping item form"
-        foot={edit && <><button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button><button type="button" className="btn primary" data-testid="save-shop" onClick={() => { upsert('shopping', { ...edit.it, title: edit.it.title.trim() || 'New item' }); say(edit.isNew ? 'Item added' : 'Item saved'); setEdit(null); }}>{edit.isNew ? 'Add item' : 'Save changes'}</button></>}>
-        {edit && <ShopForm it={edit.it} set={it => setEdit({ ...edit, it })} />}
+        foot={edit && <><button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button><button type="button" className="btn primary" data-testid="save-shop" onClick={() => { void save({ ...edit.it, title: edit.it.title.trim() || 'New item' }, edit.isNew, edit.isNew ? 'Item added' : 'Item saved'); setEdit(null); }}>{edit.isNew ? 'Add item' : 'Save changes'}</button></>}>
+        {edit && <ShopForm it={edit.it} set={it => setEdit({ ...edit, it })} canHide={edit.isNew || !edit.it.createdBy || edit.it.createdBy === viewer} />}
       </Drawer>
-      <Confirm open={!!del} title={`Delete ${del?.title}?`} onYes={() => { if (del) { remove('shopping', del.id); say('Item deleted'); } }} onClose={() => setDel(null)} />
+      <Confirm open={!!del} title={`Delete ${del?.title}?`} onYes={() => { if (del) { deleteShopping(del.id); say('Item deleted'); } }} onClose={() => setDel(null)} />
     </Page>
   );
 }
-function ShopForm({ it, set }: { it: ShoppingItem; set: (i: ShoppingItem) => void }) {
+/** canHide: only who added an item makes it a surprise (docs/access.md). */
+function ShopForm({ it, set, canHide }: { it: ShoppingItem; set: (i: ShoppingItem) => void; canHide: boolean }) {
   const p = <K extends keyof ShoppingItem>(k: K, v: ShoppingItem[K]) => set({ ...it, [k]: v });
   return (
     <form className="stack l" onSubmit={e => e.preventDefault()}>
@@ -144,7 +146,7 @@ function ShopForm({ it, set }: { it: ShoppingItem; set: (i: ShoppingItem) => voi
           </div>
         )}
       </div>
-      <label className="hstack" style={{ cursor: 'pointer', minHeight: 44 }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={it.hiddenFrom === 'helena'} onChange={e => p('hiddenFrom', e.target.checked ? 'helena' : undefined)} aria-label="Surprise: hide from Helena" /> Surprise: hide this item from Helena</label>
+      {canHide && <label className="hstack" style={{ cursor: 'pointer', minHeight: 44 }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={it.hiddenFrom === 'helena'} onChange={e => p('hiddenFrom', e.target.checked ? 'helena' : undefined)} aria-label="Surprise: hide from Helena" /> Surprise: hide this item from Helena</label>}
     </form>
   );
 }

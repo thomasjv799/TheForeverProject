@@ -23,8 +23,10 @@ export default function App() {
   const loadBudget = useStore(s => s.loadBudget);
   const loadGuests = useStore(s => s.loadGuests);
   const loadVendors = useStore(s => s.loadVendors);
+  const loadDocuments = useStore(s => s.loadDocuments);
+  const loadShopping = useStore(s => s.loadShopping);
   // Tasks first: it learns the members the calendar's `who` lists name.
-  useEffect(() => { void loadTasks().then(loadCalendar); void loadBudget(); void loadGuests(); void loadVendors(); }, [loadTasks, loadCalendar, loadBudget, loadGuests, loadVendors]);
+  useEffect(() => { void loadTasks().then(loadCalendar); void loadBudget(); void loadGuests(); void loadVendors(); void loadDocuments(); void loadShopping(); }, [loadTasks, loadCalendar, loadBudget, loadGuests, loadVendors, loadDocuments, loadShopping]);
   return (
     <Routes>
       <Route path="/onboarding" element={<Onboarding />} />
