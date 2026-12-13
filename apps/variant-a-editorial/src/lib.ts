@@ -27,3 +27,5 @@ export { calendar };
 /** "28 Jan" */
 export const dayMonth = (d?: string) => d ? parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
 export const hotelShort = (name: string) => name.split(',')[0];
+/** Today on this device's calendar (not UTC), as an ISO date. */
+export const localToday = () => new Date().toLocaleDateString('en-CA');

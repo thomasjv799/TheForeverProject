@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, budget, calendar, db, google, guests, logistics, membership, myspace, sessions, tasks
+from forever_api import access, budget, calendar, db, google, guests, logistics, membership, myspace, sessions, tasks, vendors
 from forever_api.config import Settings
 from forever_api.membership import Caller
 from forever_api.problems import Problem, forbidden, not_found, unauthenticated
@@ -1134,3 +1134,107 @@ async def get_checkin(functionId: str, caller: CurrentCaller, conn: Conn):
 async def set_arrived(functionId: str, householdId: str, body: ArrivedInput, caller: CurrentCaller, conn: Conn):
     _require(access.may_read(caller.role, "checkin"))
     return await logistics.set_arrived(conn, caller, functionId, householdId, body.arrived, body.headcount)
+
+
+
+# ── Vendors (#13) ────────────────────────────────────────────────────────────
+
+VendorStatus = Literal["researching", "contacted", "quote", "booked", "rejected"]
+ShortText = Annotated[str, Field(max_length=200)]
+LongText = Annotated[str, Field(max_length=4000)]
+
+
+def _vendors_area(caller: Caller, write: bool = False) -> None:
+    """Partners only: coordinators and helpers get 403 (docs/access.md)."""
+    _require((access.may_edit if write else access.may_read)(caller.role, "vendors"))
+
+
+class VendorInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    category: str | None = Field(default=None, min_length=1, max_length=60)
+    status: VendorStatus | None = None
+    quote: Money | None = None
+    rating: int | None = Field(default=None, ge=0, le=5)
+    contact: ShortText | None = None
+    phone: ShortText | None = None
+    instagram: ShortText | None = None
+    functionIds: list[str] | None = Field(default=None, max_length=50)
+    nextStep: ShortText | None = None
+    note: LongText | None = None
+    inclusions: LongText | None = None
+    deliverables: LongText | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+class VendorPaymentInput(BaseModel):
+    instalment: str | None = Field(default=None, max_length=60)
+    amount: Money | None = None
+    due: datetime.date | None = None
+    paidOn: datetime.date | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"paidOn"})
+
+
+@private.get("/vendors")
+async def list_vendors(caller: CurrentCaller, conn: Conn, status: VendorStatus | None = None, category: str | None = None):
+    _vendors_area(caller)
+    return await vendors.list_vendors(conn, caller, status, category)
+
+
+@private.post("/vendors", status_code=201)
+async def create_vendor(body: VendorInput, caller: CurrentCaller, conn: Conn):
+    _vendors_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "name", "category")
+    return await vendors.create_vendor(conn, caller, fields)
+
+
+@private.get("/vendors/summary")
+async def vendor_summary(caller: CurrentCaller, conn: Conn):
+    _vendors_area(caller)
+    return await vendors.summary(conn, caller)
+
+
+@private.get("/vendors/{vendorId}")
+async def get_vendor(vendorId: str, caller: CurrentCaller, conn: Conn):
+    _vendors_area(caller)
+    return _found(await vendors.get_vendor(conn, caller, vendorId))
+
+
+@private.patch("/vendors/{vendorId}")
+async def update_vendor(vendorId: str, body: VendorInput, caller: CurrentCaller, conn: Conn):
+    _vendors_area(caller, write=True)
+    return _found(await vendors.update_vendor(conn, caller, vendorId, body.fields()))
+
+
+@private.delete("/vendors/{vendorId}", status_code=204)
+async def delete_vendor(vendorId: str, caller: CurrentCaller, conn: Conn):
+    _vendors_area(caller, write=True)
+    if not await vendors.delete_vendor(conn, caller, vendorId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.post("/vendors/{vendorId}/payments", status_code=201)
+async def create_vendor_payment(vendorId: str, body: VendorPaymentInput, caller: CurrentCaller, conn: Conn):
+    _vendors_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "amount", "due")
+    return _found(await vendors.create_payment(conn, caller, vendorId, fields))
+
+
+@private.patch("/vendor-payments/{paymentId}")
+async def update_vendor_payment(paymentId: str, body: VendorPaymentInput, caller: CurrentCaller, conn: Conn):
+    _vendors_area(caller, write=True)
+    return _found(await vendors.update_payment(conn, caller, paymentId, body.fields()))
+
+
+@private.delete("/vendor-payments/{paymentId}", status_code=204)
+async def delete_vendor_payment(paymentId: str, caller: CurrentCaller, conn: Conn):
+    _vendors_area(caller, write=True)
+    if not await vendors.delete_payment(conn, caller, paymentId):
+        raise not_found()
+    return Response(status_code=204)

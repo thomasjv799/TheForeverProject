@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
-import { upcomingPayments, inr, fmtShort, daysUntil, insights } from '@mock';
+import { inr, fmtShort, daysUntil, insights } from '@mock';
 import type { BudgetCategory, BudgetItem, Payment } from '@mock';
-import { useStore } from '../store';
+import { useStore, useDuePayments } from '../store';
 import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty } from '../components/ui';
 import { Confirm } from '../components/forms';
 import { catTotals, parseMoney } from '../lib';
@@ -24,7 +24,8 @@ const sumSpent = (it: BudgetItem) => it.payments.reduce((a, p) => a + p.spent, 0
 
 export default function BudgetPage() {
   const s = useStore();
-  const { categories, columns, contributions, budgetTotals, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, paidPayments, say } = s;
+  const duePayments = useDuePayments();
+  const { categories, columns, contributions, budgetTotals, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, say } = s;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState(false);
   const [newCol, setNewCol] = useState('');
@@ -207,10 +208,10 @@ export default function BudgetPage() {
         </div>
         <div>
           <ScrollHeading title="Upcoming payments" />
-          <div className="rows">{upcomingPayments.map(p => { const paid = paidPayments[p.id]; return (
+          <div className="rows">{duePayments.list.map(p => { const paid = p.paid; return (
             <div key={p.id} className="row" style={{ alignItems: 'flex-start', opacity: paid ? 0.55 : 1 }}>
               <div className="grow"><b>{p.vendor}</b><div className="small mute">{p.instalment} · due {fmtShort(p.due)}</div></div>
-              <div className="stack s" style={{ alignItems: 'flex-end' }}><span className="num">{inr(p.amount)}</span>{paid ? <Chip tone="sage"><Check size={12} /> Paid</Chip> : <button className="btn sm" onClick={() => { useStore.setState(st => ({ paidPayments: { ...st.paidPayments, [p.id]: true } })); say(`${p.vendor} marked paid`); }}>{daysUntil(p.due) < 0 ? <span className="rose">Mark paid · overdue</span> : 'Mark paid'}</button>}</div>
+              <div className="stack s" style={{ alignItems: 'flex-end' }}><span className="num">{inr(p.amount)}</span>{paid ? <Chip tone="sage"><Check size={12} /> Paid</Chip> : <button className="btn sm" onClick={() => { duePayments.markPaid(p); say(`${p.vendor} marked paid`); }}>{daysUntil(p.due) < 0 ? <span className="rose">Mark paid · overdue</span> : 'Mark paid'}</button>}</div>
             </div>); })}</div>
         </div>
       </section>

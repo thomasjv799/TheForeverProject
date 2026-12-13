@@ -15,11 +15,13 @@ import type {
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
+import { localToday } from './lib';
 import * as tasksApi from './data/tasksApi';
 import * as calendarApi from './data/calendarApi';
 import * as budgetApi from './data/budgetApi';
 import * as guestsApi from './data/guestsApi';
 import * as logisticsApi from './data/logisticsApi';
+import * as vendorsApi from './data/vendorsApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -59,6 +61,14 @@ export interface State {
   updatePickup: (t: Transport) => Promise<void>;
   addHotel: (h: { name: string; rooms: string[]; distance: string }) => Promise<void>;
   vendors: Vendor[];
+  vendorSummary?: vendorsApi.VendorSummary;
+  loadVendors: () => Promise<void>;
+  saveVendor: (v: Vendor, isNew: boolean) => Promise<void>;
+  setVendorStatus: (id: string, status: Vendor['status']) => void;
+  deleteVendor: (id: string) => void;
+  addVendorPayment: (vendorId: string, p: vendorsApi.NewInstalment) => Promise<void>;
+  setVendorPaymentPaid: (vendorId: string, paymentId: string, paidOn: string | null) => void;
+  deleteVendorPayment: (vendorId: string, paymentId: string) => void;
   shopping: ShoppingItem[];
   reactions: Record<string, Partial<Record<MemberId, Reaction>>>;
   boards: Board[];
@@ -162,7 +172,7 @@ const initial = () => ({
   transport: usesApi ? [] : seedTransport,
   guestSummary: null as guestsApi.GuestSummary | null,
   arrived: {} as Record<string, boolean>,
-  vendors: seedVendors,
+  vendors: usesApi ? [] : seedVendors,
   shopping: seedShopping,
   reactions: Object.fromEntries(boards.flatMap(b => b.images.map(i => [i.id, i.reactions]))) as Record<string, Partial<Record<MemberId, Reaction>>>,
   boards,
@@ -197,7 +207,7 @@ const tasksInFlight = new Map<string, number>();
 const newSubtaskIds = new Map<string, Promise<string>>();
 
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -240,7 +250,22 @@ async function refreshSummary() {
   try { useStore.setState({ guestSummary: await guestsApi.loadSummary() }); } catch { /* the next load will try again */ }
 }
 
+/** Vendors and the summary again from the server: paid and balance are its sums. */
+async function refreshVendors() {
+  const [vendors, vendorSummary] = await Promise.all([vendorsApi.loadVendors(), vendorsApi.loadSummary()]);
+  useStore.setState({ vendors, vendorSummary });
+}
+
+/** A vendor write in api mode: reload after it, and after a failure too. */
+function vendorWrite(write: () => Promise<unknown>) {
+  const reload = () => refreshVendors().catch(() => undefined);
+  write()
+    .then(reload)
+    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); });
+}
+
 /** A guest write in api mode: refresh the summary after, reload the list if it fails. */
+
 function guestWrite(write: () => Promise<unknown>) {
   write()
     .then(() => refreshSummary())
@@ -463,6 +488,37 @@ export const useStore = create<State>()(
         const made = usesApi ? await logisticsApi.addHotel(h) : { id: uid('h'), totalRooms: h.rooms.length, ...h };
         set(s => ({ hotels: [...s.hotels, made] }));
       },
+      loadVendors: async () => {
+        if (!usesApi) return;
+        try { await refreshVendors(); } catch (e) { get().say(`Couldn't load vendors: ${(e as Error).message}`); }
+      },
+      saveVendor: async (v, isNew) => {
+        if (!usesApi) { get().upsert('vendors', v); return; }
+        const saved = await vendorsApi.saveVendor(v, isNew ? undefined : get().vendors.find(x => x.id === v.id));
+        if (isNew) set(s => ({ vendors: [...s.vendors, saved] })); else get().upsert('vendors', saved);
+        void refreshVendors().catch(() => undefined);
+      },
+      setVendorStatus: (id, status) => {
+        set(s => ({ vendors: s.vendors.map(v => v.id === id ? { ...v, status } : v) }));
+        if (usesApi) vendorWrite(() => vendorsApi.setStatus(id, status));
+      },
+      deleteVendor: id => {
+        get().remove('vendors', id);
+        if (usesApi) vendorWrite(() => vendorsApi.deleteVendor(id));
+      },
+      addVendorPayment: async (vendorId, p) => {
+        if (!usesApi) return;  // mock vendors have a computed schedule, not instalments
+        await vendorsApi.addPayment(vendorId, p);
+        await refreshVendors().catch(() => undefined);
+      },
+      setVendorPaymentPaid: (vendorId, paymentId, paidOn) => {
+        set(s => ({ vendors: s.vendors.map(v => v.id !== vendorId ? v : { ...v, payments: v.payments?.map(p => p.id === paymentId ? { ...p, paidOn } : p) }) }));
+        if (usesApi) vendorWrite(() => vendorsApi.setPaid(paymentId, paidOn));
+      },
+      deleteVendorPayment: (vendorId, paymentId) => {
+        set(s => ({ vendors: s.vendors.map(v => v.id !== vendorId ? v : { ...v, payments: v.payments?.filter(p => p.id !== paymentId) }) }));
+        if (usesApi) vendorWrite(() => vendorsApi.deletePayment(paymentId));
+      },
       updatePickup: async t => {
         const saved = usesApi ? await logisticsApi.updatePickup(t) : t;
         set(s => ({ transport: [...s.transport.filter(x => x.guestId !== t.guestId), saved] }));
@@ -505,3 +561,23 @@ export const useStore = create<State>()(
   ),
 );
 export { upcomingPayments };
+
+
+export interface DuePayment { id: string; vendorId?: string; vendor: string; instalment: string; amount: number; due: string; paid: boolean }
+
+/** Payments to vendors still to make: the vendors' unpaid instalments in api
+ * mode (and ones paid today, so a tick doesn't vanish), the mock's otherwise. */
+export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment) => void } {
+  const vendors = useStore(s => s.vendors); const paidPayments = useStore(s => s.paidPayments);
+  const today = localToday();
+  const list = usesApi
+    ? vendors.flatMap(v => (v.payments ?? []).filter(p => !p.paidOn || p.paidOn >= today).map(p => ({
+        id: p.id, vendorId: v.id, vendor: v.name, instalment: p.instalment ?? 'Instalment', amount: p.amount, due: p.due, paid: !!p.paidOn,
+      }))).sort((a, b) => a.due.localeCompare(b.due))
+    : upcomingPayments.map(p => ({ ...p, paid: !!paidPayments[p.id] }));
+  const markPaid = (p: DuePayment) => {
+    if (p.vendorId) useStore.getState().setVendorPaymentPaid(p.vendorId, p.id, today);
+    else useStore.setState(st => ({ paidPayments: { ...st.paidPayments, [p.id]: true } }));
+  };
+  return { list, markPaid };
+}

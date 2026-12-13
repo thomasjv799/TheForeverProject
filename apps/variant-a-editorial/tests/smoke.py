@@ -397,6 +397,73 @@ def logistics_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def vendors_flow(browser):
+    """Api mode only. A vendor added in the drawer is saved, dragging its card
+    to Booked saves the status, an instalment marked paid moves the server's
+    summary, and the vendor is removed afterwards."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp = int(time.time())
+    name, category = f'Smoke Florist {stamp}', f'Smoke Flowers {stamp}'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def mine():
+        found = [v for v in api('GET', '/vendors').json() if v['name'] == name]
+        return found[0] if found else None
+    def open_vendors():
+        page.goto(BASE + '/vendors'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(800)
+    try:
+        def add():
+            open_vendors()
+            page.get_by_test_id('add-vendor').click()
+            page.get_by_label('Vendor name').fill(name)
+            page.get_by_label('Category').fill(category)
+            page.get_by_label('Quote', exact=True).fill('90000')
+            page.get_by_test_id('save-vendor').click()
+            expect(page.get_by_test_id('vendor-kanban')).to_contain_text(name)
+            v = mine()
+            assert v and (v['category'], v['quote'], v['status']) == (category, 90000, 'researching'), v
+        check('vendors: added in the drawer and saved', add)
+        def drag():
+            open_vendors()
+            v = mine()
+            h = page.get_by_test_id(f"drag-{v['id']}"); h.scroll_into_view_if_needed()
+            hb = h.bounding_box(); cb = page.get_by_test_id('col-booked').bounding_box()
+            page.mouse.move(hb['x'] + hb['width'] / 2, hb['y'] + hb['height'] / 2); page.mouse.down()
+            page.mouse.move(hb['x'] + 30, hb['y'] + 30, steps=5)
+            page.mouse.move(cb['x'] + cb['width'] / 2, cb['y'] + 80, steps=25); page.wait_for_timeout(300)
+            for _ in range(3):
+                cb = page.get_by_test_id('col-booked').bounding_box()
+                page.mouse.move(min(max(cb['x'] + cb['width'] / 2, 330), 1380), cb['y'] + 120, steps=8); page.wait_for_timeout(250)
+            page.mouse.up()
+            expect(page.get_by_test_id(f"vendor-card-{v['id']}")).to_have_attribute('data-status', 'booked')
+            page.wait_for_timeout(800)
+            assert mine()['status'] == 'booked'
+            open_vendors()
+            expect(page.get_by_test_id('col-booked')).to_contain_text(name)
+        check('vendors: dragging a card to Booked saves the status', drag)
+        def instalment():
+            before = api('GET', '/vendors/summary').json()['totals']
+            page.goto(BASE + f"/vendors/{mine()['id']}"); page.wait_for_load_state('networkidle')
+            form = page.get_by_role('form', name='Add an instalment')
+            form.get_by_label('Instalment').fill('Advance')
+            form.get_by_label('Amount').fill('30000')
+            form.get_by_label('Due').fill('2027-01-10')
+            form.get_by_role('button', name='Add instalment').click()
+            page.get_by_label('Paid Advance').click()
+            expect(page.get_by_label('Paid Advance')).to_have_attribute('aria-checked', 'true')
+            page.wait_for_timeout(800)
+            v = mine()
+            assert (v['paid'], v['balance']) == (30000, 60000), v
+            after = api('GET', '/vendors/summary').json()['totals']
+            assert after['paid'] == before['paid'] + 30000 and after['balance'] == before['balance'] - 30000, (before, after)
+        check('vendors: an instalment marked paid moves the balance and the summary', instalment)
+    finally:
+        v = mine()
+        if v: api('DELETE', f"/vendors/{v['id']}")
+    assert not errors, errors
+    ctx.close()
+
 def interactions(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
@@ -695,6 +762,7 @@ def main():
                 print('Budget on the API'); budget_flow(browser)
                 print('Guests on the API'); guests_flow(browser)
                 print('Logistics on the API'); logistics_flow(browser)
+                print('Vendors on the API'); vendors_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)

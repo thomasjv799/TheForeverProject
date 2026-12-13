@@ -3,9 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { isFunctionRow } from '../data/calendarApi';
 import { motion, useScroll, useTransform, useReducedMotion } from 'motion/react';
 import { Plus, Flame } from 'lucide-react';
-import { readiness, guestSummary as mockSummary, challenge, upcomingPayments, daysUntil, fmtDate, fmtShort, inr, member, urgency } from '@mock';
+import { readiness, guestSummary as mockSummary, challenge, daysUntil, fmtDate, fmtShort, inr, member, urgency } from '@mock';
 import { usesApi } from '../data/source';
-import { useStore } from '../store';
+import { useStore, useDuePayments } from '../store';
 import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames, useFunctions } from '../components/shared';
 import { nextFunction, eventTone, toneColor, catTotals } from '../lib';
@@ -70,7 +70,7 @@ function Hero() {
 const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: { bride: 0, groom: 0, friends: 0 }, outOfTown: 0 };
 
 export default function Dashboard() {
-  const { events, tasks, categories, chal, activity, paidPayments, guests, functions, workspace } = useStore();
+  const { events, tasks, categories, chal, activity, guests, functions, workspace } = useStore();
   const set = useStore(s => s.set);
   const nav = useNavigate();
   const [selected, setSelected] = useState(workspace.today);
@@ -84,7 +84,8 @@ export default function Dashboard() {
   const budgetTotal = categories.reduce((s, c) => s + c.budget, 0);
   const tot = categories.map(catTotals);
   const allotted = tot.reduce((s, c) => s + c.allotted, 0), spent = tot.reduce((s, c) => s + c.spent, 0);
-  const due30 = upcomingPayments.filter(p => !paidPayments[p.id] && daysUntil(p.due) <= 30).reduce((s, p) => s + p.amount, 0);
+  const duePayments = useDuePayments();
+  const due30 = duePayments.list.filter(p => !p.paid && daysUntil(p.due) <= 30).reduce((s, p) => s + p.amount, 0);
   const todayLog = chal.log.find(d => d.date === workspace.today);
   const doneToday = todayLog ? chal.rules.filter(r => r.kind === 'water' ? todayLog.waterMl >= challenge.waterTargetMl : todayLog.done[r.id]).length : 0;
   const ready = functions.filter(f => f.status === 'upcoming');

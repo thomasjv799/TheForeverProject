@@ -127,7 +127,11 @@ export interface Vendor {
   note?: string;
   inclusions?: string;
   deliverables?: string;
+  /** The API's instalments, and its balance (quote − paid). */
+  payments?: VendorPayment[];
+  balance?: number;
 }
+export interface VendorPayment { id: ID; instalment?: string; amount: number; due: ISODate; paidOn: ISODate | null; }
 
 export interface Doc { id: ID; folder: 'Contracts' | 'Receipts' | 'IDs' | 'Church' | 'Registration' | 'Other'; name: string; size: string; added: ISODate; owner: MemberId; visibility: Visibility; }
 export interface Registration {
