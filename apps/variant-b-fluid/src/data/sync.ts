@@ -7,9 +7,12 @@
  * what's saved (ids, totals, statuses). Loads go through `fromServer`, which
  * never sends anything back.
  *
- * Writes to one slice go out in order, one at a time: a write can name a row
- * made a moment ago, whose POST has landed by then. A row the screens made
- * keeps its local id on screen until the reload; `apiId` maps it meanwhile.
+ * Every write goes out in order, one at a time, whatever its module: a write
+ * can name a row made a moment ago (a subtask of a new task, a room for a new
+ * guest), whose POST has landed by then. A row the screens made keeps its
+ * local id on screen until the reload; `apiId` maps it meanwhile, so writes
+ * look it up when they run, not when they're queued. Nested rows the screens
+ * make (subtasks) carry local ids too, and are matched by id, never position.
  */
 import type { BudgetCategory, BudgetColumn, CalendarEvent, Task } from '@mock';
 import * as tasksApi from '@data/tasksApi';
@@ -34,21 +37,24 @@ type Say = (message: string) => void;
 let say: Say = () => undefined;
 export const onSyncError = (f: Say) => { say = f; };
 
-interface Lane { queue: Promise<unknown>; waiting: number }
-const lanes = new Map<string, Lane>();
+let queue: Promise<unknown> = Promise.resolve();
+/** Writes queued or running, per slice. */
+const waiting = new Map<string, number>();
 
-/** Run `write` after the slice's earlier writes; when none is left, reload the slice. */
+/** Run `write` after every earlier write; when the slice has none left, reload it. */
 export function enqueue(slice: string, write: () => Promise<unknown>, reload: () => Promise<void>) {
-  const lane = lanes.get(slice) ?? { queue: Promise.resolve(), waiting: 0 };
-  lanes.set(slice, lane);
-  lane.waiting += 1;
-  const run = lane.queue.then(write);
-  lane.queue = run.catch(() => undefined);
+  waiting.set(slice, (waiting.get(slice) ?? 0) + 1);
+  const run = queue.then(write);
+  queue = run.catch(() => undefined);
   run.catch(e => say((e as Error).message || 'Something went wrong'))
-    .finally(() => { lane.waiting -= 1; if (lane.waiting === 0) void reload(); });
+    .finally(() => {
+      const left = (waiting.get(slice) ?? 1) - 1;
+      if (left > 0) { waiting.set(slice, left); return; }
+      waiting.delete(slice); void reload();
+    });
 }
 /** Whether a slice has writes still going out (a load then would be stale). */
-export const busy = (slice: string) => (lanes.get(slice)?.waiting ?? 0) > 0;
+export const busy = (slice: string) => waiting.has(slice);
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const byId = <T extends { id: string }>(list: T[]) => new Map(list.map(x => [x.id, x]));
@@ -67,6 +73,7 @@ export function tasksChanged(prev: Task[], next: Task[], reload: () => Promise<v
         ids.set(t.id, made.id);
         for (const s of t.subtasks) {
           const sid = await tasksApi.addSubtask(made.id, s.title);
+              if (s.id) ids.set(s.id, sid);
           if (s.done) await tasksApi.setSubtaskDone(made.id, sid, true);
         }
       }, reload);
@@ -74,18 +81,20 @@ export function tasksChanged(prev: Task[], next: Task[], reload: () => Promise<v
     }
     const changed = Object.fromEntries(TASK_FIELDS.filter(k => !same(t[k], was[k])).map(k => [k, t[k]])) as Partial<Task>;
     if (Object.keys(changed).length) enqueue('tasks', () => tasksApi.updateTask(apiId(t.id), changed), reload);
-    t.subtasks.forEach((s, i) => {
-      const old = s.id ? was.subtasks.find(x => x.id === s.id) : was.subtasks[i];
-      if (!s.id && i >= was.subtasks.length) {
+    for (const s of t.subtasks) {
+      const local = s.id;
+      if (!local) continue;  // mock seed rows only; the screens give new ones an id
+      const old = was.subtasks.find(x => x.id === local);
+      if (!old) {
         enqueue('tasks', async () => {
           const sid = await tasksApi.addSubtask(apiId(t.id), s.title);
+          ids.set(local, sid);
           if (s.done) await tasksApi.setSubtaskDone(apiId(t.id), sid, true);
         }, reload);
-      } else if (s.id && old && old.done !== s.done) {
-        const sid = s.id;
-        enqueue('tasks', () => tasksApi.setSubtaskDone(apiId(t.id), sid, s.done), reload);
+      } else if (old.done !== s.done) {
+        enqueue('tasks', () => tasksApi.setSubtaskDone(apiId(t.id), apiId(local), s.done), reload);
       }
-    });
+    }
     t.comments.slice(was.comments.length).filter(c => !c.id)
       .forEach(c => enqueue('tasks', () => tasksApi.addComment(apiId(t.id), c.text), reload));
   }
