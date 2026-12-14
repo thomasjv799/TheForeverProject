@@ -29,7 +29,7 @@ FOREVER_SESSION=<the cookie's value>
 
 ```
 VITE_DATA_SOURCE=api npm run dev                 # the app on the API
-SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # the Tasks checks against the API
+SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # the API checks, module by module
 ```
 
 In API mode, members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars still show; tasks aren't saved in localStorage.

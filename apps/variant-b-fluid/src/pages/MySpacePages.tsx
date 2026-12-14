@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Flame, Lock, Plus, Minus, X } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, VisChip, toast, Check, Field, EditSheet, EditableRow, useDraft, ChoiceChips } from '../ui';
-import { useStore, newId } from '../store';
+import { useStore, newId, live } from '../store';
 import { Chip, fnName, fnColor, pctOf } from '../components';
 
 const addDays = (iso: string, n: number) => { const [y, m, d] = iso.split('-').map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
@@ -78,7 +78,7 @@ function OutfitSheet({ target, onClose, onSave, onDelete }: { target: M.OutfitPl
   const [f, p, isNew] = useDraft(target, blankOutfit);
   return (
     <EditSheet open={!!target} onClose={onClose} title={isNew ? 'New outfit' : 'Edit outfit'} testId="outfit-sheet" canSave={!!f.outfit.trim()} onSave={() => onSave({ ...f, outfit: f.outfit.trim() })} onDelete={isNew ? undefined : () => onDelete(f.id)}>
-      <Field label="Event"><select className="field" value={f.functionId} onChange={e => p({ functionId: e.target.value })}>{M.functions.filter(x => x.guestEvent).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+      <Field label="Event"><select className="field" value={f.functionId} onChange={e => p({ functionId: e.target.value })}>{live.functions.filter(x => x.guestEvent).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
       <Field label="Outfit"><input className="field" data-testid="outfit-name" value={f.outfit} onChange={e => p({ outfit: e.target.value })} /></Field>
       <Field label="Accessories"><input className="field" value={f.accessories} onChange={e => p({ accessories: e.target.value })} /></Field>
       <Field label="Fitting date"><input className="field" type="date" value={f.fitting ?? ''} onChange={e => p({ fitting: e.target.value || undefined })} /></Field>

@@ -1,15 +1,19 @@
 """Smoke test for Variant B (Fluid). Starts `vite preview` on :4172, visits every route at desktop + mobile,
-fails on console/page errors and exercises the key interactions. Run: python3 tests/smoke.py (after `npm run build`)."""
+fails on console/page errors and exercises the key interactions. Run: python3 tests/smoke.py (after `npm run build`).
+
+SMOKE_DATA_SOURCE=api builds in API mode and runs the API flows instead, against the API that
+FOREVER_API_URL names, signed in with FOREVER_SESSION (see README: "Mock or API")."""
 import json, os, socket, subprocess, sys, time
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(ROOT, 'tests', 'screenshots'); os.makedirs(SHOTS, exist_ok=True)
-URL = 'http://localhost:4172'
+URL = 'http://127.0.0.1:4172'
 ROUTES = ['/', '/onboarding', '/more', '/ai', '/events', '/events/wedding', '/tasks', '/tasks/t1', '/budget', '/guests', '/guests/g1', '/logistics',
           '/vendors', '/vendors/v4', '/documents', '/shopping', '/inspiration', '/journey', '/honeymoon', '/decisions', '/members', '/life',
           '/challenge', '/grooming', '/goals', '/journal']
 LEGACY = ['Aarav', 'Meera', 'Sangeet', 'Sushma', 'Kabir', 'Mehendi', 'Haldi', 'marigold']
+DATA_SOURCE = os.environ.get('SMOKE_DATA_SOURCE', 'mock')
 results = []; failures = []
 
 def check(name, cond, detail=''):
@@ -63,7 +67,105 @@ def swipe_row(page, loc, dx0, dx1, steps=10):
 
 for f in os.listdir(SHOTS):
     if f.endswith('.png'): os.remove(os.path.join(SHOTS, f))
-server = subprocess.Popen(['npx', 'vite', 'preview', '--port', '4172', '--strictPort'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# ---------- API mode: each module reads and writes through the API ----------
+def api(page, method, path, body=None):
+    """Call the API through the preview's proxy, as the app does. Returns (status, json)."""
+    return page.evaluate("""async ([m, p, b]) => { const r = await fetch('/api/v1' + p, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
+        return [r.status, r.status === 204 ? null : await r.json().catch(() => null)]; }""", [method, path, body])
+
+def until(fn, t=8.0):
+    """Poll fn until it returns something truthy (the API catching up with the screen)."""
+    end = time.time() + t
+    while time.time() < end:
+        v = fn()
+        if v: return v
+        time.sleep(0.25)
+    return fn()
+
+def settle(page): page.wait_for_load_state('networkidle'); page.wait_for_timeout(300)
+
+def tasks_flow(page):
+    title = f'Smoke B task {int(time.time())}'
+    page.goto(URL + '/tasks'); settle(page)
+    page.get_by_role('button', name='New', exact=True).first.click()
+    page.get_by_test_id('task-title').fill(title); page.get_by_test_id('task-add-save').click()
+    made = until(lambda: next((t for t in api(page, 'GET', '/tasks')[1] if t['title'] == title), None))
+    check('api tasks: a new task is saved', made)
+    if not made: return
+    check('api tasks: not kept in this browser', 'tasks' not in state(page))
+    page.goto(URL + '/tasks/' + made['id']); settle(page)
+    check('api tasks: reloads from the server', page.get_by_test_id('inspector').is_visible())
+    page.get_by_test_id('status-seg').get_by_text('Done', exact=True).click()
+    check('api tasks: status saved', until(lambda: api(page, 'GET', '/tasks/' + made['id'])[1]['status'] == 'done'))
+    page.get_by_placeholder('Add subtask').fill('Smoke subtask'); page.get_by_placeholder('Add subtask').press('Enter')
+    check('api tasks: subtask saved', until(lambda: [x['title'] for x in api(page, 'GET', '/tasks/' + made['id'])[1]['subtasks']] == ['Smoke subtask']))
+    page.wait_for_timeout(800); settle(page)
+    page.get_by_test_id('inspector').get_by_role('checkbox').nth(1).click()
+    check('api tasks: subtask tick saved', until(lambda: all(x['done'] for x in api(page, 'GET', '/tasks/' + made['id'])[1]['subtasks'])))
+    page.get_by_test_id('comment-input').fill('Smoke comment'); page.get_by_test_id('comment-input').press('Enter')
+    check('api tasks: comment saved', until(lambda: [c['text'] for c in api(page, 'GET', '/tasks/' + made['id'])[1]['comments']] == ['Smoke comment']))
+    api(page, 'DELETE', '/tasks/' + made['id'])
+
+def calendar_flow(page):
+    stamp = int(time.time()); title = f'Smoke B fitting {stamp}'
+    window = '/calendar?from=2026-06-01&to=2027-06-01'  # new appointments default to the screens' "today"
+    fn = api(page, 'POST', '/functions', {'name': f'Smoke B rehearsal {stamp}', 'date': '2027-01-20'})[1]
+    page.goto(URL + '/events'); settle(page)
+    check('api calendar: functions come from the API', page.get_by_text(fn['name']).first.is_visible() and page.get_by_text('Madhuram Vaikkal').count() == 0)
+    page.get_by_test_id('quick-add').click(); page.get_by_test_id('quick-menu').get_by_text('New event').click()
+    page.get_by_test_id('event-title').fill(title); page.get_by_test_id('event-save').click()
+    made = until(lambda: next((e for e in api(page, 'GET', window)[1] if e['title'] == title), None))
+    check('api calendar: a new appointment is saved', made)
+    api(page, 'DELETE', '/functions/' + fn['id'])
+    if not made: return
+    page.goto(URL + '/events'); settle(page)
+    page.get_by_test_id('events-view').get_by_text('Calendar', exact=True).click()
+    page.get_by_text(title).click()
+    expect(page.get_by_test_id('event-title')).to_have_value(title)  # the sheet has loaded the event
+    page.get_by_test_id('event-title').fill(title + ' (moved)'); page.get_by_test_id('event-save').click()
+    check('api calendar: an edit is saved', until(lambda: any(e['title'] == title + ' (moved)' for e in api(page, 'GET', window)[1])))
+    page.wait_for_timeout(800); settle(page)
+    page.get_by_text(title + ' (moved)').click(); page.get_by_text('Delete event').click()
+    check('api calendar: a delete is saved', until(lambda: not any(e['title'].startswith(title) for e in api(page, 'GET', window)[1])))
+
+def budget_flow(page):
+    before = len(api(page, 'GET', '/budget')[1]['categories'])
+    page.goto(URL + '/budget'); settle(page)
+    page.get_by_test_id('add-category').click()
+    cats = until(lambda: (lambda c: c if len(c) == before + 1 else None)(api(page, 'GET', '/budget')[1]['categories']))
+    check('api budget: a new category is saved', cats and cats[-1]['name'] == 'New category')
+    if not cats: return
+    page.goto(URL + '/budget'); settle(page)
+    check('api budget: reloads from the server', page.get_by_test_id('cat-' + cats[-1]['id']).count() == 1)
+    check('api budget: not kept in this browser', 'categories' not in state(page))
+    api(page, 'DELETE', '/budget/categories/' + cats[-1]['id'])
+
+if DATA_SOURCE == 'api':
+    local = open(os.path.join(ROOT, '.env.local')).read() if os.path.exists(os.path.join(ROOT, '.env.local')) else ''
+    for key in ['FOREVER_API_URL', 'FOREVER_SESSION']:
+        if not (os.environ.get(key) or any(l.startswith(key + '=') and len(l) > len(key) + 1 for l in local.splitlines())):
+            sys.exit(f'SMOKE_DATA_SOURCE=api needs {key} (see README: "Mock or API")')
+    subprocess.check_call(['npm', 'run', 'build'], cwd=ROOT, env={**os.environ, 'VITE_DATA_SOURCE': 'api'}, stdout=subprocess.DEVNULL)
+    server = subprocess.Popen(['npx', 'vite', 'preview', '--host', '127.0.0.1', '--port', '4172', '--strictPort'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        if not wait_port(4172): print('preview server did not start'); sys.exit(2)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(); errors = []
+            ctx, page = new_page(browser, False, errors)
+            page.goto(URL + '/'); settle(page)
+            for name, flow in [('tasks', tasks_flow), ('calendar', calendar_flow), ('budget', budget_flow)]:
+                print(f'{name} on the API')
+                try: flow(page)
+                except Exception as e: check(f'api {name}: flow ran', False, str(e).splitlines()[0][:300])
+            check('api: no console or page errors', not errors, '; '.join(errors[:5]))
+            ctx.close(); browser.close()
+    finally:
+        server.terminate()
+    print(f'\n{sum(1 for _, ok in results if ok)} passed, {sum(1 for _, ok in results if not ok)} failed')
+    if failures: print('FAILURES:\n' + '\n'.join(' - ' + f for f in failures)); sys.exit(1)
+    sys.exit(0)
+
+server = subprocess.Popen(['npx', 'vite', 'preview', '--host', '127.0.0.1', '--port', '4172', '--strictPort'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     if not wait_port(4172): print('preview server did not start'); sys.exit(2)
     with sync_playwright() as pw:

@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import * as M from '@mock';
 import { Home, CalendarDays, CheckCircle2, Wallet, Users, BedDouble, Store, FileText, ShoppingBag, Scale, Image as ImageIcon, Heart, Plane, Sprout, Flame, Sparkles, Target, BookOpen, Search, Send, Copy, Pencil, Settings, UserCog, Rocket, ChevronRight } from 'lucide-react';
 import { Sheet, Segmented, Field, Avatar, toast, Group, Row, GroupTitle, Switch } from './ui';
-import { useStore } from './store';
+import { useStore, live } from './store';
 import { useUI, NAV } from './uistate';
 import { aiChips } from './data/extra';
 import type { ReactNode } from 'react';
@@ -22,7 +22,7 @@ export function AddTaskSheet() {
       <Field label="Title"><input className="field" autoFocus placeholder="What needs doing?" value={title} onChange={e => setTitle(e.target.value)} data-testid="task-title" /></Field>
       <Field label="Owner"><Segmented full value={owner} onChange={setOwner} options={[{ value: 'thomas', label: 'Thomas' }, { value: 'helena', label: 'Helena' }, { value: 'both', label: 'Both' }]} /></Field>
       <Field label="Due"><input className="field" type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>
-      <Field label="Event"><select className="field" value={fn} onChange={e => setFn(e.target.value)}><option value="">None</option>{M.functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
+      <Field label="Event"><select className="field" value={fn} onChange={e => setFn(e.target.value)}><option value="">None</option>{live.functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
     </Sheet>
   );
 }

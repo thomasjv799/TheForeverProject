@@ -12,8 +12,8 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": false,
     "baseUrl": ".",
-    "paths": { "@mock": ["../../shared/mock/index.ts"], "@mock/*": ["../../shared/mock/*"] },
+    "paths": { "@mock": ["../../shared/mock/index.ts"], "@mock/*": ["../../shared/mock/*"], "@api/*": ["../../shared/api/*"], "@data/*": ["../../shared/data/*"] },
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts", "../../shared/api/client.ts", "../../shared/api/schema.d.ts", "../../shared/data"]
 }

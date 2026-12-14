@@ -1,8 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import * as M from '@mock';
-import type { Task, CalendarEvent, Guest, RSVP, BudgetCategory, BudgetColumn, Vendor, Habit, Goal, JournalEntry, Memory, Decision, ShoppingItem, Board, MemberId, Doc, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Trip } from '@mock';
+import type { Task, CalendarEvent, Guest, RSVP, BudgetCategory, BudgetColumn, Vendor, Habit, Goal, JournalEntry, Memory, Decision, ShoppingItem, Board, MemberId, Doc, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Trip, WeddingFunction, RunSheetItem, Workspace, Contribution } from '@mock';
+import * as tasksApi from '@data/tasksApi';
+import * as calendarApi from '@data/calendarApi';
+import * as budgetApi from '@data/budgetApi';
 import { defaultPermissions } from './data/extra';
+import { usesApi } from './data/source';
+import * as sync from './data/sync';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type Space = 'our' | 'my';
@@ -30,6 +35,10 @@ export interface State extends Lists {
   perms: Record<MemberId, Record<string, boolean>>; settings: Record<string, boolean>;
   notifRead: Record<string, boolean>;
   functionsEdit: Record<string, Partial<M.WeddingFunction>>;
+  /** The wedding itself: read only on these screens; from the API in api mode. */
+  workspace: Workspace; functions: WeddingFunction[]; runSheets: Record<string, RunSheetItem[]>; contributions: Contribution[];
+  /** Api mode: read every API-backed slice from the server. */
+  loadAll: () => Promise<void>;
   set: (p: Partial<State>) => void;
   upsert: <K extends ListKey>(k: K, item: Lists[K][number], atStart?: boolean) => void;
   remove: <K extends ListKey>(k: K, id: string) => void;
@@ -65,7 +74,17 @@ const initial = () => ({
   perms: clone(defaultPermissions), settings: { digest: true, email: false, quiet: true, privateDefault: true, notify: true } as Record<string, boolean>,
   notifRead: {} as Record<string, boolean>,
   functionsEdit: {} as Record<string, Partial<M.WeddingFunction>>,
+  workspace: clone(M.workspace) as Workspace, functions: (usesApi ? [] : clone(M.functions)) as WeddingFunction[],
+  runSheets: (usesApi ? {} : clone(M.runSheets)) as Record<string, RunSheetItem[]>, contributions: (usesApi ? [] : clone(M.contributions)) as Contribution[],
+  ...(usesApi ? { tasks: [] as Task[], events: [] as CalendarEvent[], categories: [] as BudgetCategory[], columns: [] as BudgetColumn[] } : {}),
 });
+
+/** Slices that come from the API in api mode: never saved in this browser then. */
+const API_SLICES = ['tasks', 'events', 'categories', 'columns', 'workspace', 'functions', 'runSheets', 'contributions'];
+/** Slices these screens never change, so a saved copy would only go stale. */
+const READ_ONLY = ['workspace', 'functions', 'runSheets', 'contributions'];
+/** The calendar loads this many days either side of today, as Variant A's does. */
+const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
 
 const isoPlus = (n: number) => { const [y, m, d] = M.workspace.today.split('-').map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
@@ -88,7 +107,64 @@ export const useStore = create<State>()(persist((set, get) => ({
   setBudget: fn => set({ categories: fn(get().categories) }),
   setLog: (date, p) => set({ chalLog: get().chalLog.map(l => (l.date === date ? { ...l, ...p } : l)) }),
   reset: () => set(initial()),
-}), { name: 'forever-b-v2', version: 2 }));
+  loadAll: async () => {
+    if (!usesApi) return;
+    const load = async (what: string, run: () => Promise<void>) => {
+      try { await run(); } catch (e) { toastError(`Couldn't load ${what}: ${(e as Error).message}`); }
+    };
+    await load('tasks', loadTasks);  // first: it learns the members everything else names
+    await Promise.all([load('the calendar', loadCalendar), load('the budget', loadBudget)]);
+  },
+}), {
+  name: 'forever-b-v2', version: 2,
+  partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !READ_ONLY.includes(k) && !(usesApi && API_SLICES.includes(k)))) as Partial<State>,
+  merge: (saved, current) => ({ ...current, ...(saved as Partial<State>) }),
+}));
+
+// ── Api mode ────────────────────────────────────────────────────────────────
+
+let toastError: (m: string) => void = m => console.warn(m);
+/** Where sync and load failures are told (the app's toast). */
+export function onApiError(f: (m: string) => void) { toastError = f; sync.onSyncError(f); }
+
+const serverSet = (p: Partial<State>) => sync.fromServer(() => useStore.setState(p));
+
+async function loadTasks() {
+  if (sync.busy('tasks')) return;
+  const tasks = await tasksApi.loadTasks();
+  if (!sync.busy('tasks')) serverSet({ tasks });
+}
+async function loadCalendar() {
+  const [workspace, { functions, runSheets }, events] = await Promise.all([
+    calendarApi.loadWorkspace(), calendarApi.loadFunctions(),
+    calendarApi.loadEvents(calendarApi.istDay(-CALENDAR_BEFORE), calendarApi.istDay(CALENDAR_AFTER)),
+  ]);
+  serverSet(sync.busy('events') ? { workspace, functions, runSheets } : { workspace, functions, runSheets, events });
+}
+async function loadBudget() {
+  if (sync.busy('budget')) return;
+  const b = await budgetApi.loadBudget();
+  if (!sync.busy('budget')) serverSet({ categories: b.categories, columns: b.columns, contributions: b.contributions });
+}
+const reloadWith = (what: string, run: () => Promise<void>) => () => run().catch(e => toastError(`Couldn't reload ${what}: ${(e as Error).message}`));
+
+if (usesApi) {
+  useStore.subscribe((next, prev) => {
+    if (sync.applyingServer()) return;
+    if (next.tasks !== prev.tasks) sync.tasksChanged(prev.tasks, next.tasks, reloadWith('tasks', loadTasks));
+    if (next.events !== prev.events) sync.eventsChanged(prev.events, next.events, reloadWith('the calendar', loadCalendar));
+    if (next.categories !== prev.categories) sync.budgetChanged(prev.categories, next.categories, reloadWith('the budget', loadBudget));
+    if (next.columns !== prev.columns) sync.columnsChanged(prev.columns, next.columns, reloadWith('the budget', loadBudget));
+  });
+}
+
+/** Read-only wedding data, current in both modes: use these where the screens read `M.functions` and friends. */
+export const live = {
+  get workspace() { return useStore.getState().workspace; },
+  get functions() { return useStore.getState().functions; },
+  get runSheets() { return useStore.getState().runSheets; },
+  get contributions() { return useStore.getState().contributions; },
+};
 
 /** Guest events (RSVP-able) in order. */
-export const guestEvents = M.functions.filter(f => f.guestEvent);
+export const guestEvents = () => useStore.getState().functions.filter(f => f.guestEvent);

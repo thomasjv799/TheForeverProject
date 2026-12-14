@@ -10,7 +10,7 @@ import { stayLine, pickupLine, modeIcon, hotelOf } from '../guestfmt';
 
 const rsvpColor: Record<M.RSVP, string> = { yes: 'var(--sage)', maybe: 'var(--gold)', no: 'var(--red)', pending: 'var(--ink3)' };
 const sideName = { bride: "Bride's side", groom: "Groom's side", friends: 'Friends' } as const;
-const blankGuest = (): M.Guest => ({ id: newId('g'), name: '', household: '', headcount: 1, side: 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp: Object.fromEntries(guestEvents.map(f => [f.id, 'pending'])) as Record<string, M.RSVP>, accommodation: { needed: false }, pickup: { needed: false } });
+const blankGuest = (): M.Guest => ({ id: newId('g'), name: '', household: '', headcount: 1, side: 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp: Object.fromEntries(guestEvents().map(f => [f.id, 'pending'])) as Record<string, M.RSVP>, accommodation: { needed: false }, pickup: { needed: false } });
 
 export default function GuestsPage() {
   const { id } = useParams(); const nav = useNavigate(); const mobile = useIsMobile();
@@ -24,7 +24,7 @@ export default function GuestsPage() {
   const hc = (xs: M.Guest[]) => xs.reduce((a, g) => a + g.headcount, 0);
   const wy = guests.filter(g => g.rsvp.wedding === 'yes'); const wn = guests.filter(g => g.rsvp.wedding === 'no'); const wp = guests.filter(g => g.rsvp.wedding === 'pending' || g.rsvp.wedding === 'maybe');
   const del = (g: M.Guest) => { remove('guests', g.id); setTarget(null); if (id === g.id) nav('/guests'); toast(`${g.name} removed`); };
-  const setAll = (g: M.Guest, r: M.RSVP) => { guestEvents.forEach(f => setRsvp(g.id, f.id, r)); toast(`${g.name}: ${r === 'yes' ? 'Yes to all' : r === 'no' ? 'No' : 'Maybe'}`); };
+  const setAll = (g: M.Guest, r: M.RSVP) => { guestEvents().forEach(f => setRsvp(g.id, f.id, r)); toast(`${g.name}: ${r === 'yes' ? 'Yes to all' : r === 'no' ? 'No' : 'Maybe'}`); };
   const pane = (
     <Page title="Guests" eyebrow="Our space" testId="guests-list" right={<><button className="btn sm gray press" data-testid="import-open" onClick={() => setImp(true)}><Upload size={14} />Import</button><button className="btn sm press" data-testid="guest-add" onClick={() => setTarget('new')}><Plus size={14} />Guest</button></>}>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(4,1fr)', gap: 8, marginBottom: 12 }} data-testid="guest-summary">
@@ -54,7 +54,7 @@ export default function GuestsPage() {
                       {x.diet !== 'Non-veg' && <span className="chip">{x.diet}</span>}{x.allergies && <span className="chip red">Allergy: {x.allergies}</span>}
                     </div>
                   </div>
-                  <div className="hstack" style={{ gap: 3, marginTop: 4 }} aria-label="RSVP per event">{guestEvents.map(f => <i key={f.id} title={`${f.name}: ${x.rsvp[f.id]}`} className="dot" style={{ background: rsvpColor[x.rsvp[f.id] ?? 'pending'], width: 10, height: 10 }} />)}</div>
+                  <div className="hstack" style={{ gap: 3, marginTop: 4 }} aria-label="RSVP per event">{guestEvents().map(f => <i key={f.id} title={`${f.name}: ${x.rsvp[f.id]}`} className="dot" style={{ background: rsvpColor[x.rsvp[f.id] ?? 'pending'], width: 10, height: 10 }} />)}</div>
                   <button className="iconbtn plain press" data-testid={'guest-edit-' + x.id} aria-label={'Edit ' + x.name} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setTarget(x); }} style={{ width: 28, height: 28 }}><Pencil size={14} /></button>
                   <ChevronRight size={15} color="var(--ink3)" style={{ marginTop: 6 }} />
                 </div>
@@ -76,7 +76,7 @@ function GuestDetail({ g, onBack, onEdit }: { g: M.Guest; onBack?: () => void; o
       <div className="hstack wrap" style={{ marginBottom: 14 }}>{g.tags.map(t => <Chip key={t} tone="gold">{t}</Chip>)}<Chip>{g.diet}</Chip>{g.allergies && <Chip tone="red">Allergy: {g.allergies}</Chip>}{g.accommodation.needed && <Chip tone="rose">Needs a room</Chip>}</div>
       <Group><Row><span className="grow">Phone</span><span className="sub">{g.phone || '—'}</span></Row><Row><span className="grow">City</span><span className="sub">{g.city}</span></Row>{g.parish && <Row><span className="grow">Parish</span><span className="sub">{g.parish}</span></Row>}<Row><span className="grow">Household</span><span className="sub">{g.household} · {g.headcount} {g.headcount > 1 ? 'people' : 'person'}</span></Row></Group>
       <GroupTitle>RSVP per event</GroupTitle>
-      <Group>{guestEvents.map(f => <Row key={f.id}><i className="dot" style={{ background: f.color }} /><span className="grow">{f.name}</span><Segmented value={g.rsvp[f.id] ?? 'pending'} onChange={v => setRsvp(g.id, f.id, v)} options={[{ value: 'yes', label: 'Yes' }, { value: 'maybe', label: '?' }, { value: 'no', label: 'No' }, { value: 'pending', label: '…' }]} /></Row>)}</Group>
+      <Group>{guestEvents().map(f => <Row key={f.id}><i className="dot" style={{ background: f.color }} /><span className="grow">{f.name}</span><Segmented value={g.rsvp[f.id] ?? 'pending'} onChange={v => setRsvp(g.id, f.id, v)} options={[{ value: 'yes', label: 'Yes' }, { value: 'maybe', label: '?' }, { value: 'no', label: 'No' }, { value: 'pending', label: '…' }]} /></Row>)}</Group>
       <GroupTitle>Stay and pickup</GroupTitle>
       <Group><Row><span className="grow">Stay</span><span className="sub">{st.text}</span></Row><Row><span className="grow">Pickup</span><span className="sub">{pk.text}</span></Row></Group>
       {g.notes && <><GroupTitle>Notes</GroupTitle><div className="card" style={{ padding: 14 }}>{g.notes}</div></>}
@@ -104,7 +104,7 @@ function GuestSheet({ target, onClose, onSave, onDelete }: { target: M.Guest | '
         <form className="hstack" style={{ gap: 4 }} onSubmit={e => { e.preventDefault(); if (tag.trim()) { toggleTag(tag.trim()); setTag(''); } }}><input className="field" style={{ width: 110, padding: '4px 10px', fontSize: 13 }} placeholder="New tag" value={tag} onChange={e => setTag(e.target.value)} /></form></div></Field>
       <div className="hstack"><div className="grow"><Field label="Diet"><select className="field" data-testid="guest-diet" value={f.diet} onChange={e => p({ diet: e.target.value as M.Guest['diet'] })}>{DIETS.map(d => <option key={d}>{d}</option>)}</select></Field></div><div className="grow"><Field label="Allergies"><input className="field" placeholder="None" value={f.allergies ?? ''} onChange={e => p({ allergies: e.target.value || undefined })} /></Field></div></div>
       <GroupTitle>RSVP per event</GroupTitle>
-      <Group>{guestEvents.map(fn => <Row key={fn.id}><i className="dot" style={{ background: fn.color }} /><span className="grow">{fn.name}</span><Segmented value={f.rsvp[fn.id] ?? 'pending'} onChange={v => p({ rsvp: { ...f.rsvp, [fn.id]: v } })} testId={'rsvp-' + fn.id} options={[{ value: 'yes', label: 'Yes' }, { value: 'maybe', label: '?' }, { value: 'no', label: 'No' }, { value: 'pending', label: '…' }]} /></Row>)}</Group>
+      <Group>{guestEvents().map(fn => <Row key={fn.id}><i className="dot" style={{ background: fn.color }} /><span className="grow">{fn.name}</span><Segmented value={f.rsvp[fn.id] ?? 'pending'} onChange={v => p({ rsvp: { ...f.rsvp, [fn.id]: v } })} testId={'rsvp-' + fn.id} options={[{ value: 'yes', label: 'Yes' }, { value: 'maybe', label: '?' }, { value: 'no', label: 'No' }, { value: 'pending', label: '…' }]} /></Row>)}</Group>
       <GroupTitle>Accommodation</GroupTitle>
       <Segmented full value={acc.needed ? 'room' : 'local'} testId="accom-toggle" onChange={v => (v === 'room' ? setAcc({}) : p({ accommodation: { needed: false } }))} options={[{ value: 'local', label: 'Local, no room needed' }, { value: 'room', label: 'Needs a room' }]} />
       {acc.needed && (

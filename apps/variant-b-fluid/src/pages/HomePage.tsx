@@ -4,13 +4,13 @@ import { motion, useMotionValue, useTransform, animate } from 'motion/react';
 import { Plus, Pencil } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Rings, Ring, Group, Row, GroupTitle, SwipeRow, Check, Avatar, Avatars, useIsMobile, CountUp, WithContext, toast } from '../ui';
-import { useStore } from '../store';
+import { useStore, live } from '../store';
 import { useUI } from '../uistate';
 import { project, rubber, springTo, nearest, VelocityTracker, clamp } from '../physics';
 import { TaskRow, Widget, urgencyColor, relDue, fnName, pctOf, sumSpent, Chip, useChalToday } from '../components';
 import { Countdown, ArchMark, LilyMark } from '../countdown';
 
-const nextFn = M.functions.filter(f => f.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
+const nextFn = () => live.functions.filter(f => f.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
 const dow = (iso: string) => M.fmtShort(iso).split(' ')[0];
 const dnum = (iso: string) => M.fmtShort(iso).split(' ')[1];
 
@@ -35,11 +35,11 @@ function DesktopHome() {
     <Page title="Home" eyebrow={M.fmtShort(M.workspace.today)} testId="home-desktop">
       {!onboardingDismissed && <div className="card hstack" style={{ marginBottom: 14, background: 'var(--rose-t)' }}><span className="grow"><b>Finish setting up your plan</b><div className="sub">Six quick steps to tailor events, budget and your private prep.</div></span><button className="btn sm press" onClick={() => nav('/onboarding')}>Continue setup</button><button className="btn sm gray press" onClick={() => set({ onboardingDismissed: true })}>Dismiss</button></div>}
       <div className="desk-two">
-        <Widget title={<span className="hstack" style={{ gap: 6 }}><LilyMark size={16} />{M.fmtShort(M.workspace.weddingDate)} 2027 · 11:00 AM</span>} style={{ gridColumn: 'span 5' }} testId="countdown">
+        <Widget title={<span className="hstack" style={{ gap: 6 }}><LilyMark size={16} />{M.fmtShort(live.workspace.weddingDate)} 2027 · 11:00 AM</span>} style={{ gridColumn: 'span 5' }} testId="countdown">
           <Countdown size={54} />
           <div className="kasavu-rule" style={{ margin: '14px 0 10px' }} />
-          <div className="hstack" style={{ gap: 8, alignItems: 'flex-start' }}><ArchMark size={22} /><div><div style={{ fontWeight: 600 }}>{M.workspace.church}</div><div className="sub">{M.workspace.place} · Holy Matrimony, Wedding Mass</div></div></div>
-          <div style={{ marginTop: 10 }}><Chip tone="sage">{nextFn.name} in {M.daysUntil(nextFn.date)} days · {M.fmtShort(nextFn.date)}</Chip></div>
+          <div className="hstack" style={{ gap: 8, alignItems: 'flex-start' }}><ArchMark size={22} /><div><div style={{ fontWeight: 600 }}>{live.workspace.church}</div><div className="sub">{live.workspace.place} · Holy Matrimony, Wedding Mass</div></div></div>
+          {nextFn() && <div style={{ marginTop: 10 }}><Chip tone="sage">{nextFn().name} in {M.daysUntil(nextFn().date)} days · {M.fmtShort(nextFn().date)}</Chip></div>}
         </Widget>
         <Widget title="Readiness" style={{ gridColumn: 'span 3' }} testId="readiness">
           <div className="hstack" style={{ gap: 14 }}>
@@ -147,7 +147,7 @@ function MobileHome() {
             <div className="tiny hstack" style={{ fontWeight: 600, gap: 6 }}><LilyMark size={14} />Sat 30 Jan 2027 · 11:00 AM</div>
             <div style={{ marginTop: 8 }}><Countdown size={38} /></div>
             <div className="kasavu-rule" style={{ margin: '12px 0 8px' }} />
-            <div style={{ fontWeight: 600, fontSize: 14 }}>{M.workspace.church}</div><div className="tiny">{M.workspace.place}</div>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{live.workspace.church}</div><div className="tiny">{live.workspace.place}</div>
           </section>
           <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Readiness</div><div style={{ display: 'grid', placeItems: 'center', margin: '6px 0' }}><Rings size={92} rings={[{ pct: M.readiness.overall, color: '#B08D57' }, { pct: M.readiness.modules[1].pct, color: '#7A8B6F' }, { pct: M.readiness.modules[3].pct, color: '#C9A15B' }]}><b style={{ fontSize: 17 }}>{M.readiness.overall}%</b></Rings></div></section>

@@ -1,9 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react';
 import * as M from '@mock';
+import { live } from './store';
 import { useNow } from './ui';
 import { reduced } from './physics';
 
-const TARGET = M.workspace.weddingDateTime ? Date.parse(M.workspace.weddingDateTime) : null;
+/** The wedding's start, from the store (the API's in api mode). */
+const target = () => { const at = live.workspace.weddingDateTime; return at ? Date.parse(at) : null; };
 
 function Digit({ ch, size }: { ch: string; size: number }) {
   const rm = reduced();
@@ -28,8 +30,9 @@ function Unit({ value, label, size, pad, testId }: { value: number; label: strin
 /** Live countdown to workspace.weddingDateTime against the real clock. After the date: "Married · N days ago". */
 export function Countdown({ size = 56 }: { size?: number }) {
   const now = useNow(1000);
-  if (TARGET === null) return <div data-testid="countdown-live" className="sub">Set the wedding date to start the countdown</div>;
-  const diff = TARGET - now;
+  const at = target();
+  if (at === null) return <div data-testid="countdown-live" className="sub">Set the wedding date to start the countdown</div>;
+  const diff = at - now;
   if (diff <= 0) {
     const d = Math.floor(-diff / 864e5);
     return <div data-testid="countdown-live"><div className="num" style={{ fontSize: size * 0.7, lineHeight: 1 }}>Married</div><div className="sub" style={{ marginTop: 6, fontSize: 16 }}>{d} {d === 1 ? 'day' : 'days'} ago</div></div>;

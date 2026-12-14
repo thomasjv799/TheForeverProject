@@ -3,7 +3,7 @@ import { Routes, Route, NavLink, useLocation, useNavigate, Navigate } from 'reac
 import { motion } from 'motion/react';
 import { Home, CheckCircle2, Flame, CalendarDays, MoreHorizontal, Plus, Bell, Search, Sparkles, Moon, Sun, Settings } from 'lucide-react';
 import * as M from '@mock';
-import { useStore } from './store';
+import { useStore, onApiError } from './store';
 import { useUI, NAV, isMyRoute } from './uistate';
 import { useIsMobile, Segmented, Popover, Toaster, useSheetDepth, ActionsContext, Avatars, Avatar, cx, toast } from './ui';
 import { AddTaskSheet, EventEditSheet, MoreSheet, GoToSheet, AISheet, ICONS } from './sheets';
@@ -130,6 +130,9 @@ function Shell() {
 
 export default function App() {
   const theme = useStore(s => s.theme); const loc = useLocation();
+  // Api mode: these read-only slices arrive after the first render; subscribing re-renders the pages that read them through `live`.
+  useStore(s => s.functions); useStore(s => s.workspace); useStore(s => s.runSheets); useStore(s => s.contributions);
+  useEffect(() => { onApiError(toast); void useStore.getState().loadAll(); }, []);
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)');
     const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (mq.matches ? 'dark' : 'light') : theme; };

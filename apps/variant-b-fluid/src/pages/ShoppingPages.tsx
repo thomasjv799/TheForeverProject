@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { Heart, HelpCircle, X, Lock, EyeOff, Plus, ChevronRight, Check as CheckIcon, Undo2, Receipt, CalendarClock } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, Field, toast, Empty, VisChip, EditSheet, EditableRow, ImagePicker, useDraft, ChoiceChips, WithContext, Switch } from '../ui';
-import { useStore, newId } from '../store';
+import { useStore, newId, live } from '../store';
 import { Chip, fnName } from '../components';
 import { fileToDataUrl, SHOP_LISTS } from '../data/extra';
 
@@ -82,7 +82,7 @@ function ItemSheet({ target, onClose, onSave, onDelete }: { target: M.ShoppingIt
       <Field label="Photo"><ImagePicker testId="shop-photo-input" value={f.photo} height={150} onPick={async file => p({ photo: await fileToDataUrl(file) })} onClear={() => p({ photo: undefined })} /></Field>
       <Field label="Item"><input className="field" data-testid="shop-title" value={f.title} onChange={e => p({ title: e.target.value })} placeholder="e.g. Reception shoes" /></Field>
       <div className="hstack"><div className="grow"><Field label="List"><select className="field" value={f.list} onChange={e => p({ list: e.target.value as M.ShoppingItem['list'] })}>{SHOP_LISTS.map(l => <option key={l}>{l}</option>)}</select></Field></div><div className="grow"><Field label="For"><select className="field" value={f.forMember} onChange={e => p({ forMember: e.target.value })}><option value="thomas">Thomas</option><option value="helena">Helena</option><option value="both">Both of us</option><option value="Guests">Guests</option></select></Field></div></div>
-      <div className="hstack"><div className="grow"><Field label="Event"><select className="field" value={f.functionId ?? ''} onChange={e => p({ functionId: e.target.value || undefined })}><option value="">None</option>{M.functions.filter(x => x.guestEvent).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field></div><div className="grow"><Field label="Price (₹)"><input className="field" inputMode="numeric" data-testid="shop-price" value={f.price || ''} onChange={e => p({ price: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></Field></div></div>
+      <div className="hstack"><div className="grow"><Field label="Event"><select className="field" value={f.functionId ?? ''} onChange={e => p({ functionId: e.target.value || undefined })}><option value="">None</option>{live.functions.filter(x => x.guestEvent).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field></div><div className="grow"><Field label="Price (₹)"><input className="field" inputMode="numeric" data-testid="shop-price" value={f.price || ''} onChange={e => p({ price: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></Field></div></div>
       <Field label="Store"><input className="field" data-testid="shop-store" value={f.store ?? ''} onChange={e => p({ store: e.target.value || undefined })} /></Field>
       <Field label="Stage"><ChoiceChips value={f.stage} onChange={v => p({ stage: v })} options={STAGES.map(x => ({ value: x.id, label: x.label }))} /></Field>
       <div className="hstack"><div className="grow"><Field label="Trial date"><input className="field" type="date" value={f.trialDate ?? ''} onChange={e => p({ trialDate: e.target.value || undefined })} /></Field></div><div className="grow"><Field label="Pickup date"><input className="field" type="date" value={f.pickupDate ?? ''} onChange={e => p({ pickupDate: e.target.value || undefined })} /></Field></div></div>
