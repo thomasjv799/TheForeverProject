@@ -516,6 +516,96 @@ def files_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def myspace_flow(browser):
+    """Api mode only. The challenge's mandatory rules have no remove control,
+    a custom rule and today's water are saved, a weekly photo is stored; a
+    grooming appointment, a habit and a journal entry are saved. What the
+    flow adds is removed afterwards."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp = int(time.time())
+    rule, appt, habit, entry = f'Smoke rule {stamp}', f'Smoke barber {stamp}', f'Smoke habit {stamp}', f'Smoke entry {stamp}'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def chal():
+        return api('GET', '/me/challenge').json()
+    def today_log():
+        c = chal(); today = page.evaluate("new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })")
+        return next(d for d in c['log'] if d['date'] == today)
+    def open_page(path):
+        page.goto(BASE + path); page.wait_for_load_state('networkidle'); page.wait_for_timeout(800)
+    week = None
+    try:
+        def rules():
+            open_page('/challenge')
+            expect(page.get_by_test_id('rule-mandatory')).to_have_count(2)
+            page.get_by_test_id('edit-rules').click()
+            expect(page.get_by_test_id('rule-mandatory').first.get_by_label(re.compile('^Remove rule'))).to_have_count(0)
+            page.get_by_label('New rule label').fill(rule); page.get_by_test_id('add-rule').click()
+            page.wait_for_timeout(1000)
+            assert any(r['label'] == rule and not r['mandatory'] for r in chal()['rules']), chal()['rules']
+            page.get_by_label(f'Remove rule {rule}').click(); page.wait_for_timeout(1000)
+            assert not any(r['label'] == rule for r in chal()['rules'])
+            assert sum(r['mandatory'] for r in chal()['rules']) == 3
+        check('challenge: mandatory rules locked; a custom rule saved and removed', rules)
+        def water():
+            open_page('/challenge')
+            before = today_log()['waterMl']
+            page.get_by_role('button', name='Add 250 ml water').click(); page.wait_for_timeout(1200)
+            assert today_log()['waterMl'] == before + 250, (before, today_log())
+            open_page('/challenge')
+            expect(page.get_by_test_id('water')).to_contain_text(f"{(before + 250) / 1000:.2f} L so far")
+        check("challenge: today's water is saved and survives a reload", water)
+        def photo():
+            nonlocal week
+            open_page('/challenge')
+            page.get_by_test_id('weekly-photo-input').set_input_files(PNG); page.wait_for_timeout(2000)
+            stored = [w for w in chal()['weeklyPhotos'] if w['uploaded']]
+            assert stored, chal()['weeklyPhotos']
+            week = stored[-1]['week']
+            open_page('/challenge')
+            expect(page.locator(f'img[src="{stored[-1]["file"]["url"]}"]')).to_be_visible()
+        check('challenge: a weekly photo is stored and shown', photo)
+        def grooming():
+            open_page('/grooming')
+            page.get_by_test_id('add-appointment').click()
+            page.get_by_label('Appointment title').fill(appt)
+            page.get_by_test_id('save-appointment').click(); page.wait_for_timeout(1000)
+            assert any(g['title'] == appt and g['kind'] == 'appointment' for g in api('GET', '/me/grooming').json())
+            open_page('/grooming')
+            expect(page.get_by_test_id('appointments')).to_contain_text(appt)
+            expect(page.get_by_test_id('outfits')).to_have_count(0)
+        check('grooming: an appointment is saved and survives a reload', grooming)
+        def habits():
+            open_page('/goals')
+            page.get_by_test_id('add-habit').click()
+            page.get_by_label('Habit title').fill(habit)
+            page.get_by_test_id('save-habit').click(); page.wait_for_timeout(1000)
+            assert any(h['title'] == habit for h in api('GET', '/me/habits').json())
+            open_page('/goals')
+            expect(page.get_by_test_id('habits')).to_contain_text(habit)
+        check('habits: a habit is saved and survives a reload', habits)
+        def journal():
+            open_page('/journal')
+            page.get_by_label('Journal entry').fill(entry)
+            page.get_by_role('button', name='Save entry').click(); page.wait_for_timeout(1000)
+            assert any(e['text'] == entry for e in api('GET', '/me/journal').json())
+            open_page('/journal')
+            expect(page.get_by_test_id('journal-list')).to_contain_text(entry)
+        check('journal: an entry is saved and survives a reload', journal)
+    finally:
+        if week: api('DELETE', f'/me/challenge/photos/{week}')
+        for g in api('GET', '/me/grooming').json():
+            if g['title'] == appt: api('DELETE', f"/me/grooming/{g['id']}")
+        for h in api('GET', '/me/habits').json():
+            if h['title'] == habit: api('DELETE', f"/me/habits/{h['id']}")
+        for e in api('GET', '/me/journal').json():
+            if e['text'] == entry: api('DELETE', f"/me/journal/{e['id']}")
+        for r in chal()['rules']:
+            if r['label'] == rule: api('DELETE', f"/me/challenge/rules/{r['id']}")
+    assert not errors, errors
+    ctx.close()
+
 def interactions(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
@@ -816,6 +906,7 @@ def main():
                 print('Logistics on the API'); logistics_flow(browser)
                 print('Vendors on the API'); vendors_flow(browser)
                 print('Files, documents and shopping on the API'); files_flow(browser)
+                print('My space on the API'); myspace_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)

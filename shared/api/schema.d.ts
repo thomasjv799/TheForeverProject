@@ -2631,7 +2631,10 @@ export interface components {
         DayLog: components["schemas"]["DayLogInput"] & {
             /** Format: date */
             readonly date: string;
-            /** @enum {string} */
+            /**
+             * @description Computed from the logs and the mode; rules in docs/data-model.md, "Forever Challenge days".
+             * @enum {string}
+             */
             readonly status: "done" | "partial" | "grace" | "missed" | "today" | "future";
         };
         DayLogInput: {
@@ -6086,6 +6089,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     deleteWeeklyPhoto: {

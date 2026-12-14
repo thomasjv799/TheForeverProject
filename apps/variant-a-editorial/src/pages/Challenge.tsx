@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Droplets, Flame, Bell, ArrowLeft, Lock, Plus, Minus, Pencil, Trash2, Camera, Check, ImagePlus } from 'lucide-react';
 import { challenge, fmtDate, workspace } from '@mock';
+import { usesApi } from '../data/source';
 import type { DayLog } from '@mock';
 import { challengePresets } from '../data/extra';
 import { useStore } from '../store';
@@ -10,14 +11,17 @@ import { Page, PageHead, Ring, Chip, CheckBox, ScrollHeading, Field, Seg, Drawer
 import { motion } from 'motion/react';
 
 const TARGET = challenge.waterTargetMl;
+/** Today in India in api mode, as the server counts days; the mock's fixed today otherwise. */
+const todayIso = () => usesApi ? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : workspace.today;
 const MODES = ['Flexible', 'Steady', 'Hard'] as const;
 const fmtLong = (iso: string) => new Date(iso + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const fmtDay = (iso: string) => new Date(iso + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const statusLabel: Record<DayLog['status'], string> = { done: 'Done', partial: 'Partly done', grace: 'Grace day', missed: 'Missed', today: 'In progress', future: 'Not started' };
 const statusTone: Record<DayLog['status'], string> = { done: 'sage', partial: 'sage', grace: 'gold', missed: 'rose', today: 'teal', future: '' };
 
-function WeightChart() {
-  const pts = challenge.weightKg; const w = 560, h = 190, p = 30; const span = challenge.length - 1;
+function WeightChart({ pts, length }: { pts: { day: number; kg: number }[]; length: number }) {
+  if (pts.length < 2) return <p className="small mute">Log your weight on two days to see a line.</p>;
+  const w = 560, h = 190, p = 30; const span = Math.max(1, length - 1);
   const min = Math.min(...pts.map(x => x.kg)) - 0.5, max = Math.max(...pts.map(x => x.kg)) + 0.5;
   const X = (d: number) => p + ((d - 1) / span) * (w - 2 * p), Y = (k: number) => h - p - ((k - min) / (max - min)) * (h - 2 * p);
   return (
@@ -25,7 +29,7 @@ function WeightChart() {
       {[0, 1, 2].map(i => <line key={i} x1={p} x2={w - p} y1={p + i * ((h - 2 * p) / 2)} y2={p + i * ((h - 2 * p) / 2)} stroke="var(--line)" />)}
       <motion.polyline fill="none" stroke="var(--thomas)" strokeWidth="2" points={pts.map(x => `${X(x.day)},${Y(x.kg)}`).join(' ')} initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1 }} />
       {pts.map(x => <g key={x.day}><circle cx={X(x.day)} cy={Y(x.kg)} r="4" fill="var(--thomas)" /><text x={X(x.day)} y={Y(x.kg) - 9} fontSize="12" textAnchor="middle" fill="var(--mute)">{x.kg}</text></g>)}
-      <text x={p} y={h - 6} fontSize="12" fill="var(--faint)">Day 1</text><text x={w - p} y={h - 6} fontSize="12" textAnchor="end" fill="var(--faint)">Day {challenge.length}</text>
+      <text x={p} y={h - 6} fontSize="12" fill="var(--faint)">Day 1</text><text x={w - p} y={h - 6} fontSize="12" textAnchor="end" fill="var(--faint)">Day {length}</text>
     </svg>
   );
 }
@@ -46,10 +50,10 @@ function WaterStepper({ ml, onChange, disabled }: { ml: number; onChange: (n: nu
 }
 
 function DayPanel({ date, onClose }: { date: string | null; onClose: () => void }) {
-  const { chal, patchDay } = useStore();
+  const { chal, patchDay, commitDay } = useStore();
   const d = chal.log.find(x => x.date === date);
   const idx = d ? chal.log.indexOf(d) : -1;
-  const editable = d?.status === 'today';
+  const editable = d?.date === todayIso();
   return (
     <Drawer open={!!d} onClose={onClose} title={d ? `Day ${idx + 1} · ${fmtDay(d.date)}` : ''} label="Day log">
       {d && (
@@ -76,7 +80,7 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
                 <div className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>Water</b><span className="small mute num">{d.waterMl} ml of {TARGET} ml</span></div><div className="bar"><i style={{ width: `${Math.min(100, (d.waterMl / TARGET) * 100)}%`, background: 'var(--thomas)' }} /></div></div>
               )}
               {editable
-                ? <Field label="Note for today"><textarea className="textarea" aria-label="Day note" placeholder="How did today go?" value={d.note ?? ''} onChange={e => patchDay(d.date, { note: e.target.value })} /></Field>
+                ? <Field label="Note for today"><textarea className="textarea" aria-label="Day note" placeholder="How did today go?" value={d.note ?? ''} onChange={e => patchDay(d.date, { note: e.target.value }, false)} onBlur={() => commitDay(d.date)} /></Field>
                 : <div className="stack s"><span className="eyebrow">Note</span><p>{d.note || <span className="mute">No note for this day.</span>}</p></div>}
               <p className="small mute"><Lock size={12} style={{ verticalAlign: -1 }} /> Private. Helena sees only your daily status.</p>
             </>
@@ -88,19 +92,27 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
 }
 
 export default function ChallengePage() {
-  const { chal, nudged, say, patchDay, setChallengeMode, addRule, patchRule, removeRule, setWeeklyPhoto } = useStore();
+  const { chal, nudged, say, patchDay, setChallengeMode, addRule, patchRule, commitRule, removeRule, setWeeklyPhoto, partnerStatus } = useStore();
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [nl, setNl] = useState(''); const [nd, setNd] = useState('');
-  const today = chal.log.find(d => d.date === workspace.today)!;
-  const dayNo = chal.log.indexOf(today) + 1;
+  const found = chal.log.find(d => d.date === todayIso());
+  if (!found) return <Page><PageHead eyebrow="My space · private to you" title="Forever Challenge" sub={usesApi && !chal.log.length ? 'Loading your challenge…' : 'Today is outside your challenge. Change its start date or length in setup.'}><Link to="/challenge/setup" className="btn">Setup</Link></PageHead></Page>;
+  const today = found;
+  const dayNo = usesApi ? chal.day : chal.log.indexOf(today) + 1;
+  // Her ring and the streak you share: numbers only, from her status in api mode.
+  const hers = usesApi ? partnerStatus?.challenge : null;
+  const herDone = usesApi ? hers?.doneToday ?? 0 : challenge.partnerSummary.done;
+  const herTotal = usesApi ? hers?.totalToday ?? 0 : challenge.partnerSummary.total;
+  const coupleStreak = usesApi ? hers?.jointStreak ?? 0 : chal.streak;
+  const weights = usesApi ? chal.log.flatMap((d, i) => d.weightKg ? [{ day: i + 1, kg: d.weightKg }] : []) : challenge.weightKg;
   const waterDone = today.waterMl >= TARGET;
   const checks = chal.rules.filter(r => r.kind === 'check');
   const done = checks.filter(r => today.done[r.id]).length + (waterDone ? 1 : 0);
   const total = chal.rules.length;
   const mandatory = chal.rules.filter(r => r.mandatory); const custom = chal.rules.filter(r => !r.mandatory);
   const tick = (id: string) => patchDay(today.date, { done: { ...today.done, [id]: !today.done[id] } });
-  const thisWeek = [...chal.weeklyPhotos].filter(w => w.date <= workspace.today).pop();
+  const thisWeek = [...chal.weeklyPhotos].filter(w => w.date <= todayIso()).pop();
   const addCustom = () => { if (!nl.trim()) return; addRule(nl.trim(), nd.trim()); setNl(''); setNd(''); say('Rule added'); };
   const ruleRow = (r: (typeof chal.rules)[number]) => (
     <div key={r.id} className="row" style={{ minHeight: 64 }} data-testid={r.mandatory ? 'rule-mandatory' : 'rule-custom'} data-rule={r.id}>
@@ -108,8 +120,8 @@ export default function ChallengePage() {
       <div className="grow">
         {edit && !r.mandatory ? (
           <div className="stack s">
-            <input className="input" aria-label={`Rule label ${r.label}`} value={r.label} onChange={e => patchRule(r.id, { label: e.target.value })} />
-            <input className="input" aria-label={`Rule detail ${r.label}`} placeholder="Detail (optional)" value={r.detail} onChange={e => patchRule(r.id, { detail: e.target.value })} />
+            <input className="input" aria-label={`Rule label ${r.label}`} value={r.label} onChange={e => patchRule(r.id, { label: e.target.value })} onBlur={() => commitRule(r.id)} />
+            <input className="input" aria-label={`Rule detail ${r.label}`} placeholder="Detail (optional)" value={r.detail} onChange={e => patchRule(r.id, { detail: e.target.value })} onBlur={() => commitRule(r.id)} />
           </div>
         ) : (
           <><b style={{ fontSize: 17 }}>{r.label}</b>{r.mandatory && <> <Chip tone="solid"><Lock size={12} /> Mandatory</Chip></>}{r.detail && <div className="small mute">{r.detail}</div>}</>
@@ -120,8 +132,8 @@ export default function ChallengePage() {
   );
   return (
     <Page>
-      <PageHead eyebrow="My space · private to you" title={<>Forever Challenge · Day {dayNo} <span className="mute">of {chal.log.length}</span></>} sub={`Ends ${fmtDate(challenge.endDate)}, three weeks before the Wedding Mass.`}>
-        <Chip tone="gold" >{chal.mode}{chal.mode === 'Steady' ? ` · ${challenge.graceLeft} grace days left` : ''}</Chip>
+      <PageHead eyebrow="My space · private to you" title={<>Forever Challenge · Day {dayNo} <span className="mute">of {usesApi ? chal.length : chal.log.length}</span></>} sub={usesApi ? `Ends ${fmtDate(chal.endDate)}.` : `Ends ${fmtDate(challenge.endDate)}, three weeks before the Wedding Mass.`}>
+        <Chip tone="gold" >{chal.mode}{chal.mode === 'Steady' ? ` · ${chal.graceLeft} grace days left` : ''}</Chip>
         <Link to="/challenge/setup" className="btn">Setup</Link>
       </PageHead>
 
@@ -158,12 +170,12 @@ export default function ChallengePage() {
           <div><ScrollHeading title="Couple" />
             <div className="hstack" style={{ gap: 28, flexWrap: 'nowrap' }}>
               <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(done / total) * 100} size={96} stroke={9} color="var(--thomas)" label={`${done}/${total}`} /><span className="small">Thomas</span></div>
-              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(challenge.partnerSummary.done / challenge.partnerSummary.total) * 100} size={96} stroke={9} color="var(--helena)" label={`${challenge.partnerSummary.done}/${challenge.partnerSummary.total}`} /><span className="small">Helena</span></div>
-              <div className="stack s"><div className="small"><Flame size={15} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> Streak <b>{challenge.streak}</b></div><button className="btn sm" disabled={nudged} onClick={() => { useStore.setState({ nudged: true }); say('Nudge sent to Helena'); }}><Bell size={14} /> {nudged ? 'Nudged' : 'Nudge Helena'}</button></div>
+              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={herTotal ? (herDone / herTotal) * 100 : 0} size={96} stroke={9} color="var(--helena)" label={herTotal ? `${herDone}/${herTotal}` : '–'} /><span className="small">Helena</span></div>
+              <div className="stack s"><div className="small"><Flame size={15} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> {usesApi ? 'Together' : 'Streak'} <b>{coupleStreak}</b></div><button className="btn sm" disabled={nudged} onClick={() => { useStore.setState({ nudged: true }); say('Nudge sent to Helena'); }}><Bell size={14} /> {nudged ? 'Nudged' : 'Nudge Helena'}</button></div>
             </div>
             <p className="small mute" style={{ marginTop: 10 }}><Lock size={12} style={{ verticalAlign: -1 }} /> You see Helena's status only, never her rules, notes or photos.</p>
           </div>
-          <div className="grid2" style={{ gap: 16 }}><div className="stat"><b>{challenge.streak}</b><span>current streak</span></div><div className="stat"><b>{challenge.best}</b><span>best streak · {challenge.restarts} restarts</span></div></div>
+          <div className="grid2" style={{ gap: 16 }}><div className="stat"><b>{chal.streak}</b><span>current streak</span></div><div className="stat"><b>{chal.best}</b><span>best streak · {chal.restarts} restarts</span></div></div>
         </section>
       </div>
 
@@ -187,7 +199,7 @@ export default function ChallengePage() {
         )}
         <div className="grid4" style={{ gap: 20 }}>
           {chal.weeklyPhotos.map(w => {
-            const future = w.date > workspace.today; const current = w.week === thisWeek?.week;
+            const future = w.date > todayIso(); const current = w.week === thisWeek?.week;
             return (
               <div key={w.week} className="week-slot" data-testid={`week-${w.week}`}>
                 <div className={`frame ${w.uploaded ? 'has' : ''}`} style={current && !w.uploaded ? { borderColor: 'var(--accent)', borderStyle: 'solid' } : undefined}>
@@ -210,7 +222,7 @@ export default function ChallengePage() {
         </div>
       </section>
 
-      <section><ScrollHeading title="Weight" /><div style={{ maxWidth: 720, marginTop: 8 }}><WeightChart /></div></section>
+      <section><ScrollHeading title="Weight" /><div style={{ maxWidth: 720, marginTop: 8 }}><WeightChart pts={weights} length={chal.log.length} /></div></section>
       <DayPanel date={open} onClose={() => setOpen(null)} />
     </Page>
   );

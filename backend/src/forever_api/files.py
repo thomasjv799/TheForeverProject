@@ -24,7 +24,7 @@ UNATTACHED_HOURS = 24
 # never run as a page on the API's origin.
 INLINE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/avif", "application/pdf"})
 
-OwnerType = Literal["document", "shopping_photo", "shopping_receipt"]
+OwnerType = Literal["document", "shopping_photo", "shopping_receipt", "weekly_photo"]
 
 
 def file_ref(row: Mapping[str, Any]) -> dict[str, Any]:

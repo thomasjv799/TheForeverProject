@@ -8,6 +8,8 @@ with the areas that need it.
 from collections.abc import Iterable
 from typing import Literal
 
+from forever_api.db import IST_TODAY as _IST_TODAY
+
 Role = Literal["partner", "coordinator", "helper"]
 Level = Literal["full", "scoped", "read", "status", "none"]
 
@@ -75,7 +77,7 @@ def may_edit(role: Role, area: str) -> bool:
 
 
 def may_use_my_space(role: Role) -> bool:
-    """Their own My space (goals, and later challenge, habits, grooming)."""
+    """Their own My space: goals, challenge, grooming, habits, journal."""
     return _CAN[role]["mySpace"] == "full"
 
 
@@ -85,6 +87,9 @@ def may_use_my_space(role: Role) -> bool:
 # /partner/status). SQL over a table with workspace_id, owner_id and shared;
 # $1 is the caller's workspace, $2 their member id.
 OWN_OR_SHARED = "workspace_id = $1 AND ((NOT shared AND owner_id = $2) OR shared)"
+# The rest of My space (#15: challenge, grooming, habits, journal) has no
+# shared items: the owner's alone. Same parameters.
+OWN = "workspace_id = $1 AND owner_id = $2"
 
 
 def may_see_partner_status(role: Role) -> bool:
@@ -352,13 +357,12 @@ def may_check_in(role: Role) -> bool:
 # `hidden_until` (for good when that's empty). A file follows the item it is
 # attached to, and an unattached file is its uploader's alone.
 
-_IST_TODAY = "(now() AT TIME ZONE 'Asia/Kolkata')::date"
 _NOTHING = "false AND $1::text IS NOT NULL AND $2::text IS NOT NULL"
 
 
 def may_upload(role: Role) -> bool:
     """Only partners own anything a file can belong to."""
-    return may_edit(role, "documents") or may_edit(role, "shopping")
+    return may_edit(role, "documents") or may_edit(role, "shopping") or may_use_my_space(role)
 
 
 def may_change_document(caller_id: str, owner_id: str) -> bool:
@@ -386,6 +390,14 @@ def shopping_visible(role: Role) -> str:
             f" OR (s.hidden_until IS NOT NULL AND s.hidden_until <= {_IST_TODAY}))")
 
 
+def weekly_photos_visible(role: Role) -> str:
+    """SQL over `c` (challenges), with $1 the workspace and $2 the member: a
+    weekly photo is its challenge owner's alone, never the partner's."""
+    if not may_use_my_space(role):
+        return _NOTHING
+    return "c.workspace_id = $1 AND c.owner_id = $2"
+
+
 def files_visible(role: Role) -> str:
     """SQL over `f`, with $1 the workspace and $2 the member: the files the
     caller may download."""
@@ -393,4 +405,6 @@ def files_visible(role: Role) -> str:
         (f.owner_type IS NULL AND f.uploaded_by = $2)
      OR (f.owner_type = 'document' AND EXISTS (SELECT 1 FROM documents d WHERE d.id = f.owner_id AND {documents_visible(role)}))
      OR (f.owner_type IN ('shopping_photo', 'shopping_receipt')
-         AND EXISTS (SELECT 1 FROM shopping_items s WHERE s.id = f.owner_id AND {shopping_visible(role)})))"""
+         AND EXISTS (SELECT 1 FROM shopping_items s WHERE s.id = f.owner_id AND {shopping_visible(role)}))
+     OR (f.owner_type = 'weekly_photo'
+         AND EXISTS (SELECT 1 FROM challenges c WHERE c.id = f.owner_id AND {weekly_photos_visible(role)})))"""

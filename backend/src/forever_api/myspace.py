@@ -1,4 +1,4 @@
-"""My space: goals, and the status the other partner may see (#7).
+"""My space: goals, and the status the other partner may see (#7, #15).
 
 Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.
 - Every function here acts on the caller's own goals, plus the couple's shared
@@ -13,6 +13,7 @@ from typing import Any, Literal, NamedTuple
 
 import asyncpg
 
+from forever_api import challenge, grooming, habits
 from forever_api.access import OWN_OR_SHARED
 from forever_api.ids import new_id
 from forever_api.membership import Caller
@@ -146,14 +147,15 @@ async def goals_status(conn: asyncpg.Connection, workspace_id: str, member_id: s
     }
 
 
-async def partner_status(conn: asyncpg.Connection, workspace_id: str, partner_id: str) -> dict[str, Any]:
-    """PartnerStatus for the other partner. Areas not built yet are null."""
+async def partner_status(conn: asyncpg.Connection, workspace_id: str, partner_id: str, viewer_id: str) -> dict[str, Any]:
+    """PartnerStatus for the other partner: numbers only, never a title, note,
+    log or photo. The viewer's own challenge is read only for the joint streak."""
     return {
         "memberId": partner_id,
-        "challenge": None,
+        "challenge": await challenge.status(conn, workspace_id, partner_id, viewer_id),
         "goals": await goals_status(conn, workspace_id, partner_id),
-        "habits": None,
-        "grooming": None,
+        "habits": await habits.status(conn, workspace_id, partner_id),
+        "grooming": await grooming.status(conn, workspace_id, partner_id),
     }
 
 
@@ -163,3 +165,10 @@ async def forget_member(conn: asyncpg.Connection, workspace_id: str, member_id: 
     await conn.execute(
         "DELETE FROM goals WHERE workspace_id = $1 AND owner_id = $2 AND NOT shared", workspace_id, member_id
     )
+    # The rest of My space (challenge, with its rules, days and weekly photos;
+    # grooming; habits; journal) goes with them too. Partners can't be removed
+    # today and nobody else has a My space, so this only keeps the rule whole.
+    # If partners ever become removable, their weekly photos' bytes must also
+    # be deleted from storage after the removal commits.
+    for table in ("challenges", "grooming_items", "habits", "journal_entries"):
+        await conn.execute(f"DELETE FROM {table} WHERE workspace_id = $1 AND owner_id = $2", workspace_id, member_id)

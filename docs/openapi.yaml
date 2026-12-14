@@ -2156,6 +2156,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
     delete:
       tags: [My space]
       operationId: deleteWeeklyPhoto
@@ -3782,7 +3783,7 @@ components:
           required: [date, done, waterMl, status]
           properties:
             date: { type: string, format: date, readOnly: true }
-            status: { type: string, enum: [done, partial, grace, missed, today, future], readOnly: true }
+            status: { type: string, enum: [done, partial, grace, missed, today, future], readOnly: true, description: 'Computed from the logs and the mode; rules in docs/data-model.md, "Forever Challenge days".' }
     DayLogInput:
       type: object
       properties:

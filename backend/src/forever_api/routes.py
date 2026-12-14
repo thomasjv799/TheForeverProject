@@ -11,12 +11,12 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
 import asyncpg
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, budget, calendar, db, documents, files, google, guests, logistics, membership, myspace, sessions, shopping, tasks, vendors
+from forever_api import access, budget, calendar, challenge, db, documents, files, google, grooming, guests, habits, journal, logistics, membership, myspace, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
@@ -341,7 +341,7 @@ async def get_partner_status(caller: CurrentCaller, conn: Conn):
     partner_id = await membership.other_partner(conn, caller)
     if partner_id is None:
         raise Problem(404, "/problems/no-partner", "There's no other partner yet")
-    return await myspace.partner_status(conn, caller.workspace_id, partner_id)
+    return await myspace.partner_status(conn, caller.workspace_id, partner_id, caller.member_id)
 
 
 # ── Tasks (#8) ───────────────────────────────────────────────────────────────
@@ -1403,5 +1403,214 @@ async def update_shopping_item(shoppingItemId: str, body: ShoppingItemInput, req
 async def delete_shopping_item(shoppingItemId: str, caller: CurrentCaller, conn: Conn, store: Store):
     _shopping_area(caller, write=True)
     if not await shopping.delete_item(conn, store, caller, shoppingItemId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+
+# ── The rest of My space (#15): challenge, grooming, habits, journal ─────────
+# Every route acts on the caller's own My space; the partner gets numbers only,
+# through /partner/status.
+
+class ChallengeInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    startDate: datetime.date | None = None
+    length: int | None = Field(default=None, ge=7, le=365)
+    mode: challenge.Mode | None = None
+
+
+class ChallengeRuleInput(BaseModel):
+    """`mandatory` isn't here: only the three seeded rules are mandatory."""
+    label: str | None = Field(default=None, min_length=1, max_length=120)
+    detail: str | None = Field(default=None, max_length=300)
+    kind: Literal["check", "water"] | None = None
+
+
+class DayLogInput(BaseModel):
+    done: dict[str, bool] | None = Field(default=None, max_length=50)
+    waterMl: int | None = Field(default=None, ge=0, le=20000)
+    weightKg: float | None = Field(default=None, gt=0, lt=500)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class WeeklyPhotoInput(BaseModel):
+    fileId: str
+
+
+@private.get("/me/challenge")
+async def get_my_challenge(caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await challenge.get_challenge(conn, caller)
+
+
+@private.patch("/me/challenge")
+async def update_my_challenge(body: ChallengeInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await challenge.update_challenge(conn, caller, _changes(body, set()))
+
+
+@private.post("/me/challenge/rules", status_code=201)
+async def create_challenge_rule(body: ChallengeRuleInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    fields = _changes(body, {"detail"})
+    _require_fields(fields, "label")
+    return await challenge.create_rule(conn, caller, fields)
+
+
+@private.patch("/me/challenge/rules/{ruleId}")
+async def update_challenge_rule(ruleId: str, body: ChallengeRuleInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await challenge.update_rule(conn, caller, ruleId, _changes(body, {"detail"}))
+
+
+@private.delete("/me/challenge/rules/{ruleId}", status_code=204)
+async def delete_challenge_rule(ruleId: str, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    await challenge.delete_rule(conn, caller, ruleId)
+    return Response(status_code=204)
+
+
+@private.get("/me/challenge/days/{date}")
+async def get_challenge_day(date: datetime.date, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await challenge.get_day(conn, caller, date)
+
+
+@private.put("/me/challenge/days/{date}")
+async def log_challenge_day(date: datetime.date, body: DayLogInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await challenge.log_day(conn, caller, date, _changes(body, {"weightKg"}))
+
+
+@private.put("/me/challenge/photos/{week}")
+async def set_weekly_photo(week: Annotated[int, Path(ge=1)], body: WeeklyPhotoInput, request: Request, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await challenge.set_photo(conn, settings_of(request).files, caller, week, body.fileId)
+
+
+@private.delete("/me/challenge/photos/{week}", status_code=204)
+async def delete_weekly_photo(week: Annotated[int, Path(ge=1)], caller: CurrentCaller, conn: Conn, store: Store):
+    _require_my_space(caller)
+    await challenge.delete_photo(conn, store, caller, week)
+    return Response(status_code=204)
+
+
+# Grooming fields that may be cleared with null.
+GROOMING_NULLABLE = {"date", "time", "when", "place"}
+
+
+class GroomingItemInput(BaseModel):
+    kind: Literal["routine", "appointment"] | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    when: str | None = Field(default=None, max_length=120)
+    date: datetime.date | None = None
+    time: str | None = Field(default=None, pattern=TIME)
+    place: str | None = Field(default=None, max_length=200)
+    done: bool | None = None
+    visibility: myspace.Visibility | None = None
+
+
+@private.get("/me/grooming")
+async def list_grooming(caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await grooming.list_items(conn, caller)
+
+
+@private.post("/me/grooming", status_code=201)
+async def create_grooming_item(body: GroomingItemInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    fields = _changes(body, GROOMING_NULLABLE)
+    _require_fields(fields, "kind", "title")
+    return await grooming.create_item(conn, caller, fields)
+
+
+@private.patch("/me/grooming/{groomingId}")
+async def update_grooming_item(groomingId: str, body: GroomingItemInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return _found(await grooming.update_item(conn, caller, groomingId, _changes(body, GROOMING_NULLABLE)))
+
+
+@private.delete("/me/grooming/{groomingId}", status_code=204)
+async def delete_grooming_item(groomingId: str, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    if not await grooming.delete_item(conn, caller, groomingId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+class HabitInput(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    cadence: habits.Cadence | None = None
+    startDate: datetime.date | None = None
+    visibility: myspace.Visibility | None = None
+
+
+class HabitLogInput(BaseModel):
+    done: bool
+
+
+@private.get("/me/habits")
+async def list_habits(caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await habits.list_habits(conn, caller)
+
+
+@private.post("/me/habits", status_code=201)
+async def create_habit(body: HabitInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    fields = _changes(body, set())
+    _require_fields(fields, "title", "cadence")
+    return await habits.create_habit(conn, caller, fields)
+
+
+@private.patch("/me/habits/{habitId}")
+async def update_habit(habitId: str, body: HabitInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return _found(await habits.update_habit(conn, caller, habitId, _changes(body, set())))
+
+
+@private.delete("/me/habits/{habitId}", status_code=204)
+async def delete_habit(habitId: str, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    if not await habits.delete_habit(conn, caller, habitId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.put("/me/habits/{habitId}/history/{date}")
+async def log_habit(habitId: str, date: datetime.date, body: HabitLogInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await habits.log_habit(conn, caller, habitId, date, body.done)
+
+
+class JournalEntryInput(BaseModel):
+    date: datetime.date | None = None
+    text: str | None = Field(default=None, min_length=1, max_length=20000)
+
+
+@private.get("/me/journal")
+async def list_journal(caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await journal.list_entries(conn, caller)
+
+
+@private.post("/me/journal", status_code=201)
+async def create_journal_entry(body: JournalEntryInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    fields = _changes(body, set())
+    _require_fields(fields, "text")
+    return await journal.create_entry(conn, caller, fields)
+
+
+@private.patch("/me/journal/{entryId}")
+async def update_journal_entry(entryId: str, body: JournalEntryInput, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return _found(await journal.update_entry(conn, caller, entryId, _changes(body, set())))
+
+
+@private.delete("/me/journal/{entryId}", status_code=204)
+async def delete_journal_entry(entryId: str, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    if not await journal.delete_entry(conn, caller, entryId):
         raise not_found()
     return Response(status_code=204)

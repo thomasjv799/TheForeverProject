@@ -25,6 +25,7 @@ import * as logisticsApi from './data/logisticsApi';
 import * as vendorsApi from './data/vendorsApi';
 import * as documentsApi from './data/documentsApi';
 import * as shoppingApi from './data/shoppingApi';
+import * as myspaceApi from './data/myspaceApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -32,8 +33,11 @@ type Reaction = 'heart' | 'maybe' | 'no';
 export interface ChallengeState {
   mode: 'Flexible' | 'Steady' | 'Hard';
   rules: ChallengeRule[];
-  log: DayLog[];
+  log: (DayLog & { weightKg?: number })[];
   weeklyPhotos: { week: number; date: string; url?: string; uploaded: boolean }[];
+  /** What the server computes from the logs (fixed in mock mode). */
+  name: string; day: number; length: number; startDate: string; endDate: string;
+  graceLeft: number; streak: number; best: number; restarts: number;
 }
 export interface GroomingState { routines: GroomingRoutine[]; appointments: Appointment[]; outfits: OutfitPlan[] }
 
@@ -79,6 +83,17 @@ export interface State {
   reactions: Record<string, Partial<Record<MemberId, Reaction>>>;
   boards: Board[];
   chal: ChallengeState;
+  /** The other partner's My space as numbers (api mode); null until loaded or with no partner. */
+  partnerStatus: myspaceApi.PartnerStatus | null;
+  loadMySpace: () => Promise<void>;
+  saveHabit: (h: Habit, isNew: boolean) => Promise<void>;
+  tickHabit: (h: Habit, date: string, done: boolean) => void;
+  deleteHabit: (id: string) => void;
+  saveGoal: (g: Goal, isNew: boolean) => Promise<void>;
+  deleteGoal: (id: string) => void;
+  addEntry: (text: string) => Promise<void>;
+  saveEntry: (e: JournalEntry) => void;
+  deleteEntry: (id: string) => void;
   nudged: boolean;
   habits: Habit[];
   goals: Goal[];
@@ -145,9 +160,13 @@ export interface State {
   // challenge
   setChallengeMode: (m: ChallengeState['mode']) => void;
   addRule: (label: string, detail: string) => void;
+  /** Shown at once; in api mode saved by commitRule (on blur), not per keystroke. */
   patchRule: (id: string, p: Partial<ChallengeRule>) => void;
+  commitRule: (id: string) => void;
   removeRule: (id: string) => void;
-  patchDay: (date: string, p: Partial<DayLog>) => void;
+  /** save false: shown only, until commitDay (a note being typed). */
+  patchDay: (date: string, p: Partial<DayLog>, save?: boolean) => void;
+  commitDay: (date: string) => void;
   setWeeklyPhoto: (week: number, url: string | undefined) => void;
   // grooming
   upsertGrooming: <K extends keyof GroomingState>(k: K, item: GroomingState[K][number]) => void;
@@ -160,7 +179,21 @@ export interface State {
   resetAll: () => void;
 }
 
-const seedChallenge = (): ChallengeState => ({ mode: challenge.mode, rules: challenge.rules, log: challenge.log, weeklyPhotos: challenge.weeklyPhotos });
+const seedChallenge = (): ChallengeState => ({
+  mode: challenge.mode, rules: challenge.rules, log: challenge.log, weeklyPhotos: challenge.weeklyPhotos,
+  name: challenge.name, day: challenge.day, length: challenge.length, startDate: challenge.startDate, endDate: challenge.endDate,
+  graceLeft: challenge.graceLeft, streak: challenge.streak, best: challenge.best, restarts: challenge.restarts,
+});
+const NO_CHALLENGE: ChallengeState = {
+  mode: 'Flexible', rules: [], log: [], weeklyPhotos: [], name: '', day: 0, length: 0, startDate: '', endDate: '',
+  graceLeft: 0, streak: 0, best: 0, restarts: 0,
+};
+const challengeFromApi = (c: myspaceApi.ApiChallenge): ChallengeState => ({
+  mode: c.mode ?? 'Flexible', rules: c.rules.map(myspaceApi.ruleFromApi), log: c.log.map(myspaceApi.dayFromApi),
+  weeklyPhotos: c.weeklyPhotos.map(w => ({ week: w.week, date: w.date, uploaded: w.uploaded, url: w.file?.url })),
+  name: c.name ?? '', day: c.day, length: c.length ?? 0, startDate: c.startDate ?? '', endDate: c.endDate,
+  graceLeft: c.graceLeft, streak: c.streak, best: c.best, restarts: c.restarts,
+});
 
 const initial = () => ({
   theme: 'light' as const,
@@ -187,12 +220,13 @@ const initial = () => ({
   shopping: usesApi ? [] : seedShopping,
   reactions: Object.fromEntries(boards.flatMap(b => b.images.map(i => [i.id, i.reactions]))) as Record<string, Partial<Record<MemberId, Reaction>>>,
   boards,
-  chal: seedChallenge(),
+  chal: usesApi ? NO_CHALLENGE : seedChallenge(),
+  partnerStatus: null as myspaceApi.PartnerStatus | null,
   nudged: false,
-  habits: seedHabits,
-  goals: seedGoals,
-  journal: seedJournal,
-  grooming: { routines: seedGrooming.routines, appointments: seedGrooming.appointments, outfits: seedGrooming.outfits } as GroomingState,
+  habits: usesApi ? [] : seedHabits,
+  goals: usesApi ? [] : seedGoals,
+  journal: usesApi ? [] : seedJournal,
+  grooming: (usesApi ? { routines: [], appointments: [], outfits: [] } : { routines: seedGrooming.routines, appointments: seedGrooming.appointments, outfits: seedGrooming.outfits }) as GroomingState,
   decisions: seedDecisions,
   memories: seedMemories,
   trip: seedTrip,
@@ -218,7 +252,7 @@ const tasksInFlight = new Map<string, number>();
 const newSubtaskIds = new Map<string, Promise<string>>();
 
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -259,6 +293,13 @@ function budgetWrite(write: () => Promise<unknown>) {
 
 async function refreshSummary() {
   try { useStore.setState({ guestSummary: await guestsApi.loadSummary() }); } catch { /* the next load will try again */ }
+}
+
+/** A My space write in api mode: afterwards (or on failure, after saying so),
+ * everything is read back, since the server computes statuses and streaks. */
+function mySpaceWrite(write: () => Promise<unknown>) {
+  write().catch(e => useStore.getState().say((e as Error).message || 'Something went wrong'))
+    .finally(() => void useStore.getState().loadMySpace());
 }
 
 /** A write in api mode that shows its own result: on failure, say so and reload. */
@@ -580,17 +621,102 @@ export const useStore = create<State>()(
         tagged.forEach(g => get().upsert('guests', g));
         if (usesApi) for (const g of tagged) guestWrite(() => guestsApi.setTags(g.id, g.tags));
       },
-      setChallengeMode: m => set(s => ({ chal: { ...s.chal, mode: m } })),
-      addRule: (label, detail) => set(s => ({ chal: { ...s.chal, rules: [...s.chal.rules, { id: uid('r'), label, detail, kind: 'check', mandatory: false }] } })),
-      patchRule: (id, p) => set(s => ({ chal: { ...s.chal, rules: s.chal.rules.map(r => r.id === id && !r.mandatory ? { ...r, ...p, mandatory: false } : r) } })),
-      removeRule: id => set(s => ({ chal: { ...s.chal, rules: s.chal.rules.filter(r => r.id !== id || r.mandatory) } })),
-      patchDay: (date, p) => set(s => ({ chal: { ...s.chal, log: s.chal.log.map(d => d.date === date ? { ...d, ...p } : d) } })),
-      setWeeklyPhoto: (week, url) => set(s => ({ chal: { ...s.chal, weeklyPhotos: s.chal.weeklyPhotos.map(w => w.week === week ? { ...w, url, uploaded: !!url } : w) } })),
-      upsertGrooming: (k, item) => set(s => {
-        const list = s.grooming[k] as unknown as { id: string }[]; const it = item as unknown as { id: string };
-        return { grooming: { ...s.grooming, [k]: list.some(x => x.id === it.id) ? list.map(x => x.id === it.id ? it : x) : [...list, it] } };
-      }),
-      removeGrooming: (k, id) => set(s => ({ grooming: { ...s.grooming, [k]: (s.grooming[k] as unknown as { id: string }[]).filter(x => x.id !== id) } })),
+      // In api mode each change is shown at once, then the challenge is read
+      // back: statuses, streak, grace and restarts are the server's to compute.
+      setChallengeMode: m => {
+        set(s => ({ chal: { ...s.chal, mode: m } }));
+        if (usesApi) mySpaceWrite(() => myspaceApi.updateChallenge({ mode: m }));
+      },
+      addRule: (label, detail) => {
+        set(s => ({ chal: { ...s.chal, rules: [...s.chal.rules, { id: uid('r'), label, detail, kind: 'check', mandatory: false }] } }));
+        if (usesApi) mySpaceWrite(() => myspaceApi.addRule(label, detail));
+      },
+      patchRule: (id, p) => {
+        set(s => ({ chal: { ...s.chal, rules: s.chal.rules.map(r => r.id === id && !r.mandatory ? { ...r, ...p, mandatory: false } : r) } }));
+      },
+      commitRule: id => {
+        const r = get().chal.rules.find(x => x.id === id);
+        if (usesApi && r && !r.mandatory) mySpaceWrite(() => myspaceApi.updateRule(id, { label: r.label.trim() || 'Untitled rule', detail: r.detail }));
+      },
+      removeRule: id => {
+        set(s => ({ chal: { ...s.chal, rules: s.chal.rules.filter(r => r.id !== id || r.mandatory) } }));
+        if (usesApi) mySpaceWrite(() => myspaceApi.deleteRule(id));
+      },
+      patchDay: (date, p, save = true) => {
+        set(s => ({ chal: { ...s.chal, log: s.chal.log.map(d => d.date === date ? { ...d, ...p } : d) } }));
+        if (usesApi && save) mySpaceWrite(() => myspaceApi.logDay(date, { done: p.done, waterMl: p.waterMl, note: p.note }));
+      },
+      commitDay: date => {
+        const d = get().chal.log.find(x => x.date === date);
+        if (usesApi && d) mySpaceWrite(() => myspaceApi.logDay(date, { note: d.note ?? '' }));
+      },
+      setWeeklyPhoto: (week, url) => {
+        set(s => ({ chal: { ...s.chal, weeklyPhotos: s.chal.weeklyPhotos.map(w => w.week === week ? { ...w, url, uploaded: !!url } : w) } }));
+        if (usesApi) mySpaceWrite(() => myspaceApi.setWeeklyPhoto(week, url));
+      },
+      loadMySpace: async () => {
+        if (!usesApi) return;
+        try {
+          const [c, grooming, goals, habits, journal] = await Promise.all([
+            myspaceApi.loadChallenge(), myspaceApi.loadGrooming(get().viewer), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
+          ]);
+          set(s => ({ chal: challengeFromApi(c), grooming: { ...grooming, outfits: s.grooming.outfits }, goals, habits, journal }));
+        } catch (e) { get().say(`Couldn't load My space: ${(e as Error).message}`); }
+        myspaceApi.loadPartnerStatus().then(partnerStatus => set({ partnerStatus }), () => set({ partnerStatus: null }));
+      },
+      saveHabit: async (h, isNew) => {
+        if (!usesApi) { get().upsert('habits', h); return; }
+        const saved = isNew ? await myspaceApi.createHabit(h) : await myspaceApi.updateHabit(h);
+        set(s => ({ habits: isNew ? [...s.habits, saved] : s.habits.map(x => x.id === h.id ? saved : x) }));
+      },
+      tickHabit: (h, date, done) => {
+        const has = h.history.some(x => x.date === date);
+        const history = has ? h.history.map(x => x.date === date ? { ...x, done } : x) : [...h.history, { date, done }].sort((a, b) => a.date.localeCompare(b.date));
+        get().upsert('habits', { ...h, history });
+        if (usesApi) mySpaceWrite(() => myspaceApi.logHabit(h.id, date, done));
+      },
+      deleteHabit: id => {
+        get().remove('habits', id);
+        if (usesApi) mySpaceWrite(() => myspaceApi.deleteHabit(id));
+      },
+      saveGoal: async (g, isNew) => {
+        if (!usesApi) { get().upsert('goals', g); return; }
+        const saved = isNew ? await myspaceApi.createGoal(g) : await myspaceApi.updateGoal(g);
+        set(s => ({ goals: isNew ? [...s.goals, saved] : s.goals.map(x => x.id === g.id ? saved : x) }));
+      },
+      deleteGoal: id => {
+        get().remove('goals', id);
+        if (usesApi) mySpaceWrite(() => myspaceApi.deleteGoal(id));
+      },
+      addEntry: async text => {
+        const entry = usesApi ? await myspaceApi.createEntry(text) : { id: uid('j'), owner: get().viewer, date: seedWorkspace.today, text };
+        set(s => ({ journal: [entry, ...s.journal].sort((a, b) => b.date.localeCompare(a.date)) }));
+      },
+      saveEntry: e => {
+        get().upsert('journal', e);
+        if (usesApi) mySpaceWrite(() => myspaceApi.updateEntry(e));
+      },
+      deleteEntry: id => {
+        get().remove('journal', id);
+        if (usesApi) mySpaceWrite(() => myspaceApi.deleteEntry(id));
+      },
+      upsertGrooming: (k, item) => {
+        const it = item as unknown as { id: string };
+        const isNew = !(get().grooming[k] as unknown as { id: string }[]).some(x => x.id === it.id);
+        set(s => {
+          const list = s.grooming[k] as unknown as { id: string }[];
+          return { grooming: { ...s.grooming, [k]: isNew ? [...list, it] : list.map(x => x.id === it.id ? it : x) } };
+        });
+        // Outfit plans have no API (shopping items cover them): mock mode only; the page hides them in api mode.
+        if (usesApi && k !== 'outfits') {
+          const body = myspaceApi.groomingBody(k as 'routines' | 'appointments', item as GroomingRoutine | Appointment);
+          mySpaceWrite(() => isNew ? myspaceApi.createGrooming(body) : myspaceApi.updateGrooming(it.id, body));
+        }
+      },
+      removeGrooming: (k, id) => {
+        set(s => ({ grooming: { ...s.grooming, [k]: (s.grooming[k] as unknown as { id: string }[]).filter(x => x.id !== id) } }));
+        if (usesApi && k !== 'outfits') mySpaceWrite(() => myspaceApi.deleteGrooming(id));
+      },
       patchTrip: p => set(s => ({ trip: { ...s.trip, ...p } })),
       upsertResearch: r => set(s => ({ trip: { ...s.trip, research: s.trip.research.some(x => x.id === r.id) ? s.trip.research.map(x => x.id === r.id ? r : x) : [...s.trip.research, r] } })),
       removeResearch: id => set(s => ({ trip: { ...s.trip, research: s.trip.research.filter(x => x.id !== id) } })),

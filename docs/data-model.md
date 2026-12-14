@@ -87,7 +87,7 @@ The category summary is computed from booked vendors and their payments.
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **file** | `id`, `uploaded_by`, `name`, `size`, `content_type`, `owner_type`, `owner_id` | → member. `owner_type`/`owner_id` point at the item it's attached to (document, shopping item photo or receipt, memory, weekly photo, trip document); null until attached, deleted after 24 hours if never attached. Bytes live in R2 (cloud) or a local directory (`FILES_DIR`) under the file's id. Migration 0010 allows only the document and shopping kinds; later kinds widen its check. |
+| **file** | `id`, `uploaded_by`, `name`, `size`, `content_type`, `owner_type`, `owner_id` | → member. `owner_type`/`owner_id` point at the item it's attached to (document, shopping item photo or receipt, memory, weekly photo, trip document); null until attached, deleted after 24 hours if never attached. Bytes live in R2 (cloud) or a local directory (`FILES_DIR`) under the file's id. Migration 0011 allows documents, shopping photos and receipts, and weekly photos; later kinds (memories, trip documents) widen its check. |
 | **document** | `id`, `name`, `folder`, `file_id`, `owner_id`, `visibility`, `added` | → file, → member. |
 | **registration** | `workspace_id` (PK), `route`, `parish`, `office`, `steps` (JSON), `documents` (JSON, each may point at a document), `witnesses[]` | One per workspace. |
 
@@ -103,7 +103,7 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **challenge** | `id`, `owner_id` (unique), `name`, `start_date`, `length`, `mode` (`Flexible`, `Steady`, `Hard`), `restarts` | One per partner. Has rules, day logs, weekly photos. Computed `end_date`, `day`, `streak`, `best`, `grace_left`, `log[]` (one entry per day, `future` for days not reached). |
+| **challenge** | `id`, `owner_id` (unique), `name`, `start_date`, `length`, `mode` (`Flexible`, `Steady`, `Hard`) | One per partner, started on its owner's first visit. Has rules, day logs, weekly photos. Computed on read: `end_date`, `day`, `streak`, `best`, `restarts`, `grace_left`, `log[]` (one entry per day, `future` for days not reached). See "Forever Challenge days" below. |
 | **challenge_rule** | `id`, `challenge_id`, `label`, `detail`, `kind` (`check`, `water`), `mandatory`, `position` | → challenge. Three mandatory rules (30-min walk, sleep by 11 pm, 2.5 L water) are seeded and locked. |
 | **day_log** | `challenge_id`, `date`, `done` (JSON rule id → bool), `water_ml`, `weight_kg`, `note` | → challenge. Computed `status`. |
 | **weekly_photo** | `challenge_id`, `week`, `file_id` | → challenge, → file. |
@@ -113,6 +113,21 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 | **habit_log** | `habit_id`, `date`, `done` | → habit. |
 | **nudge** | `id`, `workspace_id`, `from_member_id`, `to_member_id`, `at` | → member (both partners). One a day per sender. Not built until notifications exist. |
 | **journal_entry** | `id`, `owner_id`, `date`, `text` | → member. Never leaves its owner: no status, no AI. |
+
+### Forever Challenge days
+
+Every read recomputes these from the logs and today's date in India; nothing is stored, so a past day logged late counts at once.
+
+- A past day is **done** when every rule in force that day was kept (a custom rule counts from the day it was added, so adding one never rewrites the past), **partial** when some were, **missed** when none were or nothing was logged. The water rule is kept by drinking 2.5 L (`water_ml`), not by a tick.
+- **Today** is `done` once every rule is kept, `today` until then. Later days are `future`.
+- **Flexible**: a partial or missed day breaks the streak; the challenge carries on.
+- **Steady**: the first three partial or missed days become **grace** days, which keep the streak (`grace_left` counts down from 3). After that a partial or missed day breaks it.
+- **Hard**: a partial or missed day restarts the challenge the next day: `day` counts from there and `end_date` moves on. `restarts` counts them.
+- **Streak**: the run of kept days (done or grace) up to yesterday, plus today once it's done; once the challenge is over it stands as it ended. **Best** is the longest such run anywhere in the log, before a Hard restart included.
+- **Day** is 0 before the start date and stops at `length` after the end. Moving the start date earlier makes the days before it count, unlogged ones as missed.
+- The partner's status shows `challenge: null` until the partner opens their challenge, which starts it; reading status never starts one.
+- **Joint streak** (the partner's status): the same, counting only days both partners kept.
+- **Habits** keep a streak by their cadence: days, Monday-first weeks or months with a tick, up to the last one, plus the current one once ticked.
 
 ## Our Journey and honeymoon
 

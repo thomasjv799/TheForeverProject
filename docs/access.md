@@ -64,7 +64,7 @@ What `status` shows per area:
 |---|---|---|
 | Forever Challenge | day, length, rules done today / total today, streak, joint streak | rule names, day logs, water, weight, notes, weekly photos, mode |
 | Goals | `summary` goals done / total, and average progress (one ring) | titles, each goal's progress values, milestones, dates, `private` goals |
-| Habits | `summary` habits done today / total | titles, history, `private` habits |
+| Habits | `summary` habits kept in their current period (today, this week or this month, by cadence) / total | titles, history, `private` habits |
 | Grooming | `summary` items done / total | titles, dates, places, `private` items |
 | Journal | nothing | everything |
 

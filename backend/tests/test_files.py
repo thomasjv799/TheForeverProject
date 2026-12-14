@@ -3,6 +3,7 @@ alone until an item takes it; from then on whoever may see the item may
 download it, and nobody else (docs/access.md: Files, Documents, Shopping)."""
 
 import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -12,6 +13,13 @@ from test_guests import join, made, ok
 FILES = "/api/v1/files"
 DOCUMENTS = "/api/v1/documents"
 SHOPPING = "/api/v1/shopping"
+
+
+def ist_today():
+    """Today in India: what the API dates things by."""
+    return datetime.datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 
@@ -92,7 +100,7 @@ def test_a_shared_document_is_both_partners(thomas, helena):
     f = upload(thomas, "contract.pdf", b"%PDF-1.7", "application/pdf")
     d = document(thomas, f["id"])
     assert (d["name"], d["folder"], d["visibility"], d["file"]["id"]) == ("Caterer contract", "Contracts", "shared", f["id"])
-    assert d["owner"] == member_id(thomas, "Thomas Varghese") and d["added"] == datetime.date.today().isoformat()
+    assert d["owner"] == member_id(thomas, "Thomas Varghese") and d["added"] == ist_today().isoformat()
     assert [x["name"] for x in ok(helena.get(DOCUMENTS))] == ["Caterer contract"]
     assert helena.get(f["url"]).content == b"%PDF-1.7"
     assert thomas.delete(f["url"]).status_code == 409  # attached: delete the document instead
@@ -160,12 +168,12 @@ def test_replacing_a_photo_deletes_the_old_one(thomas):
 def test_a_surprise_and_its_photo_are_hidden_until_the_day(thomas, helena):
     photo = upload(thomas)
     her = member_id(thomas, "Helena Thomas")
-    tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+    tomorrow = (ist_today() + datetime.timedelta(days=1)).isoformat()
     item = made(thomas.post(SHOPPING, json={"title": "Ring", "list": "Gifts", "photoFileId": photo["id"], "hiddenFrom": her, "hiddenUntil": tomorrow}))
     assert ok(helena.get(SHOPPING)) == []
     assert helena.get(photo["url"]).status_code == 404
     assert helena.patch(f"{SHOPPING}/{item['id']}", json={"stage": "ready"}).status_code == 404
-    ok(thomas.patch(f"{SHOPPING}/{item['id']}", json={"hiddenUntil": datetime.date.today().isoformat()}))
+    ok(thomas.patch(f"{SHOPPING}/{item['id']}", json={"hiddenUntil": ist_today().isoformat()}))
     assert [x["title"] for x in ok(helena.get(SHOPPING))] == ["Ring"]
     assert helena.get(photo["url"]).status_code == 200
 
