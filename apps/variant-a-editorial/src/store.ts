@@ -17,16 +17,16 @@ import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
 import { localToday } from './lib';
 import { pickFile, prettySize } from './images';
-import * as tasksApi from './data/tasksApi';
-import * as calendarApi from './data/calendarApi';
-import * as budgetApi from './data/budgetApi';
-import * as guestsApi from './data/guestsApi';
-import * as logisticsApi from './data/logisticsApi';
-import * as vendorsApi from './data/vendorsApi';
-import * as documentsApi from './data/documentsApi';
-import * as shoppingApi from './data/shoppingApi';
-import * as myspaceApi from './data/myspaceApi';
-import * as journeyApi from './data/journeyApi';
+import * as tasksApi from '@data/tasksApi';
+import * as calendarApi from '@data/calendarApi';
+import * as budgetApi from '@data/budgetApi';
+import * as guestsApi from '@data/guestsApi';
+import * as logisticsApi from '@data/logisticsApi';
+import * as vendorsApi from '@data/vendorsApi';
+import * as documentsApi from '@data/documentsApi';
+import * as shoppingApi from '@data/shoppingApi';
+import * as myspaceApi from '@data/myspaceApi';
+import * as journeyApi from '@data/journeyApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 

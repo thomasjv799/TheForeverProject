@@ -39,6 +39,7 @@ export default defineConfig(({ mode }) => {
       alias: {
         '@mock': path.resolve(import.meta.dirname, '../../shared/mock'),
         '@api': path.resolve(import.meta.dirname, '../../shared/api'),
+        '@data': path.resolve(import.meta.dirname, '../../shared/data'),
       },
     },
     server: { fs: { allow: [path.resolve(import.meta.dirname, '../..')] }, proxy },

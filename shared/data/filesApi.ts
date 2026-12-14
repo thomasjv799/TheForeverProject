@@ -20,3 +20,6 @@ export async function upload(blob: Blob, name: string): Promise<FileRef> {
   form.append('file', blob, name);
   return must(api.POST('/files', { body: form as never, bodySerializer: (b: unknown) => b as FormData }));
 }
+
+/** A byte count as people read it: 512 B, 40 KB, 2.5 MB. */
+export const prettySize = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;

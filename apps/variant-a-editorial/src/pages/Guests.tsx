@@ -5,7 +5,7 @@ import { guestSummary as mockSummary } from '@mock';
 import type { WeddingFunction } from '@mock';
 import type { Guest, Hotel, RSVP } from '@mock';
 import { csvImport } from '../data/extra';
-import * as guestsApi from '../data/guestsApi';
+import * as guestsApi from '@data/guestsApi';
 import { usesApi } from '../data/source';
 import { useFunctions } from '../components/shared';
 import { useStore, uid } from '../store';

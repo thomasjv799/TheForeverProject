@@ -14,7 +14,7 @@ python3 tests/smoke.py   # builds, starts and stops its own preview server; Play
 Persistence: localStorage key `tfp-variant-a-v2` (version 2; the old v1 key and its state are discarded on load). Photos are downscaled (max 1200px JPEG) and stored as data URLs when small enough; oversize ones stay for the session only. "Reset demo data" in Members & settings clears edits.
 
 ## Mock or API
-Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. API mode is switched over module by module; today only **Tasks** reads and writes the API (#8), through the generated client in `shared/api` (`npm install` here runs its `npm ci` too). Everything else stays on mock data.
+Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode every module the API covers reads and writes it (tasks, calendar, budget, guests, logistics, vendors, documents, shopping, My space, Our Journey and the honeymoon), through the adapters in `shared/data` and the generated client in `shared/api` (`npm install` here runs its `npm ci` too). What the API doesn't model yet (inspiration, decisions, notifications, the AI assistant, Life after the wedding) stays on mock data.
 
 API mode calls `/api/v1` on this origin, and Vite proxies it (dev and preview) to the API. Sign-in cookies belong to the API's origin, so the proxy signs requests in for you:
 
