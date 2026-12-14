@@ -4,26 +4,26 @@ import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import { ChevronLeft, ChevronRight, MapPin, Clock, Shirt } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Ring, Group, Row, GroupTitle, SharedOverlay, Avatar, Avatars, useIsMobile, Empty } from '../ui';
-import { useStore } from '../store';
+import { useStore, live } from '../store';
 import { useUI } from '../uistate';
 import { TaskRow, Chip, RsvpPill, urgencyColor, pctOf } from '../components';
 
-const runSheet = (id: string) => (M.runSheets[id] ?? []);
+const runSheet = (id: string) => (live.runSheets[id] ?? []);
 const statusTone = { confirmed: 'sage', draft: 'gold', pending: '' } as const;
 
 export default function EventsPage() {
   const { id } = useParams(); const nav = useNavigate(); const [view, setView] = useState<'functions' | 'calendar'>('functions');
-  const fn = M.functions.find(f => f.id === id);
+  const fn = live.functions.find(f => f.id === id);
   return (
     <Page title="Events" eyebrow="Our space" right={<Segmented value={view} onChange={setView} testId="events-view" options={[{ value: 'functions', label: 'Functions' }, { value: 'calendar', label: 'Calendar' }]} />}>
       <LayoutGroup>
         {view === 'functions' ? (
           <>
             <div className="scrollx" data-testid="function-cards">
-              {M.functions.map(f => <FunctionCard key={f.id} f={f} onOpen={() => nav('/events/' + f.id)} />)}
+              {live.functions.map(f => <FunctionCard key={f.id} f={f} onOpen={() => nav('/events/' + f.id)} />)}
             </div>
             <GroupTitle>Overview</GroupTitle>
-            <Group>{M.functions.map(f => <Row key={f.id} onClick={() => nav('/events/' + f.id)}><i className="dot" style={{ background: f.color }} /><div className="grow"><div className="t">{f.name}</div><div className="s">{M.fmtDate(f.date)} · {f.venue}</div></div><Chip tone={f.status === 'done' ? 'sage' : undefined}>{f.status === 'done' ? 'Done' : `${M.daysUntil(f.date)} days`}</Chip></Row>)}</Group>
+            <Group>{live.functions.map(f => <Row key={f.id} onClick={() => nav('/events/' + f.id)}><i className="dot" style={{ background: f.color }} /><div className="grow"><div className="t">{f.name}</div><div className="s">{M.fmtDate(f.date)} · {f.venue}</div></div><Chip tone={f.status === 'done' ? 'sage' : undefined}>{f.status === 'done' ? 'Done' : `${M.daysUntil(f.date)} days`}</Chip></Row>)}</Group>
           </>
         ) : <MonthCalendar />}
         <AnimatePresence>{fn && <SharedOverlay key={fn.id} layoutId={'fn-' + fn.id} color={fn.color} label={fn.name} onClose={() => nav('/events')}><FunctionDetail f={fn} /></SharedOverlay>}</AnimatePresence>
@@ -79,7 +79,7 @@ function MonthCalendar() {
       <div className="card">
         <div className="hstack" style={{ marginBottom: 8 }}><button className="iconbtn press" aria-label="Previous month" onClick={() => move(-1)}><ChevronLeft size={16} /></button><div className="grow" style={{ textAlign: 'center', fontWeight: 700, fontSize: 17 }}>{first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div><button className="iconbtn press" aria-label="Next month" onClick={() => move(1)}><ChevronRight size={16} /></button></div>
         <div className="cal" style={{ marginBottom: 4 }}>{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <div key={i} className="tiny" style={{ textAlign: 'center', fontWeight: 600 }}>{d}</div>)}</div>
-        <div className="cal">{cells.map((c, i) => c ? <button key={i} className={`d press ${c === M.workspace.today ? 'today' : ''} ${c === sel ? 'sel' : ''}`} onClick={() => setSel(c)} style={{ minHeight: mobile ? 44 : 64 }}>{Number(c.slice(8))}<span className="dots">{events.filter(e => e.date === c).map(e => <i key={e.id} style={{ background: e.functionId ? M.functions.find(f => f.id === e.functionId)?.color : urgencyColor(e.date) }} />)}</span></button> : <span key={i} />)}</div>
+        <div className="cal">{cells.map((c, i) => c ? <button key={i} className={`d press ${c === M.workspace.today ? 'today' : ''} ${c === sel ? 'sel' : ''}`} onClick={() => setSel(c)} style={{ minHeight: mobile ? 44 : 64 }}>{Number(c.slice(8))}<span className="dots">{events.filter(e => e.date === c).map(e => <i key={e.id} style={{ background: e.functionId ? live.functions.find(f => f.id === e.functionId)?.color : urgencyColor(e.date) }} />)}</span></button> : <span key={i} />)}</div>
       </div>
       <GroupTitle>{sel ? M.fmtShort(sel) : ''}</GroupTitle>
       <Group>{selEvents.length ? selEvents.map(e => <Row key={e.id} onClick={() => ui.set({ eventSheet: e.id })}><i className="dot" style={{ background: urgencyColor(e.date) }} /><div className="grow"><div className="t">{e.title}</div><div className="s hstack" style={{ gap: 4 }}>{e.time && <><Clock size={12} />{e.time}</>} {e.place}</div></div><Avatars ids={e.who} size={22} /></Row>) : <Row><span className="sub">No events this day.</span></Row>}</Group>

@@ -5,7 +5,7 @@ import { Copy, Lock, Check as CheckIcon, Heart } from 'lucide-react';
 import * as M from '@mock';
 import { Rings, Segmented, Switch, toast, Avatar, VisChip } from '../ui';
 import { ArchMark, LilyMark } from '../countdown';
-import { useStore } from '../store';
+import { useStore, live } from '../store';
 import { onboardingFunctions, budgetRanges, regRoutes, prepAreas } from '../data/extra';
 
 const TITLES = ['Welcome', 'Who is getting married?', 'When and where?', 'Which functions?', 'Guests and budget', 'Marriage registration', 'Your personal prep', 'Your plan is ready'];
@@ -25,7 +25,7 @@ export default function Onboarding() {
       <div className="hstack" style={{ gap: 10 }}><LilyMark size={20} /><ArchMark size={26} /><LilyMark size={20} /></div>
       <div className="num" style={{ fontSize: 44, lineHeight: 1.05, letterSpacing: '-0.035em' }}>Everything<br />before forever.</div>
       <div className="sub" data-testid="verse" style={{ maxWidth: 320, fontSize: 15 }}>Plan together. Prepare individually. Grow together.</div>
-      <div className="sub" style={{ maxWidth: 320, fontSize: 16 }}>Plan together. Prepare individually. Grow together. Let's set up your space for the Wedding Mass at {M.workspace.church} in six quick steps.</div>
+      <div className="sub" style={{ maxWidth: 320, fontSize: 16 }}>Plan together. Prepare individually. Grow together. Let's set up your space for the Wedding Mass at {live.workspace.church} in six quick steps.</div>
     </div>,
     <div key="1" className="stack">
       <div className="hstack" style={{ justifyContent: 'center', gap: 28 }}>{[['thomas', 'a'], ['helena', 'b']].map(([id, k]) => <div key={id} style={{ textAlign: 'center' }}><div style={{ position: 'relative', display: 'inline-block' }}><Avatar id={id} size={84} /></div><input className="field" style={{ marginTop: 10, textAlign: 'center', width: 130 }} value={names[k as 'a' | 'b']} onChange={e => setNames({ ...names, [k]: e.target.value })} aria-label={`Name ${k}`} /></div>)}</div>

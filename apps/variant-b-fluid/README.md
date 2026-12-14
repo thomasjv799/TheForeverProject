@@ -1,6 +1,6 @@
 # The Forever Project · Variant B · Fluid (Apple-style)
 
-A complete, clickable front-end wireframe of the wedding-planning workspace, built on Apple's fluid-interface principles. Round 2: Thomas & Helena's Kerala Christian (Latin Catholic) wedding, 30 Jan 2027, 11:00 at St. Francis Assisi Church, Poonthoppu; reception at Assisi Auditorium. Palette is white, ivory, kasavu gold `#B08D57` and sage; no scripture verse; no Sangeet, Mehendi, Haldi, Roka or marigold. Mock data only, no backend. All user edits live in client state and persist to `localStorage` (`forever-b-v2`; Settings has "Reset demo data").
+A complete, clickable front-end wireframe of the wedding-planning workspace, built on Apple's fluid-interface principles. Round 2: Thomas & Helena's Kerala Christian (Latin Catholic) wedding, 30 Jan 2027, 11:00 at St. Francis Assisi Church, Poonthoppu; reception at Assisi Auditorium. Palette is white, ivory, kasavu gold `#B08D57` and sage; no scripture verse; no Sangeet, Mehendi, Haldi, Roka or marigold. Runs on mock data by default, or on the Forever API (see "Mock or API"). On mock data, edits live in client state and persist to `localStorage` (`forever-b-v2`; Settings has "Reset demo data").
 
 Stack: Vite, React 18, TypeScript (strict), react-router-dom, `motion` (springs, layout animations, drag), zustand, lucide-react. System font stack, no CDNs.
 
@@ -15,7 +15,29 @@ npm run preview        # http://localhost:4172
 npm run build && python3 tests/smoke.py   # Playwright smoke test (starts its own preview server on :4172)
 ```
 
-Data comes from `shared/mock` through the `@mock` alias (vite `resolve.alias`, tsconfig `paths`, `server.fs.allow`). Extra data for this variant (onboarding options, permissions, CSV sample, challenge presets) lives in `src/data/extra.ts`. `shared/` is never edited.
+Mock data comes from `shared/mock` through the `@mock` alias (vite `resolve.alias`, tsconfig `paths`, `server.fs.allow`). Extra data for this variant (onboarding options, permissions, CSV sample, challenge presets) lives in `src/data/extra.ts`. `shared/` is never edited.
+
+## Mock or API
+
+Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode tasks, the calendar (functions, run-sheets, appointments, the wedding's details) and the budget read and write the API, through the shared adapters in `shared/data` (`@data`) and the generated client in `shared/api` (`@api`; `npm install` here runs its `npm ci` too). The screens keep changing the store as in mock mode; `src/data/sync.ts` sends each change to the API in order and then reloads that module from the server. Modules not on the API in this variant yet stay on mock data, and API data is never saved in localStorage.
+
+API mode calls `/api/v1` on this origin, and Vite proxies it (dev and preview) to the API, signed in with your session cookie, as in Variant A:
+
+1. Sign in to the API in a browser (dev: `https://forever-api-dev.thomasjvarghese49.workers.dev/api/v1/auth/google/start`).
+2. Copy the `forever_session` cookie's value from the browser's dev tools.
+3. Put both in `.env.local` here (git-ignored); neither is `VITE_`-prefixed, so they never reach the browser:
+
+```
+FOREVER_API_URL=https://forever-api-dev.thomasjvarghese49.workers.dev
+FOREVER_SESSION=<the cookie's value>
+```
+
+```bash
+VITE_DATA_SOURCE=api npm run dev                 # the app on the API
+SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # builds in API mode and runs the API checks
+```
+
+The API checks make their own rows (a task, an appointment, a function, a budget category) and delete them again.
 
 ## Routes
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Search, BedDouble, Pencil } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, Rings, toast, Empty } from '../ui';
-import { useStore, guestEvents } from '../store';
+import { useStore, guestEvents, live } from '../store';
 import { Chip, pctOf } from '../components';
 import { modeIcon, stayLine, pickupLine, hotelOf } from '../guestfmt';
 import { useNavigate } from 'react-router-dom';
@@ -66,8 +66,8 @@ function CheckIn() {
   const shown = exp.filter(g => g.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="stack" data-testid="checkin">
-      <div className="card hstack" style={{ gap: 16 }}><Rings size={92} rings={[{ pct: pctOf(hc(here), hc(exp)), color: '#7A8B6F' }]}><span className="num" style={{ fontSize: 20 }} data-testid="headcount">{hc(here)}</span></Rings><div><div className="num" style={{ fontSize: 28 }}>{hc(here)} <span className="sub" style={{ fontWeight: 500, letterSpacing: 0 }}>of {hc(exp)} here</span></div><div className="sub">Live headcount for the caterer · {M.functions.find(f => f.id === fn)?.name}</div></div></div>
-      <Segmented value={fn} onChange={setFn} options={guestEvents.map(f => ({ value: f.id, label: f.name }))} />
+      <div className="card hstack" style={{ gap: 16 }}><Rings size={92} rings={[{ pct: pctOf(hc(here), hc(exp)), color: '#7A8B6F' }]}><span className="num" style={{ fontSize: 20 }} data-testid="headcount">{hc(here)}</span></Rings><div><div className="num" style={{ fontSize: 28 }}>{hc(here)} <span className="sub" style={{ fontWeight: 500, letterSpacing: 0 }}>of {hc(exp)} here</span></div><div className="sub">Live headcount for the caterer · {live.functions.find(f => f.id === fn)?.name}</div></div></div>
+      <Segmented value={fn} onChange={setFn} options={guestEvents().map(f => ({ value: f.id, label: f.name }))} />
       <div style={{ position: 'relative' }}><Search size={18} style={{ position: 'absolute', left: 14, top: 15, color: 'var(--ink3)' }} /><input className="field" style={{ paddingLeft: 42, height: 48, fontSize: 17, borderRadius: 14 }} placeholder="Search guest name" value={q} onChange={e => setQ(e.target.value)} /></div>
       {shown.length === 0 && <Empty>No expected guests match.</Empty>}
       <div className="stack" style={{ gap: 10 }}>{shown.map(g => { const on = !!arrived[g.id]; return (

@@ -4,7 +4,7 @@ import { motion, AnimatePresence, LayoutGroup, useMotionValue, animate } from 'm
 import { Star, Phone, Instagram, User, Plus, MoreHorizontal, ChevronRight, ChevronLeft } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, SharedOverlay, Split, useIsMobile, Popover, toast, Field, EditSheet, EditableRow, useDraft, ChoiceChips, WithContext } from '../ui';
-import { useStore, newId } from '../store';
+import { useStore, newId, live } from '../store';
 import { Chip, pctOf, fnName } from '../components';
 import { VENDOR_CATEGORIES } from '../data/extra';
 
@@ -108,7 +108,7 @@ function VendorSheet({ target, onClose, onSave, onDelete }: { target: M.Vendor |
       <Field label="Rating"><ChoiceChips value={String(f.rating)} onChange={v => p({ rating: Number(v) })} options={[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: '★'.repeat(n) }))} /></Field>
       <div className="hstack"><div className="grow"><Field label="Contact"><input className="field" value={f.contact ?? ''} onChange={e => p({ contact: e.target.value || undefined })} /></Field></div><div className="grow"><Field label="Phone"><input className="field" value={f.phone ?? ''} onChange={e => p({ phone: e.target.value || undefined })} /></Field></div></div>
       <Field label="Instagram"><input className="field" value={f.instagram ?? ''} onChange={e => p({ instagram: e.target.value || undefined })} /></Field>
-      <Field label="Events"><div className="hstack wrap" style={{ gap: 6 }}>{M.functions.map(fn => <button key={fn.id} type="button" className="chip press" aria-pressed={f.functions.includes(fn.id)} onClick={() => toggleFn(fn.id)} style={f.functions.includes(fn.id) ? { background: 'var(--rose)', color: '#fff' } : undefined}>{fn.name}</button>)}</div></Field>
+      <Field label="Events"><div className="hstack wrap" style={{ gap: 6 }}>{live.functions.map(fn => <button key={fn.id} type="button" className="chip press" aria-pressed={f.functions.includes(fn.id)} onClick={() => toggleFn(fn.id)} style={f.functions.includes(fn.id) ? { background: 'var(--rose)', color: '#fff' } : undefined}>{fn.name}</button>)}</div></Field>
       <Field label="Next step"><input className="field" value={f.nextStep} onChange={e => p({ nextStep: e.target.value })} /></Field>
       <Field label="Notes"><textarea className="field" value={f.note ?? ''} onChange={e => p({ note: e.target.value || undefined })} /></Field>
     </EditSheet>

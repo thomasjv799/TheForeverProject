@@ -2,11 +2,11 @@ import type { ReactNode } from 'react';
 import { Trash2, Clock, Check as CheckIcon, Eye, Pencil } from 'lucide-react';
 import * as M from '@mock';
 import { SwipeRow, WithContext, Check, Avatars, cx } from './ui';
-import { useStore } from './store';
+import { useStore, live } from './store';
 
 export const T0 = M.workspace.today;
-export const fnName = (id?: string) => M.functions.find(f => f.id === id)?.name;
-export const fnColor = (id?: string) => M.functions.find(f => f.id === id)?.color ?? '#8A847C';
+export const fnName = (id?: string) => live.functions.find(f => f.id === id)?.name;
+export const fnColor = (id?: string) => live.functions.find(f => f.id === id)?.color ?? '#8A847C';
 export const urgencyColor = (iso: string) => { const u = M.urgency(iso); return u === 'now' ? 'var(--rose)' : u === 'soon' ? 'var(--gold)' : u === 'later' ? 'var(--sage)' : 'var(--ink3)'; };
 export const relDue = (iso: string) => { const d = M.daysUntil(iso); return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : d === -1 ? 'Yesterday' : d < 0 ? `${-d} days late` : d < 7 ? M.fmtShort(iso).split(' ')[0] : M.fmtShort(iso).replace(/^\w+ /, ''); };
 export const pctOf = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
