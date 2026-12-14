@@ -26,8 +26,10 @@ export default function App() {
   const loadDocuments = useStore(s => s.loadDocuments);
   const loadShopping = useStore(s => s.loadShopping);
   const loadMySpace = useStore(s => s.loadMySpace);
-  // Tasks first: it learns the members the calendar's `who` lists name.
-  useEffect(() => { void loadTasks().then(loadCalendar); void loadBudget(); void loadGuests(); void loadVendors(); void loadDocuments(); void loadShopping(); void loadMySpace(); }, [loadTasks, loadCalendar, loadBudget, loadGuests, loadVendors, loadDocuments, loadShopping, loadMySpace]);
+  const loadJourney = useStore(s => s.loadJourney);
+  const loadTrip = useStore(s => s.loadTrip);
+  // Tasks first: it learns the members the calendar's `who` lists and the trip's votes name.
+  useEffect(() => { void loadTasks().then(() => { void loadCalendar(); void loadTrip(); }); void loadBudget(); void loadGuests(); void loadVendors(); void loadDocuments(); void loadShopping(); void loadMySpace(); void loadJourney(); }, [loadTasks, loadCalendar, loadBudget, loadGuests, loadVendors, loadDocuments, loadShopping, loadMySpace, loadJourney, loadTrip]);
   return (
     <Routes>
       <Route path="/onboarding" element={<Onboarding />} />

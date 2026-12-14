@@ -2815,10 +2815,13 @@ export interface components {
             title?: string;
             /** @enum {string} */
             kind?: "destination" | "stay" | "activity" | "flight" | "other";
-            /** Format: uri */
-            link?: string;
+            /**
+             * Format: uri
+             * @description An http or https address; null clears it.
+             */
+            link?: string | null;
             notes?: string;
-            price?: components["schemas"]["Money"];
+            price?: components["schemas"]["Money"] | null;
             /** @enum {string} */
             status?: "idea" | "shortlisted" | "booked" | "dropped";
         };

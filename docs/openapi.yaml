@@ -4006,9 +4006,9 @@ components:
       properties:
         title: { type: string }
         kind: { type: string, enum: [destination, stay, activity, flight, other] }
-        link: { type: string, format: uri }
+        link: { type: [string, 'null'], format: uri, description: 'An http or https address; null clears it.' }
         notes: { type: string }
-        price: { $ref: '#/components/schemas/Money' }
+        price: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
         status: { type: string, enum: [idea, shortlisted, booked, dropped] }
     TripDay:
       allOf:

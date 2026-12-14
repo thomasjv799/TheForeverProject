@@ -26,6 +26,7 @@ import * as vendorsApi from './data/vendorsApi';
 import * as documentsApi from './data/documentsApi';
 import * as shoppingApi from './data/shoppingApi';
 import * as myspaceApi from './data/myspaceApi';
+import * as journeyApi from './data/journeyApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -101,7 +102,10 @@ export interface State {
   grooming: GroomingState;
   decisions: Decision[];
   memories: Memory[];
-  trip: Trip;
+  loadJourney: () => Promise<void>;
+  saveMemory: (m: Memory, isNew: boolean) => Promise<void>;
+  deleteMemory: (id: string) => void;
+  trip: journeyApi.TripX;
   regSteps: typeof seedReg.steps;
   regDocs: typeof seedReg.documents;
   notifs: typeof seedNotifs;
@@ -172,10 +176,22 @@ export interface State {
   upsertGrooming: <K extends keyof GroomingState>(k: K, item: GroomingState[K][number]) => void;
   removeGrooming: (k: keyof GroomingState, id: string) => void;
   // honeymoon
-  patchTrip: (p: Partial<Trip>) => void;
+  loadTrip: () => Promise<void>;
+  /** The trip's own fields: destination, decided, dates, budget. */
+  patchTrip: (p: Partial<Pick<Trip, 'destination' | 'decided' | 'from' | 'to' | 'budget'>>) => void;
   upsertResearch: (r: ResearchItem) => void;
   removeResearch: (id: string) => void;
+  /** The same direction again clears the vote. */
   vote: (id: string, who: MemberId, dir: 'up' | 'down') => void;
+  saveDay: (d: Trip['days'][number]) => void;
+  deleteDay: (id: string) => void;
+  addPacking: (list: journeyApi.PackList, item: string) => void;
+  togglePacking: (list: journeyApi.PackList, i: number) => void;
+  removePacking: (list: journeyApi.PackList, i: number) => void;
+  addTripDoc: (name: string) => void;
+  toggleTripDoc: (i: number) => void;
+  attachTripDoc: (i: number, file: File) => Promise<void>;
+  removeTripDoc: (i: number) => void;
   resetAll: () => void;
 }
 
@@ -228,8 +244,8 @@ const initial = () => ({
   journal: usesApi ? [] : seedJournal,
   grooming: (usesApi ? { routines: [], appointments: [], outfits: [] } : { routines: seedGrooming.routines, appointments: seedGrooming.appointments, outfits: seedGrooming.outfits }) as GroomingState,
   decisions: seedDecisions,
-  memories: seedMemories,
-  trip: seedTrip,
+  memories: usesApi ? [] : seedMemories,
+  trip: usesApi ? EMPTY_TRIP : seedTrip,
   regSteps: seedReg.steps,
   regDocs: seedReg.documents,
   notifs: seedNotifs,
@@ -251,8 +267,12 @@ const tasksInFlight = new Map<string, number>();
 /** Subtasks added in api mode, until their POST lands: local id -> the API's id. */
 const newSubtaskIds = new Map<string, Promise<string>>();
 
+const EMPTY_TRIP: journeyApi.TripX = {
+  destination: '', decided: false, from: '', to: '', budget: 0, booked: 0,
+  days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
+};
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -300,6 +320,14 @@ async function refreshSummary() {
 function mySpaceWrite(write: () => Promise<unknown>) {
   write().catch(e => useStore.getState().say((e as Error).message || 'Something went wrong'))
     .finally(() => void useStore.getState().loadMySpace());
+}
+
+/** A honeymoon write in api mode: afterwards (or on failure, after saying so),
+ * the trip is read back, since the server sums what's booked and counts the
+ * partner's packing. */
+function tripWrite(write: () => Promise<unknown>) {
+  write().catch(e => useStore.getState().say((e as Error).message || 'Something went wrong'))
+    .finally(() => void useStore.getState().loadTrip());
 }
 
 /** A write in api mode that shows its own result: on failure, say so and reload. */
@@ -717,10 +745,92 @@ export const useStore = create<State>()(
         set(s => ({ grooming: { ...s.grooming, [k]: (s.grooming[k] as unknown as { id: string }[]).filter(x => x.id !== id) } }));
         if (usesApi && k !== 'outfits') mySpaceWrite(() => myspaceApi.deleteGrooming(id));
       },
-      patchTrip: p => set(s => ({ trip: { ...s.trip, ...p } })),
-      upsertResearch: r => set(s => ({ trip: { ...s.trip, research: s.trip.research.some(x => x.id === r.id) ? s.trip.research.map(x => x.id === r.id ? r : x) : [...s.trip.research, r] } })),
-      removeResearch: id => set(s => ({ trip: { ...s.trip, research: s.trip.research.filter(x => x.id !== id) } })),
-      vote: (id, who, dir) => set(s => ({ trip: { ...s.trip, research: s.trip.research.map(r => r.id !== id ? r : { ...r, votes: { ...r.votes, [who]: r.votes[who] === dir ? undefined : dir } }) } })),
+      loadJourney: async () => {
+        if (!usesApi) return;
+        try { set({ memories: await journeyApi.loadMemories() }); } catch (e) { get().say(`Couldn't load Our Journey: ${(e as Error).message}`); }
+      },
+      saveMemory: async (m, isNew) => {
+        if (!usesApi) { get().upsert('memories', m); return; }
+        const saved = await journeyApi.saveMemory(m, isNew ? undefined : get().memories.find(x => x.id === m.id));
+        if (isNew) set(s => ({ memories: [...s.memories, saved] })); else get().upsert('memories', saved);
+        void get().loadJourney();  // the server keeps them oldest first
+      },
+      deleteMemory: id => {
+        get().remove('memories', id);
+        if (usesApi) apiWrite(() => journeyApi.deleteMemory(id), () => get().loadJourney());
+      },
+      loadTrip: async () => {
+        if (!usesApi) return;
+        try { set({ trip: await journeyApi.loadTrip() }); } catch (e) { get().say(`Couldn't load the honeymoon: ${(e as Error).message}`); }
+      },
+      patchTrip: p => {
+        set(s => ({ trip: { ...s.trip, ...p } }));
+        if (usesApi) tripWrite(() => journeyApi.patchTrip(p));
+      },
+      upsertResearch: r => {
+        const isNew = !get().trip.research.some(x => x.id === r.id);
+        // A new item waits for the server's id (votes need it); an edit shows at once.
+        if (usesApi && isNew) { tripWrite(() => journeyApi.saveResearch(r, true)); return; }
+        set(s => ({ trip: { ...s.trip, research: isNew ? [...s.trip.research, r] : s.trip.research.map(x => x.id === r.id ? r : x) } }));
+        if (usesApi) tripWrite(() => journeyApi.saveResearch(r, isNew));
+      },
+      removeResearch: id => {
+        set(s => ({ trip: { ...s.trip, research: s.trip.research.filter(x => x.id !== id) } }));
+        if (usesApi) tripWrite(() => journeyApi.deleteResearch(id));
+      },
+      vote: (id, who, dir) => {
+        const now = get().trip.research.find(r => r.id === id)?.votes[who] === dir ? undefined : dir;
+        set(s => ({ trip: { ...s.trip, research: s.trip.research.map(r => r.id !== id ? r : { ...r, votes: { ...r.votes, [who]: now } }) } }));
+        if (usesApi) tripWrite(() => journeyApi.vote(id, now ?? null));
+      },
+      saveDay: d => {
+        const isNew = !get().trip.days.some(x => x.id === d.id);
+        if (usesApi && isNew) { tripWrite(() => journeyApi.saveDay(d, true)); return; }
+        set(s => ({ trip: { ...s.trip, days: isNew ? [...s.trip.days, d] : s.trip.days.map(x => x.id === d.id ? d : x) } }));
+        if (usesApi) tripWrite(() => journeyApi.saveDay(d, isNew));
+      },
+      deleteDay: id => {
+        set(s => ({ trip: { ...s.trip, days: s.trip.days.filter(x => x.id !== id) } }));
+        if (usesApi) tripWrite(() => journeyApi.deleteDay(id));
+      },
+      addPacking: (list, item) => {
+        // In api mode the new item waits for its id; the other partner's list is never ours to add to.
+        if (usesApi) { if (list !== 'partner') tripWrite(() => journeyApi.addPacking(item, list)); return; }
+        set(s => ({ trip: { ...s.trip, packing: { ...s.trip.packing, [list]: [...s.trip.packing[list], { item, packed: false }] } } }));
+      },
+      togglePacking: (list, i) => {
+        const p = get().trip.packing[list][i];
+        if (!p) return;
+        set(s => ({ trip: { ...s.trip, packing: { ...s.trip.packing, [list]: s.trip.packing[list].map((x, j) => j === i ? { ...x, packed: !x.packed } : x) } } }));
+        if (usesApi && p.id) { const id = p.id; tripWrite(() => journeyApi.setPacked(id, !p.packed)); }
+      },
+      removePacking: (list, i) => {
+        const p = get().trip.packing[list][i];
+        set(s => ({ trip: { ...s.trip, packing: { ...s.trip.packing, [list]: s.trip.packing[list].filter((_, j) => j !== i) } } }));
+        if (usesApi && p?.id) { const id = p.id; tripWrite(() => journeyApi.deletePacking(id)); }
+      },
+      addTripDoc: name => {
+        if (usesApi) { tripWrite(() => journeyApi.addTripDocument(name)); return; }
+        set(s => ({ trip: { ...s.trip, documents: [...s.trip.documents, { name, done: false }] } }));
+      },
+      toggleTripDoc: i => {
+        const d = get().trip.documents[i];
+        if (!d) return;
+        set(s => ({ trip: { ...s.trip, documents: s.trip.documents.map((x, j) => j === i ? { ...x, done: !x.done } : x) } }));
+        if (usesApi && d.id) { const id = d.id; tripWrite(() => journeyApi.setTripDocumentDone(id, !d.done)); }
+      },
+      attachTripDoc: async (i, file) => {
+        const d = get().trip.documents[i];
+        if (!d) return;
+        if (usesApi) { if (d.id) { const id = d.id; tripWrite(() => journeyApi.attachTripDocument(id, file)); } return; }
+        const r = await pickFile(file);
+        set(s => ({ trip: { ...s.trip, documents: s.trip.documents.map((x, j) => j === i ? { ...x, file: { name: file.name, url: r.url } } : x) } }));
+      },
+      removeTripDoc: i => {
+        const d = get().trip.documents[i];
+        set(s => ({ trip: { ...s.trip, documents: s.trip.documents.filter((_, j) => j !== i) } }));
+        if (usesApi && d?.id) { const id = d.id; tripWrite(() => journeyApi.deleteTripDocument(id)); }
+      },
       resetAll: () => { set({ ...initial() }); void get; },
     }),
     {

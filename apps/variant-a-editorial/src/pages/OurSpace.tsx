@@ -6,6 +6,7 @@ import { Heart, HelpCircle, ThumbsDown, Lock, Plus, Plane, Check, EyeOff, GripVe
 import { functions, shoppingStages, onThisDay, workspace, inr, fmtDate, fmtShort, member, daysUntil } from '@mock';
 import type { ShoppingItem, ShoppingStage, Decision, Memory, ResearchItem, MemberId, InspoImage, Board } from '@mock';
 import { journeyPhotoTints } from '../data/extra';
+import { usesApi } from '../data/source';
 import { useStore, uid } from '../store';
 import { Page, PageHead, Chip, Bar, Seg, Avatar, Avatars, CheckBox, Modal, Drawer, Field, ScrollHeading, InView, Parallax, Empty, Tabs, Arch, Lily } from '../components/ui';
 import { Confirm, ImageField, FileField, Toggle2, RowActions } from '../components/forms';
@@ -208,7 +209,7 @@ export function Journey() {
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start 70%', 'end 60%'] });
   const prog = useSpring(scrollYProgress, { stiffness: 120, damping: 24 });
-  const { memories, upsert, remove, say } = useStore();
+  const { memories, saveMemory, deleteMemory, say } = useStore();
   const [edit, setEdit] = useState<{ m: Memory; isNew: boolean } | null>(null);
   const [del, setDel] = useState<Memory | null>(null);
   const days = Math.round((new Date(2026, 11, 8).getTime() - new Date(2022, 2, 12).getTime()) / 864e5);
@@ -236,7 +237,7 @@ export function Journey() {
         <InView><div className="stack" style={{ alignItems: 'center', textAlign: 'center', padding: '24px 0' }}><Arch size={44} /><div className="eyebrow">Next chapter</div><h2 className="display" style={{ fontSize: 48 }}>30 January 2027</h2><div className="mute" style={{ fontSize: 17 }}>Holy Matrimony · {workspace.church}, Poonthoppu</div></div></InView>
       </div>
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit?.isNew ? 'Add a memory' : 'Edit memory'} label="Memory form"
-        foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-memory" onClick={() => { upsert('memories', { ...edit.m, title: edit.m.title.trim() || 'A new memory', place: edit.m.place || 'Alappuzha', date: edit.m.date || 'Dec 2026' }); say(edit.isNew ? 'Memory added' : 'Memory saved'); setEdit(null); }}>Save memory</button></>}>
+        foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-memory" onClick={async () => { try { await saveMemory(usesApi ? { ...edit.m, title: edit.m.title.trim() } : { ...edit.m, title: edit.m.title.trim() || 'A new memory', place: edit.m.place || 'Alappuzha', date: edit.m.date || 'Dec 2026' }, edit.isNew); say(edit.isNew ? 'Memory added' : 'Memory saved'); setEdit(null); } catch (e) { say((e as Error).message); } }}>Save memory</button></>}>
         {edit && <>
           <ImageField label="Photo" testid="memory-photo-input" value={edit.m.photo} tint={edit.m.tint} onChange={u => setEdit({ ...edit, m: { ...edit.m, photo: u } })} />
           <Field label="Title"><input className="input" aria-label="Memory title" value={edit.m.title} onChange={e => setEdit({ ...edit, m: { ...edit.m, title: e.target.value } })} /></Field>
@@ -244,7 +245,7 @@ export function Journey() {
           <Field label="The story"><textarea className="textarea" aria-label="The story" value={edit.m.story} onChange={e => setEdit({ ...edit, m: { ...edit.m, story: e.target.value } })} /></Field>
         </>}
       </Drawer>
-      <Confirm open={!!del} title={`Delete “${del?.title}”?`} onYes={() => { if (del) { remove('memories', del.id); say('Memory deleted'); } }} onClose={() => setDel(null)} />
+      <Confirm open={!!del} title={`Delete “${del?.title}”?`} onYes={() => { if (del) { deleteMemory(del.id); say('Memory deleted'); } }} onClose={() => setDel(null)} />
     </div>
   );
 }
@@ -257,7 +258,7 @@ const score = (r: ResearchItem) => Object.values(r.votes).reduce((a, v) => a + (
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 
 export function Honeymoon() {
-  const { trip, patchTrip, upsertResearch, removeResearch, vote, say } = useStore();
+  const { trip, patchTrip, upsertResearch, removeResearch, vote, saveDay, deleteDay, addPacking, togglePacking, removePacking, addTripDoc, toggleTripDoc, attachTripDoc, removeTripDoc, say } = useStore();
   const [kind, setKind] = useState<'all' | ResearchItem['kind']>('all');
   const [edit, setEdit] = useState<{ r: ResearchItem; isNew: boolean } | null>(null);
   const [delR, setDelR] = useState<ResearchItem | null>(null);
@@ -266,10 +267,13 @@ export function Honeymoon() {
   const [delDay, setDelDay] = useState<Trip['days'][number] | null>(null);
   const [tab, setTab] = useState<'mine' | 'partner' | 'shared'>('mine');
   const [newPack, setNewPack] = useState(''); const [newDoc, setNewDoc] = useState('');
+  const [plan, setPlan] = useState<{ from: string; to: string; budget: string } | null>(null);
+  // Who votes: the signed-in partner and the other one (api mode), else the wireframe's couple.
+  const me = trip.voters?.me ?? ME;
+  const partner = trip.voters ? trip.voters.partner : { id: 'helena' as MemberId, short: 'Helena' };
   const research = trip.research.filter(r => kind === 'all' || r.kind === kind).sort((a, b) => score(b) - score(a));
   const dests = trip.research.filter(r => r.kind === 'destination' && r.status !== 'dropped');
   const days = [...trip.days].sort((a, b) => a.date.localeCompare(b.date));
-  const setPack = (k: typeof tab, list: Trip['packing'][typeof k]) => patchTrip({ packing: { ...trip.packing, [k]: list } });
   const confirmDecide = () => {
     if (!decide) return;
     const chosen = trip.research.find(r => r.id === decide.pick);
@@ -280,11 +284,12 @@ export function Honeymoon() {
   };
   return (
     <Page>
-      <PageHead eyebrow={`${fmtDate(trip.from)} to ${fmtDate(trip.to)} · ${daysUntil(trip.from)} days from today`} title={trip.decided ? <>{trip.destination} <span className="mute">for two</span></> : <>Where to? <span className="mute">Not decided yet</span></>} sub={trip.decided ? 'Destination decided. Keep researching stays, flights and things to do below.' : 'Collect options, vote on them together, then decide. The day-by-day plan below can start before the destination is final.'}>
+      <PageHead eyebrow={trip.from && trip.to ? `${fmtDate(trip.from)} to ${fmtDate(trip.to)} · ${daysUntil(trip.from)} days from today` : 'Dates not set yet'} title={trip.decided ? <>{trip.destination} <span className="mute">for two</span></> : <>Where to? <span className="mute">Not decided yet</span></>} sub={trip.decided ? 'Destination decided. Keep researching stays, flights and things to do below.' : 'Collect options, vote on them together, then decide. The day-by-day plan below can start before the destination is final.'}>
         <Chip tone={trip.decided ? 'sage' : 'gold'} ><Plane size={13} /> {trip.decided ? 'Decided' : 'Researching'}</Chip>
-        {trip.decided ? <button className="btn" onClick={() => patchTrip({ decided: false, destination: 'Not decided yet' })}>Reopen decision</button> : <button className="btn primary" data-testid="decide-destination" onClick={() => setDecide({ pick: dests[0]?.id ?? '', custom: '' })}><Check size={15} /> Decide destination</button>}
+        <button className="btn" data-testid="edit-trip-plan" onClick={() => setPlan({ from: trip.from, to: trip.to, budget: trip.budget ? String(trip.budget) : '' })}>Dates and budget</button>
+        {trip.decided ? <button className="btn" onClick={() => patchTrip({ decided: false, destination: '' })}>Reopen decision</button> : <button className="btn primary" data-testid="decide-destination" onClick={() => setDecide({ pick: dests[0]?.id ?? '', custom: '' })}><Check size={15} /> Decide destination</button>}
       </PageHead>
-      <div className="hstack" style={{ gap: 24 }}><div className="stat"><b>{inr(trip.booked)}</b><span>booked of {inr(trip.budget)} budget</span></div><div className="grow" style={{ minWidth: 220 }}><Bar pct={(trip.booked / trip.budget) * 100} tone="sage" /></div></div>
+      <div className="hstack" style={{ gap: 24 }}><div className="stat"><b>{inr(trip.booked)}</b><span>booked of {inr(trip.budget)} budget</span></div><div className="grow" style={{ minWidth: 220 }}><Bar pct={trip.budget ? (trip.booked / trip.budget) * 100 : 0} tone="sage" /></div></div>
 
       <section data-testid="research-board">
         <ScrollHeading title="Research board" aside={<button className="btn sm" data-testid="add-research" onClick={() => setEdit({ r: blankResearch(), isNew: true })}><Plus size={15} /> Add idea</button>} />
@@ -301,12 +306,12 @@ export function Honeymoon() {
               <div className="hstack small" style={{ gap: 12 }}>{r.price ? <b className="num">{inr(r.price)}</b> : null}{r.link && <a href={r.link} target="_blank" rel="noreferrer" className="accent" data-testid="research-link" style={{ textDecoration: 'underline' }}><ExternalLink size={14} style={{ verticalAlign: -2 }} /> {hostOf(r.link)}</a>}</div>
               <div className="hstack" style={{ justifyContent: 'space-between' }}>
                 <div className="hstack" style={{ gap: 14 }} aria-label={`Votes for ${r.title}`}>
-                  {(['thomas', 'helena'] as MemberId[]).map(m => { const v = r.votes[m]; const mine = m === ME; return (
+                  {[me, ...(partner ? [partner.id] : [])].map(m => { const v = r.votes[m]; const mine = m === me; return (
                     <span key={m} className="hstack" style={{ gap: 4 }}><Avatar id={m} size="sm" />
                       {mine ? <>
                         <button type="button" className="icon-btn sm" style={v === 'up' ? { background: 'var(--sage-soft)', color: 'var(--sage)' } : undefined} aria-pressed={v === 'up'} aria-label={`Vote up ${r.title}`} data-testid={`up-${r.id}`} onClick={() => vote(r.id, m, 'up')}><ThumbsUp size={16} /></button>
                         <button type="button" className="icon-btn sm" style={v === 'down' ? { background: 'var(--rose-soft)', color: 'var(--rose)' } : undefined} aria-pressed={v === 'down'} aria-label={`Vote down ${r.title}`} data-testid={`down-${r.id}`} onClick={() => vote(r.id, m, 'down')}><ThumbsDown size={16} /></button></>
-                        : <span className="small" style={{ minWidth: 70 }} aria-label={`Helena voted ${v ?? 'nothing yet'}`}>{v === 'up' ? <><ThumbsUp size={15} className="sage" style={{ verticalAlign: -2 }} /> up</> : v === 'down' ? <><ThumbsDown size={15} className="rose" style={{ verticalAlign: -2 }} /> down</> : <span className="mute">no vote</span>}</span>}
+                        : <span className="small" style={{ minWidth: 70 }} aria-label={`${partner?.short ?? 'Partner'} voted ${v ?? 'nothing yet'}`}>{v === 'up' ? <><ThumbsUp size={15} className="sage" style={{ verticalAlign: -2 }} /> up</> : v === 'down' ? <><ThumbsDown size={15} className="rose" style={{ verticalAlign: -2 }} /> down</> : <span className="mute">no vote</span>}</span>}
                     </span>); })}
                   <b className="num" data-testid={`score-${r.id}`} title="Net votes">{score(r) > 0 ? `+${score(r)}` : score(r)}</b>
                 </div>
@@ -323,8 +328,8 @@ export function Honeymoon() {
         <div className="rows">{days.map((d, i) => (
           <div key={d.id} className="row" style={{ alignItems: 'flex-start' }} data-testid="trip-day">
             <div style={{ width: 120 }}><div className="eyebrow">Day {i + 1}</div><div className="small mute">{fmtShort(d.date)}</div></div>
-            <div className="grow"><b style={{ fontSize: 17 }}>{d.title || 'Untitled day'}</b>{d.items.map((it, k) => <div key={k} className="hstack small mute" style={{ gap: 6, flexWrap: 'nowrap' }}><span className="grow">· {it}</span><button type="button" className="icon-btn sm bare" aria-label={`Remove ${it}`} onClick={() => patchTrip({ days: trip.days.map(x => x.id === d.id ? { ...x, items: x.items.filter((_, j) => j !== k) } : x) })}><X size={14} /></button></div>)}
-              <form className="hstack" style={{ marginTop: 6, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const inp = f.elements.namedItem('item') as HTMLInputElement; if (inp.value.trim()) { patchTrip({ days: trip.days.map(x => x.id === d.id ? { ...x, items: [...x.items, inp.value.trim()] } : x) }); inp.value = ''; } }}><input name="item" className="input" style={{ minHeight: 40 }} aria-label={`Add a plan item to ${d.title || 'day'}`} placeholder="Add something to do" /><button className="btn sm" type="submit">Add</button></form></div>
+            <div className="grow"><b style={{ fontSize: 17 }}>{d.title || 'Untitled day'}</b>{d.items.map((it, k) => <div key={k} className="hstack small mute" style={{ gap: 6, flexWrap: 'nowrap' }}><span className="grow">· {it}</span><button type="button" className="icon-btn sm bare" aria-label={`Remove ${it}`} onClick={() => saveDay({ ...d, items: d.items.filter((_, j) => j !== k) })}><X size={14} /></button></div>)}
+              <form className="hstack" style={{ marginTop: 6, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const inp = f.elements.namedItem('item') as HTMLInputElement; if (inp.value.trim()) { saveDay({ ...d, items: [...d.items, inp.value.trim()] }); inp.value = ''; } }}><input name="item" className="input" style={{ minHeight: 40 }} aria-label={`Add a plan item to ${d.title || 'day'}`} placeholder="Add something to do" /><button className="btn sm" type="submit">Add</button></form></div>
             <RowActions name={`day ${i + 1}`} onEdit={() => setDay({ d, text: d.items.join('\n'), isNew: false })} onDelete={() => setDelDay(d)} />
           </div>))}
           {days.length === 0 && <Empty title="No days planned" text="Start with the travel day." />}</div>
@@ -332,12 +337,16 @@ export function Honeymoon() {
 
       <section className="grid2" style={{ gap: 56 }}>
         <div><ScrollHeading title="Packing" />
-          <Tabs value={tab} onChange={setTab} options={[{ id: 'mine', label: 'Mine' }, { id: 'partner', label: "Helena's" }, { id: 'shared', label: 'Shared' }]} />
-          <div className="rows">{trip.packing[tab].map((p, i) => <div key={p.item + i} className="row" style={{ minHeight: 52 }}><CheckBox on={p.packed} onChange={() => setPack(tab, trip.packing[tab].map((x, j) => j === i ? { ...x, packed: !x.packed } : x))} label={p.item} /><span className="grow" style={{ textDecoration: p.packed ? 'line-through' : 'none' }}>{p.item}</span><button className="icon-btn sm bare" aria-label={`Remove ${p.item}`} onClick={() => setPack(tab, trip.packing[tab].filter((_, j) => j !== i))}><X size={16} /></button></div>)}</div>
-          <form className="hstack" style={{ marginTop: 10, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (newPack.trim()) { setPack(tab, [...trip.packing[tab], { item: newPack.trim(), packed: false }]); setNewPack(''); } }}><input className="input" aria-label="Add a packing item" placeholder="Add an item" value={newPack} onChange={e => setNewPack(e.target.value)} /><button className="btn sm" type="submit"><Plus size={15} /> Add</button></form></div>
+          <Tabs value={tab} onChange={setTab} options={[{ id: 'mine', label: 'Mine' }, { id: 'partner', label: `${partner?.short ?? 'Partner'}'s` }, { id: 'shared', label: 'Shared' }]} />
+          {tab === 'partner' && trip.partnerPacked
+            ? <p className="mute" data-testid="partner-packing" style={{ padding: '16px 0' }}>{trip.partnerPacked.total ? `${trip.partnerPacked.packed}/${trip.partnerPacked.total} packed` : 'Nothing on their list yet'}. Their list is theirs to see.</p>
+            : <><div className="rows" data-testid="packing-list">{trip.packing[tab].map((p, i) => <div key={(p.id ?? p.item) + i} className="row" style={{ minHeight: 52 }}><CheckBox on={p.packed} onChange={() => togglePacking(tab, i)} label={p.item} /><span className="grow" style={{ textDecoration: p.packed ? 'line-through' : 'none' }}>{p.item}</span><button className="icon-btn sm bare" aria-label={`Remove ${p.item}`} onClick={() => removePacking(tab, i)}><X size={16} /></button></div>)}</div>
+          <form className="hstack" style={{ marginTop: 10, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (newPack.trim()) { addPacking(tab, newPack.trim()); setNewPack(''); } }}><input className="input" aria-label="Add a packing item" placeholder="Add an item" value={newPack} onChange={e => setNewPack(e.target.value)} /><button className="btn sm" type="submit"><Plus size={15} /> Add</button></form></>}</div>
         <div><ScrollHeading title="Travel documents" />
-          <div className="rows">{trip.documents.map((d, i) => <div key={d.name + i} className="row" style={{ minHeight: 52 }}><CheckBox on={d.done} onChange={() => patchTrip({ documents: trip.documents.map((x, j) => j === i ? { ...x, done: !x.done } : x) })} label={d.name} /><span className="grow">{d.name}</span><button className="icon-btn sm bare" aria-label={`Remove ${d.name}`} onClick={() => patchTrip({ documents: trip.documents.filter((_, j) => j !== i) })}><X size={16} /></button></div>)}</div>
-          <form className="hstack" style={{ marginTop: 10, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (newDoc.trim()) { patchTrip({ documents: [...trip.documents, { name: newDoc.trim(), done: false }] }); setNewDoc(''); } }}><input className="input" aria-label="Add a travel document" placeholder="Add a document" value={newDoc} onChange={e => setNewDoc(e.target.value)} /><button className="btn sm" type="submit"><Plus size={15} /> Add</button></form></div>
+          <div className="rows" data-testid="trip-documents">{trip.documents.map((d, i) => <div key={(d.id ?? d.name) + i} className="row" style={{ minHeight: 52 }} data-testid="trip-document"><CheckBox on={d.done} onChange={() => toggleTripDoc(i)} label={d.name} /><span className="grow">{d.name}{d.file && <> · <a href={d.file.url} target="_blank" rel="noreferrer" className="accent small" data-testid="trip-document-file" style={{ textDecoration: 'underline' }}>{d.file.name}</a></>}</span>
+            <label className="icon-btn sm bare" title="Attach a file" aria-label={`Attach a file to ${d.name}`}><Paperclip size={16} /><input type="file" hidden data-testid="trip-document-attach" onChange={e => { const f = e.target.files?.[0]; if (f) void attachTripDoc(i, f); e.target.value = ''; }} /></label>
+            <button className="icon-btn sm bare" aria-label={`Remove ${d.name}`} onClick={() => removeTripDoc(i)}><X size={16} /></button></div>)}</div>
+          <form className="hstack" style={{ marginTop: 10, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (newDoc.trim()) { addTripDoc(newDoc.trim()); setNewDoc(''); } }}><input className="input" aria-label="Add a travel document" placeholder="Add a document" value={newDoc} onChange={e => setNewDoc(e.target.value)} /><button className="btn sm" type="submit"><Plus size={15} /> Add</button></form></div>
       </section>
 
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit?.isNew ? 'Add to the research board' : 'Edit idea'} label="Research form"
@@ -354,12 +363,20 @@ export function Honeymoon() {
         {decide && <><Field label="Choose from the research board"><select className="select" style={{ width: '100%' }} aria-label="Destination" value={decide.pick} onChange={e => setDecide({ ...decide, pick: e.target.value })}><option value="">None of these</option>{dests.map(r => <option key={r.id} value={r.id}>{r.title} · {score(r) >= 0 ? '+' : ''}{score(r)} votes</option>)}</select></Field>
           <Field label="Or type another destination"><input className="input" aria-label="Another destination" value={decide.custom} onChange={e => setDecide({ ...decide, custom: e.target.value })} /></Field></>}
       </Modal>
-      <Modal open={!!day} onClose={() => setDay(null)} title={day?.isNew ? 'Add a day' : 'Edit day'} foot={<><button className="btn" onClick={() => setDay(null)}>Cancel</button><button className="btn primary" data-testid="save-day" onClick={() => { if (!day) return; const d = { ...day.d, title: day.d.title.trim() || 'Untitled day', items: day.text.split('\n').map(s => s.trim()).filter(Boolean) }; patchTrip({ days: trip.days.some(x => x.id === d.id) ? trip.days.map(x => x.id === d.id ? d : x) : [...trip.days, d] }); say('Day saved'); setDay(null); }}>Save</button></>}>
+      <Modal open={!!day} onClose={() => setDay(null)} title={day?.isNew ? 'Add a day' : 'Edit day'} foot={<><button className="btn" onClick={() => setDay(null)}>Cancel</button><button className="btn primary" data-testid="save-day" onClick={() => { if (!day) return; const d = { ...day.d, title: day.d.title.trim() || 'Untitled day', items: day.text.split('\n').map(s => s.trim()).filter(Boolean) }; saveDay(d); say('Day saved'); setDay(null); }}>Save</button></>}>
         {day && <><div className="grid2" style={{ gap: 12 }}><Field label="Date"><input className="input" type="date" aria-label="Day date" value={day.d.date} onChange={e => setDay({ ...day, d: { ...day.d, date: e.target.value } })} /></Field><Field label="Title"><input className="input" aria-label="Day title" value={day.d.title} onChange={e => setDay({ ...day, d: { ...day.d, title: e.target.value } })} autoFocus /></Field></div>
           <Field label="Plan (one item per line)"><textarea className="textarea" aria-label="Day items" value={day.text} onChange={e => setDay({ ...day, text: e.target.value })} /></Field></>}
       </Modal>
+      <Modal open={!!plan} onClose={() => setPlan(null)} title="Dates and budget" foot={<><button className="btn" onClick={() => setPlan(null)}>Cancel</button><button className="btn primary" data-testid="save-trip-plan" onClick={() => {
+        if (!plan) return;
+        if (plan.from && plan.to && plan.to < plan.from) { say('The trip can’t end before it starts'); return; }
+        patchTrip({ from: plan.from, to: plan.to, budget: Number(plan.budget.replace(/\D/g, '')) || 0 }); say('Trip saved'); setPlan(null);
+      }}>Save</button></>}>
+        {plan && <><div className="grid2" style={{ gap: 12 }}><Field label="From"><input className="input" type="date" aria-label="Trip from" value={plan.from} onChange={e => setPlan({ ...plan, from: e.target.value })} /></Field><Field label="To"><input className="input" type="date" aria-label="Trip to" value={plan.to} onChange={e => setPlan({ ...plan, to: e.target.value })} /></Field></div>
+          <Field label="Budget (₹)"><input className="input" inputMode="numeric" aria-label="Trip budget" value={plan.budget} onChange={e => setPlan({ ...plan, budget: e.target.value })} /></Field></>}
+      </Modal>
       <Confirm open={!!delR} title={`Delete “${delR?.title}”?`} onYes={() => { if (delR) { removeResearch(delR.id); say('Idea deleted'); } }} onClose={() => setDelR(null)} />
-      <Confirm open={!!delDay} title="Delete this day?" text={delDay?.title} onYes={() => { if (delDay) { patchTrip({ days: trip.days.filter(x => x.id !== delDay.id) }); say('Day deleted'); } }} onClose={() => setDelDay(null)} />
+      <Confirm open={!!delDay} title="Delete this day?" text={delDay?.title} onYes={() => { if (delDay) { deleteDay(delDay.id); say('Day deleted'); } }} onClose={() => setDelDay(null)} />
     </Page>
   );
 }

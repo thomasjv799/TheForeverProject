@@ -7,6 +7,7 @@ health and the two Google routes are public.
 
 import datetime
 import re
+import urllib.parse
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
@@ -16,7 +17,7 @@ from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, budget, calendar, challenge, db, documents, files, google, grooming, guests, habits, journal, logistics, membership, myspace, sessions, shopping, tasks, vendors
+from forever_api import access, budget, calendar, challenge, db, documents, files, google, grooming, guests, habits, honeymoon, journal, journey, logistics, membership, myspace, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
@@ -1406,6 +1407,239 @@ async def delete_shopping_item(shoppingItemId: str, caller: CurrentCaller, conn:
         raise not_found()
     return Response(status_code=204)
 
+
+
+# ── Our Journey (#16) ────────────────────────────────────────────────────────
+
+class MemoryInput(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    date: str | None = None
+    place: str | None = Field(default=None, max_length=200)
+    story: str | None = Field(default=None, max_length=20000)
+    tint: str | None = Field(default=None, max_length=40)
+    photoFileId: str | None = None
+
+    def fields(self) -> dict[str, object]:
+        fields = _changes(self, {"photoFileId"})
+        if "date" in fields and not journey.is_memory_date(str(fields["date"])):
+            raise Problem(400, "/problems/validation", "date must be 2023, 2023-05 or 2023-05-14")
+        return fields
+
+
+def _journey_area(caller: Caller, write: bool = False) -> None:
+    """Partners only (docs/access.md)."""
+    _require((access.may_edit if write else access.may_read)(caller.role, "journey"))
+
+
+@private.get("/memories")
+async def list_memories(caller: CurrentCaller, conn: Conn):
+    _journey_area(caller)
+    return await journey.list_memories(conn, caller)
+
+
+@private.post("/memories", status_code=201)
+async def create_memory(body: MemoryInput, caller: CurrentCaller, conn: Conn):
+    _journey_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "title", "date")
+    return await journey.create_memory(conn, caller, fields)
+
+
+@private.patch("/memories/{memoryId}")
+async def update_memory(memoryId: str, body: MemoryInput, request: Request, caller: CurrentCaller, conn: Conn):
+    _journey_area(caller, write=True)
+    # The store only deletes a replaced photo, which needed it to upload.
+    return _found(await journey.update_memory(conn, settings_of(request).files, caller, memoryId, body.fields()))
+
+
+@private.delete("/memories/{memoryId}", status_code=204)
+async def delete_memory(memoryId: str, caller: CurrentCaller, conn: Conn, store: Store):
+    _journey_area(caller, write=True)
+    if not await journey.delete_memory(conn, store, caller, memoryId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+# ── The honeymoon (#16) ──────────────────────────────────────────────────────
+
+class TripInput(BaseModel):
+    destination: str | None = Field(default=None, max_length=200)
+    decided: bool | None = None
+    from_: datetime.date | None = Field(default=None, alias="from")
+    to: datetime.date | None = None
+    budget: Money | None = None
+
+    def fields(self) -> dict[str, object]:
+        fields = _changes(self, {"from_", "to"})
+        if "from_" in fields:
+            fields["from"] = fields.pop("from_")
+        return fields
+
+
+ResearchKind = Literal["destination", "stay", "activity", "flight", "other"]
+ResearchStatus = Literal["idea", "shortlisted", "booked", "dropped"]
+
+
+class ResearchItemInput(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    kind: ResearchKind | None = None
+    link: str | None = Field(default=None, max_length=2000)
+    notes: str | None = Field(default=None, max_length=20000)
+    price: Money | None = None
+    status: ResearchStatus | None = None
+
+    def fields(self) -> dict[str, object]:
+        fields = _changes(self, {"link", "price"})
+        link = fields.get("link")
+        if link is not None:
+            # The page renders it as a link: a web address, never javascript:.
+            parsed = urllib.parse.urlsplit(str(link))
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise Problem(400, "/problems/validation", "link must be an http or https address")
+        return fields
+
+
+class VoteInput(BaseModel):
+    vote: honeymoon.Vote | None
+
+
+def _honeymoon_area(caller: Caller, write: bool = False) -> None:
+    """Partners only (docs/access.md)."""
+    _require((access.may_edit if write else access.may_read)(caller.role, "honeymoon"))
+
+
+@private.get("/trip")
+async def get_trip(caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller)
+    return await honeymoon.get_trip(conn, caller)
+
+
+@private.patch("/trip")
+async def update_trip(body: TripInput, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    return await honeymoon.update_trip(conn, caller, body.fields())
+
+
+@private.post("/trip/research", status_code=201)
+async def create_research_item(body: ResearchItemInput, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "title", "kind")
+    return await honeymoon.create_research(conn, caller, fields)
+
+
+@private.patch("/trip/research/{researchId}")
+async def update_research_item(researchId: str, body: ResearchItemInput, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    return _found(await honeymoon.update_research(conn, caller, researchId, body.fields()))
+
+
+@private.delete("/trip/research/{researchId}", status_code=204)
+async def delete_research_item(researchId: str, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    if not await honeymoon.delete_research(conn, caller, researchId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.put("/trip/research/{researchId}/vote")
+async def vote_research_item(researchId: str, body: VoteInput, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    return _found(await honeymoon.vote(conn, caller, researchId, body.vote))
+
+
+class TripDayInput(BaseModel):
+    date: datetime.date | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    items: list[Annotated[str, Field(min_length=1, max_length=500)]] | None = Field(default=None, max_length=100)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+@private.post("/trip/days", status_code=201)
+async def create_trip_day(body: TripDayInput, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "date", "title")
+    return await honeymoon.create_day(conn, caller, fields)
+
+
+@private.patch("/trip/days/{dayId}")
+async def update_trip_day(dayId: str, body: TripDayInput, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    return _found(await honeymoon.update_day(conn, caller, dayId, body.fields()))
+
+
+@private.delete("/trip/days/{dayId}", status_code=204)
+async def delete_trip_day(dayId: str, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    if not await honeymoon.delete_day(conn, caller, dayId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+class PackingItemInput(BaseModel):
+    item: str | None = Field(default=None, min_length=1, max_length=200)
+    list: Literal["shared", "mine"] | None = None
+    packed: bool | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
+@private.post("/trip/packing", status_code=201)
+async def create_packing_item(body: PackingItemInput, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "item", "list")
+    return await honeymoon.create_packing(conn, caller, fields)
+
+
+@private.patch("/trip/packing/{packingId}")
+async def update_packing_item(packingId: str, body: PackingItemInput, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    return _found(await honeymoon.update_packing(conn, caller, packingId, body.fields()))
+
+
+@private.delete("/trip/packing/{packingId}", status_code=204)
+async def delete_packing_item(packingId: str, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    if not await honeymoon.delete_packing(conn, caller, packingId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+class TripDocumentInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    done: bool | None = None
+    fileId: str | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"fileId"})
+
+
+@private.post("/trip/documents", status_code=201)
+async def create_trip_document(body: TripDocumentInput, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "name")
+    return await honeymoon.create_document(conn, caller, fields)
+
+
+@private.patch("/trip/documents/{tripDocumentId}")
+async def update_trip_document(tripDocumentId: str, body: TripDocumentInput, request: Request, caller: CurrentCaller, conn: Conn):
+    _honeymoon_area(caller, write=True)
+    # The store only deletes a replaced file, which needed it to upload.
+    return _found(await honeymoon.update_document(conn, settings_of(request).files, caller, tripDocumentId, body.fields()))
+
+
+@private.delete("/trip/documents/{tripDocumentId}", status_code=204)
+async def delete_trip_document(tripDocumentId: str, caller: CurrentCaller, conn: Conn, store: Store):
+    _honeymoon_area(caller, write=True)
+    if not await honeymoon.delete_document(conn, store, caller, tripDocumentId):
+        raise not_found()
+    return Response(status_code=204)
 
 
 # ── The rest of My space (#15): challenge, grooming, habits, journal ─────────

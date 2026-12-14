@@ -606,6 +606,105 @@ def myspace_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def journey_flow(browser):
+    """Api mode only. A memory with a typed date and a photo is saved; on the
+    honeymoon an idea is added and voted on, the dates and budget are set, a
+    shared packing item is ticked, a day is planned and a travel document gets
+    a file. What the flow adds is removed afterwards, and the trip's dates and
+    budget are put back."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp = int(time.time())
+    title, idea, pack, doc, day = f'Smoke memory {stamp}', f'Smoke idea {stamp}', f'Smoke pack {stamp}', f'Smoke visa {stamp}', f'Smoke day {stamp}'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def trip():
+        return api('GET', '/trip').json()
+    def open_page(path):
+        page.goto(BASE + path); page.wait_for_load_state('networkidle'); page.wait_for_timeout(800)
+    before = trip()
+    try:
+        def memory():
+            open_page('/journey')
+            page.get_by_test_id('add-memory').click()
+            page.get_by_label('Memory title').fill(title); page.get_by_label('When').fill('Mar 2021'); page.get_by_label('Place').fill('Kumarakom')
+            page.get_by_test_id('memory-photo-input').set_input_files(PNG); page.wait_for_timeout(500)
+            page.get_by_test_id('save-memory').click(); page.wait_for_timeout(1500)
+            saved = next(m for m in api('GET', '/memories').json() if m['title'] == title)
+            assert saved['date'] == '2021-03' and saved['place'] == 'Kumarakom' and saved['photo'], saved
+            open_page('/journey')
+            card = page.locator('[data-testid=memory]', has_text=title)
+            expect(card).to_contain_text('Mar 2021 · Kumarakom')
+            expect(card.get_by_test_id('memory-photo')).to_have_attribute('src', saved['photo']['url'])
+        check('journey: a memory with a photo is saved and survives a reload', memory)
+        def research():
+            open_page('/honeymoon')
+            page.get_by_test_id('add-research').click()
+            page.get_by_label('Idea title').fill(idea); page.get_by_label('Link').fill('https://example.com/smoke')
+            page.get_by_test_id('save-research').click(); page.wait_for_timeout(1200)
+            page.locator('[data-testid=research-item]', has_text=idea).get_by_label(f'Vote up {idea}').click(); page.wait_for_timeout(1200)
+            saved = next(r for r in trip()['research'] if r['title'] == idea)
+            assert list(saved['votes'].values()) == ['up'] and saved['link'] == 'https://example.com/smoke', saved
+            open_page('/honeymoon')
+            expect(page.locator('[data-testid=research-item]', has_text=idea).locator('[data-testid^=score-]')).to_have_text('+1')
+        check('honeymoon: an idea is saved and voted on', research)
+        def plan():
+            open_page('/honeymoon')
+            page.get_by_test_id('edit-trip-plan').click()
+            page.get_by_label('Trip from').fill('2027-02-03'); page.get_by_label('Trip to').fill('2027-02-11'); page.get_by_label('Trip budget').fill('300000')
+            page.get_by_test_id('save-trip-plan').click(); page.wait_for_timeout(1200)
+            t = trip()
+            assert (t['from'], t['to'], t['budget']) == ('2027-02-03', '2027-02-11', 300000), t
+            open_page('/honeymoon')
+            expect(page.get_by_text('Dates not set yet')).to_have_count(0)
+        check('honeymoon: dates and budget are saved', plan)
+        def packing():
+            open_page('/honeymoon')
+            page.get_by_role('tab', name='Shared').click()
+            page.get_by_label('Add a packing item').fill(pack); page.get_by_label('Add a packing item').press('Enter'); page.wait_for_timeout(1200)
+            open_page('/honeymoon')
+            page.get_by_role('tab', name='Shared').click()
+            page.get_by_test_id('packing-list').get_by_label(pack, exact=True).click(); page.wait_for_timeout(1200)
+            item = next(p for p in trip()['packing']['shared'] if p['item'] == pack)
+            assert item['packed'] is True, item
+            page.get_by_role('tab', name=re.compile("'s$")).click()  # the other partner's list, named after them
+            expect(page.get_by_test_id('partner-packing')).to_be_visible()
+        check('honeymoon: a shared packing item is saved and ticked; the partner list is status only', packing)
+        def days():
+            open_page('/honeymoon')
+            page.get_by_test_id('add-day').click()
+            page.get_by_label('Day date').fill('2027-02-04'); page.get_by_label('Day title').fill(day); page.get_by_label('Day items').fill('Tea estate walk')
+            page.get_by_test_id('save-day').click(); page.wait_for_timeout(1200)
+            saved = next(d for d in trip()['days'] if d['title'] == day)
+            assert (saved['date'], saved['items']) == ('2027-02-04', ['Tea estate walk']), saved
+        check('honeymoon: a day is planned', days)
+        def documents():
+            open_page('/honeymoon')
+            page.get_by_label('Add a travel document').fill(doc); page.get_by_label('Add a travel document').press('Enter'); page.wait_for_timeout(1200)
+            open_page('/honeymoon')
+            row = page.locator('[data-testid=trip-document]', has_text=doc)
+            row.get_by_test_id('trip-document-attach').set_input_files(PNG); page.wait_for_timeout(2000)
+            saved = next(d for d in trip()['documents'] if d['name'] == doc)
+            assert saved['file'], saved
+            open_page('/honeymoon')
+            expect(page.locator('[data-testid=trip-document]', has_text=doc).get_by_test_id('trip-document-file')).to_have_attribute('href', saved['file']['url'])
+        check('honeymoon: a travel document gets a file', documents)
+    finally:
+        for m in api('GET', '/memories').json():
+            if m['title'] == title: api('DELETE', f"/memories/{m['id']}")
+        t = trip()
+        for r in t['research']:
+            if r['title'] == idea: api('DELETE', f"/trip/research/{r['id']}")
+        for p in t['packing']['shared']:
+            if p['item'] == pack: api('DELETE', f"/trip/packing/{p['id']}")
+        for d in t['days']:
+            if d['title'] == day: api('DELETE', f"/trip/days/{d['id']}")
+        for d in t['documents']:
+            if d['name'] == doc: api('DELETE', f"/trip/documents/{d['id']}")
+        api('PATCH', '/trip', data={k: before[k] for k in ('from', 'to', 'budget')})
+    assert not errors, errors
+    ctx.close()
+
 def interactions(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
@@ -907,6 +1006,7 @@ def main():
                 print('Vendors on the API'); vendors_flow(browser)
                 print('Files, documents and shopping on the API'); files_flow(browser)
                 print('My space on the API'); myspace_flow(browser)
+                print('Our Journey and the honeymoon on the API'); journey_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)

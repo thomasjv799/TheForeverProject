@@ -362,7 +362,7 @@ _NOTHING = "false AND $1::text IS NOT NULL AND $2::text IS NOT NULL"
 
 def may_upload(role: Role) -> bool:
     """Only partners own anything a file can belong to."""
-    return may_edit(role, "documents") or may_edit(role, "shopping") or may_use_my_space(role)
+    return any(may_edit(role, area) for area in ("documents", "shopping", "journey", "honeymoon")) or may_use_my_space(role)
 
 
 def may_change_document(caller_id: str, owner_id: str) -> bool:
@@ -398,6 +398,41 @@ def weekly_photos_visible(role: Role) -> str:
     return "c.workspace_id = $1 AND c.owner_id = $2"
 
 
+def journey_visible(role: Role) -> str:
+    """SQL over `m` (memories), with $1 the workspace and $2 the member: both
+    partners', nobody else's."""
+    if not may_read(role, "journey"):
+        return _NOTHING
+    return "m.workspace_id = $1 AND $2::text IS NOT NULL"
+
+
+def honeymoon_visible(role: Role) -> str:
+    """SQL over `t` (the trip and its research, days, packing and documents),
+    with $1 the workspace and $2 the member: both partners', nobody else's.
+    Packing rows go through packing_visible instead."""
+    if not may_read(role, "honeymoon"):
+        return _NOTHING
+    return "t.workspace_id = $1 AND $2::text IS NOT NULL"
+
+
+def packing_visible(role: Role) -> str:
+    """SQL over `p` (packing_items), with $1 the workspace and $2 the member:
+    the shared list and the caller's own. The other partner's personal list
+    reaches them only as packed/total."""
+    if not may_read(role, "honeymoon"):
+        return _NOTHING
+    return "p.workspace_id = $1 AND (p.owner_id IS NULL OR p.owner_id = $2)"
+
+
+def partner_packing_visible(role: Role) -> str:
+    """SQL over `p` (packing_items), with $1 the workspace and $2 the member:
+    the other partner's personal list, which the caller may only count
+    (packed/total), never list."""
+    if not may_read(role, "honeymoon"):
+        return _NOTHING
+    return "p.workspace_id = $1 AND p.owner_id IS NOT NULL AND p.owner_id <> $2"
+
+
 def files_visible(role: Role) -> str:
     """SQL over `f`, with $1 the workspace and $2 the member: the files the
     caller may download."""
@@ -407,4 +442,7 @@ def files_visible(role: Role) -> str:
      OR (f.owner_type IN ('shopping_photo', 'shopping_receipt')
          AND EXISTS (SELECT 1 FROM shopping_items s WHERE s.id = f.owner_id AND {shopping_visible(role)}))
      OR (f.owner_type = 'weekly_photo'
-         AND EXISTS (SELECT 1 FROM challenges c WHERE c.id = f.owner_id AND {weekly_photos_visible(role)})))"""
+         AND EXISTS (SELECT 1 FROM challenges c WHERE c.id = f.owner_id AND {weekly_photos_visible(role)}))
+     OR (f.owner_type = 'memory' AND EXISTS (SELECT 1 FROM memories m WHERE m.id = f.owner_id AND {journey_visible(role)}))
+     OR (f.owner_type = 'trip_document'
+         AND EXISTS (SELECT 1 FROM trip_documents t WHERE t.id = f.owner_id AND {honeymoon_visible(role)})))"""

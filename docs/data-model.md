@@ -87,7 +87,7 @@ The category summary is computed from booked vendors and their payments.
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **file** | `id`, `uploaded_by`, `name`, `size`, `content_type`, `owner_type`, `owner_id` | → member. `owner_type`/`owner_id` point at the item it's attached to (document, shopping item photo or receipt, memory, weekly photo, trip document); null until attached, deleted after 24 hours if never attached. Bytes live in R2 (cloud) or a local directory (`FILES_DIR`) under the file's id. Migration 0011 allows documents, shopping photos and receipts, and weekly photos; later kinds (memories, trip documents) widen its check. |
+| **file** | `id`, `uploaded_by`, `name`, `size`, `content_type`, `owner_type`, `owner_id` | → member. `owner_type`/`owner_id` point at the item it's attached to (document, shopping item photo or receipt, memory, weekly photo, trip document); null until attached, deleted after 24 hours if never attached. Bytes live in R2 (cloud) or a local directory (`FILES_DIR`) under the file's id. Migration 0012 allows all six kinds. |
 | **document** | `id`, `name`, `folder`, `file_id`, `owner_id`, `visibility`, `added` | → file, → member. |
 | **registration** | `workspace_id` (PK), `route`, `parish`, `office`, `steps` (JSON), `documents` (JSON, each may point at a document), `witnesses[]` | One per workspace. |
 
@@ -133,12 +133,12 @@ Every read recomputes these from the logs and today's date in India; nothing is 
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **memory** | `id`, `title`, `date` (full or partial ISO), `place`, `story`, `tint`, `photo_file_id` | → file. |
-| **trip** | `workspace_id` (PK), `destination`, `decided`, `from`, `to`, `budget` | One per workspace. Computed `booked`. |
-| **research_item** | `id`, `title`, `kind`, `link`, `notes`, `price`, `status` | Has votes. |
+| **memory** | `id`, `title`, `date` (`2023`, `2023-05` or `2023-05-14`), `place`, `story`, `tint`, `photo_file_id` | → file. Listed oldest first (the date sorts as text). |
+| **trip** | `workspace_id` (PK), `destination`, `decided`, `from`, `to`, `budget` | One per workspace, saved on its first change; until then it reads as undecided and empty. Computed `booked`: the sum of the prices of booked research items. |
+| **research_item** | `id`, `title`, `kind`, `link` (http or https only), `notes`, `price`, `status` | Has votes. |
 | **research_vote** | `research_item_id`, `member_id`, `vote` (`up`, `down`) | → research_item, → member (partners). |
 | **trip_day** | `id`, `date`, `title`, `items[]` | |
-| **packing_item** | `id`, `item`, `owner_id`, `packed` | → member. `owner_id` null = shared list; set = that partner's personal list. The wire's `list` (`shared`, `mine`) is derived from it. |
+| **packing_item** | `id`, `item`, `owner_id`, `packed` | → member. `owner_id` null = shared list; set = that partner's personal list. The wire's `list` (`shared`, `mine`) is derived from it; setting `list` moves the item to the shared list or the caller's own. |
 | **trip_document** | `id`, `name`, `done`, `file_id` | → file (optional). |
 
 ## Not modelled yet
