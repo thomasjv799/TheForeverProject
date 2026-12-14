@@ -5,8 +5,7 @@
 import { must, type Schemas } from '@api/client';
 import type { Doc } from '@mock';
 import { api, slug } from './apiBase';
-import { upload } from './filesApi';
-import { prettySize } from '../images';
+import { prettySize, upload } from './filesApi';
 
 export type DocX = Doc & { url?: string };
 

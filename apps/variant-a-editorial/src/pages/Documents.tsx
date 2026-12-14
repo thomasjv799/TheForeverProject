@@ -4,7 +4,7 @@ import { Folder, Lock, FileText, Upload, Check, Pencil, Trash2, Users, Plus, X, 
 import { registration, fmtDate } from '@mock';
 import type { Doc } from '@mock';
 import { usesApi } from '../data/source';
-import type { DocX } from '../data/documentsApi';
+import type { DocX } from '@data/documentsApi';
 import { useStore } from '../store';
 import { Page, PageHead, Seg, Chip, ScrollHeading, CheckBox, Empty } from '../components/ui';
 import { Confirm } from '../components/forms';

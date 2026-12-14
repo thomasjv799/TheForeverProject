@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { isFunctionRow } from '../data/calendarApi';
+import { isFunctionRow } from '@data/calendarApi';
 import { motion, useScroll, useTransform, useReducedMotion } from 'motion/react';
 import { Plus, Flame } from 'lucide-react';
 import { readiness, guestSummary as mockSummary, challenge, daysUntil, fmtDate, fmtShort, inr, member, urgency } from '@mock';

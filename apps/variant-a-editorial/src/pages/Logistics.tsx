@@ -7,7 +7,7 @@ import { useStore } from '../store';
 import { Page, PageHead, Chip, Seg, ScrollHeading, Empty } from '../components/ui';
 import { useGuestFns } from './Guests';
 import { usesApi } from '../data/source';
-import * as logisticsApi from '../data/logisticsApi';
+import * as logisticsApi from '@data/logisticsApi';
 
 const ICON = { train: Train, flight: Plane, bus: Bus, car: Car } as const;
 const roomOf = (g: Guest) => (g.accommodation.needed ? g.accommodation : undefined);

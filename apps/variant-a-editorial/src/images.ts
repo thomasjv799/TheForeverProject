@@ -34,4 +34,4 @@ export async function pickFile(file: File): Promise<Picked> {
   return { url: URL.createObjectURL(file), persisted: false, name: file.name };
 }
 
-export const prettySize = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
+export { prettySize } from '@data/filesApi';

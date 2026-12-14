@@ -6,7 +6,7 @@ import { Avatars, Chip, CheckBox, Field } from './ui';
 import { iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
 import { useStore, uid } from '../store';
 import { usesApi } from '../data/source';
-import { isApiMember } from '../data/apiBase';
+import { isApiMember } from '@data/apiBase';
 
 /** Members the screens may offer as owners or attendees: in api mode, only those on the API. */
 export const offerable = <T extends { id: string }>(list: T[]) => list.filter(m => !usesApi || isApiMember(m.id));
