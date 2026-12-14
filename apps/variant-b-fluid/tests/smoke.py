@@ -97,11 +97,12 @@ def tasks_flow(page):
     check('api tasks: reloads from the server', page.get_by_test_id('inspector').is_visible())
     page.get_by_test_id('status-seg').get_by_text('Done', exact=True).click()
     check('api tasks: status saved', until(lambda: api(page, 'GET', '/tasks/' + made['id'])[1]['status'] == 'done'))
+    # Ticked straight away, before the subtask's POST lands: the tick must still reach it.
     page.get_by_placeholder('Add subtask').fill('Smoke subtask'); page.get_by_placeholder('Add subtask').press('Enter')
-    check('api tasks: subtask saved', until(lambda: [x['title'] for x in api(page, 'GET', '/tasks/' + made['id'])[1]['subtasks']] == ['Smoke subtask']))
-    page.wait_for_timeout(800); settle(page)
     page.get_by_test_id('inspector').get_by_role('checkbox').nth(1).click()
-    check('api tasks: subtask tick saved', until(lambda: all(x['done'] for x in api(page, 'GET', '/tasks/' + made['id'])[1]['subtasks'])))
+    subs = lambda: api(page, 'GET', '/tasks/' + made['id'])[1]['subtasks']
+    check('api tasks: subtask saved', until(lambda: [x['title'] for x in subs()] == ['Smoke subtask']))
+    check('api tasks: a tick before the save lands is kept', until(lambda: [x['done'] for x in subs()] == [True]), str(subs()))
     page.get_by_test_id('comment-input').fill('Smoke comment'); page.get_by_test_id('comment-input').press('Enter')
     check('api tasks: comment saved', until(lambda: [c['text'] for c in api(page, 'GET', '/tasks/' + made['id'])[1]['comments']] == ['Smoke comment']))
     api(page, 'DELETE', '/tasks/' + made['id'])
@@ -124,7 +125,6 @@ def calendar_flow(page):
     expect(page.get_by_test_id('event-title')).to_have_value(title)  # the sheet has loaded the event
     page.get_by_test_id('event-title').fill(title + ' (moved)'); page.get_by_test_id('event-save').click()
     check('api calendar: an edit is saved', until(lambda: any(e['title'] == title + ' (moved)' for e in api(page, 'GET', window)[1])))
-    page.wait_for_timeout(800); settle(page)
     page.get_by_text(title + ' (moved)').click(); page.get_by_text('Delete event').click()
     check('api calendar: a delete is saved', until(lambda: not any(e['title'].startswith(title) for e in api(page, 'GET', window)[1])))
 
@@ -140,6 +140,15 @@ def budget_flow(page):
     check('api budget: not kept in this browser', 'categories' not in state(page))
     api(page, 'DELETE', '/budget/categories/' + cats[-1]['id'])
 
+def reset_flow(page):
+    counts = lambda: (len(api(page, 'GET', '/tasks')[1]), len(api(page, 'GET', '/budget')[1]['categories']))
+    before = counts()
+    page.goto(URL + '/members'); settle(page)
+    page.get_by_text('Reset demo data').click(); page.wait_for_timeout(1500); settle(page)
+    check('api reset: leaves the server alone', counts() == before, f'{before} -> {counts()}')
+    page.goto(URL + '/tasks'); settle(page)
+    check('api reset: the screens still show the API data', page.get_by_test_id('tile-all').inner_text().split()[0] == str(before[0]), page.get_by_test_id('tile-all').inner_text())
+
 if DATA_SOURCE == 'api':
     local = open(os.path.join(ROOT, '.env.local')).read() if os.path.exists(os.path.join(ROOT, '.env.local')) else ''
     for key in ['FOREVER_API_URL', 'FOREVER_SESSION']:
@@ -153,7 +162,7 @@ if DATA_SOURCE == 'api':
             browser = pw.chromium.launch(); errors = []
             ctx, page = new_page(browser, False, errors)
             page.goto(URL + '/'); settle(page)
-            for name, flow in [('tasks', tasks_flow), ('calendar', calendar_flow), ('budget', budget_flow)]:
+            for name, flow in [('tasks', tasks_flow), ('calendar', calendar_flow), ('budget', budget_flow), ('reset', reset_flow)]:
                 print(f'{name} on the API')
                 try: flow(page)
                 except Exception as e: check(f'api {name}: flow ran', False, str(e).splitlines()[0][:300])

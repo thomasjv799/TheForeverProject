@@ -83,6 +83,10 @@ const initial = () => ({
 const API_SLICES = ['tasks', 'events', 'categories', 'columns', 'workspace', 'functions', 'runSheets', 'contributions'];
 /** Slices these screens never change, so a saved copy would only go stale. */
 const READ_ONLY = ['workspace', 'functions', 'runSheets', 'contributions'];
+/** `p` less the slices the API owns (in api mode; in mock mode, all of `p`). */
+function withoutApiSlices<T extends object>(p: T): Partial<T> {
+  return usesApi ? Object.fromEntries(Object.entries(p).filter(([k]) => !API_SLICES.includes(k))) as Partial<T> : p;
+}
 /** The calendar loads this many days either side of today, as Variant A's does. */
 const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
 
@@ -106,7 +110,12 @@ export const useStore = create<State>()(persist((set, get) => ({
   patchGuest: (id, p) => set({ guests: get().guests.map(g => (g.id === id ? { ...g, ...p } : g)) }),
   setBudget: fn => set({ categories: fn(get().categories) }),
   setLog: (date, p) => set({ chalLog: get().chalLog.map(l => (l.date === date ? { ...l, ...p } : l)) }),
-  reset: () => set(initial()),
+  // In api mode, never reset what's on the server: put the rest back and reload the API's.
+  reset: () => {
+    if (!usesApi) { set(initial()); return; }
+    sync.fromServer(() => set(withoutApiSlices(initial())));
+    void get().loadAll();
+  },
   loadAll: async () => {
     if (!usesApi) return;
     const load = async (what: string, run: () => Promise<void>) => {
@@ -117,8 +126,9 @@ export const useStore = create<State>()(persist((set, get) => ({
   },
 }), {
   name: 'forever-b-v2', version: 2,
-  partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !READ_ONLY.includes(k) && !(usesApi && API_SLICES.includes(k)))) as Partial<State>,
-  merge: (saved, current) => ({ ...current, ...(saved as Partial<State>) }),
+  partialize: s => withoutApiSlices(Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !READ_ONLY.includes(k)))) as Partial<State>,
+  // A copy saved before (or in mock mode) mustn't bring mock rows into api mode.
+  merge: (saved, current) => ({ ...current, ...withoutApiSlices(Object.fromEntries(Object.entries((saved ?? {}) as object).filter(([k]) => !READ_ONLY.includes(k)))) }),
 }));
 
 // ── Api mode ────────────────────────────────────────────────────────────────

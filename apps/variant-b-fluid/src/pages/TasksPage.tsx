@@ -4,7 +4,7 @@ import { motion, LayoutGroup } from 'motion/react';
 import { CalendarCheck, AlertCircle, ListTodo, User, UserRound, Heart, Plus, Send } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, Check, Avatar, Avatars, Split, useIsMobile, Sheet, Empty } from '../ui';
-import { useStore } from '../store';
+import { useStore, newId } from '../store';
 import { useUI } from '../uistate';
 import { TaskRow, Chip, fnName, fnColor, relDue, urgencyColor } from '../components';
 
@@ -117,7 +117,7 @@ function Inspector({ t }: { t: M.Task }) {
       {t.description && <div><GroupTitle>Description</GroupTitle><div className="card" style={{ padding: 14 }}>{t.description}</div></div>}
       <div><GroupTitle right={<span className="tiny">{doneSub}/{t.subtasks.length}</span>}>Subtasks</GroupTitle>
         <Group>{t.subtasks.map((s, i) => <Row key={i}><Check on={s.done} onChange={() => patchTask(t.id, { subtasks: t.subtasks.map((x, j) => j === i ? { ...x, done: !x.done } : x) })} /><span className="grow" style={{ textDecoration: s.done ? 'line-through' : 'none', color: s.done ? 'var(--ink3)' : undefined }}>{s.title}</span></Row>)}
-          <form className="row" onSubmit={e => { e.preventDefault(); if (sub.trim()) { patchTask(t.id, { subtasks: [...t.subtasks, { title: sub.trim(), done: false }] }); setSub(''); } }}><Plus size={18} color="var(--rose)" /><input className="cell" style={{ flex: 1 }} placeholder="Add subtask" value={sub} onChange={e => setSub(e.target.value)} /></form></Group></div>
+          <form className="row" onSubmit={e => { e.preventDefault(); if (sub.trim()) { patchTask(t.id, { subtasks: [...t.subtasks, { id: newId('sub'), title: sub.trim(), done: false }] }); setSub(''); } }}><Plus size={18} color="var(--rose)" /><input className="cell" style={{ flex: 1 }} placeholder="Add subtask" value={sub} onChange={e => setSub(e.target.value)} /></form></Group></div>
       <div><GroupTitle>Comments</GroupTitle>
         <Group>{t.comments.map((x, i) => <Row key={i} style={{ alignItems: 'flex-start' }}><Avatar id={x.by} size={26} /><div className="grow"><div style={{ fontSize: 13 }}><b>{M.member(x.by)?.short}</b> <span className="tiny">{x.ago}</span></div><div>{x.text}</div></div></Row>)}
           <form className="row" onSubmit={e => { e.preventDefault(); if (c.trim()) { patchTask(t.id, { comments: [...t.comments, { by: 'thomas', text: c.trim(), ago: 'now' }] }); setC(''); } }}><Avatar id="thomas" size={26} /><input className="cell" style={{ flex: 1 }} placeholder="Comment, @mention…" value={c} onChange={e => setC(e.target.value)} data-testid="comment-input" /><button className="iconbtn plain" aria-label="Send comment"><Send size={16} color="var(--rose)" /></button></form></Group></div>
