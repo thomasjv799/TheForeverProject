@@ -10,6 +10,8 @@ import * as logisticsApi from '@data/logisticsApi';
 import * as vendorsApi from '@data/vendorsApi';
 import * as documentsApi from '@data/documentsApi';
 import * as shoppingApi from '@data/shoppingApi';
+import * as myspaceApi from '@data/myspaceApi';
+import * as journeyApi from '@data/journeyApi';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
 import * as sync from './data/sync';
@@ -26,8 +28,19 @@ export interface Lists {
 export type ListKey = keyof Lists;
 export type Mode = 'Flexible' | 'Steady' | 'Hard';
 
+/** The challenge figures the screens show; in api mode the server's, else the mock's. */
+export interface ChalStats {
+  name: string; day: number; length: number; startDate: string; endDate: string; graceLeft: number; streak: number; best: number; restarts: number;
+  waterTargetMl: number; partnerSummary: { member: MemberId; done: number; total: number };
+}
+const mockChalStats = (): ChalStats => {
+  const c = M.challenge;
+  return { name: c.name, day: c.day, length: c.length, startDate: c.startDate, endDate: c.endDate, graceLeft: c.graceLeft, streak: c.streak, best: c.best, restarts: c.restarts, waterTargetMl: c.waterTargetMl, partnerSummary: { ...c.partnerSummary } };
+};
+
 /** The guest headline figures the screens show (the API's summary has more). */
 export interface GuestCounts { invited: number; confirmed: number; declined: number; pending: number }
+const EMPTY_TRIP: journeyApi.TripX = { destination: '', decided: false, from: '', to: '', budget: 0, booked: 0, days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [] };
 const NO_GUESTS: GuestCounts = { invited: 0, confirmed: 0, declined: 0, pending: 0 };
 
 export interface State extends Lists {
@@ -39,7 +52,9 @@ export interface State extends Lists {
   paidPayments: string[];
   chalMode: Mode; chalLog: DayLog[]; weeklyPhotos: M.Challenge['weeklyPhotos']; nudged: boolean;
   boards: Board[]; reactions: Record<string, 'heart' | 'maybe' | 'no' | undefined>;
-  trip: Trip;
+  trip: journeyApi.TripX;
+  /** The challenge's own figures (day, streak…) and the partner's progress today, as a count only. */
+  chalStats: ChalStats;
   regDocs: Record<string, boolean>; regSteps: Record<string, boolean>;
   perms: Record<MemberId, Record<string, boolean>>; settings: Record<string, boolean>;
   notifRead: Record<string, boolean>;
@@ -80,7 +95,8 @@ const initial = () => ({
   paidPayments: [] as string[],
   chalMode: M.challenge.mode as Mode, chalLog: clone(M.challenge.log) as DayLog[], weeklyPhotos: clone(M.challenge.weeklyPhotos), nudged: false,
   boards: clone(M.boards) as Board[], reactions: {} as Record<string, 'heart' | 'maybe' | 'no' | undefined>,
-  trip: clone(M.trip) as Trip,
+  trip: (usesApi ? EMPTY_TRIP : clone(M.trip)) as journeyApi.TripX,
+  chalStats: usesApi ? { ...mockChalStats(), name: '', day: 0, length: 0, streak: 0, best: 0, restarts: 0, partnerSummary: { member: 'helena' as MemberId, done: 0, total: 0 } } : mockChalStats(),
   regDocs: {} as Record<string, boolean>, regSteps: {} as Record<string, boolean>,
   perms: clone(defaultPermissions), settings: { digest: true, email: false, quiet: true, privateDefault: true, notify: true } as Record<string, boolean>,
   notifRead: {} as Record<string, boolean>,
@@ -89,13 +105,15 @@ const initial = () => ({
   runSheets: (usesApi ? {} : clone(M.runSheets)) as Record<string, RunSheetItem[]>, contributions: (usesApi ? [] : clone(M.contributions)) as Contribution[],
   hotels: (usesApi ? [] : clone(M.hotels)) as Hotel[], transport: (usesApi ? [] : clone(M.transport)) as Transport[],
   guestSummary: (usesApi ? NO_GUESTS : clone(M.guestSummary)) as GuestCounts,
-  ...(usesApi ? { tasks: [] as Task[], events: [] as CalendarEvent[], categories: [] as BudgetCategory[], columns: [] as BudgetColumn[], guests: [] as Guest[], vendors: [] as Vendor[], docs: [] as Doc[], shopping: [] as ShoppingItem[] } : {}),
+  ...(usesApi ? { tasks: [] as Task[], events: [] as CalendarEvent[], categories: [] as BudgetCategory[], columns: [] as BudgetColumn[], guests: [] as Guest[], vendors: [] as Vendor[], docs: [] as Doc[], shopping: [] as ShoppingItem[],
+    chalRules: [] as ChallengeRule[], chalLog: [] as DayLog[], weeklyPhotos: [] as M.Challenge['weeklyPhotos'], routines: [] as GroomingRoutine[], appointments: [] as Appointment[],
+    habits: [] as Habit[], goals: [] as Goal[], journal: [] as JournalEntry[], memories: [] as Memory[] } : {}),
 });
 
 /** Slices that come from the API in api mode: never saved in this browser then. */
-const API_SLICES = ['tasks', 'events', 'categories', 'columns', 'workspace', 'functions', 'runSheets', 'contributions', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'docs', 'shopping'];
+const API_SLICES = ['tasks', 'events', 'categories', 'columns', 'workspace', 'functions', 'runSheets', 'contributions', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'docs', 'shopping', 'chalRules', 'chalLog', 'chalMode', 'weeklyPhotos', 'chalStats', 'routines', 'appointments', 'habits', 'goals', 'journal', 'memories', 'trip'];
 /** Slices these screens never change, so a saved copy would only go stale. */
-const READ_ONLY = ['workspace', 'functions', 'runSheets', 'contributions', 'hotels', 'guestSummary'];
+const READ_ONLY = ['workspace', 'functions', 'runSheets', 'contributions', 'hotels', 'guestSummary', 'chalStats'];
 /** `p` less the slices the API owns (in api mode; in mock mode, all of `p`). */
 function withoutApiSlices<T extends object>(p: T): Partial<T> {
   return usesApi ? Object.fromEntries(Object.entries(p).filter(([k]) => !API_SLICES.includes(k))) as Partial<T> : p;
@@ -135,7 +153,7 @@ export const useStore = create<State>()(persist((set, get) => ({
       try { await run(); } catch (e) { toastError(`Couldn't load ${what}: ${(e as Error).message}`); }
     };
     await load('tasks', loadTasks);  // first: it learns the members everything else names
-    await Promise.all([load('the calendar', loadCalendar), load('the budget', loadBudget), load('guests', loadGuests), load('vendors', loadVendors), load('documents', loadDocs), load('shopping', loadShopping)]);
+    await Promise.all([load('the calendar', loadCalendar), load('the budget', loadBudget), load('guests', loadGuests), load('vendors', loadVendors), load('documents', loadDocs), load('shopping', loadShopping), load('My space', loadMySpace), load('Our Journey', loadMemories), load('the honeymoon', loadTrip)]);
   },
 }), {
   name: 'forever-b-v2', version: 2,
@@ -190,6 +208,35 @@ async function loadShopping() {
   const shopping = await shoppingApi.loadShopping();
   if (!sync.busy('shopping')) serverSet({ shopping });
 }
+async function loadMySpace() {
+  if (sync.busy('myspace')) return;
+  const [c, grooming, goals, habits, journal, partner] = await Promise.all([
+    myspaceApi.loadChallenge(), myspaceApi.loadGrooming('thomas'), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
+    myspaceApi.loadPartnerStatus().catch(() => null),
+  ]);
+  if (sync.busy('myspace')) return;
+  const pc = partner?.challenge;
+  serverSet({
+    chalMode: (c.mode ?? 'Flexible') as Mode, chalRules: c.rules.map(myspaceApi.ruleFromApi), chalLog: c.log.map(myspaceApi.dayFromApi),
+    weeklyPhotos: c.weeklyPhotos.map(w => ({ week: w.week, date: w.date, uploaded: w.uploaded, url: w.file?.url })) as M.Challenge['weeklyPhotos'],
+    chalStats: {
+      name: c.name ?? '', day: c.day, length: c.length ?? 0, startDate: c.startDate ?? '', endDate: c.endDate, graceLeft: c.graceLeft,
+      streak: c.streak, best: c.best, restarts: c.restarts, waterTargetMl: c.waterTargetMl,
+      partnerSummary: { member: 'helena', done: pc?.doneToday ?? 0, total: pc?.totalToday ?? 0 },
+    },
+    routines: grooming.routines, appointments: grooming.appointments, goals, habits, journal,
+  });
+}
+async function loadMemories() {
+  if (sync.busy('journey')) return;
+  const memories = await journeyApi.loadMemories();
+  if (!sync.busy('journey')) serverSet({ memories });
+}
+async function loadTrip() {
+  if (sync.busy('trip')) return;
+  const trip = await journeyApi.loadTrip();
+  if (!sync.busy('trip')) serverSet({ trip });
+}
 /** Functions guests are invited to: only these take RSVPs. */
 const guestFunctionIds = () => new Set(useStore.getState().functions.filter(f => f.guestEvent).map(f => f.id));
 const reloadWith = (what: string, run: () => Promise<void>) => () => run().catch(e => toastError(`Couldn't reload ${what}: ${(e as Error).message}`));
@@ -206,6 +253,18 @@ if (usesApi) {
     if (next.vendors !== prev.vendors) sync.vendorsChanged(prev.vendors, next.vendors, reloadWith('vendors', loadVendors));
     if (next.docs !== prev.docs) sync.docsChanged(prev.docs, next.docs, reloadWith('documents', loadDocs));
     if (next.shopping !== prev.shopping) sync.shoppingChanged(prev.shopping, next.shopping, reloadWith('shopping', loadShopping));
+    const my = reloadWith('My space', loadMySpace);
+    if (next.chalRules !== prev.chalRules) sync.chalRulesChanged(prev.chalRules, next.chalRules, my);
+    if (next.chalLog !== prev.chalLog) sync.chalLogChanged(prev.chalLog, next.chalLog, my);
+    if (next.chalMode !== prev.chalMode) sync.chalModeChanged(next.chalMode, my);
+    if (next.weeklyPhotos !== prev.weeklyPhotos) sync.weeklyPhotosChanged(prev.weeklyPhotos, next.weeklyPhotos, my);
+    if (next.routines !== prev.routines) sync.groomingChanged('routines', prev.routines, next.routines, my);
+    if (next.appointments !== prev.appointments) sync.groomingChanged('appointments', prev.appointments, next.appointments, my);
+    if (next.habits !== prev.habits) sync.habitsChanged(prev.habits, next.habits, my);
+    if (next.goals !== prev.goals) sync.goalsChanged(prev.goals, next.goals, my);
+    if (next.journal !== prev.journal) sync.journalChanged(prev.journal, next.journal, my);
+    if (next.memories !== prev.memories) sync.memoriesChanged(prev.memories, next.memories, reloadWith('Our Journey', loadMemories));
+    if (next.trip !== prev.trip) sync.tripChanged(prev.trip, next.trip, reloadWith('the honeymoon', loadTrip));
   });
 }
 
@@ -218,6 +277,7 @@ export const live = {
   get hotels() { return useStore.getState().hotels; },
   get transport() { return useStore.getState().transport; },
   get guestSummary() { return useStore.getState().guestSummary; },
+  get chalStats() { return useStore.getState().chalStats; },
 };
 
 /** An instalment due to a vendor, as the Budget, Home and vendor screens list them. */

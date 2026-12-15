@@ -4,6 +4,8 @@ import { Plus, Camera, Link2, Lock, ThumbsUp, ThumbsDown, Pencil, ExternalLink }
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, Check, Ring, Field, SharedOverlay, Avatars, Avatar, toast, EditSheet, EditableRow, ImagePicker, useDraft, WithContext, Empty, ChoiceChips } from '../ui';
 import { useStore, newId } from '../store';
+import { usesApi } from '../data/source';
+import { showMemoryDate } from '@data/journeyApi';
 import { Chip, pctOf } from '../components';
 import { fileToDataUrl } from '../data/extra';
 import { LilyMark } from '../countdown';
@@ -37,7 +39,7 @@ export function JourneyPage() {
         </div>
         <AnimatePresence>{m && <SharedOverlay key={m.id} layoutId={'mem-' + m.id} color={m.tint} label={m.title} onClose={() => setSel(null)}>
           <div className="stack">
-            <div><div className="eyebrow">{m.date} · {m.place}</div><h2 className="large-title">{m.title}</h2></div>
+            <div><div className="eyebrow">{usesApi ? showMemoryDate(m.date) : m.date} · {m.place}</div><h2 className="large-title">{m.title}</h2></div>
             <p style={{ fontSize: 18 }}>{m.story}</p>
             {m.photo ? <div className="photo-thumb" style={{ height: 260, borderRadius: 18, backgroundImage: `url(${m.photo})` }} /> : <div style={{ height: 120, borderRadius: 18, background: m.tint, display: 'grid', placeItems: 'center', color: '#6b6258' }}><span className="hstack" style={{ gap: 6 }}><Camera size={16} />No photo yet</span></div>}
             <div className="hstack"><button className="btn tint press" data-testid="memory-detail-edit" onClick={() => setTarget(m)}><Pencil size={14} />Edit</button><button className="btn red press" onClick={() => del(m.id)}>Delete</button></div>
@@ -63,7 +65,7 @@ function MemorySheet({ target, onClose, onSave, onDelete }: { target: M.Memory |
 const KINDS: { value: M.ResearchItem['kind']; label: string }[] = [{ value: 'destination', label: 'Destination' }, { value: 'stay', label: 'Stay' }, { value: 'activity', label: 'Activity' }, { value: 'flight', label: 'Flight' }, { value: 'other', label: 'Other' }];
 const RSTATUS: { value: M.ResearchItem['status']; label: string }[] = [{ value: 'idea', label: 'Idea' }, { value: 'shortlisted', label: 'Shortlisted' }, { value: 'booked', label: 'Booked' }, { value: 'dropped', label: 'Dropped' }];
 const blankResearch = (): M.ResearchItem => ({ id: newId('rs'), title: '', kind: 'destination', notes: '', status: 'idea', votes: {} });
-const blankDay = (): M.Trip['days'][number] => ({ id: newId('td'), date: M.trip.from, title: '', items: [] });
+const blankDay = (): M.Trip['days'][number] => ({ id: newId('td'), date: useStore.getState().trip.from, title: '', items: [] });
 
 export function HoneymoonPage() {
   const { trip, set } = useStore(); const [kind, setKind] = useState<'all' | M.ResearchItem['kind']>('all');
@@ -73,9 +75,9 @@ export function HoneymoonPage() {
   const nights = M.daysUntil(trip.to) - M.daysUntil(trip.from);
   const research = trip.research.filter(r => kind === 'all' || r.kind === kind);
   const vote = (id: string, v: 'up' | 'down') => setTrip({ research: trip.research.map(r => (r.id === id ? { ...r, votes: { ...r.votes, thomas: r.votes.thomas === v ? undefined : v } } : r)) });
-  const prog = (k: 'mine' | 'partner' | 'shared') => { const l = trip.packing[k]; return [l.filter(x => x.packed).length, l.length] as const; };
+  const prog = (k: 'mine' | 'partner' | 'shared') => { if (k === 'partner' && trip.partnerPacked) return [trip.partnerPacked.packed, trip.partnerPacked.total] as const; const l = trip.packing[k]; return [l.filter(x => x.packed).length, l.length] as const; };
   const packList = trip.packing[who];
-  const setPack = (k: 'mine' | 'partner' | 'shared', list: { item: string; packed: boolean }[]) => setTrip({ packing: { ...trip.packing, [k]: list } });
+  const setPack = (k: 'mine' | 'partner' | 'shared', list: { id?: string; item: string; packed: boolean }[]) => setTrip({ packing: { ...trip.packing, [k]: list } });
   const score = (r: M.ResearchItem) => Object.values(r.votes).reduce((a, v) => a + (v === 'up' ? 1 : v === 'down' ? -1 : 0), 0);
   return (
     <Page title="Honeymoon" eyebrow="Our space" testId="honeymoon-page" right={!trip.decided ? <button className="btn sm press" data-testid="decide-open" onClick={() => setDecide(true)}>Decide destination</button> : undefined}>
@@ -123,13 +125,13 @@ export function HoneymoonPage() {
         <div className="card hstack" data-testid="partner-packing" style={{ gap: 16 }}><Ring size={72} pct={pctOf(...prog('partner'))} color="var(--helena)"><b>{prog('partner')[0]}/{prog('partner')[1]}</b></Ring><div><div style={{ fontWeight: 600 }}>Helena has packed {prog('partner')[0]} of {prog('partner')[1]}</div><div className="sub hstack" style={{ gap: 4 }}><Lock size={12} />You see progress only, not her list.</div></div></div>
       ) : <Group testId="packing">
         {packList.map((x, i) => <EditableRow key={x.item + i} onEdit={() => setPack(who, packList.map((y, j) => (j === i ? { ...y, packed: !y.packed } : y)))} onDelete={() => setPack(who, packList.filter((_, j) => j !== i))}><div className="row"><Check on={x.packed} onChange={() => setPack(who, packList.map((y, j) => (j === i ? { ...y, packed: !y.packed } : y)))} /><span className="grow">{x.item}</span></div></EditableRow>)}
-        <form className="row" onSubmit={e => { e.preventDefault(); if (newPack.trim()) { setPack(who, [...packList, { item: newPack.trim(), packed: false }]); setNewPack(''); } }}><Plus size={18} color="var(--rose)" /><input className="cell" style={{ flex: 1 }} placeholder="Add an item" value={newPack} onChange={e => setNewPack(e.target.value)} data-testid="pack-input" /></form>
+        <form className="row" onSubmit={e => { e.preventDefault(); if (newPack.trim()) { setPack(who, [...packList, { id: newId('pk'), item: newPack.trim(), packed: false }]); setNewPack(''); } }}><Plus size={18} color="var(--rose)" /><input className="cell" style={{ flex: 1 }} placeholder="Add an item" value={newPack} onChange={e => setNewPack(e.target.value)} data-testid="pack-input" /></form>
       </Group>}
 
       <GroupTitle>Travel documents</GroupTitle>
       <Group testId="trip-docs">
         {trip.documents.map((d, i) => <EditableRow key={d.name + i} onEdit={() => setTrip({ documents: trip.documents.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) })} onDelete={() => setTrip({ documents: trip.documents.filter((_, j) => j !== i) })}><div className="row"><Check on={d.done} onChange={() => setTrip({ documents: trip.documents.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) })} /><span className="grow">{d.name}</span></div></EditableRow>)}
-        <form className="row" onSubmit={e => { e.preventDefault(); if (newDoc.trim()) { setTrip({ documents: [...trip.documents, { name: newDoc.trim(), done: false }] }); setNewDoc(''); } }}><Plus size={18} color="var(--rose)" /><input className="cell" style={{ flex: 1 }} placeholder="Add a document" value={newDoc} onChange={e => setNewDoc(e.target.value)} /></form>
+        <form className="row" onSubmit={e => { e.preventDefault(); if (newDoc.trim()) { setTrip({ documents: [...trip.documents, { id: newId('tdoc'), name: newDoc.trim(), done: false }] }); setNewDoc(''); } }}><Plus size={18} color="var(--rose)" /><input className="cell" style={{ flex: 1 }} placeholder="Add a document" value={newDoc} onChange={e => setNewDoc(e.target.value)} /></form>
       </Group>
 
       <ResearchSheet target={rt} onClose={() => setRt(null)} onSave={r => { setTrip({ research: trip.research.some(x => x.id === r.id) ? trip.research.map(x => (x.id === r.id ? r : x)) : [...trip.research, r] }); toast('Saved'); setRt(null); }} onDelete={id => { setTrip({ research: trip.research.filter(x => x.id !== id) }); setRt(null); toast('Removed'); }} />

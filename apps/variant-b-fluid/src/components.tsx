@@ -64,6 +64,6 @@ export function useChalToday() {
   const { chalRules, chalLog } = useStore();
   const today = chalLog.find(l => l.status === 'today') ?? chalLog[0];
   const checks = chalRules.filter(r => r.kind === 'check');
-  const done = checks.filter(r => today?.done[r.id]).length + (today && today.waterMl >= M.challenge.waterTargetMl ? 1 : 0);
+  const done = checks.filter(r => today?.done[r.id]).length + (today && today.waterMl >= live.chalStats.waterTargetMl ? 1 : 0);
   return { today, done, total: chalRules.length };
 }
