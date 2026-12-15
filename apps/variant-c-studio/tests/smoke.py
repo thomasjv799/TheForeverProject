@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(ROOT, 'tests', 'screenshots')
 PORT = os.environ.get('SMOKE_PORT', '4173')
-BASE = 'http://localhost:' + PORT
+BASE = 'http://127.0.0.1:' + PORT
 ROUTES = ['/', '/onboarding', '/events', '/events/wedding', '/events/reception', '/events/calendar', '/tasks', '/budget', '/guests', '/logistics', '/vendors', '/vendors/v4', '/documents',
           '/shopping', '/inspiration', '/decisions', '/journey', '/honeymoon', '/challenge', '/grooming', '/goals', '/journal', '/ai', '/settings', '/home-space']
 IGNORE = re.compile(r'webgl|WebGL|GPU stall|GL Driver|swiftshader|Failed to load resource.*favicon', re.I)
@@ -24,7 +24,7 @@ def wire(page, tag):
     page.on('console', lambda m: errors.append(f'[{tag}] console.{m.type}: {m.text}') if m.type == 'error' and not IGNORE.search(m.text) else None)
 
 def server():
-    p = subprocess.Popen(['npx', 'vite', 'preview', '--port', PORT, '--strictPort'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=os.setsid)
+    p = subprocess.Popen(['npx', 'vite', 'preview', '--host', '127.0.0.1', '--port', PORT, '--strictPort'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=os.setsid)
     for _ in range(60):
         try: urllib.request.urlopen(BASE, timeout=1); return p
         except Exception: time.sleep(0.5)

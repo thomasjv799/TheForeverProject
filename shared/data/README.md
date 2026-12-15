@@ -12,7 +12,14 @@ either source.
   `logisticsApi`, `vendorsApi`, `documentsApi`, `shoppingApi`, `myspaceApi`,
   `journeyApi`.
 
+- `sync.ts`: for a variant whose screens edit a local store (B, C). Diff
+  functions compare a slice before and after a change and send the difference
+  through the adapters above, in one ordered write queue, then reload that
+  slice. `fromServer` applies loads without echoing them back; `apiId` maps a
+  row the screens just made to the id its POST returned. This is the one module
+  with state (the queue and that id map), one copy per app bundle.
+
 A variant imports them through the `@data` alias (its `vite.config.ts` and
-`tsconfig.json`), alongside `@api` and `@mock`. They hold no state and know
-nothing of a variant's store or pages: when the API's shape changes, change
+`tsconfig.json`), alongside `@api` and `@mock`. Apart from `sync.ts` they hold no state, and none
+knows a variant's store or pages: when the API's shape changes, change
 `docs/openapi.yaml`, regenerate `shared/api`, then fix these once.
