@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Flame, ArrowRight, CalendarDays, Wallet, Users, Store, ListChecks, Folder, Sparkles, Lock, Check } from 'lucide-react';
-import { workspace, functions, calendar, daysUntil, fmtShort, fmtDate, urgency, inr, lakh, insights, readiness, activity, guestSummary, member, challenge } from '@mock';
+import { fmtShort, fmtDate, inr, lakh, insights, readiness, activity, member } from '@mock';
+import { workspace, functions, calendar, guestSummary, challenge, me } from '../data/live';
+import { daysUntil, urgency } from '../data/source';
 import { useStore } from '../store';
 import { Hero } from '../components/Hero';
 import { Countdown, WeddingLine } from '../components/Countdown';
@@ -22,7 +24,7 @@ function useDash() {
 
 function ThisWeek() {
   const { week } = useDash(); const updateTask = useStore(s => s.updateTask);
-  const cols = [{ k: 'Mine · Thomas', f: (t: typeof week[number]) => t.owners.length === 1 && t.owners[0] === 'thomas' }, { k: "Helena's", f: (t: typeof week[number]) => t.owners.length === 1 && t.owners[0] === 'helena' }, { k: 'Shared', f: (t: typeof week[number]) => t.owners.length !== 1 || !['thomas', 'helena'].includes(t.owners[0]) }];
+  const cols = [{ k: 'Mine · Thomas', f: (t: typeof week[number]) => t.owners.length === 1 && t.owners[0] === me }, { k: "Helena's", f: (t: typeof week[number]) => t.owners.length === 1 && t.owners[0] === 'helena' }, { k: 'Shared', f: (t: typeof week[number]) => t.owners.length !== 1 || !['thomas', 'helena'].includes(t.owners[0]) }];
   return (
     <div className="card">
       <div className="card-h"><span className="h3">This week</span><Link className="small muted" to="/tasks">All tasks <ArrowRight size={11} style={{ verticalAlign: -1 }} /></Link></div>
@@ -144,7 +146,7 @@ function Command() {
 
 function Couple() {
   const d = useDash();
-  const mine = d.open.filter(t => t.owners.includes('thomas')).slice(0, 4);
+  const mine = d.open.filter(t => t.owners.includes(me)).slice(0, 4);
   const hers = d.open.filter(t => t.owners.includes('helena'));
   return (
     <div className="grid couple-grid">

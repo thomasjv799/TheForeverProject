@@ -9,7 +9,7 @@ either source.
   slugs (`loadMembers` first).
 - `filesApi.ts`: uploads; the other modules attach what it returns.
 - One module per API area: `tasksApi`, `calendarApi`, `budgetApi`, `guestsApi`,
-  `logisticsApi`, `vendorsApi`, `documentsApi`, `shoppingApi`, `myspaceApi`,
+  `logisticsApi`, `seatingApi` (reception tables, households), `vendorsApi`, `documentsApi`, `shoppingApi`, `myspaceApi`,
   `journeyApi`.
 
 - `sync.ts`: for a variant whose screens edit a local store (B, C). Diff

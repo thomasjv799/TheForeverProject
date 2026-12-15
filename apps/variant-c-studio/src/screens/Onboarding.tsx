@@ -6,7 +6,7 @@ import { onboardingFunctions, budgetRanges, regRoutes } from '../data/extra';
 import { useStore } from '../store';
 import { copyText, done } from '../hooks';
 import { Field } from '../components/ui';
-import { workspace } from '@mock';
+import { workspace } from '../data/live';
 
 const LAST = 6;
 export function Onboarding() {

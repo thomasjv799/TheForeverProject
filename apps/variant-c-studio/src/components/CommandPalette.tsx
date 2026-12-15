@@ -1,7 +1,8 @@
 import { Command } from 'cmdk';
 import { useNavigate } from 'react-router-dom';
 import { Search, Receipt, UserPlus, SquareCheck, StickyNote, Heart, Sparkles, Moon, Keyboard, User, Store as StoreI, CalendarDays, ListChecks, ArrowRight, Scale, ShoppingBag, Plane, Users } from 'lucide-react';
-import { functions, members, fmtShort, fmtDate } from '@mock';
+import { members, fmtShort, fmtDate } from '@mock';
+import { functions } from '../data/live';
 import { useStore } from '../store';
 import { ALL } from '../nav';
 

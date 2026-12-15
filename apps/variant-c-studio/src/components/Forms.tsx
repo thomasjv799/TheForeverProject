@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { functions, members, workspace, type Vendor, type Decision, type Memory, type ResearchItem, type ShoppingItem } from '@mock';
+import { members, type Vendor, type Decision, type Memory, type ResearchItem, type ShoppingItem } from '@mock';
+import { functions, workspace } from '../data/live';
 import { useStore, uid, TODAY } from '../store';
 import { Modal, FormModal, Field, ImagePicker, FilePicker, Switch, type FieldSpec } from './ui';
 import { done } from '../hooks';

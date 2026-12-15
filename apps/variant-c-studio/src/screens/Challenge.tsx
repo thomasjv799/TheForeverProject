@@ -1,20 +1,28 @@
 import { useState } from 'react';
 import { Lock, Flame, Minus, Plus, Trash2, Bell, Camera, Droplets } from 'lucide-react';
-import { challenge, workspace, fmtDate, fmtShort, daysUntil, type DayLog } from '@mock';
+import { fmtDate, fmtShort, type DayLog } from '@mock';
+import { challenge, workspace } from '../data/live';
+import { daysUntil, usesApi } from '../data/source';
 import { useStore } from '../store';
-import { Avatar, Bar, Cell, Check_, PageHeader, Pill, Ring, Seg, Vis } from '../components/ui';
+import { Avatar, Bar, Cell, Check_, Empty, PageHeader, Pill, Ring, Seg, Vis } from '../components/ui';
 import { done } from '../hooks';
 import { readImage } from '../lib';
 
 const MyChip = () => <Pill kind="outline" style={{ marginBottom: 8 }}><Lock size={10} />My space · private to you</Pill>;
-const WATER = challenge.waterTargetMl;
+const WATER = () => challenge.waterTargetMl;
 const statusLabel: Record<DayLog['status'], string> = { done: 'All rules done', partial: 'Partly done', grace: 'Grace day', missed: 'Missed', today: 'Today', future: 'Not started' };
 
+/** In api mode the log arrives after the first render; until a day is "today" there's nothing to tick. */
 export function Challenge() {
+  const ready = useStore(s => s.ch.log.some(l => l.status === 'today'));
+  return ready ? <ChallengeBody /> : <div className="page"><PageHeader title="Forever Challenge" chip={<MyChip />} /><Empty sub={usesApi ? 'Loading your challenge…' : 'No challenge day today.'} /></div>;
+}
+
+function ChallengeBody() {
   const { ch, setMode, setCheck, setWater, addRule, editRule, removeRule, restoreRule, setWeekPhoto, setNudged, setDayNote } = useStore();
   const [sel, setSel] = useState<string | null>(null); const [rule, setRule] = useState('');
   const todayLog = ch.log.find(l => l.status === 'today')!; const tIdx = ch.log.indexOf(todayLog);
-  const isDone = (l: DayLog, id: string, kind: string) => (kind === 'water' ? l.waterMl >= WATER : !!l.done[id]);
+  const isDone = (l: DayLog, id: string, kind: string) => (kind === 'water' ? l.waterMl >= WATER() : !!l.done[id]);
   const doneToday = ch.rules.filter(r => isDone(todayLog, r.id, r.kind)).length;
   const day = ch.log.find(l => l.date === sel);
   const dayIdx = day ? ch.log.indexOf(day) : -1;
@@ -36,7 +44,7 @@ export function Challenge() {
               <div key={r.id} className="row-line small" data-testid={r.mandatory ? 'rule-mandatory' : 'rule-custom'}>
                 {r.kind === 'water' ? <Droplets size={16} color="var(--thomas)" /> : <Check_ on={on} onChange={v => setCheck(r.id, v)} label={'Done: ' + r.label} />}
                 <div className="grow">{r.mandatory ? <><span className="med">{r.label}</span><div className="tiny muted">{r.detail}</div></> : <Cell value={r.label} ariaLabel={'Rule name ' + r.label} onCommit={v => v.trim() && editRule(r.id, { label: v.trim() })} />}</div>
-                {r.kind === 'water' && <div className="flex ai-c g6" data-testid="water-stepper"><button className="btn icon sm" aria-label="Less water" onClick={() => setWater(todayLog.waterMl - 250)}><Minus size={12} /></button><b className="num nowrap" data-testid="water-value">{(todayLog.waterMl / 1000).toFixed(2).replace(/\.?0+$/, '')} / {WATER / 1000} L</b><button className="btn icon sm" aria-label="More water" onClick={() => setWater(todayLog.waterMl + 250)}><Plus size={12} /></button></div>}
+                {r.kind === 'water' && <div className="flex ai-c g6" data-testid="water-stepper"><button className="btn icon sm" aria-label="Less water" onClick={() => setWater(todayLog.waterMl - 250)}><Minus size={12} /></button><b className="num nowrap" data-testid="water-value">{(todayLog.waterMl / 1000).toFixed(2).replace(/\.?0+$/, '')} / {WATER() / 1000} L</b><button className="btn icon sm" aria-label="More water" onClick={() => setWater(todayLog.waterMl + 250)}><Plus size={12} /></button></div>}
                 {r.mandatory ? <span className="tiny muted flex ai-c g4" title="Mandatory rules can't be edited or removed"><Lock size={11} />Mandatory</span>
                   : <button className="btn ghost icon sm" aria-label={'Remove rule ' + r.label} onClick={() => { const copy = { ...r }; removeRule(r.id); done(`Rule “${r.label}” removed`, () => restoreRule(copy, ri)); }}><Trash2 size={13} /></button>}
               </div>
@@ -57,7 +65,7 @@ export function Challenge() {
                 <div className="flex jc-b ai-c mb8"><div><div className="h3">Day {dayIdx + 1} · {fmtShort(day.date)}</div><div className="tiny muted">{day.status === 'future' ? `Starts in ${daysUntil(day.date)} days` : day.status === 'today' ? 'Editable today' : 'Read only'}</div></div><Pill kind={day.status === 'done' ? 'sage' : day.status === 'grace' || day.status === 'partial' ? 'gold' : ''}>{statusLabel[day.status]}</Pill></div>
                 {day.status === 'future' ? <div className="small muted">Not started. This day opens on {fmtShort(day.date)}.</div> : <>
                   {ch.rules.map(r => <div key={r.id} className="row-line small"><span className="grow">{r.label}</span>{r.kind === 'water' ? <b className="num">{(day.waterMl / 1000).toFixed(2).replace(/\.?0+$/, '')} L</b> : day.status === 'today' ? <Check_ on={!!day.done[r.id]} onChange={v => setCheck(r.id, v)} label={`Day panel: ${r.label}`} /> : <Pill kind={day.done[r.id] ? 'sage' : r.mandatory ? 'rose' : ''}>{day.done[r.id] ? 'Done' : r.id in day.done ? 'Missed' : '–'}</Pill>}</div>)}
-                  <div className="small mt8"><b>Water</b> {day.waterMl / 1000} of {WATER / 1000} L</div>
+                  <div className="small mt8"><b>Water</b> {day.waterMl / 1000} of {WATER() / 1000} L</div>
                   {day.note ? <div className="small ink2 mt8">“{day.note}”</div> : <div className="small muted mt8">No note for this day.</div>}</>}
               </div>
             )}

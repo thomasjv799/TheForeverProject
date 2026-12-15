@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Plus, Columns3, ChevronDown, ChevronRight, X, Trash2, Wallet, Copy } from 'lucide-react';
-import { contributions, insights, inr, fmtShort, urgency, type BudgetCategory } from '@mock';
-import { useStore, uid } from '../store';
+import { insights, inr, fmtShort, type BudgetCategory } from '@mock';
+import { contributions } from '../data/live';
+import { urgency } from '../data/source';
+import { useStore, uid, useDuePayments } from '../store';
 import { Bar, Check_, FormModal, InsightCard, PageHeader, Popover, Switch } from '../components/ui';
 import { useIsMobile, done } from '../hooks';
 import { budgetTotals, catAmount, catSpent, itemSpent, pct, sum, urgencyColor } from '../lib';
@@ -16,7 +18,7 @@ const parseNum = (v: string) => { const n = Number(v.replace(/[₹,\s]/g, '')); 
 
 export function Budget() {
   const mobile = useIsMobile();
-  const { budget, setBudget, upcoming, paidUpcoming, markPaid } = useStore();
+  const { budget, setBudget } = useStore(); const due = useDuePayments();
   const { categories: cats, columns } = budget;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [sel, setSel] = useState({ r: 1, c: 3 }); const [editing, setEditing] = useState(false); const [draft, setDraft] = useState('');
@@ -169,12 +171,12 @@ export function Budget() {
 
       <div className="grid g2 mt24" style={{ alignItems: 'start' }}>
         <div className="card"><div className="card-h"><span className="h3">Upcoming payments</span><span className="tiny muted">Linked to Vendors</span></div>
-          {upcoming.map(u => <div key={u.id} className="row-line small"><Check_ on={!!paidUpcoming[u.id]} onChange={v => { markPaid(u.id, v); done(v ? `${u.vendor} marked paid` : 'Marked unpaid', () => markPaid(u.id, !v)); }} label={'Mark paid ' + u.vendor} /><div className="grow"><div className="med">{u.vendor}</div><div className="tiny muted">{u.instalment}</div></div><span className="tiny" style={{ color: paidUpcoming[u.id] ? 'var(--sage)' : urgencyColor(urgency(u.due)) }}>{paidUpcoming[u.id] ? 'Paid' : fmtShort(u.due)}</span><b className="num" style={{ width: 90, textAlign: 'right' }}>{inr(u.amount)}</b></div>)}</div>
+          {due.list.map(u => <div key={u.id} className="row-line small"><Check_ on={u.paid} onChange={v => { due.markPaid(u, v); done(v ? `${u.vendor} marked paid` : 'Marked unpaid', () => due.markPaid(u, !v)); }} label={'Mark paid ' + u.vendor} /><div className="grow"><div className="med">{u.vendor}</div><div className="tiny muted">{u.instalment}</div></div><span className="tiny" style={{ color: u.paid ? 'var(--sage)' : urgencyColor(urgency(u.due)) }}>{u.paid ? 'Paid' : fmtShort(u.due)}</span><b className="num" style={{ width: 90, textAlign: 'right' }}>{inr(u.amount)}</b></div>)}</div>
         <div className="card"><div className="card-h"><span className="h3 flex ai-c g6"><Wallet size={14} />Who is paying</span></div>
           {contributions.map(x => <div key={x.source} className="mb12"><div className="flex jc-b small"><span>{x.source}</span><b className="num">{inr(x.amount)}</b></div><Bar pct={pct(x.amount, sum(contributions.map(y => y.amount)))} /></div>)}</div>
       </div>
 
-      <FormModal open={addItem} onClose={() => setAddItem(false)} title="Add budget item" saveLabel="Add item"
+      <FormModal key={addItem ? 'open' : 'shut'} open={addItem} onClose={() => setAddItem(false)} title="Add budget item" saveLabel="Add item"
         fields={[{ key: 'cat', label: 'Category', type: 'select', options: catOptions }, { key: 'name', label: 'Expense / Item' }, { key: 'amount', label: 'Amount (₹)', type: 'number' }]} initial={{ cat: cats[0]?.id ?? '', name: '', amount: '' }}
         onSave={v => { const name = String(v.name).trim(); if (!name) return; const id = uid('i'); mapCat(String(v.cat), x => ({ ...x, items: [...x.items, { id, name, amount: Number(v.amount) || 0, payments: [] }] })); done(`${name} added`, () => mapCat(String(v.cat), x => ({ ...x, items: x.items.filter(i => i.id !== id) }))); }} />
       <FormModal open={addCat} onClose={() => setAddCat(false)} title="Add budget category" saveLabel="Add category" fields={[{ key: 'name', label: 'Category name' }, { key: 'budget', label: 'Budget (₹)', type: 'number' }]} initial={{ name: '', budget: '' }}

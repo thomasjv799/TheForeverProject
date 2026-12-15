@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Plus, Plane, Pencil, Trash2, ThumbsUp, ThumbsDown, ExternalLink, Camera, Check, CalendarPlus } from 'lucide-react';
-import { onThisDay, inr, fmtDate, fmtShort, daysUntil, type ResearchItem, type Memory } from '@mock';
+import { onThisDay, inr, fmtDate, fmtShort, type ResearchItem, type Memory } from '@mock';
+import { daysUntil, usesApi } from '../data/source';
+import { tripMeta } from '../data/live';
+import { showMemoryDate } from '@data/journeyApi';
 import { useStore, uid, TODAY } from '../store';
 import { Avatar, Bar, Check_, Cell, Empty, Modal, PageHeader, Pill } from '../components/ui';
 import { EntityModal } from '../components/Forms';
@@ -25,7 +28,7 @@ export function Journey() {
         {memories.map((m, i) => (
           <div key={m.id} className={'j-item' + (i % 2 ? ' flip' : '')} data-testid="memory">
             <motion.div className="j-text" {...rise()} style={{ textAlign: i % 2 ? 'left' : 'right', alignItems: i % 2 ? 'flex-start' : 'flex-end' }}>
-              <div className="eyebrow">{m.date} · {m.place}</div>
+              <div className="eyebrow">{usesApi ? showMemoryDate(m.date) : m.date} · {m.place}</div>
               <h2 className="disp" style={{ fontSize: 36, lineHeight: 1.1 }}>{m.title}</h2>
               <p className="ink2" style={{ maxWidth: 400, lineHeight: 1.65, fontSize: 15 }}>{m.story}</p>
               <span className="flex g4"><button className="btn ghost icon sm" aria-label={'Edit memory ' + m.title} onClick={() => setEdit({ item: m })}><Pencil size={12} /></button><button className="btn ghost icon sm" aria-label={'Delete memory ' + m.title} onClick={() => remove('memories', m.id, m.title)}><Trash2 size={12} /></button></span>
@@ -52,8 +55,8 @@ const statusKind: Record<string, string> = { idea: '', shortlisted: 'gold', book
 function ResearchCard({ r, onEdit, onDecide }: { r: ResearchItem; onEdit: () => void; onDecide: () => void }) {
   const { patch, remove } = useStore();
   const ups = Object.values(r.votes).filter(v => v === 'up').length, downs = Object.values(r.votes).filter(v => v === 'down').length;
-  const mine = r.votes.thomas;
-  const vote = (v: 'up' | 'down') => patch('research', r.id, { votes: { ...r.votes, thomas: mine === v ? undefined : v } });
+  const me = tripMeta.voters?.me ?? 'thomas'; const mine = r.votes[me];
+  const vote = (v: 'up' | 'down') => patch('research', r.id, { votes: { ...r.votes, [me]: mine === v ? undefined : v } });
   return (
     <div className="card" data-testid="research-card" data-title={r.title} style={{ padding: 14, opacity: r.status === 'dropped' ? 0.6 : 1 }}>
       <div className="flex jc-b ai-s g8"><div className="grow"><div className="med">{r.title}</div>{r.price ? <div className="small num">{inr(r.price)}</div> : null}</div><Pill kind={statusKind[r.status]}>{r.status}</Pill></div>
@@ -99,10 +102,10 @@ export function Honeymoon() {
             <form className="flex g6 mt4" style={{ paddingLeft: 8 }} onSubmit={e => { e.preventDefault(); const v = (np[d.id] ?? '').trim(); if (!v) return; upsert('tripDays', { ...d, items: [...d.items, v] }); setNp(s => ({ ...s, [d.id]: '' })); }}><input className="input" style={{ height: 28, fontSize: 12 }} aria-label={'Add plan to ' + d.title} placeholder="Add a plan" value={np[d.id] ?? ''} onChange={e => setNp(s => ({ ...s, [d.id]: e.target.value }))} /><button className="btn sm">Add</button></form>
           </div>))}{!tripDays.length && <Empty sub="No days planned yet." />}</div>
         <div className="flex col g16">
-          <div className="card"><div className="card-h"><span className="h3">Packing</span></div>{groups.map(([k, l]) => <div key={k} className="mb12"><div className="eyebrow mb8">{l}</div>{packing[k].map((p, i) => <div key={p.item + i} className="row-line small"><Check_ on={p.packed} onChange={() => setPacking(x => ({ ...x, [k]: x[k].map((y, j) => (j === i ? { ...y, packed: !y.packed } : y)) }))} label={p.item} /><span className="grow" style={{ textDecoration: p.packed ? 'line-through' : undefined }}>{p.item}</span><button className="btn ghost icon sm" aria-label={'Remove ' + p.item} onClick={() => setPacking(x => ({ ...x, [k]: x[k].filter((_, j) => j !== i) }))}><Trash2 size={11} /></button></div>)}
-            <form className="flex g6 mt4" onSubmit={e => { e.preventDefault(); const v = (np['pk' + k] ?? '').trim(); if (!v) return; setPacking(x => ({ ...x, [k]: [...x[k], { item: v, packed: false }] })); setNp(s => ({ ...s, ['pk' + k]: '' })); }}><input className="input" style={{ height: 28, fontSize: 12 }} aria-label={'Add packing item for ' + l} placeholder="Add item" value={np['pk' + k] ?? ''} onChange={e => setNp(s => ({ ...s, ['pk' + k]: e.target.value }))} /><button className="btn sm">Add</button></form></div>)}</div>
+          <div className="card"><div className="card-h"><span className="h3">Packing</span></div>{groups.map(([k, l]) => <div key={k} className="mb12"><div className="eyebrow mb8">{l}</div>{usesApi && k === 'partner' ? <div className="small muted" data-testid="partner-packing">{tripMeta.partnerPacked ? `${tripMeta.partnerPacked.packed} of ${tripMeta.partnerPacked.total} packed` : 'Nothing packed yet'}</div> : packing[k].map((p, i) => <div key={p.item + i} className="row-line small"><Check_ on={p.packed} onChange={() => setPacking(x => ({ ...x, [k]: x[k].map((y, j) => (j === i ? { ...y, packed: !y.packed } : y)) }))} label={p.item} /><span className="grow" style={{ textDecoration: p.packed ? 'line-through' : undefined }}>{p.item}</span><button className="btn ghost icon sm" aria-label={'Remove ' + p.item} onClick={() => setPacking(x => ({ ...x, [k]: x[k].filter((_, j) => j !== i) }))}><Trash2 size={11} /></button></div>)}
+            {!(usesApi && k === 'partner') && <form className="flex g6 mt4" onSubmit={e => { e.preventDefault(); const v = (np['pk' + k] ?? '').trim(); if (!v) return; setPacking(x => ({ ...x, [k]: [...x[k], { id: uid('pk'), item: v, packed: false }] })); setNp(s => ({ ...s, ['pk' + k]: '' })); }}><input className="input" style={{ height: 28, fontSize: 12 }} aria-label={'Add packing item for ' + l} placeholder="Add item" value={np['pk' + k] ?? ''} onChange={e => setNp(s => ({ ...s, ['pk' + k]: e.target.value }))} /><button className="btn sm">Add</button></form>}</div>)}</div>
           <div className="card"><div className="card-h"><span className="h3">Travel documents</span></div>{tripDocs.map((d, i) => <div key={d.name + i} className="row-line small"><Check_ on={d.done} onChange={() => setTripDocs(x => x.map((y, j) => (j === i ? { ...y, done: !y.done } : y)))} label={d.name} /><span className="grow">{d.name}</span><button className="btn ghost icon sm" aria-label={'Remove ' + d.name} onClick={() => setTripDocs(x => x.filter((_, j) => j !== i))}><Trash2 size={11} /></button></div>)}
-            <form className="flex g6 mt8" onSubmit={e => { e.preventDefault(); if (!nd.trim()) return; setTripDocs(x => [...x, { name: nd.trim(), done: false }]); setNd(''); }}><input className="input" style={{ height: 28, fontSize: 12 }} aria-label="Add travel document" placeholder="Add a document" value={nd} onChange={e => setNd(e.target.value)} /><button className="btn sm">Add</button></form></div>
+            <form className="flex g6 mt8" onSubmit={e => { e.preventDefault(); if (!nd.trim()) return; setTripDocs(x => [...x, { id: uid('tdoc'), name: nd.trim(), done: false }]); setNd(''); }}><input className="input" style={{ height: 28, fontSize: 12 }} aria-label="Add travel document" placeholder="Add a document" value={nd} onChange={e => setNd(e.target.value)} /><button className="btn sm">Add</button></form></div>
         </div>
       </div>
       <Modal open={pick} onClose={() => setPick(false)} title="Decide destination">

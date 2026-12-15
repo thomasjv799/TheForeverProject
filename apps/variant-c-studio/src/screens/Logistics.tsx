@@ -1,13 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, useDraggable, useDroppable, type DragEndEvent } from '@dnd-kit/core';
 import { Hotel, Users, Search, Bus, X, Plane, Train, Car } from 'lucide-react';
-import { hotels, transport as seedTransport, workspace, fmtShort, type Guest, type Transport } from '@mock';
-import { tables, TABLE_CAP, roomCapacity } from '../data/extra';
+import { fmtShort, type Guest, type Transport } from '@mock';
+import { hotels, pickups as seedTransport, workspace, functionId, tables, type Table } from '../data/live';
+import { roomCapacity } from '../data/extra';
 import { useStore } from '../store';
 import { Avatar, Bar, Empty, PageHeader, Pill, Seg, Tabs } from '../components/ui';
 import { SeatingView } from '../components/SeatingView';
 import { Kanban } from '../components/Kanban';
 import { done } from '../hooks';
+import { usesApi } from '../data/source';
+import * as logisticsApi from '@data/logisticsApi';
 
 type Tab = 'seating' | 'rooms' | 'transport' | 'checkin';
 interface Household { id: string; name: string; heads: number; side: string; vip?: boolean }
@@ -16,7 +19,7 @@ function useHouseholds(): Household[] {
   const guests = useStore(s => s.guests);
   return useMemo(() => {
     const m = new Map<string, Household>();
-    guests.filter(g => g.rsvp.reception !== 'no').forEach(g => { const h = m.get(g.household) ?? { id: g.household, name: g.household, heads: 0, side: g.side, vip: false }; h.heads += g.headcount; if (g.tags.includes('VIP')) h.vip = true; m.set(g.household, h); });
+    guests.filter(g => g.rsvp[functionId(/reception/i, 'reception')] !== 'no').forEach(g => { const h = m.get(g.household) ?? { id: g.household, name: g.household, heads: 0, side: g.side, vip: false }; h.heads += g.headcount; if (g.tags.includes('VIP')) h.vip = true; m.set(g.household, h); });
     return [...m.values()];
   }, [guests]);
 }
@@ -26,21 +29,25 @@ function HHChip({ h, selected, onClick }: { h: Household; selected?: boolean; on
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: 'hh:' + h.id });
   return <div ref={setNodeRef} {...attributes} {...listeners} data-testid="hh-chip" data-hh={h.id} onClick={onClick} className="kcard" style={{ marginBottom: 0, padding: '6px 10px', display: 'inline-flex', gap: 8, alignItems: 'center', opacity: isDragging ? 0.4 : 1, borderColor: selected ? 'var(--gold)' : undefined, boxShadow: selected ? '0 0 0 2px var(--gold-t)' : undefined }}><span className="small med">{h.name}</span><span className="tiny muted">{h.heads}</span>{h.vip && <span className="tiny gold">VIP</span>}</div>;
 }
-function TableDrop({ t, heads, on, onClick }: { t: typeof tables[number]; heads: number; on: boolean; onClick: () => void }) {
+/** Table `id`'s seats and its name ("Table 3"): the API's capacity per table, ten each in the mock. */
+const capOf = (id: string) => tables.find(t => t.id === id)?.cap ?? 0;
+const nameOf = (id: string) => `Table ${tables.find(t => t.id === id)?.n ?? ''}`;
+
+function TableDrop({ t, heads, on, onClick }: { t: Table; heads: number; on: boolean; onClick: () => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'tbl:' + t.id });
-  return <button ref={setNodeRef} data-testid="table-drop" data-table={t.id} onClick={onClick} className={'room-tile' + (isOver ? ' over' : '') + (heads >= TABLE_CAP ? ' full' : '')} style={{ textAlign: 'left', borderColor: on ? 'var(--gold)' : undefined, borderStyle: 'solid', minHeight: 54 }}><div className="flex jc-b"><b>Table {t.n}</b><span className="muted">{heads}/{TABLE_CAP}</span></div><div className="tiny muted">{t.label}</div><Bar pct={(heads / TABLE_CAP) * 100} color={heads >= TABLE_CAP ? 'var(--rose)' : undefined} /></button>;
+  return <button ref={setNodeRef} data-testid="table-drop" data-table={t.id} onClick={onClick} className={'room-tile' + (isOver ? ' over' : '') + (heads >= t.cap ? ' full' : '')} style={{ textAlign: 'left', borderColor: on ? 'var(--gold)' : undefined, borderStyle: 'solid', minHeight: 54 }}><div className="flex jc-b"><b>Table {t.n}</b><span className="muted">{heads}/{t.cap}</span></div><div className="tiny muted">{t.label}</div><Bar pct={(heads / t.cap) * 100} color={heads >= t.cap ? 'var(--rose)' : undefined} /></button>;
 }
 
 function Seating() {
   const { seat, setSeat } = useStore(); const households = useHouseholds();
-  const [selT, setSelT] = useState<string | null>('T1'); const [selH, setSelH] = useState<string | null>(null); const [drag, setDrag] = useState<Household | null>(null);
+  const [selT, setSelT] = useState<string | null>(() => tables[0]?.id ?? null); const [selH, setSelH] = useState<string | null>(null); const [drag, setDrag] = useState<Household | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor));
   const fill = useMemo(() => { const f: Record<string, number> = {}; households.forEach(h => { const t = seat[h.id]; if (t) f[t] = (f[t] ?? 0) + h.heads; }); return f; }, [seat]);
   const unseated = households.filter(h => !seat[h.id]);
   const place = (h: Household, t: string) => {
-    if ((fill[t] ?? 0) + h.heads > TABLE_CAP) { done(`Table ${t.slice(1)} is full`, undefined, `${h.name} needs ${h.heads} seats, ${TABLE_CAP - (fill[t] ?? 0)} free`); return; }
+    if ((fill[t] ?? 0) + h.heads > capOf(t)) { done(`${nameOf(t)} is full`, undefined, `${h.name} needs ${h.heads} seats, ${capOf(t) - (fill[t] ?? 0)} free`); return; }
     const prev = seat[h.id] ?? null; setSeat(h.id, t); setSelT(t); setSelH(null);
-    done(`${h.name} seated at Table ${t.slice(1)}`, () => setSeat(h.id, prev));
+    done(`${h.name} seated at ${nameOf(t)}`, () => setSeat(h.id, prev));
   };
   const onEnd = (e: DragEndEvent) => { setDrag(null); const hid = String(e.active.id).slice(3); const h = households.find(x => x.id === hid); if (h && e.over && String(e.over.id).startsWith('tbl:')) place(h, String(e.over.id).slice(4)); };
   const onSelectTable = (id: string) => { const h = households.find(x => x.id === selH); if (h) place(h, id); else setSelT(id); };
@@ -48,12 +55,12 @@ function Seating() {
   const total = households.reduce((a, h) => a + h.heads, 0), seated = households.filter(h => seat[h.id]).reduce((a, h) => a + h.heads, 0);
   return (
     <DndContext sensors={sensors} onDragStart={e => setDrag(households.find(h => 'hh:' + h.id === String(e.active.id)) ?? null)} onDragEnd={onEnd} onDragCancel={() => setDrag(null)}>
-      <div className="flex ai-c jc-b mb12 wrap g8"><div className="small muted">Reception · Assisi Auditorium · {seated} of {total} guests seated · {tables.length} tables of {TABLE_CAP} · head table and cake table fixed</div></div>
+      <div className="flex ai-c jc-b mb12 wrap g8"><div className="small muted">Reception · Assisi Auditorium · {seated} of {total} guests seated · {tables.length} tables of {tables[0]?.cap ?? 0} · head table and cake table fixed</div></div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))' }}>
         <div style={{ gridColumn: 'span 2', minWidth: 0 }}><SeatingView fill={fill} selected={selT} onSelect={onSelectTable} />
           <div className="mt12 grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 8 }}>{tables.map(t => <TableDrop key={t.id} t={t} heads={fill[t.id] ?? 0} on={selT === t.id} onClick={() => onSelectTable(t.id)} />)}</div></div>
         <div className="flex col g12">
-          <div className="card" data-testid="table-panel"><div className="card-h"><span className="h3">{selT ? `Table ${selT.slice(1)} · ${tables.find(t => t.id === selT)?.label}` : 'Select a table'}</span><span className="tiny muted">{fill[selT ?? ''] ?? 0}/{TABLE_CAP} seats</span></div>
+          <div className="card" data-testid="table-panel"><div className="card-h"><span className="h3">{selT ? `${nameOf(selT)} · ${tables.find(t => t.id === selT)?.label}` : 'Select a table'}</span><span className="tiny muted">{fill[selT ?? ''] ?? 0}/{selT ? capOf(selT) : 0} seats</span></div>
             {atTable.map(h => <div key={h.id} className="row-line small"><span className="grow">{h.name} <span className="muted">· {h.heads}</span></span><button className="btn ghost sm" onClick={() => { const t = seat[h.id]; setSeat(h.id, null); done(`${h.name} unseated`, () => setSeat(h.id, t)); }}><X size={12} />Unseat</button></div>)}
             {!atTable.length && <div className="small muted">Empty table. Drag a household here, or select one below and click the table.</div>}</div>
           <div className="card"><div className="card-h"><span className="h3">Unseated households</span><span className="tiny muted">{unseated.length}</span></div>
@@ -118,11 +125,36 @@ function Transport() {
   );
 }
 
-function CheckIn() {
+/** Check-in: per household on the API (arrival is the household's, for the reception); per guest in the mock. */
+const CheckIn = () => (usesApi ? <ApiCheckIn /> : <MockCheckIn />);
+
+function ApiCheckIn() {
+  const fid = functionId(/reception/i, '');
+  const [status, setStatus] = useState<logisticsApi.CheckinStatus | null>(null); const [q, setQ] = useState('');
+  const load = useCallback(() => { if (fid) logisticsApi.loadCheckin(fid).then(setStatus, e => done((e as Error).message)); }, [fid]);
+  useEffect(load, [load]);
+  const toggle = (householdId: string, arrived: boolean) => {
+    setStatus(st => st && { ...st, households: st.households.map(h => (h.householdId === householdId ? { ...h, arrived } : h)) });
+    logisticsApi.setArrived(fid, householdId, arrived).then(setStatus, e => { done((e as Error).message); load(); });
+  };
+  const list = (status?.households ?? []).filter(h => h.name.toLowerCase().includes(q.toLowerCase()));
+  const here = status?.arrived ?? 0, expected = status?.expected ?? 0;
+  if (!fid) return <Empty sub="Add a reception to the programme to check guests in." />;
+  return (
+    <div style={{ maxWidth: 560, margin: '0 auto' }}>
+      <div className="card mb12" style={{ textAlign: 'center' }} data-testid="headcount"><div className="eyebrow">Live headcount for the caterer · Reception</div><div className="disp num" style={{ fontSize: 56, lineHeight: 1 }}>{here}<span className="muted" style={{ fontSize: 28 }}> / {expected}</span></div><Bar pct={expected ? (here / expected) * 100 : 0} /></div>
+      <div style={{ position: 'relative' }} className="mb12"><Search size={16} style={{ position: 'absolute', left: 12, top: 15, color: 'var(--ink3)' }} /><input data-search className="input" style={{ height: 46, paddingLeft: 38, fontSize: 16 }} placeholder="Find a household" aria-label="Find a household" value={q} onChange={e => setQ(e.target.value)} /></div>
+      {list.map(h => <div key={h.householdId} className="card flex ai-c g12 mb8" style={{ padding: 12 }} data-testid="checkin-household"><Avatar id="jerin" size={34} /><div className="grow"><div className="med">{h.name}</div><div className="tiny muted">{h.headcount} {h.headcount === 1 ? 'guest' : 'guests'}</div></div><button className={'btn' + (h.arrived ? ' rose' : '')} style={{ height: 40, minWidth: 96 }} aria-pressed={h.arrived} onClick={() => toggle(h.householdId, !h.arrived)}>{h.arrived ? 'Arrived' : 'Mark arrived'}</button></div>)}
+      {!list.length && <Empty sub="No household by that name on the reception list." />}
+    </div>
+  );
+}
+
+function MockCheckIn() {
   const { guests, arrived, toggleArrived } = useStore();
   const [q, setQ] = useState('');
-  const list = guests.filter(g => (g.rsvp.reception === 'yes' || g.rsvp.reception === 'maybe')).filter(g => g.name.toLowerCase().includes(q.toLowerCase()) || g.household.toLowerCase().includes(q.toLowerCase()));
-  const expected = guests.filter(g => (g.rsvp.reception === 'yes' || g.rsvp.reception === 'maybe')).reduce((a, g) => a + g.headcount, 0);
+  const list = guests.filter(g => (g.rsvp[functionId(/reception/i, 'reception')] === 'yes' || g.rsvp[functionId(/reception/i, 'reception')] === 'maybe')).filter(g => g.name.toLowerCase().includes(q.toLowerCase()) || g.household.toLowerCase().includes(q.toLowerCase()));
+  const expected = guests.filter(g => (g.rsvp[functionId(/reception/i, 'reception')] === 'yes' || g.rsvp[functionId(/reception/i, 'reception')] === 'maybe')).reduce((a, g) => a + g.headcount, 0);
   const inHeads = guests.filter(g => arrived[g.id]).reduce((a, g) => a + g.headcount, 0);
   return (
     <div style={{ maxWidth: 560, margin: '0 auto' }}>

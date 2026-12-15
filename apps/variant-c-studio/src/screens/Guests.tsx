@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Upload, Eye, Search, UserPlus, X, Trash2, TriangleAlert, Plane, Train, Car, Bus, Bed, ExternalLink } from 'lucide-react';
-import { functions, hotels, guestSummary, fmtShort, type Guest, type RSVP } from '@mock';
+import { fmtShort, type Guest, type RSVP } from '@mock';
+import { functions, hotels, guestSummary, pendingRsvp } from '../data/live';
 import { dupSummary, csvDupes, csvMissingPhone, generateImported } from '../data/extra';
 import { useStore, uid } from '../store';
 import { Cell, Drawer, Empty, Field, Modal, PageHeader, Pill, Rsvp, Seg, Vis, Check_ } from '../components/ui';
 import { done } from '../hooks';
 import { download } from '../lib';
 
-const fns = functions.filter(f => f.guestEvent && f.status === 'upcoming');
+const fns = () => functions.filter(f => f.guestEvent && f.status === 'upcoming');
 const next: Record<RSVP, RSVP> = { pending: 'yes', yes: 'maybe', maybe: 'no', no: 'pending' };
 const sideLabel = { bride: "Bride's", groom: "Groom's", friends: 'Friends' };
 const diets: Guest['diet'][] = ['Non-veg', 'Veg', 'Vegan', 'No beef', 'No pork'];
@@ -73,7 +74,7 @@ function GuestDrawer({ g, close }: { g: Guest; close: () => void }) {
         <Field label="Diet"><select className="select" aria-label="Diet" value={g.diet} onChange={e => up({ diet: e.target.value as Guest['diet'] })}>{diets.map(d => <option key={d}>{d}</option>)}</select></Field>
         {txt('Allergies', 'allergies')}
       </div>
-      <div><div className="eyebrow mb8">RSVP per event</div>{fns.map(f => <div key={f.id} className="row-line small"><span className="grow">{f.name}</span><select className="select" style={{ width: 120 }} aria-label={`RSVP ${f.name}`} value={g.rsvp[f.id] ?? 'pending'} onChange={e => up({ rsvp: { ...g.rsvp, [f.id]: e.target.value as RSVP } })}><option value="yes">Yes</option><option value="maybe">Maybe</option><option value="pending">Pending</option><option value="no">No</option></select></div>)}</div>
+      <div><div className="eyebrow mb8">RSVP per event</div>{fns().map(f => <div key={f.id} className="row-line small"><span className="grow">{f.name}</span><select className="select" style={{ width: 120 }} aria-label={`RSVP ${f.name}`} value={g.rsvp[f.id] ?? 'pending'} onChange={e => up({ rsvp: { ...g.rsvp, [f.id]: e.target.value as RSVP } })}><option value="yes">Yes</option><option value="maybe">Maybe</option><option value="pending">Pending</option><option value="no">No</option></select></div>)}</div>
       <div><div className="flex jc-b ai-c mb8"><span className="eyebrow">Accommodation</span><Seg value={acc.needed ? 'room' : 'local'} onChange={v => up({ accommodation: v === 'room' ? { needed: true } : { needed: false } })} options={[{ v: 'local', label: 'Local, no room needed' }, { v: 'room', label: 'Needs a room' }]} /></div>
         {acc.needed && <div className="grid g2" style={{ gap: 10 }}>
           <Field label="Hotel"><select className="select" aria-label="Hotel" value={acc.hotelId ?? ''} onChange={e => up({ accommodation: { needed: true, hotelId: e.target.value || undefined, room: undefined, nights: acc.nights } })}><option value="">Not assigned</option>{hotels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></Field>
@@ -99,12 +100,12 @@ export function Guests() {
   const { guests, upsert, remove, coordinatorPreview, setPreview } = useStore();
   const [q, setQ] = useState(sp.get('q') ?? ''); const [side, setSide] = useState('all'); const [rs, setRs] = useState('all'); const [flag, setFlag] = useState<'all' | 'room' | 'pickup'>('all');
   const [sel, setSel] = useState<Set<string>>(new Set()); const [open, setOpen] = useState<string | null>(null); const [imp, setImp] = useState(false);
-  const rows = useMemo(() => guests.filter(g => (!coordinatorPreview || g.side === 'bride') && (side === 'all' || g.side === side) && (rs === 'all' || fns.some(f => g.rsvp[f.id] === rs)) && (flag === 'all' || (flag === 'room' ? g.accommodation.needed : g.pickup.needed)) && (g.name + g.household + g.city + g.relation + (g.parish ?? '')).toLowerCase().includes(q.toLowerCase())), [guests, coordinatorPreview, side, rs, flag, q]);
+  const rows = useMemo(() => guests.filter(g => (!coordinatorPreview || g.side === 'bride') && (side === 'all' || g.side === side) && (rs === 'all' || fns().some(f => g.rsvp[f.id] === rs)) && (flag === 'all' || (flag === 'room' ? g.accommodation.needed : g.pickup.needed)) && (g.name + g.household + g.city + g.relation + (g.parish ?? '')).toLowerCase().includes(q.toLowerCase())), [guests, coordinatorPreview, side, rs, flag, q]);
   const up = (g: Guest, p: Partial<Guest>) => upsert('guests', { ...g, ...p } as Guest);
   const toggle = (id: string) => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const allOn = rows.length > 0 && rows.every(r => sel.has(r.id));
   const heads = (f: (g: Guest) => boolean) => guests.filter(f).reduce((a, g) => a + g.headcount, 0);
-  const addGuest = () => { const id = uid('q'); const g: Guest = { id, name: 'New guest', household: 'New household', headcount: 1, side: 'bride', relation: '', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp: { madhuram: 'pending', wedding: 'pending', reception: 'pending' }, accommodation: { needed: false }, pickup: { needed: false } }; upsert('guests', g, true); setOpen(id); done('Guest added · edit the details in the panel', () => { remove('guests', id, undefined, true); setOpen(null); }); };
+  const addGuest = () => { const id = uid('q'); const g: Guest = { id, name: 'New guest', household: 'New household', headcount: 1, side: 'bride', relation: '', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp: pendingRsvp(), accommodation: { needed: false }, pickup: { needed: false } }; upsert('guests', g, true); setOpen(id); done('Guest added · edit the details in the panel', () => { remove('guests', id, undefined, true); setOpen(null); }); };
   const bulk = (label: string, fn: () => void) => <button className="btn sm" onClick={fn}>{label}</button>;
   const openG = guests.find(g => g.id === open);
   return (
@@ -123,7 +124,7 @@ export function Guests() {
         {sel.size > 0 && <div className="flex g8 ai-c" style={{ marginLeft: 'auto' }} data-testid="bulk-bar"><span className="small med">{sel.size} selected</span>{bulk('Tag VIP', () => { sel.forEach(id => { const g = guests.find(x => x.id === id); if (g && !g.tags.includes('VIP')) up(g, { tags: [...g.tags, 'VIP'] }); }); done(`${sel.size} tagged VIP`); setSel(new Set()); })}{bulk('Export', () => { download('guests.csv', 'name,household,side,city\n' + rows.filter(r => sel.has(r.id)).map(r => [r.name, r.household, r.side, r.city].join(',')).join('\n'), 'text/csv'); done('Exported CSV'); })}{bulk('Delete', () => { const ids = [...sel]; ids.forEach(id => remove('guests', id, undefined, true)); const removed = guests.filter(g => ids.includes(g.id)); done(`${ids.length} guests deleted`, () => removed.forEach(g => upsert('guests', g))); setSel(new Set()); })}<button className="btn ghost icon sm" aria-label="Clear selection" onClick={() => setSel(new Set())}><X size={14} /></button></div>}
       </div>
       {rows.length ? <div className="card flat" style={{ overflow: 'auto', maxHeight: 'calc(100vh - 360px)', minHeight: 260 }}>
-        <table className="tbl gtbl" data-testid="guest-table"><thead><tr><th style={{ width: 30 }}><Check_ on={allOn} onChange={v => setSel(v ? new Set(rows.map(r => r.id)) : new Set())} label="Select all" /></th><th style={{ minWidth: 190 }}>Guest</th><th style={{ minWidth: 130 }}>Household</th><th style={{ width: 56 }}>Heads</th><th>Side</th><th className="hide-m" style={{ minWidth: 110 }}>Relation</th><th className="hide-m" style={{ minWidth: 110 }}>City</th><th className="hide-m">Diet</th><th>Stay</th><th>Pickup</th>{fns.map(f => <th key={f.id} title={f.name}>{f.id === 'madhuram' ? 'Madhuram' : f.id === 'wedding' ? 'Mass' : 'Reception'}</th>)}<th style={{ width: 70 }} /></tr></thead>
+        <table className="tbl gtbl" data-testid="guest-table"><thead><tr><th style={{ width: 30 }}><Check_ on={allOn} onChange={v => setSel(v ? new Set(rows.map(r => r.id)) : new Set())} label="Select all" /></th><th style={{ minWidth: 190 }}>Guest</th><th style={{ minWidth: 130 }}>Household</th><th style={{ width: 56 }}>Heads</th><th>Side</th><th className="hide-m" style={{ minWidth: 110 }}>Relation</th><th className="hide-m" style={{ minWidth: 110 }}>City</th><th className="hide-m">Diet</th><th>Stay</th><th>Pickup</th>{fns().map(f => <th key={f.id} title={f.name}>{f.id === 'madhuram' ? 'Madhuram' : f.id === 'wedding' ? 'Mass' : 'Reception'}</th>)}<th style={{ width: 70 }} /></tr></thead>
           <tbody>{rows.map(g => <tr key={g.id} className={sel.has(g.id) ? 'sel' : ''} data-testid="guest-row">
             <td><Check_ on={sel.has(g.id)} onChange={() => toggle(g.id)} label={'Select ' + g.name} /></td>
             <td><Cell value={g.name} bold ariaLabel={'Name of ' + g.name} onCommit={v => up(g, { name: v })} /></td>
@@ -135,7 +136,7 @@ export function Guests() {
             <td className="hide-m"><select className="cell-sel" aria-label={'Diet of ' + g.name} value={g.diet} onChange={e => up(g, { diet: e.target.value as Guest['diet'] })}>{diets.map(d => <option key={d}>{d}</option>)}</select></td>
             <td style={{ cursor: 'pointer' }} onClick={() => setOpen(g.id)}><StayPill g={g} /></td>
             <td style={{ cursor: 'pointer' }} onClick={() => setOpen(g.id)}><PickupPill g={g} /></td>
-            {fns.map(f => <td key={f.id}><Rsvp v={g.rsvp[f.id] ?? 'pending'} onClick={() => up(g, { rsvp: { ...g.rsvp, [f.id]: next[g.rsvp[f.id] ?? 'pending'] } })} /></td>)}
+            {fns().map(f => <td key={f.id}><Rsvp v={g.rsvp[f.id] ?? 'pending'} onClick={() => up(g, { rsvp: { ...g.rsvp, [f.id]: next[g.rsvp[f.id] ?? 'pending'] } })} /></td>)}
             <td><span className="flex g4"><button className="btn ghost icon sm" aria-label={'Open ' + g.name} title="Open details" onClick={() => setOpen(g.id)}><ExternalLink size={13} /></button><button className="btn ghost icon sm" aria-label={'Delete ' + g.name} title="Delete" onClick={() => remove('guests', g.id, g.name)}><Trash2 size={13} /></button></span></td></tr>)}</tbody></table></div> : <Empty sub="No guests match these filters." />}
       <div className="tiny muted mt12 flex ai-c g4"><Vis v="shared" />Edit any cell in place. Click an RSVP pill to cycle Pending, Yes, Maybe, No. Open a guest for every field, accommodation and pickup. Logistics reads this same list.</div>
       <Drawer open={!!open && !!openG} onClose={() => setOpen(null)}>{openG && <GuestDrawer g={openG} close={() => setOpen(null)} />}</Drawer>

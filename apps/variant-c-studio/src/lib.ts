@@ -1,5 +1,5 @@
 import type { BudgetCategory, Task } from '@mock';
-import { daysUntil } from '@mock';
+import { daysUntil } from './data/source';
 
 export const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 export const itemSpent = (i: BudgetCategory['items'][number]) => sum(i.payments.map(p => p.spent));

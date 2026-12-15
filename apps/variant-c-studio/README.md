@@ -1,6 +1,6 @@
 # Variant C · Studio
 
-A clickable, front-end-only wireframe of The Forever Project for power users: keyboard-first, information-dense, collaborative, and the only variant with a 3D hero. All data is mock (`shared/mock`, plus `src/data/extra.ts`); user edits live in client state and persist to `localStorage` (key `forever-studio-v2`; reset from Settings).
+A clickable, front-end-only wireframe of The Forever Project for power users: keyboard-first, information-dense, collaborative, and the only variant with a 3D hero. Data is mock by default (`shared/mock`, plus `src/data/extra.ts`), with user edits in client state persisted to `localStorage` (key `forever-studio-v2`; reset from Settings); or, with `VITE_DATA_SOURCE=api`, the Forever API (see Mock or API).
 
 Stack: Vite, React 18, TypeScript (strict), react-router-dom, three + @react-three/fiber + drei, motion, cmdk, sonner, @dnd-kit, zustand, lucide-react, self-hosted Cormorant Garamond + Geist Sans (no CDNs).
 
@@ -14,6 +14,30 @@ npm run build        # tsc --noEmit + vite build (3D is code-split)
 npm run preview      # http://localhost:4173
 python3 tests/smoke.py   # Playwright smoke test, 88 checks, 0 console errors (own preview server on 4173; set SMOKE_PORT to change)
 ```
+
+## Mock or API
+
+Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode tasks, the calendar (functions, run-sheets, the wedding's details), the budget, guests and RSVPs, logistics (hotels, pickups, reception seating, the check-in desk), vendors (with their instalments, which feed Upcoming payments), documents (uploaded files), shopping (with photos and receipts), My space (the Forever Challenge, grooming, goals, habits, the journal; the partner appears only as counts), Our Journey and the honeymoon (research and votes, days, packing, travel documents) read and write the API, through the shared adapters in `shared/data` (`@data`) and the generated client in `shared/api` (`@api`; `npm install` here runs its `npm ci` too).
+
+The screens keep changing the store as in mock mode, and `shared/data/sync.ts` (shared with Variant B) sends each change to the API in order and then reloads that module from the server. The wedding data the screens only read (workspace, functions, calendar, run sheets, contributions, hotels, pickups, guest figures, the challenge's figures, reception tables) comes from `src/data/live.ts`, which holds the mock's values offline and the API's once loaded; screens read it while rendering, never at module scope. What the API doesn't model yet stays on mock data (inspiration boards, decisions, notifications, the AI assistant, home space, outfits, the marriage registration checklist, Quick add notes), and API data is never saved in localStorage. In API mode reception seating uses the API's tables and their capacities, the check-in desk lists households (the API checks in per household), a new document needs its file (it is uploaded), and "today" is the real date in India.
+
+API mode calls `/api/v1` on this origin, and Vite proxies it (dev and preview) to the API, signed in with your session cookie, as in Variants A and B:
+
+1. Sign in to the API in a browser (dev: `https://forever-api-dev.thomasjvarghese49.workers.dev/api/v1/auth/google/start`).
+2. Copy the `forever_session` cookie's value from the browser's dev tools.
+3. Put both in `.env.local` here (git-ignored); neither is `VITE_`-prefixed, so they never reach the browser:
+
+```
+FOREVER_API_URL=https://forever-api-dev.thomasjvarghese49.workers.dev
+FOREVER_SESSION=<the cookie's value>
+```
+
+```bash
+VITE_DATA_SOURCE=api npm run dev                 # the app on the API
+SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # builds in API mode, runs the API checks, rebuilds in mock mode
+```
+
+The API checks make their own rows (a task, a budget category and item, a guest, a reception table, a vendor, a shopping item, a document, a rule, a habit, a memory, research and packing) and delete them again.
 
 ## Routes
 

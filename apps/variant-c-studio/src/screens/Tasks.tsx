@@ -4,7 +4,9 @@ import { List, Columns3, CalendarRange, CalendarDays, Plus, MessageSquare, GripV
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { functions, members, member, fmtShort, daysUntil, type Task, type MemberId } from '@mock';
+import { members, member, fmtShort, type Task, type MemberId } from '@mock';
+import { functions, me } from '../data/live';
+import { daysUntil } from '../data/source';
 import { useStore } from '../store';
 import { Avatar, AvatarStack, Check_, Drawer, Empty, PageHeader, Pill, Seg, Vis } from '../components/ui';
 import { Kanban } from '../components/Kanban';
@@ -61,8 +63,8 @@ function Detail({ id, close }: { id: string; close: () => void }) {
         <form className="flex g8 mt8" onSubmit={e => { e.preventDefault(); if (sub.trim()) { updateTask(t.id, { subtasks: [...t.subtasks, { title: sub.trim(), done: false }] }); setSub(''); } }}><input className="input" placeholder="Add a subtask" aria-label="Add a subtask" value={sub} onChange={e => setSub(e.target.value)} /><button className="btn">Add</button></form></div>
       <div><div className="eyebrow mb8">Comments</div>
         {t.comments.map((cm, i) => <div key={i} className="flex g8 mb8"><Avatar id={cm.by} size={24} /><div className="small"><b>{member(cm.by)?.short}</b> <span className="muted">{cm.ago}</span><div><Mention text={cm.text} /></div></div></div>)}
-        <form className="flex g8" onSubmit={e => { e.preventDefault(); if (c.trim()) { updateTask(t.id, { comments: [...t.comments, { by: 'thomas', text: c.trim(), ago: 'just now' }] }, 'Thomas commented'); setC(''); done('Comment posted'); } }}><input className="input" placeholder="Comment, @Helena to mention" aria-label="Comment" value={c} onChange={e => setC(e.target.value)} /><button className="btn">Post</button></form>
-        <div className="flex g6 mt8">{members.filter(m => m.id !== 'thomas').map(m => <button key={m.id} className="chip" onClick={() => setC(x => x + '@' + m.short + ' ')}>@{m.short}</button>)}</div></div>
+        <form className="flex g8" onSubmit={e => { e.preventDefault(); if (c.trim()) { updateTask(t.id, { comments: [...t.comments, { by: me, text: c.trim(), ago: 'just now' }] }, 'Thomas commented'); setC(''); done('Comment posted'); } }}><input className="input" placeholder="Comment, @Helena to mention" aria-label="Comment" value={c} onChange={e => setC(e.target.value)} /><button className="btn">Post</button></form>
+        <div className="flex g6 mt8">{members.filter(m => m.id !== me).map(m => <button key={m.id} className="chip" onClick={() => setC(x => x + '@' + m.short + ' ')}>@{m.short}</button>)}</div></div>
       <div><div className="eyebrow mb8">Activity</div>{t.activity.length ? t.activity.map((a, i) => <div key={i} className="small muted row-line">{a}</div>) : <div className="small muted">No changes yet.</div>}</div>
     </div>
   );

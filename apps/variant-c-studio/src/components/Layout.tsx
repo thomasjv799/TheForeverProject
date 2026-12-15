@@ -1,9 +1,11 @@
 import { Suspense, useEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Toaster } from 'sonner';
+import { Toaster, toast } from 'sonner';
 import { PanelLeft, Search, Sun, Moon, Plus, Sparkles, Lock, LayoutGrid, House, ListChecks, Flame, CalendarHeart, SquareCheck, Receipt, UserPlus, StickyNote, Heart, ChevronsUpDown, Keyboard, Scale, Store, ShoppingBag, Plane } from 'lucide-react';
-import { presence, member, workspace, daysUntil } from '@mock';
-import { useStore, type QuickKind } from '../store';
+import { presence, member } from '@mock';
+import { workspace, useLive } from '../data/live';
+import { daysUntil } from '../data/source';
+import { useStore, onApiError, type QuickKind } from '../store';
 import { OUR, MY, EXTRA, MY_PATHS, titleFor } from '../nav';
 import { useIsMobile } from '../hooks';
 import { Avatar, Kbd, Popover, Sheet, MemberAvatars } from './ui';
@@ -24,6 +26,9 @@ function moduleOf(path: string) { return path === '/' ? 'Home' : titleFor('/' + 
 
 export function Layout() {
   const mobile = useIsMobile();
+  useLive();  // render again when the API's wedding data lands
+  // Api mode: read everything from the server once (mock mode: nothing to do).
+  useEffect(() => { onApiError(m => toast.error(m)); void useStore.getState().loadAll(); }, []);
   const loc = useLocation(); const nav = useNavigate();
   const { theme, setTheme, collapsed, toggleCollapsed, setUI, newMenu, more } = useStore();
   const isMy = MY_PATHS.has(loc.pathname);
