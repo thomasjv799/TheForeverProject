@@ -4,6 +4,7 @@ import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, VisChip, toast, Check, Field, EditSheet, EditableRow, useDraft, ChoiceChips } from '../ui';
 import { useStore, newId, live } from '../store';
 import { Chip, fnName, fnColor, pctOf } from '../components';
+import { TODAY } from '../data/source';
 
 const addDays = (iso: string, n: number) => { const [y, m, d] = iso.split('-').map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 const dparse = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -12,7 +13,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /* ================= Grooming ================= */
 const OSTAGES: { value: M.OutfitPlan['status']; label: string }[] = [{ value: 'idea', label: 'Idea' }, { value: 'ordered', label: 'Ordered' }, { value: 'trial', label: 'Trial' }, { value: 'alteration', label: 'Alteration' }, { value: 'ready', label: 'Ready' }];
 const blankRoutine = (): M.GroomingRoutine => ({ id: newId('gr'), title: '', when: '', owner: 'thomas' });
-const blankAppt = (): M.Appointment => ({ id: newId('ap'), title: '', date: M.workspace.today, time: '', place: '', owner: 'thomas' });
+const blankAppt = (): M.Appointment => ({ id: newId('ap'), title: '', date: TODAY, time: '', place: '', owner: 'thomas' });
 const blankOutfit = (): M.OutfitPlan => ({ id: newId('of'), functionId: 'wedding', owner: 'thomas', outfit: '', accessories: '', status: 'idea' });
 /** Pull "(20 Jan)" out of a routine's timing text so it can count down. */
 const routineDate = (when: string) => { const m = /\((\d{1,2}) (\w{3})\)/.exec(when); if (!m) return null; const mi = MONTHS.indexOf(m[2]); return mi < 0 ? null : `2027-${String(mi + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`; };
@@ -88,12 +89,12 @@ function OutfitSheet({ target, onClose, onSave, onDelete }: { target: M.OutfitPl
 }
 
 /* ================= Habits, goals, journal ================= */
-const blankHabit = (): M.Habit => ({ id: newId('h'), owner: 'thomas', title: '', cadence: 'daily', startDate: M.workspace.today, streak: 0, history: [] });
-const blankGoal = (): M.Goal => ({ id: newId('gl'), owner: 'thomas', title: '', current: 0, target: 10, unit: '', visibility: 'private', startDate: M.workspace.today, targetDate: addDays(M.workspace.today, 30), period: '', milestones: [] });
+const blankHabit = (): M.Habit => ({ id: newId('h'), owner: 'thomas', title: '', cadence: 'daily', startDate: TODAY, streak: 0, history: [] });
+const blankGoal = (): M.Goal => ({ id: newId('gl'), owner: 'thomas', title: '', current: 0, target: 10, unit: '', visibility: 'private', startDate: TODAY, targetDate: addDays(TODAY, 30), period: '', milestones: [] });
 
 /** The periods shown in a habit's history strip, oldest first: days (weekday + date), weeks (week of), months. */
 function periods(h: M.Habit): { date: string; top: string; bottom: string }[] {
-  const today = M.workspace.today;
+  const today = TODAY;
   if (h.cadence === 'daily') return Array.from({ length: 14 }, (_, i) => { const d = addDays(today, i - 13); return { date: d, top: dparse(d).toLocaleDateString('en-GB', { weekday: 'short' }), bottom: String(dparse(d).getDate()) }; });
   if (h.cadence === 'weekly') { const last = h.history.map(x => x.date).filter(d => d <= today).sort().pop() ?? today; return Array.from({ length: 6 }, (_, i) => { const d = addDays(last, (i - 5) * 7); return { date: d, top: 'Wk of', bottom: `${dparse(d).getDate()} ${MONTHS[dparse(d).getMonth()]}` }; }); }
   const t = dparse(today); return Array.from({ length: 5 }, (_, i) => { const x = new Date(t.getFullYear(), t.getMonth() - (4 - i), 1); const d = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`; return { date: d, top: String(x.getFullYear()), bottom: MONTHS[x.getMonth()] }; });
@@ -155,7 +156,7 @@ export function GoalsPage({ journalFirst }: { journalFirst?: boolean }) {
       ) : (
         <>
           <div className="card hstack" style={{ marginBottom: 14, background: 'var(--thomas)', color: '#fff' }}><Lock size={18} /><span>Your journal is private. Not even a summary is shared.</span></div>
-          <div className="card stack" style={{ gap: 10 }}><textarea className="field" data-testid="journal-text" placeholder="How was today?" value={text} onChange={e => setText(e.target.value)} /><button className="btn press" style={{ alignSelf: 'flex-end' }} disabled={!text.trim()} data-testid="journal-save" onClick={() => { upsert('journal', { id: newId('j'), owner: 'thomas', date: M.workspace.today, text: text.trim() }, true); setText(''); toast('Saved privately'); }}>Save entry</button></div>
+          <div className="card stack" style={{ gap: 10 }}><textarea className="field" data-testid="journal-text" placeholder="How was today?" value={text} onChange={e => setText(e.target.value)} /><button className="btn press" style={{ alignSelf: 'flex-end' }} disabled={!text.trim()} data-testid="journal-save" onClick={() => { upsert('journal', { id: newId('j'), owner: 'thomas', date: TODAY, text: text.trim() }, true); setText(''); toast('Saved privately'); }}>Save entry</button></div>
           <GroupTitle>Entries</GroupTitle>
           <Group testId="journal-list">{journal.map(j => (
             <EditableRow key={j.id} testId={'journal-' + j.id} onEdit={() => setJt(j)} onDelete={() => { remove('journal', j.id); toast('Entry deleted'); }}>

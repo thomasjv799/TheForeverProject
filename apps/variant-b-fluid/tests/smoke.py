@@ -1,3 +1,4 @@
+import datetime
 """Smoke test for Variant B (Fluid). Starts `vite preview` on :4172, visits every route at desktop + mobile,
 fails on console/page errors and exercises the key interactions. Run: python3 tests/smoke.py (after `npm run build`).
 
@@ -249,6 +250,12 @@ def myspace_flow(page):
     page.click('[data-testid=habit-add]'); page.wait_for_selector('[data-testid=habit-sheet]'); page.fill('[data-testid=habit-title]', f'Smoke habit {stamp}'); page.click('[data-testid=sheet-save]')
     h = until(lambda: next((x for x in api(page, 'GET', '/me/habits')[1] if x['title'] == f'Smoke habit {stamp}'), None))
     check('api habits: a new habit is saved', h)
+    if h:
+        # Ticked for the real day (in India), not the mock's fixed one.
+        ist = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=5, minutes=30)).date().isoformat()
+        page.goto(URL + '/goals'); settle(page)
+        page.click(f'[data-testid=habit-{h["id"]}-{ist}]')
+        check('api habits: today\'s tick is logged for today', until(lambda: any(x['date'] == ist and x['done'] for x in next(y for y in api(page, 'GET', '/me/habits')[1] if y['id'] == h['id'])['history'])))
     page.click('[data-testid=goal-add]'); page.wait_for_selector('[data-testid=goal-sheet]'); page.fill('[data-testid=goal-title]', f'Smoke goal {stamp}'); page.click('[data-testid=sheet-save]')
     g = until(lambda: next((x for x in api(page, 'GET', '/me/goals')[1] if x['title'] == f'Smoke goal {stamp}'), None))
     check('api goals: a new goal is saved', g)

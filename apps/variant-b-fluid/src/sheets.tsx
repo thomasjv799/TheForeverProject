@@ -7,6 +7,7 @@ import { useStore, live } from './store';
 import { useUI, NAV } from './uistate';
 import { aiChips } from './data/extra';
 import type { ReactNode } from 'react';
+import { TODAY } from './data/source';
 
 export const ICONS: Record<string, ReactNode> = {
   home: <Home size={18} />, cal: <CalendarDays size={18} />, check: <CheckCircle2 size={18} />, wallet: <Wallet size={18} />, users: <Users size={18} />, bed: <BedDouble size={18} />, store: <Store size={18} />, file: <FileText size={18} />,
@@ -15,7 +16,7 @@ export const ICONS: Record<string, ReactNode> = {
 
 export function AddTaskSheet() {
   const { taskSheet, set } = useUI(); const addTask = useStore(s => s.addTask);
-  const [title, setTitle] = useState(''); const [owner, setOwner] = useState('thomas'); const [due, setDue] = useState(M.workspace.today); const [fn, setFn] = useState('');
+  const [title, setTitle] = useState(''); const [owner, setOwner] = useState('thomas'); const [due, setDue] = useState(TODAY); const [fn, setFn] = useState('');
   const close = () => set({ taskSheet: false });
   return (
     <Sheet open={taskSheet} onClose={close} title="New task" right={<button className="btn sm press" data-testid="task-add-save" disabled={!title.trim()} onClick={() => { addTask({ title: title.trim(), owners: owner === 'both' ? ['thomas', 'helena'] : [owner as M.MemberId], due, functionId: fn || undefined }); toast('Task added'); setTitle(''); close(); }}>Add</button>}>
@@ -30,8 +31,8 @@ export function AddTaskSheet() {
 export function EventEditSheet() {
   const { eventSheet, set } = useUI(); const { events, set: setS } = useStore();
   const ev = events.find(e => e.id === eventSheet); const isNew = eventSheet === 'new';
-  const [f, setF] = useState<M.CalendarEvent>({ id: '', title: '', date: M.workspace.today, who: ['thomas'] });
-  useEffect(() => { if (isNew) setF({ id: 'ev' + Date.now(), title: '', date: M.workspace.today, time: '', place: '', who: ['thomas'] }); else if (ev) setF(ev); }, [eventSheet]); // eslint-disable-line
+  const [f, setF] = useState<M.CalendarEvent>({ id: '', title: '', date: TODAY, who: ['thomas'] });
+  useEffect(() => { if (isNew) setF({ id: 'ev' + Date.now(), title: '', date: TODAY, time: '', place: '', who: ['thomas'] }); else if (ev) setF(ev); }, [eventSheet]); // eslint-disable-line
   const close = () => set({ eventSheet: null });
   const save = () => { if (!f.title.trim()) return; setS({ events: isNew ? [...events, f] : events.map(e => (e.id === f.id ? f : e)) }); toast(isNew ? 'Event added' : 'Event updated'); close(); };
   const toggleWho = (id: M.MemberId) => setF({ ...f, who: f.who.includes(id) ? f.who.filter(w => w !== id) : [...f.who, id] });

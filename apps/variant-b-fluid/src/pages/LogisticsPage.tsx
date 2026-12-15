@@ -6,7 +6,7 @@ import { useStore, guestEvents, live } from '../store';
 import { usesApi } from '../data/source';
 import * as logisticsApi from '@data/logisticsApi';
 import { Chip, pctOf } from '../components';
-import { modeIcon, stayLine, pickupLine, hotelOf } from '../guestfmt';
+import { modeIcon, stayLine, pickupLine } from '../guestfmt';
 import { useNavigate } from 'react-router-dom';
 
 export default function LogisticsPage() {
@@ -37,7 +37,7 @@ function Rooms() {
               <button key={key} data-testid={'room-' + key} onClick={() => (pick ? assign(pick, h.id, r) : o[0] && nav('/guests/' + o[0].id))} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); assign(e.dataTransfer.getData('text/plain'), h.id, r); }} className="tile press" style={{ minHeight: 74, outline: pick && !o.length ? '2px dashed var(--rose)' : undefined }}>
                 <div className="num" style={{ fontSize: 17 }}>{r}</div><div className="tiny" style={{ color: o.length ? 'var(--ink)' : 'var(--ink3)', fontWeight: o.length ? 600 : 400 }}>{o.length ? o.map(g => g.name.split(' ')[0]).join(', ') : 'Free'}</div></button>); })}
           </div></div>))}
-      <div className="tiny">Hotel: {hotelOf('H1')?.name}. Rooms are the ones you track here; the hotel holds {live.hotels.reduce((a, h) => a + h.totalRooms, 0)} in total.</div>
+      <div className="tiny">Hotel: {live.hotels.map(h => h.name).join(', ') || 'none yet'}. Rooms are the ones you track here; the hotel holds {live.hotels.reduce((a, h) => a + h.totalRooms, 0)} in total.</div>
     </div>
   );
 }

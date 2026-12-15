@@ -4,7 +4,7 @@ import { Plus, Camera, Link2, Lock, ThumbsUp, ThumbsDown, Pencil, ExternalLink }
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, Check, Ring, Field, SharedOverlay, Avatars, Avatar, toast, EditSheet, EditableRow, ImagePicker, useDraft, WithContext, Empty, ChoiceChips } from '../ui';
 import { useStore, newId } from '../store';
-import { usesApi } from '../data/source';
+import { usesApi, TODAY } from '../data/source';
 import { showMemoryDate } from '@data/journeyApi';
 import { Chip, pctOf } from '../components';
 import { fileToDataUrl } from '../data/extra';
@@ -191,7 +191,7 @@ function TripSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 /* ================= Decisions ================= */
-const blankDecision = (): M.Decision => ({ id: newId('dc'), question: '', options: [], chosen: 0, decidedBy: ['thomas', 'helena'], date: M.workspace.today, reason: '' });
+const blankDecision = (): M.Decision => ({ id: newId('dc'), question: '', options: [], chosen: 0, decidedBy: ['thomas', 'helena'], date: TODAY, reason: '' });
 export function DecisionsPage() {
   const { decisions, upsert, remove } = useStore(); const [target, setTarget] = useState<M.Decision | 'new' | null>(null);
   const del = (id: string) => { remove('decisions', id); setTarget(null); toast('Decision deleted'); };

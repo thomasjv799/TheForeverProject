@@ -80,7 +80,7 @@ export function tasksChanged(prev: Task[], next: Task[], reload: () => Promise<v
         ids.set(t.id, made.id);
         for (const s of t.subtasks) {
           const sid = await tasksApi.addSubtask(made.id, s.title);
-              if (s.id) ids.set(s.id, sid);
+          if (s.id) ids.set(s.id, sid);
           if (s.done) await tasksApi.setSubtaskDone(made.id, sid, true);
         }
       }, reload);

@@ -11,9 +11,10 @@ import * as vendorsApi from '@data/vendorsApi';
 import * as documentsApi from '@data/documentsApi';
 import * as shoppingApi from '@data/shoppingApi';
 import * as myspaceApi from '@data/myspaceApi';
+import { slug } from '@data/apiBase';
 import * as journeyApi from '@data/journeyApi';
 import { defaultPermissions } from './data/extra';
-import { usesApi } from './data/source';
+import { usesApi, TODAY } from './data/source';
 import * as sync from './data/sync';
 
 export type Theme = 'system' | 'light' | 'dark';
@@ -121,7 +122,7 @@ function withoutApiSlices<T extends object>(p: T): Partial<T> {
 /** The calendar loads this many days either side of today, as Variant A's does. */
 const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
 
-const isoPlus = (n: number) => { const [y, m, d] = M.workspace.today.split('-').map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const isoPlus = (n: number) => { const [y, m, d] = TODAY.split('-').map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
 export const useStore = create<State>()(persist((set, get) => ({
   ...initial(),
@@ -136,7 +137,7 @@ export const useStore = create<State>()(persist((set, get) => ({
   toggleTask: id => set({ tasks: get().tasks.map(t => (t.id === id ? { ...t, status: t.status === 'done' ? 'todo' : 'done' } : t)) }),
   deleteTask: id => set({ tasks: get().tasks.filter(t => t.id !== id) }),
   snoozeTask: (id, days = 1) => set({ tasks: get().tasks.map(t => (t.id === id ? { ...t, due: isoPlus(days) } : t)) }),
-  addTask: t => set({ tasks: [{ id: uid('t'), owners: ['thomas'], due: M.workspace.today, status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: ['Created just now'], visibility: 'shared', ...t }, ...get().tasks] }),
+  addTask: t => set({ tasks: [{ id: uid('t'), owners: ['thomas'], due: TODAY, status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: ['Created just now'], visibility: 'shared', ...t }, ...get().tasks] }),
   setRsvp: (gid, fn, r) => set({ guests: get().guests.map(g => (g.id === gid ? { ...g, rsvp: { ...g.rsvp, [fn]: r } } : g)) }),
   patchGuest: (id, p) => set({ guests: get().guests.map(g => (g.id === id ? { ...g, ...p } : g)) }),
   setBudget: fn => set({ categories: fn(get().categories) }),
@@ -210,10 +211,13 @@ async function loadShopping() {
 }
 async function loadMySpace() {
   if (sync.busy('myspace')) return;
-  const [c, grooming, goals, habits, journal, partner] = await Promise.all([
-    myspaceApi.loadChallenge(), myspaceApi.loadGrooming('thomas'), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
+  const [c, goals, habits, journal, partner] = await Promise.all([
+    myspaceApi.loadChallenge(), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
     myspaceApi.loadPartnerStatus().catch(() => null),
   ]);
+  // Who is signed in, and who the other partner is, by the screens' names (not assumed to be Thomas and Helena).
+  const me = slug(c.owner), other: MemberId = partner ? slug(partner.memberId) : me === 'helena' ? 'thomas' : 'helena';
+  const grooming = await myspaceApi.loadGrooming(me);
   if (sync.busy('myspace')) return;
   const pc = partner?.challenge;
   serverSet({
@@ -222,7 +226,7 @@ async function loadMySpace() {
     chalStats: {
       name: c.name ?? '', day: c.day, length: c.length ?? 0, startDate: c.startDate ?? '', endDate: c.endDate, graceLeft: c.graceLeft,
       streak: c.streak, best: c.best, restarts: c.restarts, waterTargetMl: c.waterTargetMl,
-      partnerSummary: { member: 'helena', done: pc?.doneToday ?? 0, total: pc?.totalToday ?? 0 },
+      partnerSummary: { member: other, done: pc?.doneToday ?? 0, total: pc?.totalToday ?? 0 },
     },
     routines: grooming.routines, appointments: grooming.appointments, goals, habits, journal,
   });

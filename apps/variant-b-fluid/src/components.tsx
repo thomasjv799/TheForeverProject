@@ -3,8 +3,9 @@ import { Trash2, Clock, Check as CheckIcon, Eye, Pencil } from 'lucide-react';
 import * as M from '@mock';
 import { SwipeRow, WithContext, Check, Avatars, cx } from './ui';
 import { useStore, live } from './store';
+import { TODAY } from './data/source';
 
-export const T0 = M.workspace.today;
+export const T0 = TODAY;
 export const fnName = (id?: string) => live.functions.find(f => f.id === id)?.name;
 export const fnColor = (id?: string) => live.functions.find(f => f.id === id)?.color ?? '#8A847C';
 export const urgencyColor = (iso: string) => { const u = M.urgency(iso); return u === 'now' ? 'var(--rose)' : u === 'soon' ? 'var(--gold)' : u === 'later' ? 'var(--sage)' : 'var(--ink3)'; };
