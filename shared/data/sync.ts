@@ -1,8 +1,9 @@
 /**
- * Variant B in API mode. The screens change the store as they always have (the
- * same `set`, `upsert`, `patchTask` or `setBudget` calls as in mock mode); this
- * module watches each API-backed slice, works out what changed, and sends it
- * through the shared adapters in `@data`. Once a slice's writes have all
+ * A variant's store in API mode (B and C use it). The screens change the store
+ * as they always have (the same `set`, `upsert` or `setBudget` calls as in
+ * mock mode); the variant's store subscription calls the diff functions here,
+ * which work out what changed and send it
+ * * through the shared adapters in `@data`. Once a slice's writes have all
  * landed, it reloads that slice from the server, so the screens end up showing
  * what's saved (ids, totals, statuses). Loads go through `fromServer`, which
  * never sends anything back.
@@ -15,16 +16,16 @@
  * make (subtasks) carry local ids too, and are matched by id, never position.
  */
 import type { Appointment, BudgetCategory, BudgetColumn, CalendarEvent, ChallengeRule, DayLog, Doc, Goal, GroomingRoutine, Guest, Habit, JournalEntry, Memory, MemberId, ShoppingItem, Task, Transport, Vendor } from '@mock';
-import * as tasksApi from '@data/tasksApi';
-import * as calendarApi from '@data/calendarApi';
-import * as budgetApi from '@data/budgetApi';
-import * as guestsApi from '@data/guestsApi';
-import * as logisticsApi from '@data/logisticsApi';
-import * as vendorsApi from '@data/vendorsApi';
-import * as documentsApi from '@data/documentsApi';
-import * as shoppingApi from '@data/shoppingApi';
-import * as myspaceApi from '@data/myspaceApi';
-import * as journeyApi from '@data/journeyApi';
+import * as tasksApi from './tasksApi';
+import * as calendarApi from './calendarApi';
+import * as budgetApi from './budgetApi';
+import * as guestsApi from './guestsApi';
+import * as logisticsApi from './logisticsApi';
+import * as vendorsApi from './vendorsApi';
+import * as documentsApi from './documentsApi';
+import * as shoppingApi from './shoppingApi';
+import * as myspaceApi from './myspaceApi';
+import * as journeyApi from './journeyApi';
 
 // ── Bookkeeping ─────────────────────────────────────────────────────────────
 

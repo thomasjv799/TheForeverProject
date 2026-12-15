@@ -4,7 +4,7 @@ import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, Check, Avatar, VisChip, toast, Empty, EditSheet, EditableRow, Field, useDraft, ChoiceChips } from '../ui';
 import { useStore, newId } from '../store';
 import { usesApi, TODAY } from '../data/source';
-import { holdFile, hasFile } from '../data/sync';
+import { holdFile, hasFile } from '@data/sync';
 import { Chip } from '../components';
 
 const FOLDERS: M.Doc['folder'][] = ['Contracts', 'Receipts', 'IDs', 'Church', 'Registration', 'Other'];

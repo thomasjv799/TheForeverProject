@@ -15,7 +15,7 @@ import { slug } from '@data/apiBase';
 import * as journeyApi from '@data/journeyApi';
 import { defaultPermissions } from './data/extra';
 import { usesApi, TODAY } from './data/source';
-import * as sync from './data/sync';
+import * as sync from '@data/sync';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type Space = 'our' | 'my';

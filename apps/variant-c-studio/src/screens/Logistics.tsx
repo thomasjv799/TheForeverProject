@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, useDraggable, useDroppable, type DragEndEvent } from '@dnd-kit/core';
 import { Hotel, Users, Search, Bus, X, Plane, Train, Car } from 'lucide-react';
-import { hotels, transport as seedTransport, workspace, fmtShort, type Guest } from '@mock';
+import { hotels, transport as seedTransport, workspace, fmtShort, type Guest, type Transport } from '@mock';
 import { tables, TABLE_CAP, roomCapacity } from '../data/extra';
 import { useStore } from '../store';
 import { Avatar, Bar, Empty, PageHeader, Pill, Seg, Tabs } from '../components/ui';
@@ -107,7 +107,7 @@ function Rooms() {
 const ModeIcon = { flight: Plane, train: Train, car: Car, bus: Bus };
 function Transport() {
   const { guests, transport, setTransport } = useStore();
-  const base: Record<string, 'assigned' | 'en route' | 'unassigned'> = {}; seedTransport.forEach(t => { base[t.guestId] = t.status; });
+  const base: Record<string, Transport['status']> = {}; seedTransport.forEach(t => { base[t.guestId] = t.status; });
   const arrivals = guests.filter(g => g.pickup.needed).map(g => ({ id: g.id, g, status: transport[g.id] ?? base[g.id] ?? 'unassigned' }));
   const car = (id: string) => seedTransport.find(t => t.guestId === id);
   return (

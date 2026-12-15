@@ -5,7 +5,7 @@ import {
   goals as seedGoals, journal as seedJournal, shopping as seedShopping, boards as seedBoards, memories as seedMemories, decisions as seedDecisions, trip, registration,
   documents as seedDocs, grooming, workspace,
   type Task, type BudgetCategory, type BudgetColumn, type Guest, type Vendor, type UpcomingPayment, type Habit, type Goal, type JournalEntry, type ShoppingItem, type Board,
-  type Memory, type Decision, type Doc, type GroomingRoutine, type Appointment, type OutfitPlan, type ResearchItem, type Trip, type ChallengeRule, type DayLog, type Challenge,
+  type Memory, type Decision, type Doc, type GroomingRoutine, type Appointment, type OutfitPlan, type ResearchItem, type Trip, type ChallengeRule, type DayLog, type Challenge, type Transport,
 } from '@mock';
 import { extraGuests, initialSeating } from './data/extra';
 import { done } from './hooks';
@@ -44,7 +44,7 @@ interface S extends Lists {
   paidUpcoming: Record<string, boolean>; markPaid: (id: string, v: boolean) => void; upcoming: UpcomingPayment[];
   seat: Record<string, string>; setSeat: (household: string, table: string | null) => void;
   arrived: Record<string, boolean>; toggleArrived: (id: string) => void;
-  transport: Record<string, 'assigned' | 'en route' | 'unassigned'>; setTransport: (id: string, s: 'assigned' | 'en route' | 'unassigned') => void;
+  transport: Record<string, Transport['status']>; setTransport: (id: string, s: Transport['status']) => void;
   coordinatorPreview: boolean; setPreview: (b: boolean) => void;
   ch: ChallengeState; setMode: (m: Challenge['mode']) => void; setCheck: (ruleId: string, v: boolean) => void; setWater: (ml: number) => void; setDayNote: (date: string, note: string) => void;
   addRule: (label: string) => void; editRule: (id: string, p: Partial<ChallengeRule>) => void; removeRule: (id: string) => void; restoreRule: (r: ChallengeRule, index: number) => void;
