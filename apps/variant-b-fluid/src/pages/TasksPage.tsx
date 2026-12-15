@@ -7,12 +7,12 @@ import { Page, Segmented, Group, Row, GroupTitle, Check, Avatar, Avatars, Split,
 import { useStore, newId } from '../store';
 import { useUI } from '../uistate';
 import { TaskRow, Chip, fnName, fnColor, relDue, urgencyColor } from '../components';
-import { TODAY, TODAY_YM } from '../data/source';
+import { TODAY, TODAY_YM, daysUntil } from '../data/source';
 
 type Smart = 'today' | 'overdue' | 'all' | 'mine' | 'helena' | 'week';
 const BUCKETS: M.Task['bucket'][] = ['6+ months', '3-6 months', '1-3 months', 'Final month', 'Wedding week'];
 const smartFilter: Record<Smart, (t: M.Task) => boolean> = {
-  today: t => t.status !== 'done' && M.daysUntil(t.due) <= 0, overdue: t => t.status !== 'done' && M.daysUntil(t.due) < 0, all: () => true,
+  today: t => t.status !== 'done' && daysUntil(t.due) <= 0, overdue: t => t.status !== 'done' && daysUntil(t.due) < 0, all: () => true,
   mine: t => t.status !== 'done' && t.owners.includes('thomas'), helena: t => t.status !== 'done' && t.owners.includes('helena'), week: t => t.bucket === 'Wedding week',
 };
 
@@ -55,9 +55,9 @@ function TaskList({ tasks, all, group, onOpen, selId }: { tasks: M.Task[]; all: 
   if (!tasks.length) return <Empty>Nothing here. Enjoy it.</Empty>;
   if (group === 'checklist') return <>{BUCKETS.map(b => { const g = tasks.filter(t => t.bucket === b); if (!g.length) return null; const done = all.filter(t => t.bucket === b && t.status === 'done').length; const tot = all.filter(t => t.bucket === b).length; return <div key={b}><GroupTitle right={<span className="tiny">{done}/{tot} done</span>}>{b}</GroupTitle><Group>{g.map(t => <TaskRow key={t.id} t={t} selected={selId === t.id} onOpen={() => onOpen(t.id)} />)}</Group></div>; })}</>;
   const secs: [string, M.Task[]][] = [
-    ['Overdue', tasks.filter(t => t.status !== 'done' && M.daysUntil(t.due) < 0)],
-    ['This week', tasks.filter(t => t.status !== 'done' && M.daysUntil(t.due) >= 0 && M.daysUntil(t.due) <= 7)],
-    ['Later', tasks.filter(t => t.status !== 'done' && M.daysUntil(t.due) > 7)],
+    ['Overdue', tasks.filter(t => t.status !== 'done' && daysUntil(t.due) < 0)],
+    ['This week', tasks.filter(t => t.status !== 'done' && daysUntil(t.due) >= 0 && daysUntil(t.due) <= 7)],
+    ['Later', tasks.filter(t => t.status !== 'done' && daysUntil(t.due) > 7)],
     ['Completed', tasks.filter(t => t.status === 'done')],
   ];
   return <>{secs.map(([n, g]) => g.length ? <div key={n}><GroupTitle>{n}</GroupTitle><Group testId={'sec-' + n}>{g.map(t => <TaskRow key={t.id} t={t} selected={selId === t.id} onOpen={() => onOpen(t.id)} />)}</Group></div> : null)}</>;
@@ -77,7 +77,7 @@ function Board({ tasks, onOpen }: { tasks: M.Task[]; onOpen: (id: string) => voi
                   onDragEnd={(_, info) => { const el = document.elementFromPoint(info.point.x - window.scrollX, info.point.y - window.scrollY)?.closest('[data-col]'); const to = el?.getAttribute('data-col') as M.Task['status'] | undefined; if (to && to !== t.status) patch(t.id, { status: to }); }}
                   onTap={() => onOpen(t.id)} data-testid={'board-card-' + t.id} style={{ background: 'var(--surface)', borderRadius: 14, padding: 12, cursor: 'grab', touchAction: 'none' }}>
                   <div style={{ fontWeight: 500, fontSize: 14.5 }}>{t.title}</div>
-                  <div className="hstack" style={{ marginTop: 8, gap: 6 }}>{t.functionId && <span className="chip" style={{ background: fnColor(t.functionId) + '22', color: fnColor(t.functionId) }}>{fnName(t.functionId)}</span>}<span className="tiny grow" style={{ color: M.daysUntil(t.due) < 0 && t.status !== 'done' ? 'var(--red)' : undefined }}>{relDue(t.due)}</span><Avatars ids={t.owners} size={20} /></div>
+                  <div className="hstack" style={{ marginTop: 8, gap: 6 }}>{t.functionId && <span className="chip" style={{ background: fnColor(t.functionId) + '22', color: fnColor(t.functionId) }}>{fnName(t.functionId)}</span>}<span className="tiny grow" style={{ color: daysUntil(t.due) < 0 && t.status !== 'done' ? 'var(--red)' : undefined }}>{relDue(t.due)}</span><Avatars ids={t.owners} size={20} /></div>
                 </motion.div>))}
             </div>
           </div>))}

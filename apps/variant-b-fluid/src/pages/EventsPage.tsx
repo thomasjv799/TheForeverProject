@@ -7,7 +7,7 @@ import { Page, Segmented, Ring, Group, Row, GroupTitle, SharedOverlay, Avatar, A
 import { useStore, live } from '../store';
 import { useUI } from '../uistate';
 import { TaskRow, Chip, RsvpPill, urgencyColor, pctOf } from '../components';
-import { TODAY, TODAY_YM } from '../data/source';
+import { TODAY, TODAY_YM, daysUntil } from '../data/source';
 
 const runSheet = (id: string) => (live.runSheets[id] ?? []);
 const statusTone = { confirmed: 'sage', draft: 'gold', pending: '' } as const;
@@ -24,7 +24,7 @@ export default function EventsPage() {
               {live.functions.map(f => <FunctionCard key={f.id} f={f} onOpen={() => nav('/events/' + f.id)} />)}
             </div>
             <GroupTitle>Overview</GroupTitle>
-            <Group>{live.functions.map(f => <Row key={f.id} onClick={() => nav('/events/' + f.id)}><i className="dot" style={{ background: f.color }} /><div className="grow"><div className="t">{f.name}</div><div className="s">{M.fmtDate(f.date)} · {f.venue}</div></div><Chip tone={f.status === 'done' ? 'sage' : undefined}>{f.status === 'done' ? 'Done' : `${M.daysUntil(f.date)} days`}</Chip></Row>)}</Group>
+            <Group>{live.functions.map(f => <Row key={f.id} onClick={() => nav('/events/' + f.id)}><i className="dot" style={{ background: f.color }} /><div className="grow"><div className="t">{f.name}</div><div className="s">{M.fmtDate(f.date)} · {f.venue}</div></div><Chip tone={f.status === 'done' ? 'sage' : undefined}>{f.status === 'done' ? 'Done' : `${daysUntil(f.date)} days`}</Chip></Row>)}</Group>
           </>
         ) : <MonthCalendar />}
         <AnimatePresence>{fn && <SharedOverlay key={fn.id} layoutId={'fn-' + fn.id} color={fn.color} label={fn.name} onClose={() => nav('/events')}><FunctionDetail f={fn} /></SharedOverlay>}</AnimatePresence>

@@ -4,7 +4,7 @@ import { Plus, Camera, Link2, Lock, ThumbsUp, ThumbsDown, Pencil, ExternalLink }
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, Check, Ring, Field, SharedOverlay, Avatars, Avatar, toast, EditSheet, EditableRow, ImagePicker, useDraft, WithContext, Empty, ChoiceChips } from '../ui';
 import { useStore, newId } from '../store';
-import { usesApi, TODAY } from '../data/source';
+import { usesApi, TODAY, daysUntil } from '../data/source';
 import { showMemoryDate } from '@data/journeyApi';
 import { Chip, pctOf } from '../components';
 import { fileToDataUrl } from '../data/extra';
@@ -72,7 +72,7 @@ export function HoneymoonPage() {
   const [rt, setRt] = useState<M.ResearchItem | 'new' | null>(null); const [dt, setDt] = useState<M.Trip['days'][number] | 'new' | null>(null); const [decide, setDecide] = useState(false); const [tripEdit, setTripEdit] = useState(false);
   const [who, setWho] = useState<'mine' | 'partner' | 'shared'>('mine'); const [newPack, setNewPack] = useState(''); const [newDoc, setNewDoc] = useState('');
   const setTrip = (p: Partial<M.Trip>) => set({ trip: { ...trip, ...p } });
-  const nights = M.daysUntil(trip.to) - M.daysUntil(trip.from);
+  const nights = daysUntil(trip.to) - daysUntil(trip.from);
   const research = trip.research.filter(r => kind === 'all' || r.kind === kind);
   const vote = (id: string, v: 'up' | 'down') => setTrip({ research: trip.research.map(r => (r.id === id ? { ...r, votes: { ...r.votes, thomas: r.votes.thomas === v ? undefined : v } } : r)) });
   const prog = (k: 'mine' | 'partner' | 'shared') => { if (k === 'partner' && trip.partnerPacked) return [trip.partnerPacked.packed, trip.partnerPacked.total] as const; const l = trip.packing[k]; return [l.filter(x => x.packed).length, l.length] as const; };

@@ -9,7 +9,7 @@ import { useUI } from '../uistate';
 import { project, rubber, springTo, nearest, VelocityTracker, clamp } from '../physics';
 import { TaskRow, Widget, urgencyColor, relDue, fnName, pctOf, sumSpent, Chip, useChalToday } from '../components';
 import { Countdown, ArchMark, LilyMark } from '../countdown';
-import { TODAY } from '../data/source';
+import { TODAY, daysUntil } from '../data/source';
 
 const nextFn = () => live.functions.filter(f => f.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
 const dow = (iso: string) => M.fmtShort(iso).split(' ')[0];
@@ -26,7 +26,7 @@ function DesktopHome() {
   const { tasks, events, categories, guests, onboardingDismissed, set } = useStore(); const due = useDuePayments(); const ct = useChalToday(); const ui = useUI(); const nav = useNavigate();
   const [who, setWho] = useState<'thomas' | 'helena' | 'shared'>('thomas'); const [day, setDay] = useState<string | null>(null);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => { const [y, m, d] = TODAY.split('-').map(Number); const n = new Date(y, m - 1, d + i); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; }), []);
-  const evs = events.filter(e => (day ? e.date === day : M.daysUntil(e.date) >= 0 && M.daysUntil(e.date) <= 40)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, day ? 20 : 7);
+  const evs = events.filter(e => (day ? e.date === day : daysUntil(e.date) >= 0 && daysUntil(e.date) <= 40)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, day ? 20 : 7);
   const open = tasks.filter(t => t.status !== 'done');
   const shown = open.filter(t => who === 'shared' ? t.owners.length > 1 : who === 'thomas' ? t.owners.includes('thomas') && t.owners.length === 1 : t.owners.includes('helena') && t.owners.length === 1).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6);
   const done = ct.done;
@@ -40,7 +40,7 @@ function DesktopHome() {
           <Countdown size={54} />
           <div className="kasavu-rule" style={{ margin: '14px 0 10px' }} />
           <div className="hstack" style={{ gap: 8, alignItems: 'flex-start' }}><ArchMark size={22} /><div><div style={{ fontWeight: 600 }}>{live.workspace.church}</div><div className="sub">{live.workspace.place} · Holy Matrimony, Wedding Mass</div></div></div>
-          {nextFn() && <div style={{ marginTop: 10 }}><Chip tone="sage">{nextFn().name} in {M.daysUntil(nextFn().date)} days · {M.fmtShort(nextFn().date)}</Chip></div>}
+          {nextFn() && <div style={{ marginTop: 10 }}><Chip tone="sage">{nextFn().name} in {daysUntil(nextFn().date)} days · {M.fmtShort(nextFn().date)}</Chip></div>}
         </Widget>
         <Widget title="Readiness" style={{ gridColumn: 'span 3' }} testId="readiness">
           <div className="hstack" style={{ gap: 14 }}>
@@ -131,8 +131,8 @@ function MobileHome() {
 
   const open = tasks.filter(t => t.status !== 'done');
   const items: Item[] = [
-    ...events.filter(e => M.daysUntil(e.date) >= 0).map(e => ({ key: e.id, date: e.date, title: e.title, meta: [e.time, e.place].filter(Boolean).join(' · '), color: urgencyColor(e.date) })),
-    ...open.filter(t => M.daysUntil(t.due) <= 30).map(t => ({ key: t.id, date: M.daysUntil(t.due) < 0 ? TODAY : t.due, title: t.title, meta: (M.daysUntil(t.due) < 0 ? 'Overdue · ' : '') + (fnName(t.functionId) ?? 'Task'), task: t, color: M.daysUntil(t.due) < 0 ? 'var(--red)' : urgencyColor(t.due) })),
+    ...events.filter(e => daysUntil(e.date) >= 0).map(e => ({ key: e.id, date: e.date, title: e.title, meta: [e.time, e.place].filter(Boolean).join(' · '), color: urgencyColor(e.date) })),
+    ...open.filter(t => daysUntil(t.due) <= 30).map(t => ({ key: t.id, date: daysUntil(t.due) < 0 ? TODAY : t.due, title: t.title, meta: (daysUntil(t.due) < 0 ? 'Overdue · ' : '') + (fnName(t.functionId) ?? 'Task'), task: t, color: daysUntil(t.due) < 0 ? 'var(--red)' : urgencyColor(t.due) })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const groups = [['Next 3 days', (d: number) => d <= 3], ['This week', (d: number) => d > 3 && d <= 7], ['This month', (d: number) => d > 7]] as const;
   const done = ct.done; const spent = categories.reduce((a, c) => a + sumSpent(c), 0);
@@ -165,7 +165,7 @@ function MobileHome() {
         </div>
         <div style={{ padding: '0 16px', overflowY: detent === 'full' ? 'auto' : 'hidden', height: H - D.full - 36, paddingBottom: 100, touchAction: 'pan-y', overscrollBehavior: 'contain' }}>
           {groups.map(([name, test]) => {
-            const g = items.filter(i => test(M.daysUntil(i.date))); if (!g.length) return null;
+            const g = items.filter(i => test(daysUntil(i.date))); if (!g.length) return null;
             return <div key={name}><GroupTitle>{name}</GroupTitle><Group>{g.map(i => i.task ? <TaskRow key={i.key} t={i.task} compact /> : (
               <Row key={i.key} onClick={() => ui.set({ eventSheet: i.key })}><div style={{ width: 36, textAlign: 'center' }}><div className="tiny" style={{ color: i.color, fontWeight: 700 }}>{dow(i.date).toUpperCase()}</div><div className="num" style={{ fontSize: 18 }}>{dnum(i.date)}</div></div><div className="grow"><div className="t">{i.title}</div><div className="s">{i.meta}</div></div></Row>))}</Group></div>;
           })}
