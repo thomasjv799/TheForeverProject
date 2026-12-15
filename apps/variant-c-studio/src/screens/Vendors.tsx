@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Star, ChevronLeft, Phone, FileText, Camera, Landmark, Utensils, Music, Flower2, Cake, Church, Plus, Pencil, Trash2 } from 'lucide-react';
-import { functions, inr, fmtDate, type Vendor } from '@mock';
+import { inr, fmtDate, type Vendor } from '@mock';
+import { functions } from '../data/live';
 import { EntityModal } from '../components/Forms';
 import { vendorSchedule } from '../data/extra';
 import { useStore } from '../store';

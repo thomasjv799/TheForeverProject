@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Heart, HelpCircle, ThumbsDown, Lock, Pin, Plus, Check, Pencil, Trash2, Paperclip, Repeat, ShoppingBag, CircleCheck, AlertTriangle } from 'lucide-react';
-import { functions, inr, member, daysUntil, fmtShort, shoppingStages, type ShoppingItem, type ShoppingStage } from '@mock';
+import { inr, member, fmtShort, shoppingStages, type ShoppingItem, type ShoppingStage } from '@mock';
+import { functions, me } from '../data/live';
+import { daysUntil } from '../data/source';
 import { useStore } from '../store';
 import { Avatar, Empty, PageHeader, Pill, Tabs } from '../components/ui';
 import { Kanban } from '../components/Kanban';
@@ -10,7 +12,6 @@ import { bgImg } from '../lib';
 
 const lists = ['all', 'Outfits', 'Jewellery', 'Gifts', 'Church & ceremony', 'Return gifts'];
 const pipeline = shoppingStages.filter(s => s.id !== 'ready');
-const VIEWER = 'thomas';
 
 function ShopCard({ s, onEdit }: { s: ShoppingItem; onEdit: () => void }) {
   const { patch, remove } = useStore();
@@ -41,8 +42,8 @@ export function Shopping() {
   const { shopping, patch } = useStore();
   const [list, setList] = useState('all'); const [edit, setEdit] = useState<{ item?: ShoppingItem } | null>(null);
   const all = shopping.filter(s => list === 'all' || s.list === list);
-  const locked = all.filter(s => s.hiddenFrom === VIEWER);
-  const visible = all.filter(s => s.hiddenFrom !== VIEWER);
+  const locked = all.filter(s => s.hiddenFrom === me);
+  const visible = all.filter(s => s.hiddenFrom !== me);
   const open = visible.filter(s => s.stage !== 'ready'), bought = visible.filter(s => s.stage === 'ready');
   const rentals = useMemo(() => visible.filter(s => s.rental).sort((a, b) => a.rental!.return.localeCompare(b.rental!.return)), [visible]);
   const total = (l: ShoppingItem[]) => l.reduce((a, s) => a + s.price, 0);
@@ -70,11 +71,11 @@ export function Inspiration() {
   const { boards, react } = useStore();
   const [bid, setBid] = useState('b1');
   const board = boards.find(b => b.id === bid)!;
-  const locked = board.hiddenFrom === 'thomas';
+  const locked = board.hiddenFrom === me;
   return (
     <div className="page">
       <PageHeader title="Inspiration" sub="React with a heart, maybe or no. Images both of you love get pinned to the event." />
-      <Tabs value={bid} onChange={setBid} options={boards.map(b => ({ v: b.id, label: (b.hiddenFrom === 'thomas' ? '🔒 ' : '') + b.title }))} />
+      <Tabs value={bid} onChange={setBid} options={boards.map(b => ({ v: b.id, label: (b.hiddenFrom === me ? '🔒 ' : '') + b.title }))} />
       {locked ? <div className="card" style={{ textAlign: 'center', padding: 56 }} data-testid="locked-board"><Lock size={28} color="var(--helena)" /><div className="disp mt8" style={{ fontSize: 28 }}>Gown reveal</div><div className="muted">Private to Helena · hidden from Thomas until 30 Jan</div></div> : (
         <div className="masonry">{board.images.map(im => { const hearts = Object.values(im.reactions).filter(r => r === 'heart').length; const pinned = hearts >= 2; const fn = functions.find(f => f.id === board.functionId); return (
           <div key={im.id} className="card flat" data-testid="inspo-img"><div style={{ height: 150 / im.ratio + 40, background: `linear-gradient(160deg, ${im.tint}, color-mix(in srgb, ${im.tint} 60%, #fff))`, position: 'relative' }}>{pinned && fn && <span className="pill gold" style={{ position: 'absolute', top: 8, left: 8 }}><Pin size={10} />Pinned to {fn.name}</span>}</div>

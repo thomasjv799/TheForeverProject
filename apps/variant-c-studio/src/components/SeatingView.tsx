@@ -1,4 +1,5 @@
-import { tables, TABLE_CAP, hall } from '../data/extra';
+import { hall } from '../data/extra';
+import { tables } from '../data/live';
 export type SeatProps = { fill: Record<string, number>; selected: string | null; onSelect: (id: string) => void; highlight?: string | null };
 
 /** 2D top-down plan: also the fallback when WebGL is unavailable. */
@@ -11,10 +12,10 @@ export function SeatingPlan2D({ fill, selected, onSelect, highlight }: SeatProps
       {tables.map(t => {
         const n = fill[t.id] ?? 0; const on = selected === t.id || highlight === t.id;
         return (
-          <g key={t.id} onClick={() => onSelect(t.id)} style={{ cursor: 'pointer' }} role="button" aria-label={`Table ${t.n}, ${n} of ${TABLE_CAP} seated`}>
-            <circle cx={t.x} cy={t.z} r="1.35" fill={n === 0 ? 'var(--surface)' : n >= TABLE_CAP ? 'var(--gold)' : 'var(--sage)'} stroke={on ? 'var(--gold)' : 'var(--line2)'} strokeWidth={on ? 0.18 : 0.06} />
+          <g key={t.id} onClick={() => onSelect(t.id)} style={{ cursor: 'pointer' }} role="button" aria-label={`Table ${t.n}, ${n} of ${t.cap} seated`}>
+            <circle cx={t.x} cy={t.z} r="1.35" fill={n === 0 ? 'var(--surface)' : n >= t.cap ? 'var(--gold)' : 'var(--sage)'} stroke={on ? 'var(--gold)' : 'var(--line2)'} strokeWidth={on ? 0.18 : 0.06} />
             <text x={t.x} y={t.z - 0.1} fontSize=".62" textAnchor="middle" fontWeight="600" fill={n === 0 ? 'var(--ink2)' : '#fff'}>{t.n}</text>
-            <text x={t.x} y={t.z + 0.6} fontSize=".48" textAnchor="middle" fill={n === 0 ? 'var(--ink3)' : '#fff'}>{n}/{TABLE_CAP}</text>
+            <text x={t.x} y={t.z + 0.6} fontSize=".48" textAnchor="middle" fill={n === 0 ? 'var(--ink3)' : '#fff'}>{n}/{t.cap}</text>
           </g>
         );
       })}

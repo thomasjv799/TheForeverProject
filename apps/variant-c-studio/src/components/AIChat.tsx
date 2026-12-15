@@ -5,6 +5,7 @@ import { extraAI } from '../data/extra';
 import { useStore } from '../store';
 import { copyText, done } from '../hooks';
 import { Avatar } from './ui';
+import { functionId } from '../data/live';
 
 const all: AISuggestion[] = [...ai, ...extraAI];
 type Msg = { who: 'me' | 'ai'; text: string; s?: AISuggestion; created?: boolean };
@@ -22,7 +23,7 @@ export function AIChat({ compact }: { compact?: boolean }) {
     setQ('');
   };
   const create = (i: number, s: AISuggestion) => {
-    const ids = s.tasks!.map(t => addTask({ title: t.title, owners: [t.owner], due: t.due, functionId: 'wedding', bucket: 'Final month', module: 'Planning' }).id);
+    const ids = s.tasks!.map(t => addTask({ title: t.title, owners: [t.owner], due: t.due, functionId: functionId(/wedding/i, 'wedding'), bucket: 'Final month', module: 'Planning' }).id);
     setMsgs(m => m.map((x, j) => j === i ? { ...x, created: true } : x));
     done(`${s.tasks!.length} tasks added to Holy Matrimony`, () => ids.forEach(id => removeItem('tasks', id, undefined, true)));
   };

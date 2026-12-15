@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { MapPin, Shirt, CalendarDays, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
-import { functions, calendar, insights, daysUntil, fmtDate, fmtShort, member, guestSummary, runSheets, boards, inr, shoppingStages, type WeddingFunction } from '@mock';
+import { insights, fmtDate, fmtShort, member, boards, inr, shoppingStages, type WeddingFunction } from '@mock';
+import { functions, calendar, guestSummary, runSheets, me } from '../data/live';
+import { daysUntil, urgency, TODAY } from '../data/source';
 import { useStore } from '../store';
 import { Avatar, AvatarStack, Bar, InsightCard, PageHeader, Pill, Ring, Seg, Tabs, Empty } from '../components/ui';
 import { catSpent, budgetTotals, urgencyColor } from '../lib';
-import { urgency } from '@mock';
 
 function FnCard({ f }: { f: WeddingFunction }) {
   const nav = useNavigate();
@@ -56,7 +57,7 @@ export function EventDetail() {
       {tab === 'tasks' && (ft.length ? <div className="card">{ft.map(t => <div key={t.id} className="row-line small"><span className={'check' + (t.status === 'done' ? ' on' : '')} /><Link to={'/tasks?open=' + t.id} className="grow">{t.title}</Link><AvatarStack ids={t.owners} size={20} /><span className="muted">{fmtShort(t.due)}</span></div>)}</div> : <Empty />)}
       {tab === 'vendors' && <div className="card">{vendors.filter(v => v.functions.includes(f.id)).map(v => <div key={v.id} className="row-line small"><Link to={'/vendors/' + v.id} className="grow med">{v.name}</Link><span className="muted">{v.category}</span><Pill kind={v.status === 'booked' ? 'sage' : 'gold'}>{v.status}</Pill></div>)}{!vendors.some(v => v.functions.includes(f.id)) && <Empty sub="No vendors linked yet." />}</div>}
       {tab === 'budget' && <div className="card"><div className="small ink2">Spend linked to {f.name} follows the budget sheet categories. Open the sheet to allocate more.</div><div className="mt12"><Link className="btn" to="/budget">Open budget</Link></div></div>}
-      {tab === 'shop' && <div className="card">{shopping.filter(s => s.functionId === f.id && s.hiddenFrom !== 'thomas').map(s => <div key={s.id} className="row-line small"><i style={{ width: 28, height: 28, borderRadius: 8, background: s.tint }} /><span className="grow">{s.title}</span><span className="muted">{inr(s.price)}</span><Pill>{shoppingStages.find(x => x.id === s.stage)?.label}</Pill></div>)}{!shopping.some(s => s.functionId === f.id) && <Empty />}</div>}
+      {tab === 'shop' && <div className="card">{shopping.filter(s => s.functionId === f.id && s.hiddenFrom !== me).map(s => <div key={s.id} className="row-line small"><i style={{ width: 28, height: 28, borderRadius: 8, background: s.tint }} /><span className="grow">{s.title}</span><span className="muted">{inr(s.price)}</span><Pill>{shoppingStages.find(x => x.id === s.stage)?.label}</Pill></div>)}{!shopping.some(s => s.functionId === f.id) && <Empty />}</div>}
       {tab === 'inspo' && (board ? <div className="flex g8 wrap">{board.images.map(im => <div key={im.id} style={{ width: 150, height: 150 * (1 / im.ratio) + 20, background: im.tint, borderRadius: 12 }} className="small flex ai-e" ><span style={{ padding: 8, color: '#fff', textShadow: '0 1px 2px rgba(0,0,0,.4)' }}>{im.caption}</span></div>)}</div> : <Empty sub="No board for this event yet." />)}
     </div>
   );
@@ -64,7 +65,7 @@ export function EventDetail() {
 
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export function EventCalendar() {
-  const [m, setM] = useState({ y: 2026, mo: 11 }); // Dec 2026
+  const [m, setM] = useState({ y: Number(TODAY.slice(0, 4)), mo: Number(TODAY.slice(5, 7)) - 1 }); // opens on this month
   const [sel, setSel] = useState<string | null>(null);
   const { tasks } = useStore();
   const first = new Date(m.y, m.mo, 1); const days = new Date(m.y, m.mo + 1, 0).getDate(); const lead = (first.getDay() + 6) % 7;
@@ -82,7 +83,7 @@ export function EventCalendar() {
             {Array.from({ length: lead }).map((_, i) => <div key={'l' + i} style={{ borderBottom: '1px solid var(--line)', borderRight: '1px solid var(--line)', minHeight: 84 }} />)}
             {Array.from({ length: days }).map((_, i) => { const d = i + 1, k = iso(d), es = evs(k), tk = tasks.filter(t => t.due === k && t.status !== 'done'); return (
               <button key={k} onClick={() => setSel(k)} aria-label={`${k}, ${es.length} events`} style={{ border: 0, borderBottom: '1px solid var(--line)', borderRight: '1px solid var(--line)', minHeight: 84, padding: 5, textAlign: 'left', background: sel === k ? 'var(--rose-t)' : 'transparent', verticalAlign: 'top' }}>
-                <div className="tiny" style={{ fontWeight: k === '2026-12-08' ? 700 : 400, color: k === '2026-12-08' ? 'var(--rose)' : 'var(--ink3)' }}>{d}</div>
+                <div className="tiny" style={{ fontWeight: k === TODAY ? 700 : 400, color: k === TODAY ? 'var(--rose)' : 'var(--ink3)' }}>{d}</div>
                 {es.slice(0, 2).map(e => <div key={e.id} className="ell" style={{ fontSize: 10.5, padding: '1px 5px', borderRadius: 4, marginTop: 2, background: urgencyColor(urgency(e.date)), color: '#fff' }}>{e.title}</div>)}
                 {tk.length > 0 && <div className="tiny muted mt4">{tk.length} due</div>}
               </button>); })}
