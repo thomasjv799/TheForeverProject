@@ -5,7 +5,7 @@ import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, us
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { members, member, fmtShort, type Task, type MemberId } from '@mock';
-import { functions, me } from '../data/live';
+import { functions, me, partner, short } from '../data/live';
 import { daysUntil } from '../data/source';
 import { useStore } from '../store';
 import { Avatar, AvatarStack, Check_, Drawer, Empty, PageHeader, Pill, Seg, Vis } from '../components/ui';
@@ -26,7 +26,7 @@ function TaskRow({ t, open }: { t: Task; open: () => void }) {
   const f = functions.find(x => x.id === t.functionId);
   return (
     <div className="row-line small" style={{ cursor: 'pointer' }} onClick={open} data-testid="task-row">
-      <Check_ on={t.status === 'done'} label={'Toggle ' + t.title} onChange={v => { updateTask(t.id, { status: v ? 'done' : 'todo' }, v ? 'Thomas marked this done' : 'Thomas reopened this'); if (v) done('Task done', () => updateTask(t.id, { status: 'todo' })); }} />
+      <Check_ on={t.status === 'done'} label={'Toggle ' + t.title} onChange={v => { updateTask(t.id, { status: v ? 'done' : 'todo' }, v ? `${short(me)} marked this done` : `${short(me)} reopened this`); if (v) done('Task done', () => updateTask(t.id, { status: 'todo' })); }} />
       <i style={{ width: 7, height: 7, borderRadius: '50%', background: prioColor[t.priority], flex: 'none' }} title={t.priority + ' priority'} />
       <span className="grow ell" style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined, color: t.status === 'done' ? 'var(--ink3)' : undefined }}>{t.title}</span>
       {f && <span className="pill hide-m" style={{ background: 'transparent', border: `1px solid ${f.color}`, color: f.color }}>{f.name}</span>}
@@ -48,13 +48,13 @@ function Detail({ id, close }: { id: string; close: () => void }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   if (!t) return null;
   const subs = t.subtasks.map((s, i) => ({ ...s, id: 's' + i + s.title }));
-  const reorder = (e: DragEndEvent) => { if (!e.over || e.active.id === e.over.id) return; const a = subs.findIndex(s => s.id === e.active.id), b = subs.findIndex(s => s.id === e.over!.id); updateTask(t.id, { subtasks: arrayMove(t.subtasks, a, b) }, 'Thomas reordered the checklist'); };
+  const reorder = (e: DragEndEvent) => { if (!e.over || e.active.id === e.over.id) return; const a = subs.findIndex(s => s.id === e.active.id), b = subs.findIndex(s => s.id === e.over!.id); updateTask(t.id, { subtasks: arrayMove(t.subtasks, a, b) }, `${short(me)} reordered the checklist`); };
   return (
     <div className="flex col g16" data-testid="task-detail">
       <div><div className="eyebrow">{t.module} · {t.bucket}</div><div className="h2 mt4">{t.title}</div><div className="mt8 flex g8 ai-c wrap"><Vis v={t.visibility} /><Pill kind={t.status === 'done' ? 'sage' : t.status === 'doing' ? 'gold' : ''}>{t.status}</Pill><Pill>{t.priority}</Pill></div></div>
       <div className="grid g2" style={{ gap: 10 }}>
-        <div className="field"><label>Due date</label><input className="input" type="date" value={t.due} onChange={e => { const n = e.target.value; if (n) updateTask(t.id, { due: n }, `Thomas moved due date from ${fmtShort(t.due)} to ${fmtShort(n)}`); }} /></div>
-        <div className="field"><label>Status</label><select className="select" value={t.status} onChange={e => updateTask(t.id, { status: e.target.value as Task['status'] }, `Thomas moved this to ${e.target.value}`)}><option value="todo">To do</option><option value="doing">Doing</option><option value="done">Done</option></select></div>
+        <div className="field"><label>Due date</label><input className="input" type="date" value={t.due} onChange={e => { const n = e.target.value; if (n) updateTask(t.id, { due: n }, `${short(me)} moved due date from ${fmtShort(t.due)} to ${fmtShort(n)}`); }} /></div>
+        <div className="field"><label>Status</label><select className="select" value={t.status} onChange={e => updateTask(t.id, { status: e.target.value as Task['status'] }, `${short(me)} moved this to ${e.target.value}`)}><option value="todo">To do</option><option value="doing">Doing</option><option value="done">Done</option></select></div>
       </div>
       <div className="flex ai-c g8 small"><span className="muted">Owners</span><AvatarStack ids={t.owners} />{t.owners.map(o => member(o)?.short).join(', ')}</div>
       {t.description && <p className="small ink2">{t.description}</p>}
@@ -63,7 +63,7 @@ function Detail({ id, close }: { id: string; close: () => void }) {
         <form className="flex g8 mt8" onSubmit={e => { e.preventDefault(); if (sub.trim()) { updateTask(t.id, { subtasks: [...t.subtasks, { title: sub.trim(), done: false }] }); setSub(''); } }}><input className="input" placeholder="Add a subtask" aria-label="Add a subtask" value={sub} onChange={e => setSub(e.target.value)} /><button className="btn">Add</button></form></div>
       <div><div className="eyebrow mb8">Comments</div>
         {t.comments.map((cm, i) => <div key={i} className="flex g8 mb8"><Avatar id={cm.by} size={24} /><div className="small"><b>{member(cm.by)?.short}</b> <span className="muted">{cm.ago}</span><div><Mention text={cm.text} /></div></div></div>)}
-        <form className="flex g8" onSubmit={e => { e.preventDefault(); if (c.trim()) { updateTask(t.id, { comments: [...t.comments, { by: me, text: c.trim(), ago: 'just now' }] }, 'Thomas commented'); setC(''); done('Comment posted'); } }}><input className="input" placeholder="Comment, @Helena to mention" aria-label="Comment" value={c} onChange={e => setC(e.target.value)} /><button className="btn">Post</button></form>
+        <form className="flex g8" onSubmit={e => { e.preventDefault(); if (c.trim()) { updateTask(t.id, { comments: [...t.comments, { by: me, text: c.trim(), ago: 'just now' }] }, `${short(me)} commented`); setC(''); done('Comment posted'); } }}><input className="input" placeholder={`Comment, @${short(partner)} to mention`} aria-label="Comment" value={c} onChange={e => setC(e.target.value)} /><button className="btn">Post</button></form>
         <div className="flex g6 mt8">{members.filter(m => m.id !== me).map(m => <button key={m.id} className="chip" onClick={() => setC(x => x + '@' + m.short + ' ')}>@{m.short}</button>)}</div></div>
       <div><div className="eyebrow mb8">Activity</div>{t.activity.length ? t.activity.map((a, i) => <div key={i} className="small muted row-line">{a}</div>) : <div className="small muted">No changes yet.</div>}</div>
     </div>
@@ -81,7 +81,7 @@ export function Tasks() {
   const body = () => {
     if (!filtered.length) return <Empty title="Nothing here, and that’s fine" sub="No tasks match these filters." action={<button className="btn" onClick={() => { setOwner('all'); setEv('all'); setQ(''); }}>Clear filters</button>} />;
     if (view === 'list') return <div className="card">{buckets.map(b => { const l = filtered.filter(t => t.bucket === b); return l.length ? group(b, l, b) : null; })}</div>;
-    if (view === 'board') return <Kanban columns={[{ id: 'todo', title: 'To do' }, { id: 'doing', title: 'Doing' }, { id: 'done', title: 'Done' }]} items={filtered} colOf={t => t.status} onMove={(t, col) => { updateTask(t.id, { status: col as Task['status'] }, `Thomas moved this to ${col}`); done(`Moved to ${col === 'todo' ? 'To do' : col === 'doing' ? 'Doing' : 'Done'}`, () => updateTask(t.id, { status: t.status })); }} render={t => <div onClick={() => setOpen(t.id)}><div className="small med">{t.title}</div><div className="flex jc-b ai-c mt8"><span className="tiny" style={{ color: isOverdue(t) ? 'var(--rose)' : 'var(--ink3)' }}>{fmtShort(t.due)}</span><AvatarStack ids={t.owners} size={18} /></div></div>} />;
+    if (view === 'board') return <Kanban columns={[{ id: 'todo', title: 'To do' }, { id: 'doing', title: 'Doing' }, { id: 'done', title: 'Done' }]} items={filtered} colOf={t => t.status} onMove={(t, col) => { updateTask(t.id, { status: col as Task['status'] }, `${short(me)} moved this to ${col}`); done(`Moved to ${col === 'todo' ? 'To do' : col === 'doing' ? 'Doing' : 'Done'}`, () => updateTask(t.id, { status: t.status })); }} render={t => <div onClick={() => setOpen(t.id)}><div className="small med">{t.title}</div><div className="flex jc-b ai-c mt8"><span className="tiny" style={{ color: isOverdue(t) ? 'var(--rose)' : 'var(--ink3)' }}>{fmtShort(t.due)}</span><AvatarStack ids={t.owners} size={18} /></div></div>} />;
     if (view === 'event') return <div className="card">{[...functions.filter(f => f.status === 'upcoming').map(f => ({ id: f.id, name: f.name })), { id: 'none', name: 'No event' }].map(f => { const l = filtered.filter(t => (t.functionId ?? 'none') === f.id); return l.length ? group(f.name, l, f.id) : null; })}</div>;
     const dates = [...new Set(filtered.map(t => t.due))].sort();
     return <div className="card">{dates.map(d => group(<>{fmtShort(d)} <span className="muted">· {daysUntil(d) < 0 ? 'overdue' : daysUntil(d) === 0 ? 'today' : `in ${daysUntil(d)}d`}</span></>, filtered.filter(t => t.due === d), d))}</div>;

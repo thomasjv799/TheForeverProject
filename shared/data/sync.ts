@@ -3,7 +3,7 @@
  * as they always have (the same `set`, `upsert` or `setBudget` calls as in
  * mock mode); the variant's store subscription calls the diff functions here,
  * which work out what changed and send it
- * * through the shared adapters in `@data`. Once a slice's writes have all
+ * through the shared adapters in `@data`. Once a slice's writes have all
  * landed, it reloads that slice from the server, so the screens end up showing
  * what's saved (ids, totals, statuses). Loads go through `fromServer`, which
  * never sends anything back.

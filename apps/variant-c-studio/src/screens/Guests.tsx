@@ -100,7 +100,7 @@ export function Guests() {
   const { guests, upsert, remove, coordinatorPreview, setPreview } = useStore();
   const [q, setQ] = useState(sp.get('q') ?? ''); const [side, setSide] = useState('all'); const [rs, setRs] = useState('all'); const [flag, setFlag] = useState<'all' | 'room' | 'pickup'>('all');
   const [sel, setSel] = useState<Set<string>>(new Set()); const [open, setOpen] = useState<string | null>(null); const [imp, setImp] = useState(false);
-  const rows = useMemo(() => guests.filter(g => (!coordinatorPreview || g.side === 'bride') && (side === 'all' || g.side === side) && (rs === 'all' || fns().some(f => g.rsvp[f.id] === rs)) && (flag === 'all' || (flag === 'room' ? g.accommodation.needed : g.pickup.needed)) && (g.name + g.household + g.city + g.relation + (g.parish ?? '')).toLowerCase().includes(q.toLowerCase())), [guests, coordinatorPreview, side, rs, flag, q]);
+  const rows = useMemo(() => guests.filter(g => (!coordinatorPreview || g.side === 'bride') && (side === 'all' || g.side === side) && (rs === 'all' || fns().some(f => g.rsvp[f.id] === rs)) && (flag === 'all' || (flag === 'room' ? g.accommodation.needed : g.pickup.needed)) && (g.name + g.household + g.city + g.relation + (g.parish ?? '')).toLowerCase().includes(q.toLowerCase())), [guests, coordinatorPreview, side, rs, flag, q, fns().length]);
   const up = (g: Guest, p: Partial<Guest>) => upsert('guests', { ...g, ...p } as Guest);
   const toggle = (id: string) => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const allOn = rows.length > 0 && rows.every(r => sel.has(r.id));

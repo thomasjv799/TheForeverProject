@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { MapPin, Shirt, CalendarDays, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
-import { insights, fmtDate, fmtShort, member, boards, inr, shoppingStages, type WeddingFunction } from '@mock';
-import { functions, calendar, guestSummary, runSheets, me } from '../data/live';
+import { fmtDate, fmtShort, member, boards, inr, shoppingStages, type WeddingFunction } from '@mock';
+import { functions, calendar, guestSummary, runSheets, me, insights } from '../data/live';
 import { daysUntil, urgency, TODAY } from '../data/source';
 import { useStore } from '../store';
 import { Avatar, AvatarStack, Bar, InsightCard, PageHeader, Pill, Ring, Seg, Tabs, Empty } from '../components/ui';

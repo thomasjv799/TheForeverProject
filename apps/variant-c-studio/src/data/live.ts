@@ -36,11 +36,17 @@ export let householdIds: Record<string, string> = {};
 export let tripMeta: TripMeta = {};
 /** The signed-in partner (api mode learns it; Thomas in the mock). */
 export let me: MemberId = 'thomas';
+/** Mock insights describe mock numbers, so api mode shows none until the API has them. */
+export const insights = usesApi ? [] : M.insights;
+/** The other partner (api mode learns it; Helena in the mock). */
+export let partner: MemberId = 'helena';
+/** A member's short name, e.g. "Helena". */
+export const short = (id: MemberId) => M.members.find(m => m.id === id)?.short ?? id;
 
 export interface Live {
   workspace: Workspace; functions: WeddingFunction[]; calendar: CalendarEvent[]; runSheets: Record<string, RunSheetItem[]>; contributions: Contribution[];
   hotels: Hotel[]; pickups: Transport[]; guestSummary: GuestCounts; challenge: Challenge; tables: Table[]; householdIds: Record<string, string>;
-  tripMeta: TripMeta; me: MemberId;
+  tripMeta: TripMeta; me: MemberId; partner: MemberId;
 }
 
 let version = 0;
@@ -61,6 +67,7 @@ export function setLive(p: Partial<Live>) {
   if (p.householdIds) householdIds = p.householdIds;
   if (p.tripMeta) tripMeta = p.tripMeta;
   if (p.me) me = p.me;
+  if (p.partner) partner = p.partner;
   version += 1;
   listeners.forEach(f => f());
 }

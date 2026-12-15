@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Flame, ArrowRight, CalendarDays, Wallet, Users, Store, ListChecks, Folder, Sparkles, Lock, Check } from 'lucide-react';
-import { fmtShort, fmtDate, inr, lakh, insights, readiness, activity, member } from '@mock';
-import { workspace, functions, calendar, guestSummary, challenge, me } from '../data/live';
+import { fmtShort, fmtDate, inr, lakh, readiness, activity, member } from '@mock';
+import { workspace, functions, calendar, guestSummary, challenge, me, partner, short, insights } from '../data/live';
 import { daysUntil, urgency } from '../data/source';
 import { useStore } from '../store';
 import { Hero } from '../components/Hero';
@@ -24,7 +24,7 @@ function useDash() {
 
 function ThisWeek() {
   const { week } = useDash(); const updateTask = useStore(s => s.updateTask);
-  const cols = [{ k: 'Mine · Thomas', f: (t: typeof week[number]) => t.owners.length === 1 && t.owners[0] === me }, { k: "Helena's", f: (t: typeof week[number]) => t.owners.length === 1 && t.owners[0] === 'helena' }, { k: 'Shared', f: (t: typeof week[number]) => t.owners.length !== 1 || !['thomas', 'helena'].includes(t.owners[0]) }];
+  const cols = [{ k: `Mine · ${short(me)}`, f: (t: typeof week[number]) => t.owners.length === 1 && t.owners[0] === me }, { k: `${short(partner)}'s`, f: (t: typeof week[number]) => t.owners.length === 1 && t.owners[0] === partner }, { k: 'Shared', f: (t: typeof week[number]) => t.owners.length !== 1 || ![me, partner].includes(t.owners[0]) }];
   return (
     <div className="card">
       <div className="card-h"><span className="h3">This week</span><Link className="small muted" to="/tasks">All tasks <ArrowRight size={11} style={{ verticalAlign: -1 }} /></Link></div>
@@ -32,7 +32,7 @@ function ThisWeek() {
         {cols.map(c => (
           <div key={c.k}><div className="eyebrow mb8">{c.k}</div>
             {week.filter(c.f).map(t => (
-              <div key={t.id} className="row-line small"><button className="check" aria-label={'Complete ' + t.title} onClick={() => updateTask(t.id, { status: 'done' }, 'Thomas marked this done')} /><Link to={'/tasks?open=' + t.id} className="grow ell" title={t.title}>{t.title}</Link><span style={{ color: isOverdue(t) ? 'var(--rose)' : 'var(--ink3)', fontWeight: isOverdue(t) ? 600 : 400 }} className="nowrap tiny">{isOverdue(t) ? 'Overdue' : fmtShort(t.due)}</span></div>
+              <div key={t.id} className="row-line small"><button className="check" aria-label={'Complete ' + t.title} onClick={() => updateTask(t.id, { status: 'done' }, `${short(me)} marked this done`)} /><Link to={'/tasks?open=' + t.id} className="grow ell" title={t.title}>{t.title}</Link><span style={{ color: isOverdue(t) ? 'var(--rose)' : 'var(--ink3)', fontWeight: isOverdue(t) ? 600 : 400 }} className="nowrap tiny">{isOverdue(t) ? 'Overdue' : fmtShort(t.due)}</span></div>
             ))}
             {!week.filter(c.f).length && <div className="small muted">Nothing here, and that's fine.</div>}
           </div>
@@ -76,7 +76,7 @@ function ChallengeCard() {
   return (
     <div className="card"><div className="card-h"><span className="h3">Forever Challenge</span><Link className="small muted" to="/challenge">Open</Link></div>
       <div className="flex ai-c g16"><Ring pct={(d.myDone / d.myTotal) * 100} size={74} color="var(--thomas)"><b>{d.myDone}/{d.myTotal}</b></Ring><Ring pct={(challenge.partnerSummary.done / challenge.partnerSummary.total) * 100} size={74} color="var(--helena)"><b>{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div><div className="disp" style={{ fontSize: 24 }}>Day {challenge.day} of {challenge.length}</div><div className="small muted flex ai-c g4"><Flame size={13} color="var(--gold)" />Streak {challenge.streak}</div></div></div>
-      <div className="tiny muted mt12 flex ai-c g4"><Lock size={11} />Helena sees only your daily ring, never details.</div>
+      <div className="tiny muted mt12 flex ai-c g4"><Lock size={11} />{short(partner)} sees only your daily ring, never details.</div>
     </div>
   );
 }
@@ -147,12 +147,12 @@ function Command() {
 function Couple() {
   const d = useDash();
   const mine = d.open.filter(t => t.owners.includes(me)).slice(0, 4);
-  const hers = d.open.filter(t => t.owners.includes('helena'));
+  const hers = d.open.filter(t => t.owners.includes(partner));
   return (
     <div className="grid couple-grid">
-      <div className="card" style={{ borderTop: '3px solid var(--thomas)' }}>
-        <div className="flex ai-c g12 mb12"><Avatar id="thomas" size={42} /><div><div className="h2">Thomas</div><div className="tiny muted">You · full detail</div></div></div>
-        <div className="flex ai-c g12 mb16"><Ring pct={(d.myDone / d.myTotal) * 100} size={64} color="var(--thomas)"><b>{d.myDone}/{d.myTotal}</b></Ring><div className="small">Today's challenge<br /><span className="muted">Day {challenge.day} · streak {challenge.streak}</span></div></div>
+      <div className="card" style={{ borderTop: `3px solid var(--${me})` }}>
+        <div className="flex ai-c g12 mb12"><Avatar id={me} size={42} /><div><div className="h2">{short(me)}</div><div className="tiny muted">You · full detail</div></div></div>
+        <div className="flex ai-c g12 mb16"><Ring pct={(d.myDone / d.myTotal) * 100} size={64} color={`var(--${me})`}><b>{d.myDone}/{d.myTotal}</b></Ring><div className="small">Today's challenge<br /><span className="muted">Day {challenge.day} · streak {challenge.streak}</span></div></div>
         <div className="eyebrow mb8">My tasks</div>{mine.map(t => <div key={t.id} className="row-line small"><span className="grow ell">{t.title}</span><span className="tiny muted">{fmtShort(t.due)}</span></div>)}
         <div className="eyebrow mb8 mt16">Habits</div><div className="small muted">Read 10 pages · 14-day streak · Sleep by 11 PM · 3</div>
       </div>
@@ -162,10 +162,10 @@ function Couple() {
         <div className="mt12 flex jc-c"><Ring pct={readiness.overall} size={60} stroke={5} color="var(--gold)"><b className="tiny">{readiness.overall}%</b></Ring></div>
         <div className="tiny muted mt8">ready</div><div className="mt12 small">{inr(d.bt.spent)} spent</div>
       </div>
-      <div className="card" style={{ borderTop: '3px solid var(--helena)' }}>
-        <div className="flex ai-c g12 mb12"><Avatar id="helena" size={42} live /><div><div className="h2">Helena</div><div className="tiny muted flex ai-c g4"><span className="live-dot" />In Budget now</div></div></div>
-        <div className="flex ai-c g12 mb16"><Ring pct={100} size={64} color="var(--helena)"><b>{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div className="small">Her challenge today<br /><span className="muted">Status only · {challenge.partnerSummary.done}/{challenge.partnerSummary.total} done</span></div></div>
-        <div className="eyebrow mb8">Her tasks (status)</div><div className="small">{hers.length} open · {hers.filter(isOverdue).length} overdue</div><Bar pct={pct(d.tasks.filter(t => t.owners.includes('helena') && t.status === 'done').length, d.tasks.filter(t => t.owners.includes('helena')).length)} color="var(--helena)" />
+      <div className="card" style={{ borderTop: `3px solid var(--${partner})` }}>
+        <div className="flex ai-c g12 mb12"><Avatar id={partner} size={42} live /><div><div className="h2">{short(partner)}</div><div className="tiny muted flex ai-c g4"><span className="live-dot" />In Budget now</div></div></div>
+        <div className="flex ai-c g12 mb16"><Ring pct={100} size={64} color={`var(--${partner})`}><b>{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div className="small">Her challenge today<br /><span className="muted">Status only · {challenge.partnerSummary.done}/{challenge.partnerSummary.total} done</span></div></div>
+        <div className="eyebrow mb8">Her tasks (status)</div><div className="small">{hers.length} open · {hers.filter(isOverdue).length} overdue</div><Bar pct={pct(d.tasks.filter(t => t.owners.includes(partner) && t.status === 'done').length, d.tasks.filter(t => t.owners.includes('helena')).length)} color="var(--helena)" />
         <div className="tiny muted mt16 flex ai-c g4"><Lock size={11} />Private details stay private. You see rings and counts only.</div>
       </div>
       <div style={{ gridColumn: '1 / -1' }}><Upcoming /></div>
@@ -178,7 +178,7 @@ export function Dashboard() {
   const mob = typeof window !== 'undefined' && window.innerWidth <= 640;
   return (
     <div className="page">
-      <PageHeader title="Good evening, Thomas" sub={workspace.tagline}
+      <PageHeader title={`Good evening, ${short(me)}`} sub={workspace.tagline}
         actions={<Seg value={layout} onChange={setLayout} options={[{ v: 'editorial', label: 'Editorial' }, { v: 'command', label: 'Command' }, { v: 'couple', label: 'Couple' }]} />} />
       {mob && <div className="mb12" />}
       {layout === 'editorial' && <Editorial />}{layout === 'command' && <Command />}{layout === 'couple' && <Couple />}
