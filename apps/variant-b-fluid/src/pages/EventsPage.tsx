@@ -7,6 +7,7 @@ import { Page, Segmented, Ring, Group, Row, GroupTitle, SharedOverlay, Avatar, A
 import { useStore, live } from '../store';
 import { useUI } from '../uistate';
 import { TaskRow, Chip, RsvpPill, urgencyColor, pctOf } from '../components';
+import { TODAY, TODAY_YM } from '../data/source';
 
 const runSheet = (id: string) => (live.runSheets[id] ?? []);
 const statusTone = { confirmed: 'sage', draft: 'gold', pending: '' } as const;
@@ -69,7 +70,7 @@ function FunctionDetail({ f }: { f: M.WeddingFunction }) {
 
 function MonthCalendar() {
   const { events } = useStore(); const ui = useUI(); const mobile = useIsMobile();
-  const [ym, setYm] = useState<[number, number]>([2026, 11]); const [sel, setSel] = useState<string | null>(M.workspace.today);
+  const [ym, setYm] = useState<[number, number]>(TODAY_YM); const [sel, setSel] = useState<string | null>(TODAY);
   const first = new Date(ym[0], ym[1], 1); const lead = (first.getDay() + 6) % 7; const dim = new Date(ym[0], ym[1] + 1, 0).getDate();
   const cells = useMemo(() => Array.from({ length: Math.ceil((lead + dim) / 7) * 7 }, (_, i) => { const d = i - lead + 1; return d < 1 || d > dim ? null : `${ym[0]}-${String(ym[1] + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }), [ym, lead, dim]);
   const move = (n: number) => { const d = new Date(ym[0], ym[1] + n, 1); setYm([d.getFullYear(), d.getMonth()]); };
@@ -79,7 +80,7 @@ function MonthCalendar() {
       <div className="card">
         <div className="hstack" style={{ marginBottom: 8 }}><button className="iconbtn press" aria-label="Previous month" onClick={() => move(-1)}><ChevronLeft size={16} /></button><div className="grow" style={{ textAlign: 'center', fontWeight: 700, fontSize: 17 }}>{first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div><button className="iconbtn press" aria-label="Next month" onClick={() => move(1)}><ChevronRight size={16} /></button></div>
         <div className="cal" style={{ marginBottom: 4 }}>{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <div key={i} className="tiny" style={{ textAlign: 'center', fontWeight: 600 }}>{d}</div>)}</div>
-        <div className="cal">{cells.map((c, i) => c ? <button key={i} className={`d press ${c === M.workspace.today ? 'today' : ''} ${c === sel ? 'sel' : ''}`} onClick={() => setSel(c)} style={{ minHeight: mobile ? 44 : 64 }}>{Number(c.slice(8))}<span className="dots">{events.filter(e => e.date === c).map(e => <i key={e.id} style={{ background: e.functionId ? live.functions.find(f => f.id === e.functionId)?.color : urgencyColor(e.date) }} />)}</span></button> : <span key={i} />)}</div>
+        <div className="cal">{cells.map((c, i) => c ? <button key={i} className={`d press ${c === TODAY ? 'today' : ''} ${c === sel ? 'sel' : ''}`} onClick={() => setSel(c)} style={{ minHeight: mobile ? 44 : 64 }}>{Number(c.slice(8))}<span className="dots">{events.filter(e => e.date === c).map(e => <i key={e.id} style={{ background: e.functionId ? live.functions.find(f => f.id === e.functionId)?.color : urgencyColor(e.date) }} />)}</span></button> : <span key={i} />)}</div>
       </div>
       <GroupTitle>{sel ? M.fmtShort(sel) : ''}</GroupTitle>
       <Group>{selEvents.length ? selEvents.map(e => <Row key={e.id} onClick={() => ui.set({ eventSheet: e.id })}><i className="dot" style={{ background: urgencyColor(e.date) }} /><div className="grow"><div className="t">{e.title}</div><div className="s hstack" style={{ gap: 4 }}>{e.time && <><Clock size={12} />{e.time}</>} {e.place}</div></div><Avatars ids={e.who} size={22} /></Row>) : <Row><span className="sub">No events this day.</span></Row>}</Group>

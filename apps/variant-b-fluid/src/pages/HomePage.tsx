@@ -9,6 +9,7 @@ import { useUI } from '../uistate';
 import { project, rubber, springTo, nearest, VelocityTracker, clamp } from '../physics';
 import { TaskRow, Widget, urgencyColor, relDue, fnName, pctOf, sumSpent, Chip, useChalToday } from '../components';
 import { Countdown, ArchMark, LilyMark } from '../countdown';
+import { TODAY } from '../data/source';
 
 const nextFn = () => live.functions.filter(f => f.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
 const dow = (iso: string) => M.fmtShort(iso).split(' ')[0];
@@ -24,7 +25,7 @@ export default function HomePage({ openMore, openAI }: { openMore?: boolean; ope
 function DesktopHome() {
   const { tasks, events, categories, guests, onboardingDismissed, set } = useStore(); const due = useDuePayments(); const ct = useChalToday(); const ui = useUI(); const nav = useNavigate();
   const [who, setWho] = useState<'thomas' | 'helena' | 'shared'>('thomas'); const [day, setDay] = useState<string | null>(null);
-  const week = useMemo(() => Array.from({ length: 7 }, (_, i) => { const [y, m, d] = M.workspace.today.split('-').map(Number); const n = new Date(y, m - 1, d + i); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; }), []);
+  const week = useMemo(() => Array.from({ length: 7 }, (_, i) => { const [y, m, d] = TODAY.split('-').map(Number); const n = new Date(y, m - 1, d + i); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; }), []);
   const evs = events.filter(e => (day ? e.date === day : M.daysUntil(e.date) >= 0 && M.daysUntil(e.date) <= 40)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, day ? 20 : 7);
   const open = tasks.filter(t => t.status !== 'done');
   const shown = open.filter(t => who === 'shared' ? t.owners.length > 1 : who === 'thomas' ? t.owners.includes('thomas') && t.owners.length === 1 : t.owners.includes('helena') && t.owners.length === 1).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6);
@@ -32,7 +33,7 @@ function DesktopHome() {
   const spent = categories.reduce((a, c) => a + sumSpent(c), 0); const total = categories.reduce((a, c) => a + c.budget, 0);
   const confirmedPct = pctOf(live.guestSummary.confirmed, live.guestSummary.invited);
   return (
-    <Page title="Home" eyebrow={M.fmtShort(M.workspace.today)} testId="home-desktop">
+    <Page title="Home" eyebrow={M.fmtShort(TODAY)} testId="home-desktop">
       {!onboardingDismissed && <div className="card hstack" style={{ marginBottom: 14, background: 'var(--rose-t)' }}><span className="grow"><b>Finish setting up your plan</b><div className="sub">Six quick steps to tailor events, budget and your private prep.</div></span><button className="btn sm press" onClick={() => nav('/onboarding')}>Continue setup</button><button className="btn sm gray press" onClick={() => set({ onboardingDismissed: true })}>Dismiss</button></div>}
       <div className="desk-two">
         <Widget title={<span className="hstack" style={{ gap: 6 }}><LilyMark size={16} />{M.fmtShort(live.workspace.weddingDate)} 2027 · 11:00 AM</span>} style={{ gridColumn: 'span 5' }} testId="countdown">
@@ -58,7 +59,7 @@ function DesktopHome() {
         <Widget title="This week" style={{ gridColumn: 'span 12' }} testId="week-strip" right={day ? <button className="link press" onClick={() => setDay(null)}>Clear filter</button> : <span className="tiny">Tap a day to filter</span>}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
             {week.map(d => { const has = events.filter(e => e.date === d); const sel = day === d; return (
-              <button key={d} className="press" data-testid={'day-' + d} aria-pressed={sel} onClick={() => setDay(sel ? null : d)} style={{ padding: '8px 0', borderRadius: 14, background: sel ? 'var(--rose)' : d === M.workspace.today ? 'var(--rose-t)' : 'var(--fill)', color: sel ? '#fff' : 'inherit', textAlign: 'center' }}>
+              <button key={d} className="press" data-testid={'day-' + d} aria-pressed={sel} onClick={() => setDay(sel ? null : d)} style={{ padding: '8px 0', borderRadius: 14, background: sel ? 'var(--rose)' : d === TODAY ? 'var(--rose-t)' : 'var(--fill)', color: sel ? '#fff' : 'inherit', textAlign: 'center' }}>
                 <div className="tiny" style={{ color: sel ? 'rgba(255,255,255,.8)' : undefined, fontWeight: 600 }}>{dow(d)}</div><div className="num" style={{ fontSize: 20 }}>{dnum(d)}</div>
                 <div style={{ display: 'flex', justifyContent: 'center', gap: 3, height: 7 }}>{has.map(e => <i key={e.id} className="dot" style={{ width: 6, height: 6, background: sel ? '#fff' : urgencyColor(e.date) }} />)}</div>
               </button>); })}
@@ -131,7 +132,7 @@ function MobileHome() {
   const open = tasks.filter(t => t.status !== 'done');
   const items: Item[] = [
     ...events.filter(e => M.daysUntil(e.date) >= 0).map(e => ({ key: e.id, date: e.date, title: e.title, meta: [e.time, e.place].filter(Boolean).join(' · '), color: urgencyColor(e.date) })),
-    ...open.filter(t => M.daysUntil(t.due) <= 30).map(t => ({ key: t.id, date: M.daysUntil(t.due) < 0 ? M.workspace.today : t.due, title: t.title, meta: (M.daysUntil(t.due) < 0 ? 'Overdue · ' : '') + (fnName(t.functionId) ?? 'Task'), task: t, color: M.daysUntil(t.due) < 0 ? 'var(--red)' : urgencyColor(t.due) })),
+    ...open.filter(t => M.daysUntil(t.due) <= 30).map(t => ({ key: t.id, date: M.daysUntil(t.due) < 0 ? TODAY : t.due, title: t.title, meta: (M.daysUntil(t.due) < 0 ? 'Overdue · ' : '') + (fnName(t.functionId) ?? 'Task'), task: t, color: M.daysUntil(t.due) < 0 ? 'var(--red)' : urgencyColor(t.due) })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const groups = [['Next 3 days', (d: number) => d <= 3], ['This week', (d: number) => d > 3 && d <= 7], ['This month', (d: number) => d > 7]] as const;
   const done = ct.done; const spent = categories.reduce((a, c) => a + sumSpent(c), 0);
@@ -142,7 +143,7 @@ function MobileHome() {
       <motion.div style={{ position: 'absolute', inset: 0, scale, borderRadius: radius, transformOrigin: '50% 0', background: 'var(--bg)', overflow: 'hidden', touchAction: 'none' }} onPointerDown={pdn} onPointerMove={pmv} onPointerUp={pup} onPointerCancel={pup}>
         <div className="tiny" style={{ position: 'absolute', top: 18, left: 0, right: 0, textAlign: 'center', fontWeight: 600 }} data-testid="refresh-label">{upd || 'Pull to refresh'}</div>
         <motion.div style={{ y: py, padding: '54px 16px 0' }} className="stack">
-          <div className="titlebar" style={{ margin: 0 }}><div className="grow"><div className="eyebrow">{M.fmtShort(M.workspace.today)}</div><h1 className="large-title">Home</h1></div><Avatar id="thomas" size={36} /></div>
+          <div className="titlebar" style={{ margin: 0 }}><div className="grow"><div className="eyebrow">{M.fmtShort(TODAY)}</div><h1 className="large-title">Home</h1></div><Avatar id="thomas" size={36} /></div>
           <section className="card" data-testid="countdown">
             <div className="tiny hstack" style={{ fontWeight: 600, gap: 6 }}><LilyMark size={14} />Sat 30 Jan 2027 · 11:00 AM</div>
             <div style={{ marginTop: 8 }}><Countdown size={38} /></div>

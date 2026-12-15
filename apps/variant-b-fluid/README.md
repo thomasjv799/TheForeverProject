@@ -15,7 +15,7 @@ npm run preview        # http://localhost:4172
 npm run build && python3 tests/smoke.py   # Playwright smoke test (starts its own preview server on :4172)
 ```
 
-Mock data comes from `shared/mock` through the `@mock` alias (vite `resolve.alias`, tsconfig `paths`, `server.fs.allow`). Extra data for this variant (onboarding options, permissions, CSV sample, challenge presets) lives in `src/data/extra.ts`. `shared/` is never edited.
+Mock data comes from `shared/mock` through the `@mock` alias (vite `resolve.alias`, tsconfig `paths`, `server.fs.allow`). Extra data for this variant (onboarding options, permissions, CSV sample, challenge presets) lives in `src/data/extra.ts`. This variant never edits `shared/mock`; the API adapters it shares with Variant A live in `shared/data` (alias `@data`).
 
 ## Mock or API
 

@@ -7,6 +7,7 @@ import { Page, Segmented, Group, Row, GroupTitle, Check, Avatar, Avatars, Split,
 import { useStore, newId } from '../store';
 import { useUI } from '../uistate';
 import { TaskRow, Chip, fnName, fnColor, relDue, urgencyColor } from '../components';
+import { TODAY, TODAY_YM } from '../data/source';
 
 type Smart = 'today' | 'overdue' | 'all' | 'mine' | 'helena' | 'week';
 const BUCKETS: M.Task['bucket'][] = ['6+ months', '3-6 months', '1-3 months', 'Final month', 'Wedding week'];
@@ -86,7 +87,7 @@ function Board({ tasks, onOpen }: { tasks: M.Task[]; onOpen: (id: string) => voi
 }
 
 function TaskCalendar({ tasks, onOpen }: { tasks: M.Task[]; onOpen: (id: string) => void }) {
-  const [ym, setYm] = useState<[number, number]>([2026, 11]); const [selDay, setSel] = useState<string>(M.workspace.today);
+  const [ym, setYm] = useState<[number, number]>(TODAY_YM); const [selDay, setSel] = useState<string>(TODAY);
   const first = new Date(ym[0], ym[1], 1); const lead = (first.getDay() + 6) % 7; const dim = new Date(ym[0], ym[1] + 1, 0).getDate();
   const cells = Array.from({ length: Math.ceil((lead + dim) / 7) * 7 }, (_, i) => { const d = i - lead + 1; return d < 1 || d > dim ? null : `${ym[0]}-${String(ym[1] + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; });
   const move = (n: number) => { const d = new Date(ym[0], ym[1] + n, 1); setYm([d.getFullYear(), d.getMonth()]); };
@@ -94,7 +95,7 @@ function TaskCalendar({ tasks, onOpen }: { tasks: M.Task[]; onOpen: (id: string)
   return (
     <div className="stack" data-testid="task-calendar">
       <div className="card"><div className="hstack" style={{ marginBottom: 8 }}><button className="iconbtn press" aria-label="Previous" onClick={() => move(-1)}>‹</button><div className="grow" style={{ textAlign: 'center', fontWeight: 700 }}>{first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div><button className="iconbtn press" aria-label="Next" onClick={() => move(1)}>›</button></div>
-        <div className="cal">{cells.map((c, i) => c ? <button key={i} className={`d press ${c === M.workspace.today ? 'today' : ''} ${c === selDay ? 'sel' : ''}`} onClick={() => setSel(c)}>{Number(c.slice(8))}<span className="dots">{tasks.filter(t => t.due === c).map(t => <i key={t.id} style={{ background: t.status === 'done' ? 'var(--sage)' : urgencyColor(t.due) }} />)}</span></button> : <span key={i} />)}</div></div>
+        <div className="cal">{cells.map((c, i) => c ? <button key={i} className={`d press ${c === TODAY ? 'today' : ''} ${c === selDay ? 'sel' : ''}`} onClick={() => setSel(c)}>{Number(c.slice(8))}<span className="dots">{tasks.filter(t => t.due === c).map(t => <i key={t.id} style={{ background: t.status === 'done' ? 'var(--sage)' : urgencyColor(t.due) }} />)}</span></button> : <span key={i} />)}</div></div>
       <GroupTitle>{M.fmtShort(selDay)}</GroupTitle>
       <Group>{dayTasks.length ? dayTasks.map(t => <TaskRow key={t.id} t={t} onOpen={() => onOpen(t.id)} />) : <Row><span className="sub">No tasks due.</span></Row>}</Group>
     </div>

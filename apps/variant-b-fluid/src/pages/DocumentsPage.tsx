@@ -3,12 +3,12 @@ import { Folder, Lock, FileText, Upload, Check as CheckIcon, Circle } from 'luci
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, Check, Avatar, VisChip, toast, Empty, EditSheet, EditableRow, Field, useDraft, ChoiceChips } from '../ui';
 import { useStore, newId } from '../store';
-import { usesApi } from '../data/source';
+import { usesApi, TODAY } from '../data/source';
 import { holdFile, hasFile } from '../data/sync';
 import { Chip } from '../components';
 
 const FOLDERS: M.Doc['folder'][] = ['Contracts', 'Receipts', 'IDs', 'Church', 'Registration', 'Other'];
-const blankDoc = (): M.Doc => ({ id: newId('d'), folder: 'Other', name: '', size: '', added: M.workspace.today, owner: 'thomas', visibility: 'shared' });
+const blankDoc = (): M.Doc => ({ id: newId('d'), folder: 'Other', name: '', size: '', added: TODAY, owner: 'thomas', visibility: 'shared' });
 const sizeOf = (b: number) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 
 export default function DocumentsPage() {
