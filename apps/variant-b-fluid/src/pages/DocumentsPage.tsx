@@ -3,6 +3,8 @@ import { Folder, Lock, FileText, Upload, Check as CheckIcon, Circle } from 'luci
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, Check, Avatar, VisChip, toast, Empty, EditSheet, EditableRow, Field, useDraft, ChoiceChips } from '../ui';
 import { useStore, newId } from '../store';
+import { usesApi } from '../data/source';
+import { holdFile, hasFile } from '../data/sync';
 import { Chip } from '../components';
 
 const FOLDERS: M.Doc['folder'][] = ['Contracts', 'Receipts', 'IDs', 'Church', 'Registration', 'Other'];
@@ -46,8 +48,8 @@ export default function DocumentsPage() {
 function DocSheet({ target, folder, vault, onClose, onSave, onDelete }: { target: M.Doc | 'new' | null; folder: M.Doc['folder'] | null; vault: boolean; onClose: () => void; onSave: (d: M.Doc) => void; onDelete: (id: string) => void }) {
   const [f, p, isNew] = useDraft(target, () => ({ ...blankDoc(), folder: folder ?? 'Other', visibility: vault ? 'private' : 'shared' } as M.Doc));
   return (
-    <EditSheet open={!!target} onClose={onClose} title={isNew ? 'Add document' : 'Edit document'} testId="doc-sheet" canSave={!!f.name.trim()} onSave={() => onSave({ ...f, name: f.name.trim(), size: f.size || '300 KB' })} onDelete={isNew ? undefined : () => onDelete(f.id)}>
-      <Field label="File"><label className="btn gray press" style={{ width: '100%', height: 44, borderRadius: 12 }}>Choose a file<input type="file" data-testid="doc-file" style={{ display: 'none' }} onChange={e => { const file = e.target.files?.[0]; if (file) p({ name: file.name, size: sizeOf(file.size) }); e.target.value = ''; }} /></label></Field>
+    <EditSheet open={!!target} onClose={onClose} title={isNew ? 'Add document' : 'Edit document'} testId="doc-sheet" canSave={!!f.name.trim() && (!usesApi || !isNew || hasFile(f.id))} onSave={() => onSave({ ...f, name: f.name.trim(), size: f.size || '300 KB' })} onDelete={isNew ? undefined : () => onDelete(f.id)}>
+      <Field label="File"><label className="btn gray press" style={{ width: '100%', height: 44, borderRadius: 12 }}>Choose a file<input type="file" data-testid="doc-file" style={{ display: 'none' }} onChange={e => { const file = e.target.files?.[0]; if (file) { if (usesApi) holdFile(f.id, file); p({ name: file.name, size: sizeOf(file.size) }); } e.target.value = ''; }} /></label></Field>
       <Field label="Name"><input className="field" data-testid="doc-name" value={f.name} onChange={e => p({ name: e.target.value })} /></Field>
       <Field label="Folder"><ChoiceChips value={f.folder} onChange={v => p({ folder: v })} options={FOLDERS.map(x => ({ value: x, label: x }))} /></Field>
       <Field label="Visible to"><Segmented full value={f.visibility === 'private' ? 'private' : 'shared'} onChange={v => p({ visibility: v })} options={[{ value: 'shared', label: 'Both of us' }, { value: 'private', label: 'Only me' }]} /></Field>
