@@ -4,7 +4,7 @@ import { motion, AnimatePresence, LayoutGroup, useMotionValue, animate } from 'm
 import { Star, Phone, Instagram, User, Plus, MoreHorizontal, ChevronRight, ChevronLeft } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, SharedOverlay, Split, useIsMobile, Popover, toast, Field, EditSheet, EditableRow, useDraft, ChoiceChips, WithContext } from '../ui';
-import { useStore, newId, live } from '../store';
+import { useStore, newId, live, useDuePayments } from '../store';
 import { Chip, pctOf, fnName } from '../components';
 import { VENDOR_CATEGORIES } from '../data/extra';
 
@@ -23,6 +23,11 @@ export default function VendorsPage() {
   const overRef = useRef<M.Vendor['status'] | null>(null);
   const setOver = (k: M.Vendor['status'] | null) => { if (overRef.current === k) return; if (overRef.current) colRefs.current[overRef.current]?.classList.remove('over'); if (k) colRefs.current[k]?.classList.add('over'); overRef.current = k; };
   const sel = vendors.find(v => v.id === id);
+  // The open detail shares its layoutId with the card it grew from. A status change moves the card to another
+  // column (a new element); that one must not take the layoutId over while the detail is open, or the detail vanishes.
+  const openedAs = useRef<{ id: string; status: M.Vendor['status'] } | null>(null);
+  if (!sel) openedAs.current = null; else if (openedAs.current?.id !== sel.id) openedAs.current = { id: sel.id, status: sel.status };
+  const shares = (v: M.Vendor) => !(openedAs.current?.id === v.id && openedAs.current.status !== v.status);
   const cats = [...new Set(vendors.map(v => v.category))];
   const setStatus = (v: M.Vendor, status: M.Vendor['status']) => { if (status !== v.status) { upsert('vendors', { ...v, status }); toast(`${v.name}: ${STATUS.find(s => s.k === status)!.label}`); } };
   const del = (v: M.Vendor) => { remove('vendors', v.id); setTarget(null); if (id === v.id) nav('/vendors'); toast('Vendor deleted'); };
@@ -45,7 +50,7 @@ export default function VendorsPage() {
               <div key={s.k} ref={el => { colRefs.current[s.k] = el; }} data-testid={'col-' + s.k} className="kcol" style={{ flex: mobile ? 'none' : '1 1 0', width: mobile ? 252 : 'auto', minWidth: mobile ? 252 : 190, minHeight: 140 }}>
                 <div className="hstack" style={{ padding: '2px 6px 8px', fontWeight: 600 }}><span className="grow">{s.label}</span><span className="chip" data-testid={'count-' + s.k}>{vendors.filter(v => v.status === s.k).length}</span></div>
                 <div className="stack" style={{ gap: 8 }}>{vendors.filter(v => v.status === s.k).map(v => (
-                  <KCard key={v.id} v={v} drag={!mobile} onOpen={() => nav('/vendors/' + v.id)} onHover={setOver} colAt={colAt} pt={pt} onDrop={k => { if (k && k !== v.status) { setStatus(v, k); return true; } return false; }} menuOpen={menu === v.id} setMenu={o => setMenu(o ? v.id : null)} onStatus={k => setStatus(v, k)} />))}</div>
+                  <KCard key={v.id} v={v} shared={shares(v)} drag={!mobile} onOpen={() => nav('/vendors/' + v.id)} onHover={setOver} colAt={colAt} pt={pt} onDrop={k => { if (k && k !== v.status) { setStatus(v, k); return true; } return false; }} menuOpen={menu === v.id} setMenu={o => setMenu(o ? v.id : null)} onStatus={k => setStatus(v, k)} />))}</div>
               </div>))}
           </div>
           {summary}
@@ -69,12 +74,12 @@ export default function VendorsPage() {
 }
 
 /** Kanban card: spring drag between status columns (desktop), tap to open, status menu as the fallback. */
-function KCard({ v, drag, onOpen, onHover, colAt, pt, onDrop, menuOpen, setMenu, onStatus }: { v: M.Vendor; drag: boolean; onOpen: () => void; onHover: (k: M.Vendor['status'] | null) => void; colAt: (x: number, y: number) => M.Vendor['status'] | null; pt: (e: MouseEvent | TouchEvent | PointerEvent) => { x: number; y: number }; onDrop: (k: M.Vendor['status'] | null) => boolean; menuOpen: boolean; setMenu: (o: boolean) => void; onStatus: (k: M.Vendor['status']) => void }) {
+function KCard({ v, shared, drag, onOpen, onHover, colAt, pt, onDrop, menuOpen, setMenu, onStatus }: { v: M.Vendor; shared: boolean; drag: boolean; onOpen: () => void; onHover: (k: M.Vendor['status'] | null) => void; colAt: (x: number, y: number) => M.Vendor['status'] | null; pt: (e: MouseEvent | TouchEvent | PointerEvent) => { x: number; y: number }; onDrop: (k: M.Vendor['status'] | null) => boolean; menuOpen: boolean; setMenu: (o: boolean) => void; onStatus: (k: M.Vendor['status']) => void }) {
   const moved = useRef(false);
   const x = useMotionValue(0), y = useMotionValue(0);
   const home = () => { const sp = { type: 'spring' as const, stiffness: 520, damping: 42 }; animate(x, 0, sp); animate(y, 0, sp); };
   return (
-    <motion.div layoutId={'vd-' + v.id} role="button" tabIndex={0} data-testid={'vendor-card-' + v.id} drag={drag} dragMomentum={false} dragElastic={0}
+    <motion.div layoutId={shared ? 'vd-' + v.id : undefined} role="button" tabIndex={0} data-testid={'vendor-card-' + v.id} drag={drag} dragMomentum={false} dragElastic={0}
       whileTap={{ scale: 0.98 }} whileDrag={{ scale: 1.03, zIndex: 40, boxShadow: '0 14px 34px rgba(0,0,0,.22)', cursor: 'grabbing' }}
       onDragStart={() => { moved.current = true; }} onDrag={e => { const p = pt(e as PointerEvent); onHover(colAt(p.x, p.y)); }}
       onDragEnd={e => { const p = pt(e as PointerEvent); onHover(null);
@@ -116,8 +121,8 @@ function VendorSheet({ target, onClose, onSave, onDelete }: { target: M.Vendor |
 }
 
 function VendorDetail({ v, onEdit, onDelete }: { v: M.Vendor; onEdit: () => void; onDelete: () => void }) {
-  const { vendors, upsert } = useStore(); const nav = useNavigate();
-  const sched = M.upcomingPayments.filter(u => u.vendor === v.name); const same = vendors.filter(x => x.category === v.category && x.id !== v.id);
+  const { vendors, upsert } = useStore(); const nav = useNavigate(); const due = useDuePayments();
+  const sched = due.list.filter(u => (u.vendorId ? u.vendorId === v.id : u.vendor === v.name)); const same = vendors.filter(x => x.category === v.category && x.id !== v.id);
   const bal = (v.quote ?? 0) - (v.paid ?? 0);
   return (
     <div className="stack" data-testid="vendor-info">

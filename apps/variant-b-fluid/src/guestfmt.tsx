@@ -1,7 +1,8 @@
 import { Train, Plane, Car, Bus } from 'lucide-react';
 import * as M from '@mock';
+import { live } from './store';
 
-export const hotelOf = (id?: string) => M.hotels.find(h => h.id === id);
+export const hotelOf = (id?: string) => live.hotels.find(h => h.id === id);
 export const hotelShort = (id?: string) => hotelOf(id)?.name.split(',')[0] ?? '';
 export const modeIcon = (m: string, size = 14) => (m === 'train' ? <Train size={size} /> : m === 'flight' ? <Plane size={size} /> : m === 'bus' ? <Bus size={size} /> : <Car size={size} />);
 

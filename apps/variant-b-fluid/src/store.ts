@@ -1,10 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import * as M from '@mock';
-import type { Task, CalendarEvent, Guest, RSVP, BudgetCategory, BudgetColumn, Vendor, Habit, Goal, JournalEntry, Memory, Decision, ShoppingItem, Board, MemberId, Doc, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Trip, WeddingFunction, RunSheetItem, Workspace, Contribution } from '@mock';
+import type { Task, CalendarEvent, Guest, RSVP, BudgetCategory, BudgetColumn, Vendor, Habit, Goal, JournalEntry, Memory, Decision, ShoppingItem, Board, MemberId, Doc, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Trip, WeddingFunction, RunSheetItem, Workspace, Contribution, Hotel, Transport } from '@mock';
 import * as tasksApi from '@data/tasksApi';
 import * as calendarApi from '@data/calendarApi';
 import * as budgetApi from '@data/budgetApi';
+import * as guestsApi from '@data/guestsApi';
+import * as logisticsApi from '@data/logisticsApi';
+import * as vendorsApi from '@data/vendorsApi';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
 import * as sync from './data/sync';
@@ -20,6 +23,10 @@ export interface Lists {
 }
 export type ListKey = keyof Lists;
 export type Mode = 'Flexible' | 'Steady' | 'Hard';
+
+/** The guest headline figures the screens show (the API's summary has more). */
+export interface GuestCounts { invited: number; confirmed: number; declined: number; pending: number }
+const NO_GUESTS: GuestCounts = { invited: 0, confirmed: 0, declined: 0, pending: 0 };
 
 export interface State extends Lists {
   theme: Theme; space: Space; onboarded: boolean; onboardingDismissed: boolean;
@@ -37,6 +44,8 @@ export interface State extends Lists {
   functionsEdit: Record<string, Partial<M.WeddingFunction>>;
   /** The wedding itself: read only on these screens; from the API in api mode. */
   workspace: Workspace; functions: WeddingFunction[]; runSheets: Record<string, RunSheetItem[]>; contributions: Contribution[];
+  /** Hotels and the guest headline figures: read only here. Pickup assignments: written by the transport board. */
+  hotels: Hotel[]; guestSummary: GuestCounts; transport: Transport[];
   /** Api mode: read every API-backed slice from the server. */
   loadAll: () => Promise<void>;
   set: (p: Partial<State>) => void;
@@ -76,13 +85,15 @@ const initial = () => ({
   functionsEdit: {} as Record<string, Partial<M.WeddingFunction>>,
   workspace: clone(M.workspace) as Workspace, functions: (usesApi ? [] : clone(M.functions)) as WeddingFunction[],
   runSheets: (usesApi ? {} : clone(M.runSheets)) as Record<string, RunSheetItem[]>, contributions: (usesApi ? [] : clone(M.contributions)) as Contribution[],
-  ...(usesApi ? { tasks: [] as Task[], events: [] as CalendarEvent[], categories: [] as BudgetCategory[], columns: [] as BudgetColumn[] } : {}),
+  hotels: (usesApi ? [] : clone(M.hotels)) as Hotel[], transport: (usesApi ? [] : clone(M.transport)) as Transport[],
+  guestSummary: (usesApi ? NO_GUESTS : clone(M.guestSummary)) as GuestCounts,
+  ...(usesApi ? { tasks: [] as Task[], events: [] as CalendarEvent[], categories: [] as BudgetCategory[], columns: [] as BudgetColumn[], guests: [] as Guest[], vendors: [] as Vendor[] } : {}),
 });
 
 /** Slices that come from the API in api mode: never saved in this browser then. */
-const API_SLICES = ['tasks', 'events', 'categories', 'columns', 'workspace', 'functions', 'runSheets', 'contributions'];
+const API_SLICES = ['tasks', 'events', 'categories', 'columns', 'workspace', 'functions', 'runSheets', 'contributions', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors'];
 /** Slices these screens never change, so a saved copy would only go stale. */
-const READ_ONLY = ['workspace', 'functions', 'runSheets', 'contributions'];
+const READ_ONLY = ['workspace', 'functions', 'runSheets', 'contributions', 'hotels', 'guestSummary'];
 /** `p` less the slices the API owns (in api mode; in mock mode, all of `p`). */
 function withoutApiSlices<T extends object>(p: T): Partial<T> {
   return usesApi ? Object.fromEntries(Object.entries(p).filter(([k]) => !API_SLICES.includes(k))) as Partial<T> : p;
@@ -122,7 +133,7 @@ export const useStore = create<State>()(persist((set, get) => ({
       try { await run(); } catch (e) { toastError(`Couldn't load ${what}: ${(e as Error).message}`); }
     };
     await load('tasks', loadTasks);  // first: it learns the members everything else names
-    await Promise.all([load('the calendar', loadCalendar), load('the budget', loadBudget)]);
+    await Promise.all([load('the calendar', loadCalendar), load('the budget', loadBudget), load('guests', loadGuests), load('vendors', loadVendors)]);
   },
 }), {
   name: 'forever-b-v2', version: 2,
@@ -156,6 +167,19 @@ async function loadBudget() {
   const b = await budgetApi.loadBudget();
   if (!sync.busy('budget')) serverSet({ categories: b.categories, columns: b.columns, contributions: b.contributions });
 }
+async function loadGuests() {
+  if (sync.busy('guests')) return;
+  const [guests, summary, hotels, transport] = await Promise.all([guestsApi.loadGuests(), guestsApi.loadSummary(), logisticsApi.loadHotels(), logisticsApi.loadTransport()]);
+  const counts = { invited: summary.invited, confirmed: summary.confirmed, declined: summary.declined, pending: summary.pending };
+  serverSet(sync.busy('guests') ? { guestSummary: counts, hotels } : { guests, guestSummary: counts, hotels, transport });
+}
+async function loadVendors() {
+  if (sync.busy('vendors')) return;
+  const vendors = await vendorsApi.loadVendors();
+  if (!sync.busy('vendors')) serverSet({ vendors });
+}
+/** Functions guests are invited to: only these take RSVPs. */
+const guestFunctionIds = () => new Set(useStore.getState().functions.filter(f => f.guestEvent).map(f => f.id));
 const reloadWith = (what: string, run: () => Promise<void>) => () => run().catch(e => toastError(`Couldn't reload ${what}: ${(e as Error).message}`));
 
 if (usesApi) {
@@ -165,6 +189,9 @@ if (usesApi) {
     if (next.events !== prev.events) sync.eventsChanged(prev.events, next.events, reloadWith('the calendar', loadCalendar));
     if (next.categories !== prev.categories) sync.budgetChanged(prev.categories, next.categories, reloadWith('the budget', loadBudget));
     if (next.columns !== prev.columns) sync.columnsChanged(prev.columns, next.columns, reloadWith('the budget', loadBudget));
+    if (next.guests !== prev.guests) sync.guestsChanged(prev.guests, next.guests, guestFunctionIds, reloadWith('guests', loadGuests));
+    if (next.transport !== prev.transport) sync.transportChanged(prev.transport, next.transport, reloadWith('guests', loadGuests));
+    if (next.vendors !== prev.vendors) sync.vendorsChanged(prev.vendors, next.vendors, reloadWith('vendors', loadVendors));
   });
 }
 
@@ -174,7 +201,31 @@ export const live = {
   get functions() { return useStore.getState().functions; },
   get runSheets() { return useStore.getState().runSheets; },
   get contributions() { return useStore.getState().contributions; },
+  get hotels() { return useStore.getState().hotels; },
+  get transport() { return useStore.getState().transport; },
+  get guestSummary() { return useStore.getState().guestSummary; },
 };
+
+/** An instalment due to a vendor, as the Budget, Home and vendor screens list them. */
+export interface DuePayment { id: string; vendorId?: string; vendor: string; instalment: string; amount: number; due: string; paid: boolean }
+
+/** Upcoming vendor instalments: the vendors' own schedules in api mode (as Variant A), the mock's list otherwise. */
+export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment) => void } {
+  const vendors = useStore(s => s.vendors); const paidPayments = useStore(s => s.paidPayments);
+  const today = calendarApi.istDay();
+  const list: DuePayment[] = usesApi
+    ? vendors.flatMap(v => (v.payments ?? []).filter(p => !p.paidOn || p.paidOn >= today).map(p => ({
+        id: p.id, vendorId: v.id, vendor: v.name, instalment: p.instalment ?? 'Instalment', amount: p.amount, due: p.due, paid: !!p.paidOn,
+      }))).sort((a, b) => a.due.localeCompare(b.due))
+    : M.upcomingPayments.map(p => ({ ...p, paid: paidPayments.includes(p.id) }));
+  const markPaid = (p: DuePayment) => {
+    const st = useStore.getState();
+    if (!p.vendorId) { st.set({ paidPayments: [...st.paidPayments, p.id] }); return; }
+    const v = st.vendors.find(x => x.id === p.vendorId);
+    if (v) st.upsert('vendors', { ...v, payments: (v.payments ?? []).map(x => (x.id === p.id ? { ...x, paidOn: today } : x)) });
+  };
+  return { list, markPaid };
+}
 
 /** Guest events (RSVP-able) in order. */
 export const guestEvents = () => useStore.getState().functions.filter(f => f.guestEvent);
