@@ -77,9 +77,11 @@ function GuestChip({ id, name, heads }: { id: string; name: string; heads: numbe
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: 'g:' + id });
   return <div ref={setNodeRef} {...attributes} {...listeners} data-testid="guest-chip" data-guest={id} className="kcard" style={{ marginBottom: 0, padding: '5px 9px', display: 'inline-flex', gap: 6, opacity: isDragging ? 0.4 : 1 }}><span className="small">{name}</span><span className="tiny muted">{heads}</span></div>;
 }
-function RoomTile({ code, cap, used, children }: { code: string; cap: number; used: number; children: React.ReactNode }) {
+// The API doesn't record how many a room sleeps, so api mode shows only who is in it.
+const capOfRoom = (code: string) => (usesApi ? null : roomCapacity(code));
+function RoomTile({ code, cap, used, children }: { code: string; cap: number | null; used: number; children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'room:' + code });
-  return <div ref={setNodeRef} data-testid="room" data-room={code} className={'room-tile' + (isOver ? ' over' : '') + (used >= cap ? ' full' : '')}><div className="flex jc-b"><b>{code.split('-')[1]}</b><span className="tiny muted">{used}/{cap}</span></div><div className="flex col g4 mt4">{children}</div></div>;
+  return <div ref={setNodeRef} data-testid="room" data-room={code} className={'room-tile' + (isOver ? ' over' : '') + (cap != null && used >= cap ? ' full' : '')}><div className="flex jc-b"><b>{code.split('-')[1]}</b><span className="tiny muted">{cap == null ? used : `${used}/${cap}`}</span></div><div className="flex col g4 mt4">{children}</div></div>;
 }
 function Rooms() {
   const { guests, upsert } = useStore();
@@ -94,7 +96,7 @@ function Rooms() {
     setDrag(null); const gid = String(e.active.id).slice(2); const g = guests.find(x => x.id === gid); if (!g || !e.over) return; const over = String(e.over.id); const prev = roomOf(g);
     const back = () => { if (prev) { const [h, ...r] = prev.split('-'); assign(g, h, r.join('-')); } else assign(g, undefined, undefined); };
     if (over === 'pool') { assign(g, undefined, undefined); done(`${g.name} unassigned`, back); return; }
-    const code = over.slice(5); const cap = roomCapacity(code); if (used(code) + g.headcount > cap && prev !== code) { done(`Room ${code.split('-')[1]} is full`, undefined, `Sleeps ${cap}`); return; }
+    const code = over.slice(5); const cap = capOfRoom(code); if (cap != null && used(code) + g.headcount > cap && prev !== code) { done(`Room ${code.split('-')[1]} is full`, undefined, `Sleeps ${cap}`); return; }
     const [h, ...r] = code.split('-'); assign(g, h, r.join('-')); done(`${g.name} → room ${r.join('-')}`, back);
   };
   const { setNodeRef: poolRef, isOver } = useDroppable({ id: 'pool' });
@@ -103,7 +105,7 @@ function Rooms() {
     <DndContext sensors={sensors} onDragStart={e => setDrag(String(e.active.id).slice(2))} onDragEnd={onEnd} onDragCancel={() => setDrag(null)}>
       <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1fr) 280px' }}>
         <div className="flex col g16">{hotels.map(h => <div key={h.id} className="card"><div className="card-h"><span className="h3 flex ai-c g6"><Hotel size={15} />{h.name}</span><span className="tiny muted">{h.distance} · {h.rooms.length} of {h.totalRooms} rooms in this block</span></div>
-          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(112px,1fr))', gap: 8 }}>{h.rooms.map(r => { const c = `${h.id}-${r}`; return <RoomTile key={c} code={c} cap={roomCapacity(c)} used={used(c)}>{inRoom(c).map(g => <GuestChip key={g.id} id={g.id} name={g.name.split(' ')[0] + ' ' + (g.name.split(' ')[1]?.[0] ?? '')} heads={g.headcount} />)}</RoomTile>; })}</div></div>)}</div>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(112px,1fr))', gap: 8 }}>{h.rooms.map(r => { const c = `${h.id}-${r}`; return <RoomTile key={c} code={c} cap={capOfRoom(c)} used={used(c)}>{inRoom(c).map(g => <GuestChip key={g.id} id={g.id} name={g.name.split(' ')[0] + ' ' + (g.name.split(' ')[1]?.[0] ?? '')} heads={g.headcount} />)}</RoomTile>; })}</div></div>)}</div>
         <div ref={poolRef} className="card" style={{ alignSelf: 'start', borderColor: isOver ? 'var(--accent)' : undefined }} data-testid="room-pool"><div className="card-h"><span className="h3">Needs a room</span><span className="tiny muted">{unassigned.length} households</span></div><div className="flex wrap g6">{unassigned.map(g => <GuestChip key={g.id} id={g.id} name={g.name} heads={g.headcount} />)}</div>{!unassigned.length && <div className="small muted">Every guest who needs a room has one.</div>}<div className="tiny muted mt12">Drag a guest onto a room. Drop back here to unassign. Guests marked “Local” on the Guests page are not listed.</div></div>
       </div>
       <DragOverlay>{dg ? <div className="kcard ovl" style={{ marginBottom: 0 }}>{dg.name}</div> : null}</DragOverlay>

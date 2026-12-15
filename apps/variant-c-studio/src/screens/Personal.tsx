@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Lock, Plus, Pencil, Trash2, Repeat, CalendarClock } from 'lucide-react';
 import { fmtShort, fmtDate, inr, type GroomingRoutine, type Appointment, type OutfitPlan, type Habit, type Goal } from '@mock';
-import { functions, workspace, me } from '../data/live';
+import { functions, workspace, me, partner, short, functionId } from '../data/live';
 import { daysUntil } from '../data/source';
 import { useStore, uid, TODAY } from '../store';
 import { Bar, Check_, Empty, FormModal, PageHeader, Pill, Vis, type FieldSpec } from '../components/ui';
@@ -14,7 +14,7 @@ const fnOptions = () => functions.filter(f => f.status === 'upcoming' && f.id !=
 
 const routineF: FieldSpec[] = [{ key: 'title', label: 'Routine' }, { key: 'when', label: 'When', placeholder: '2 days before (28 Jan)' }];
 const apptF: FieldSpec[] = [{ key: 'title', label: 'Appointment' }, { key: 'place', label: 'Place' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'time', label: 'Time', placeholder: '5:00 PM' }];
-const outfitF: FieldSpec[] = [{ key: 'functionId', label: 'Event', type: 'select', options: fnOptions() }, { key: 'status', label: 'Status', type: 'select', options: ['idea', 'ordered', 'trial', 'alteration', 'ready'].map(v => ({ v, label: v })) }, { key: 'outfit', label: 'Outfit', span: 2 }, { key: 'accessories', label: 'Accessories', span: 2 }, { key: 'fitting', label: 'Fitting date', type: 'date' }];
+const outfitF = (): FieldSpec[] => [{ key: 'functionId', label: 'Event', type: 'select', options: fnOptions() }, { key: 'status', label: 'Status', type: 'select', options: ['idea', 'ordered', 'trial', 'alteration', 'ready'].map(v => ({ v, label: v })) }, { key: 'outfit', label: 'Outfit', span: 2 }, { key: 'accessories', label: 'Accessories', span: 2 }, { key: 'fitting', label: 'Fitting date', type: 'date' }];
 
 export function Grooming() {
   const { routines, appointments, outfits, upsert, remove } = useStore();
@@ -27,7 +27,7 @@ export function Grooming() {
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', alignItems: 'start' }}>
         <div className="card"><div className="card-h"><span className="h3">Routines</span><button className="btn sm" onClick={() => setM({ k: 'r' })}><Plus size={12} />Add routine</button></div>
           {mineR.map(r => <div key={r.id} className="row-line small" data-testid="routine"><span className="grow med">{r.title}</span><span className="muted">{r.when}</span><IconBtn label={'Edit ' + r.title} onClick={() => setM({ k: 'r', item: r })}><Pencil size={12} /></IconBtn><IconBtn label={'Delete ' + r.title} onClick={() => remove('routines', r.id, r.title)}><Trash2 size={12} /></IconBtn></div>)}
-          {!mineR.length && <Empty sub="No routines yet." />}<div className="tiny muted mt8">Helena's routines are private to her.</div></div>
+          {!mineR.length && <Empty sub="No routines yet." />}<div className="tiny muted mt8">{short(partner)}'s routines stay private.</div></div>
         <div className="card"><div className="card-h"><span className="h3">Appointments</span><button className="btn sm" onClick={() => setM({ k: 'a' })}><Plus size={12} />Add appointment</button></div>
           {mineA.map(a => <div key={a.id} className="row-line small" data-testid="appointment"><div className="grow"><div className="med">{a.title}</div><div className="tiny muted">{a.place}</div></div><div className="tr"><div>{fmtShort(a.date)}</div><div className="tiny muted">{a.time} · in {daysUntil(a.date)}d</div></div><IconBtn label={'Edit ' + a.title} onClick={() => setM({ k: 'a', item: a })}><Pencil size={12} /></IconBtn><IconBtn label={'Delete ' + a.title} onClick={() => remove('appointments', a.id, a.title)}><Trash2 size={12} /></IconBtn></div>)}
           {!mineA.length && <Empty sub="No appointments yet." />}</div>
@@ -37,14 +37,14 @@ export function Grooming() {
       {!mineO.length && <Empty sub="No outfits planned." />}
       {m?.k === 'r' && <FormModal open onClose={() => setM(null)} title={m.item ? 'Edit routine' : 'New routine'} fields={routineF} initial={{ title: '', when: '', ...(m.item ?? {}) } as Record<string, unknown>} onSave={v => { if (!String(v.title).trim()) return; upsert('routines', { ...(m.item as GroomingRoutine), ...v, id: (m.item as GroomingRoutine)?.id ?? uid('gr'), owner: me } as GroomingRoutine); done(m.item ? 'Routine updated' : 'Routine added'); }} onDelete={m.item ? () => remove('routines', (m.item as GroomingRoutine).id, 'Routine') : undefined} />}
       {m?.k === 'a' && <FormModal open onClose={() => setM(null)} title={m.item ? 'Edit appointment' : 'New appointment'} fields={apptF} initial={{ title: '', place: '', date: TODAY, time: '', ...(m.item ?? {}) } as Record<string, unknown>} onSave={v => { if (!String(v.title).trim()) return; upsert('appointments', { ...(m.item as Appointment), ...v, id: (m.item as Appointment)?.id ?? uid('ap'), owner: me } as Appointment); done(m.item ? 'Appointment updated' : 'Appointment added'); }} onDelete={m.item ? () => remove('appointments', (m.item as Appointment).id, 'Appointment') : undefined} />}
-      {m?.k === 'o' && <FormModal open onClose={() => setM(null)} title={m.item ? 'Edit outfit' : 'New outfit'} fields={outfitF} initial={{ functionId: 'wedding', status: 'idea', outfit: '', accessories: '', fitting: '', ...(m.item ?? {}) } as Record<string, unknown>} onSave={v => { if (!String(v.outfit).trim()) return; upsert('outfits', clean({ ...(m.item as OutfitPlan), ...v, id: (m.item as OutfitPlan)?.id ?? uid('of'), owner: me }) as OutfitPlan); done(m.item ? 'Outfit updated' : 'Outfit added'); }} onDelete={m.item ? () => remove('outfits', (m.item as OutfitPlan).id, 'Outfit') : undefined} />}
+      {m?.k === 'o' && <FormModal open onClose={() => setM(null)} title={m.item ? 'Edit outfit' : 'New outfit'} fields={outfitF()} initial={{ functionId: functionId(/wedding/i, 'wedding'), status: 'idea', outfit: '', accessories: '', fitting: '', ...(m.item ?? {}) } as Record<string, unknown>} onSave={v => { if (!String(v.outfit).trim()) return; upsert('outfits', clean({ ...(m.item as OutfitPlan), ...v, id: (m.item as OutfitPlan)?.id ?? uid('of'), owner: me }) as OutfitPlan); done(m.item ? 'Outfit updated' : 'Outfit added'); }} onDelete={m.item ? () => remove('outfits', (m.item as OutfitPlan).id, 'Outfit') : undefined} />}
     </div>
   );
 }
 
 const cadenceLabel = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
 const habitF: FieldSpec[] = [{ key: 'title', label: 'Habit', span: 2 }, { key: 'cadence', label: 'Cadence', type: 'select', options: [{ v: 'daily', label: 'Daily' }, { v: 'weekly', label: 'Weekly' }, { v: 'monthly', label: 'Monthly' }] }, { key: 'startDate', label: 'Start date', type: 'date' }];
-const goalF = (): FieldSpec[] => [{ key: 'title', label: 'Goal', span: 2 }, { key: 'current', label: 'Current', type: 'number' }, { key: 'target', label: 'Target', type: 'number' }, { key: 'unit', label: 'Unit', placeholder: 'kg, sessions, ₹' }, { key: 'owner', label: 'Whose goal', type: 'select', options: [{ v: me, label: 'Mine (private)' }, { v: 'both', label: 'Shared with Helena' }] }, { key: 'startDate', label: 'Start date', type: 'date' }, { key: 'targetDate', label: 'Target date', type: 'date' }, { key: 'period', label: 'Period label', placeholder: 'Dec 2026 – Jan 2027', span: 2 }];
+const goalF = (): FieldSpec[] => [{ key: 'title', label: 'Goal', span: 2 }, { key: 'current', label: 'Current', type: 'number' }, { key: 'target', label: 'Target', type: 'number' }, { key: 'unit', label: 'Unit', placeholder: 'kg, sessions, ₹' }, { key: 'owner', label: 'Whose goal', type: 'select', options: [{ v: me, label: 'Mine (private)' }, { v: 'both', label: `Shared with ${short(partner)}` }] }, { key: 'startDate', label: 'Start date', type: 'date' }, { key: 'targetDate', label: 'Target date', type: 'date' }, { key: 'period', label: 'Period label', placeholder: 'Dec 2026 – Jan 2027', span: 2 }];
 const streakOf = (h: Habit['history']) => { let n = 0; for (let i = h.length - 1; i >= 0 && h[i].done; i--) n++; return n; };
 
 export function Goals() {
@@ -85,7 +85,7 @@ export function Goals() {
           {!mineH.length && <Empty sub="No habits yet." />}</div>
         <div className="flex col g16">
           <div className="card"><div className="card-h"><span className="h3">Personal goals</span><span className="flex ai-c g8"><Vis v="private" /><button className="btn sm" onClick={() => setM({ k: 'g' })}><Plus size={12} />Add goal</button></span></div>{mine.map(g => goalCard(g, 'var(--thomas)'))}{!mine.length && <Empty sub="No personal goals yet." />}</div>
-          <div className="card"><div className="card-h"><span className="h3">Shared with Helena</span><Vis v="shared" /></div>{shared.map(g => goalCard(g))}</div>
+          <div className="card"><div className="card-h"><span className="h3">Shared with {short(partner)}</span><Vis v="shared" /></div>{shared.map(g => goalCard(g))}</div>
         </div>
       </div>
       {m?.k === 'h' && <FormModal open onClose={() => setM(null)} title={m.item ? 'Edit habit' : 'New habit'} fields={habitF} initial={{ title: '', cadence: 'daily', startDate: TODAY, ...(m.item ?? {}) } as Record<string, unknown>} onSave={v => { if (!String(v.title).trim()) return; const old = m.item as Habit | undefined; upsert('habits', { history: [], streak: 0, ...old, ...v, id: old?.id ?? uid('h'), owner: me } as Habit); done(old ? 'Habit updated' : 'Habit added'); }} onDelete={m.item ? () => remove('habits', (m.item as Habit).id, 'Habit') : undefined} />}

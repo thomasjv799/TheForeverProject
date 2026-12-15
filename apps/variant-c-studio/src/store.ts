@@ -126,7 +126,7 @@ export const useStore = create<S>()(persist((set, get) => ({
     done(label ? `${label} deleted` : 'Deleted', () => set(s => { const cur = s[k] as { id: string }[]; if (cur.some(x => x.id === id)) return {}; const n = [...cur]; n.splice(Math.min(idx, n.length), 0, item); return { [k]: n } as Partial<S>; }));
   },
   updateTask: (id, p, activity) => set(s => ({ tasks: s.tasks.map(t => t.id === id ? { ...t, ...p, activity: activity ? [activity, ...t.activity] : t.activity } : t) })),
-  addTask: base => { const t: Task = { id: uid('t'), owners: [live.me], due: usesApi ? TODAY : '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: ['Thomas created this task'], visibility: 'shared', ...base }; set(s => ({ tasks: [t, ...s.tasks] })); return t; },
+  addTask: base => { const t: Task = { id: uid('t'), owners: [live.me], due: usesApi ? TODAY : '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [`${live.short(live.me)} created this task`], visibility: 'shared', ...base }; set(s => ({ tasks: [t, ...s.tasks] })); return t; },
   setBudget: f => set(s => ({ budget: f(s.budget) })),
   markPaid: (id, v) => set(s => ({ paidUpcoming: { ...s.paidUpcoming, [id]: v } })),
   setSeat: (hid, table) => set(s => { const r = { ...s.seat }; if (table) r[hid] = table; else delete r[hid]; return { seat: r }; }),
@@ -251,7 +251,7 @@ async function loadMySpace() {
   const rules = c.rules.map(myspaceApi.ruleFromApi), log = c.log.map(myspaceApi.dayFromApi);
   const weekly = c.weeklyPhotos.map(w => ({ week: w.week, date: w.date, uploaded: w.uploaded, url: w.file?.url })) as Challenge['weeklyPhotos'];
   live.setLive({
-    me,
+    me, partner: other,
     challenge: {
       ...live.challenge, owner: me, name: c.name ?? '', day: c.day, length: c.length ?? 0, startDate: c.startDate ?? '', endDate: c.endDate, graceLeft: c.graceLeft,
       streak: c.streak, best: c.best, restarts: c.restarts, waterTargetMl: c.waterTargetMl, mode: c.mode ?? 'Flexible', rules, log, weeklyPhotos: weekly,

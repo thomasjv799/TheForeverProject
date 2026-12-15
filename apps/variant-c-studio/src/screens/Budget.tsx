@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Plus, Columns3, ChevronDown, ChevronRight, X, Trash2, Wallet, Copy } from 'lucide-react';
-import { insights, inr, fmtShort, type BudgetCategory } from '@mock';
-import { contributions } from '../data/live';
+import { inr, fmtShort, type BudgetCategory } from '@mock';
+import { contributions, insights } from '../data/live';
 import { urgency } from '../data/source';
 import { useStore, uid, useDuePayments } from '../store';
 import { Bar, Check_, FormModal, InsightCard, PageHeader, Popover, Switch } from '../components/ui';

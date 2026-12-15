@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Lock, Flame, Minus, Plus, Trash2, Bell, Camera, Droplets } from 'lucide-react';
 import { fmtDate, fmtShort, type DayLog } from '@mock';
-import { challenge, workspace } from '../data/live';
+import { challenge, workspace, partner, short } from '../data/live';
 import { daysUntil, usesApi } from '../data/source';
 import { useStore } from '../store';
 import { Avatar, Bar, Cell, Check_, Empty, PageHeader, Pill, Ring, Seg, Vis } from '../components/ui';
@@ -84,8 +84,8 @@ function ChallengeBody() {
           </div>
 
           <div className="card">
-            <div className="card-h"><span className="h3">Helena's challenge</span><span className="tiny muted">Status only</span></div>
-            <div className="flex ai-c g12"><Avatar id="helena" size={36} /><Ring pct={100} size={56} color="var(--helena)"><b className="tiny">{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div className="grow small">Done for today. You see the ring, never her rules.</div><button className="btn" onClick={() => { setNudged(true); done('Nudge sent to Helena'); }}><Bell size={13} />Nudge Helena</button></div>
+            <div className="card-h"><span className="h3">{short(partner)}'s challenge</span><span className="tiny muted">Status only</span></div>
+            <div className="flex ai-c g12"><Avatar id={partner} size={36} /><Ring pct={100} size={56} color={`var(--${partner})`}><b className="tiny">{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div className="grow small">Done for today. You see the ring, never her rules.</div><button className="btn" onClick={() => { setNudged(true); done('Nudge sent to Helena'); }}><Bell size={13} />Nudge Helena</button></div>
             {ch.nudged && <div className="tiny sage mt8">Nudge sent.</div>}
           </div>
           <div className="card"><div className="card-h"><span className="h3">Weight</span><span className="tiny muted">kg · private</span></div>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus, Plane, Pencil, Trash2, ThumbsUp, ThumbsDown, ExternalLink, Camera, Check, CalendarPlus } from 'lucide-react';
 import { onThisDay, inr, fmtDate, fmtShort, type ResearchItem, type Memory } from '@mock';
 import { daysUntil, usesApi } from '../data/source';
-import { tripMeta } from '../data/live';
+import { tripMeta, me, partner, short } from '../data/live';
 import { showMemoryDate } from '@data/journeyApi';
 import { useStore, uid, TODAY } from '../store';
 import { Avatar, Bar, Check_, Cell, Empty, Modal, PageHeader, Pill } from '../components/ui';
@@ -55,7 +55,7 @@ const statusKind: Record<string, string> = { idea: '', shortlisted: 'gold', book
 function ResearchCard({ r, onEdit, onDecide }: { r: ResearchItem; onEdit: () => void; onDecide: () => void }) {
   const { patch, remove } = useStore();
   const ups = Object.values(r.votes).filter(v => v === 'up').length, downs = Object.values(r.votes).filter(v => v === 'down').length;
-  const me = tripMeta.voters?.me ?? 'thomas'; const mine = r.votes[me];
+  const mine = r.votes[me];
   const vote = (v: 'up' | 'down') => patch('research', r.id, { votes: { ...r.votes, [me]: mine === v ? undefined : v } });
   return (
     <div className="card" data-testid="research-card" data-title={r.title} style={{ padding: 14, opacity: r.status === 'dropped' ? 0.6 : 1 }}>
@@ -81,7 +81,7 @@ export function Honeymoon() {
   const dests = research.filter(r => r.kind === 'destination' && r.status !== 'dropped');
   const nights = Math.max(0, daysUntil(trip.to) - daysUntil(trip.from));
   const decide = (r: ResearchItem) => { const prev = { destination: trip.destination, decided: trip.decided }; setTrip({ destination: r.title, decided: true }); setPick(false); done(`Destination decided: ${r.title}`, () => setTrip(prev)); };
-  const groups: ['mine' | 'partner' | 'shared', string][] = [['mine', 'Mine'], ['partner', "Helena's"], ['shared', 'Shared']];
+  const groups: ['mine' | 'partner' | 'shared', string][] = [['mine', 'Mine'], ['partner', `${short(partner)}'s`], ['shared', 'Shared']];
   return (
     <div className="page">
       <PageHeader title="Honeymoon" sub="After the wedding Mass, the long exhale." actions={<><button className="btn" onClick={() => setPick(true)}><Check size={14} />Decide destination</button><button className="btn primary" onClick={() => setEdit({})}><Plus size={14} />Add research item <span className="kbd">n r</span></button></>} />
