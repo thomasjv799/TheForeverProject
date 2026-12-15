@@ -19,7 +19,7 @@ Mock data comes from `shared/mock` through the `@mock` alias (vite `resolve.alia
 
 ## Mock or API
 
-Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode tasks, the calendar (functions, run-sheets, appointments, the wedding's details), the budget, guests and RSVPs, logistics (hotels, pickups, the check-in desk) and vendors (with their instalments, which feed Upcoming payments) read and write the API, through the shared adapters in `shared/data` (`@data`) and the generated client in `shared/api` (`@api`; `npm install` here runs its `npm ci` too). The screens keep changing the store as in mock mode; `src/data/sync.ts` sends each change to the API in order and then reloads that module from the server. Modules not on the API in this variant yet stay on mock data, and API data is never saved in localStorage.
+Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode tasks, the calendar (functions, run-sheets, appointments, the wedding's details), the budget, guests and RSVPs, logistics (hotels, pickups, the check-in desk) vendors (with their instalments, which feed Upcoming payments), documents (uploaded files, private ones only to their owner) and shopping (with photos and receipts) read and write the API, through the shared adapters in `shared/data` (`@data`) and the generated client in `shared/api` (`@api`; `npm install` here runs its `npm ci` too). The screens keep changing the store as in mock mode; `src/data/sync.ts` sends each change to the API in order and then reloads that module from the server. Modules not on the API in this variant yet stay on mock data, and API data is never saved in localStorage.
 
 API mode calls `/api/v1` on this origin, and Vite proxies it (dev and preview) to the API, signed in with your session cookie, as in Variant A:
 
@@ -37,7 +37,7 @@ VITE_DATA_SOURCE=api npm run dev                 # the app on the API
 SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # builds in API mode and runs the API checks
 ```
 
-The API checks make their own rows (a task, an appointment, functions, a budget category, a guest, a hotel, a vendor) and delete them again. In API mode the check-in desk lists households, as the API checks them in.
+The API checks make their own rows (a task, an appointment, functions, a budget category, a guest, a hotel, a vendor, a document, a shopping item) and delete them again. In API mode the check-in desk lists households, as the API checks them in.
 
 ## Routes
 

@@ -14,13 +14,15 @@
  * look it up when they run, not when they're queued. Nested rows the screens
  * make (subtasks) carry local ids too, and are matched by id, never position.
  */
-import type { BudgetCategory, BudgetColumn, CalendarEvent, Guest, Task, Transport, Vendor } from '@mock';
+import type { BudgetCategory, BudgetColumn, CalendarEvent, Doc, Guest, ShoppingItem, Task, Transport, Vendor } from '@mock';
 import * as tasksApi from '@data/tasksApi';
 import * as calendarApi from '@data/calendarApi';
 import * as budgetApi from '@data/budgetApi';
 import * as guestsApi from '@data/guestsApi';
 import * as logisticsApi from '@data/logisticsApi';
 import * as vendorsApi from '@data/vendorsApi';
+import * as documentsApi from '@data/documentsApi';
+import * as shoppingApi from '@data/shoppingApi';
 
 // ── Bookkeeping ─────────────────────────────────────────────────────────────
 
@@ -216,4 +218,43 @@ export function vendorsChanged(prev: Vendor[], next: Vendor[], reload: () => Pro
     for (const p of was?.payments ?? []) if (!kept.has(p.id)) enqueue('vendors', () => vendorsApi.deletePayment(apiId(p.id)), reload);
   }
   for (const v of prev) if (!after.has(v.id)) enqueue('vendors', () => vendorsApi.deleteVendor(apiId(v.id)), reload);
+}
+
+// ── Documents: the file itself can't live in the store, so the sheet hands it over here ──
+
+const pickedFiles = new Map<string, File>();
+/** The file picked for a document the screens are about to add (by its local id). */
+export const holdFile = (docId: string, file: File) => { pickedFiles.set(docId, file); };
+export const hasFile = (docId: string) => pickedFiles.has(docId);
+
+export function docsChanged(prev: Doc[], next: Doc[], reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const d of next) {
+    const was = before.get(d.id);
+    if (!was) {
+      const file = pickedFiles.get(d.id);
+      if (!file) { say('Choose a file to add a document'); void reload(); continue; }
+      enqueue('docs', async () => {
+        const made = await documentsApi.addDocument(file, d.folder, d.visibility === 'private' ? 'private' : 'shared');
+        ids.set(d.id, made.id); pickedFiles.delete(d.id);
+        if (d.name !== made.name) await documentsApi.updateDocument(made.id, { name: d.name });
+      }, reload);
+      continue;
+    }
+    const body = Object.fromEntries((['name', 'folder', 'visibility'] as const).filter(k => d[k] !== was[k]).map(k => [k, d[k]]));
+    if (Object.keys(body).length) enqueue('docs', () => documentsApi.updateDocument(apiId(d.id), body), reload);
+  }
+  for (const d of prev) if (!after.has(d.id)) enqueue('docs', () => documentsApi.deleteDocument(apiId(d.id)), reload);
+}
+
+// ── Shopping (picked photos and receipts are data: URLs; the adapter uploads them) ──
+
+export function shoppingChanged(prev: ShoppingItem[], next: ShoppingItem[], reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const it of next) {
+    const was = before.get(it.id);
+    if (!was) enqueue('shopping', async () => { ids.set(it.id, (await shoppingApi.saveItem(it, undefined)).id); }, reload);
+    else if (!same(it, was)) enqueue('shopping', () => shoppingApi.saveItem({ ...it, id: apiId(it.id) }, { ...was, id: apiId(it.id) }), reload);
+  }
+  for (const it of prev) if (!after.has(it.id)) enqueue('shopping', () => shoppingApi.deleteItem(apiId(it.id)), reload);
 }

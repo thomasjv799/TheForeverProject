@@ -8,6 +8,8 @@ import * as budgetApi from '@data/budgetApi';
 import * as guestsApi from '@data/guestsApi';
 import * as logisticsApi from '@data/logisticsApi';
 import * as vendorsApi from '@data/vendorsApi';
+import * as documentsApi from '@data/documentsApi';
+import * as shoppingApi from '@data/shoppingApi';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
 import * as sync from './data/sync';
@@ -87,11 +89,11 @@ const initial = () => ({
   runSheets: (usesApi ? {} : clone(M.runSheets)) as Record<string, RunSheetItem[]>, contributions: (usesApi ? [] : clone(M.contributions)) as Contribution[],
   hotels: (usesApi ? [] : clone(M.hotels)) as Hotel[], transport: (usesApi ? [] : clone(M.transport)) as Transport[],
   guestSummary: (usesApi ? NO_GUESTS : clone(M.guestSummary)) as GuestCounts,
-  ...(usesApi ? { tasks: [] as Task[], events: [] as CalendarEvent[], categories: [] as BudgetCategory[], columns: [] as BudgetColumn[], guests: [] as Guest[], vendors: [] as Vendor[] } : {}),
+  ...(usesApi ? { tasks: [] as Task[], events: [] as CalendarEvent[], categories: [] as BudgetCategory[], columns: [] as BudgetColumn[], guests: [] as Guest[], vendors: [] as Vendor[], docs: [] as Doc[], shopping: [] as ShoppingItem[] } : {}),
 });
 
 /** Slices that come from the API in api mode: never saved in this browser then. */
-const API_SLICES = ['tasks', 'events', 'categories', 'columns', 'workspace', 'functions', 'runSheets', 'contributions', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors'];
+const API_SLICES = ['tasks', 'events', 'categories', 'columns', 'workspace', 'functions', 'runSheets', 'contributions', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'docs', 'shopping'];
 /** Slices these screens never change, so a saved copy would only go stale. */
 const READ_ONLY = ['workspace', 'functions', 'runSheets', 'contributions', 'hotels', 'guestSummary'];
 /** `p` less the slices the API owns (in api mode; in mock mode, all of `p`). */
@@ -133,7 +135,7 @@ export const useStore = create<State>()(persist((set, get) => ({
       try { await run(); } catch (e) { toastError(`Couldn't load ${what}: ${(e as Error).message}`); }
     };
     await load('tasks', loadTasks);  // first: it learns the members everything else names
-    await Promise.all([load('the calendar', loadCalendar), load('the budget', loadBudget), load('guests', loadGuests), load('vendors', loadVendors)]);
+    await Promise.all([load('the calendar', loadCalendar), load('the budget', loadBudget), load('guests', loadGuests), load('vendors', loadVendors), load('documents', loadDocs), load('shopping', loadShopping)]);
   },
 }), {
   name: 'forever-b-v2', version: 2,
@@ -178,6 +180,16 @@ async function loadVendors() {
   const vendors = await vendorsApi.loadVendors();
   if (!sync.busy('vendors')) serverSet({ vendors });
 }
+async function loadDocs() {
+  if (sync.busy('docs')) return;
+  const docs = await documentsApi.loadDocuments();
+  if (!sync.busy('docs')) serverSet({ docs });
+}
+async function loadShopping() {
+  if (sync.busy('shopping')) return;
+  const shopping = await shoppingApi.loadShopping();
+  if (!sync.busy('shopping')) serverSet({ shopping });
+}
 /** Functions guests are invited to: only these take RSVPs. */
 const guestFunctionIds = () => new Set(useStore.getState().functions.filter(f => f.guestEvent).map(f => f.id));
 const reloadWith = (what: string, run: () => Promise<void>) => () => run().catch(e => toastError(`Couldn't reload ${what}: ${(e as Error).message}`));
@@ -192,6 +204,8 @@ if (usesApi) {
     if (next.guests !== prev.guests) sync.guestsChanged(prev.guests, next.guests, guestFunctionIds, reloadWith('guests', loadGuests));
     if (next.transport !== prev.transport) sync.transportChanged(prev.transport, next.transport, reloadWith('guests', loadGuests));
     if (next.vendors !== prev.vendors) sync.vendorsChanged(prev.vendors, next.vendors, reloadWith('vendors', loadVendors));
+    if (next.docs !== prev.docs) sync.docsChanged(prev.docs, next.docs, reloadWith('documents', loadDocs));
+    if (next.shopping !== prev.shopping) sync.shoppingChanged(prev.shopping, next.shopping, reloadWith('shopping', loadShopping));
   });
 }
 

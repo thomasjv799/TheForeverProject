@@ -117,7 +117,7 @@ def calendar_flow(page):
     page.get_by_test_id('event-title').fill(title); page.get_by_test_id('event-save').click()
     made = until(lambda: next((e for e in api(page, 'GET', window)[1] if e['title'] == title), None))
     check('api calendar: a new appointment is saved', made)
-    api(page, 'DELETE', '/functions/' + fn['id'])
+    settle(page); api(page, 'DELETE', '/functions/' + fn['id'])
     if not made: return
     page.goto(URL + '/events'); settle(page)
     page.get_by_test_id('events-view').get_by_text('Calendar', exact=True).click()
@@ -172,6 +172,7 @@ def guests_flow(page):
         check('api logistics: the headcount comes from the API', page.inner_text('[data-testid=headcount]') != '0')
         api(page, 'DELETE', '/guests/' + g['id'])
     finally:
+        settle(page)  # no load in flight: one listing the function would then ask for its run-sheet
         api(page, 'DELETE', '/hotels/' + hotel['id']); api(page, 'DELETE', '/functions/' + fn['id'])
 
 def vendors_flow(page):
@@ -198,6 +199,40 @@ def vendors_flow(page):
     page.click('[data-testid=vendor-sheet] [data-testid=sheet-delete]')
     check('api vendors: a delete is saved', until(lambda: not any(x['id'] == v['id'] for x in api(page, 'GET', '/vendors')[1])))
 
+def docs_flow(page):
+    stamp = int(time.time()); name = f'Smoke B contract {stamp}.png'
+    page.goto(URL + '/documents'); settle(page)
+    page.click('[data-testid=doc-add]'); page.wait_for_selector('[data-testid=doc-sheet]')
+    page.set_input_files('[data-testid=doc-file]', PNG); page.fill('[data-testid=doc-name]', name)
+    page.click('[data-testid=sheet-save]')
+    d = until(lambda: next((x for x in api(page, 'GET', '/documents')[1] if x['name'] == name), None))
+    check('api documents: the file is uploaded and filed', d and (d.get('file') or {}).get('size', 0) > 0, str(d))
+    if not d: return
+    check('api documents: not kept in this browser', 'docs' not in state(page))
+    check('api documents: the stored file can be fetched', page.evaluate("async u => (await fetch(u)).ok", d['file']['url']))
+    page.goto(URL + '/documents'); settle(page)
+    page.locator(f'[data-testid=doc-{d["id"]}]').click(position={'x': 120, 'y': 20}); page.wait_for_selector('[data-testid=doc-sheet]')
+    page.locator('[data-testid=doc-sheet]').get_by_role('button', name='Contracts', exact=True).click(); page.click('[data-testid=sheet-save]')
+    check('api documents: a move to another folder is saved', until(lambda: next(x for x in api(page, 'GET', '/documents')[1] if x['id'] == d['id'])['folder'] == 'Contracts'))
+    api(page, 'DELETE', '/documents/' + d['id'])
+
+def shopping_flow(page):
+    stamp = int(time.time()); title = f'Smoke B shoes {stamp}'
+    page.goto(URL + '/shopping'); settle(page)
+    page.click('[data-testid=shop-add]'); page.wait_for_selector('[data-testid=shop-sheet]')
+    page.fill('[data-testid=shop-title]', title); page.fill('[data-testid=shop-price]', '6500')
+    page.set_input_files('[data-testid=shop-photo-input]', PNG); page.wait_for_selector('[data-testid=shop-photo-input-preview]', timeout=5000)
+    page.click('[data-testid=sheet-save]')
+    it = until(lambda: next((x for x in api(page, 'GET', '/shopping')[1] if x['title'] == title), None))
+    check('api shopping: a new item is saved with its photo', it and it.get('price') == 6500 and (it.get('photo') or {}).get('url'), str(it))
+    if not it: return
+    check('api shopping: not kept in this browser', 'shopping' not in state(page))
+    page.goto(URL + '/shopping'); settle(page)
+    page.locator(f'[data-testid=shop-{it["id"]}]').first.click(position={'x': 120, 'y': 24}); page.wait_for_selector('[data-testid=shop-sheet]')
+    page.locator('[data-testid=shop-sheet]').get_by_role('button', name='Alteration', exact=True).click(); page.click('[data-testid=sheet-save]')
+    check('api shopping: a stage change is saved', until(lambda: next(x for x in api(page, 'GET', '/shopping')[1] if x['id'] == it['id'])['stage'] == 'alteration'))
+    api(page, 'DELETE', '/shopping/' + it['id'])
+
 def reset_flow(page):
     counts = lambda: tuple(len(x) for x in (api(page, 'GET', '/tasks')[1], api(page, 'GET', '/budget')[1]['categories'], api(page, 'GET', '/guests')[1], api(page, 'GET', '/vendors')[1]))
     before = counts()
@@ -220,7 +255,7 @@ if DATA_SOURCE == 'api':
             browser = pw.chromium.launch(); errors = []
             ctx, page = new_page(browser, False, errors)
             page.goto(URL + '/'); settle(page)
-            for name, flow in [('tasks', tasks_flow), ('calendar', calendar_flow), ('budget', budget_flow), ('guests and logistics', guests_flow), ('vendors', vendors_flow), ('reset', reset_flow)]:
+            for name, flow in [('tasks', tasks_flow), ('calendar', calendar_flow), ('budget', budget_flow), ('guests and logistics', guests_flow), ('vendors', vendors_flow), ('documents', docs_flow), ('shopping', shopping_flow), ('reset', reset_flow)]:
                 print(f'{name} on the API')
                 try: flow(page)
                 except Exception as e:
