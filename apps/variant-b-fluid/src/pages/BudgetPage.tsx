@@ -5,6 +5,7 @@ import * as M from '@mock';
 import { Page, Ring, Rings, Popover, Switch, Group, Row, GroupTitle, toast, Segmented, CountUp, useIsMobile } from '../ui';
 import { useStore, newId, live, useDuePayments } from '../store';
 import { sumSpent, sumAmount, pctOf, relDue } from '../components';
+import { daysUntil } from '../data/source';
 
 const num = (v: string) => Number(v.replace(/[^\d.]/g, '')) || 0;
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -181,7 +182,7 @@ export default function BudgetPage() {
 
       <GroupTitle>Upcoming payments</GroupTitle>
       <Group testId="upcoming">
-        {due.list.map(u => { const paid = u.paid; const late = M.daysUntil(u.due) < 0 && !paid; return (
+        {due.list.map(u => { const paid = u.paid; const late = daysUntil(u.due) < 0 && !paid; return (
           <Row key={u.id}><div className="grow"><div className="t" style={{ textDecoration: paid ? 'line-through' : 'none' }}>{u.vendor}</div><div className="s">{u.instalment} · <span style={{ color: late ? 'var(--red)' : undefined, fontWeight: late ? 600 : 400 }}>{relDue(u.due)}</span></div></div><b className="num" style={{ fontSize: 16 }}>{M.inr(u.amount)}</b>
             <button className={`btn sm press ${paid ? 'gray' : ''}`} data-testid={'markpaid-' + u.id} disabled={paid} onClick={() => { due.markPaid(u); toast(`${u.vendor} marked paid`); }}>{paid ? 'Paid' : 'Mark paid'}</button></Row>); })}
       </Group>

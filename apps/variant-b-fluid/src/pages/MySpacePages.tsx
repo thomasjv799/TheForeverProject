@@ -4,7 +4,7 @@ import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, VisChip, toast, Check, Field, EditSheet, EditableRow, useDraft, ChoiceChips } from '../ui';
 import { useStore, newId, live } from '../store';
 import { Chip, fnName, fnColor, pctOf } from '../components';
-import { TODAY } from '../data/source';
+import { TODAY, daysUntil } from '../data/source';
 
 const addDays = (iso: string, n: number) => { const [y, m, d] = iso.split('-').map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 const dparse = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -27,7 +27,7 @@ export function GroomingPage() {
       <GroupTitle right={<button className="link press" data-testid="routine-add" onClick={() => setRt('new')}><Plus size={14} style={{ verticalAlign: -2 }} /> Routine</button>}>Countdown routines</GroupTitle>
       <Group testId="routines">
         {mine(routines).length === 0 && <Row><span className="sub">No routines yet.</span></Row>}
-        {mine(routines).map(r => { const date = routineDate(r.when); const left = date ? M.daysUntil(date) : null; return (
+        {mine(routines).map(r => { const date = routineDate(r.when); const left = date ? daysUntil(date) : null; return (
           <EditableRow key={r.id} testId={'routine-' + r.id} onEdit={() => setRt(r)} onDelete={() => { remove('routines', r.id); toast('Routine removed'); }}>
             <div className="row"><Check on={!!r.done} onChange={() => upsert('routines', { ...r, done: !r.done })} /><div className="grow"><div className="t" style={{ textDecoration: r.done ? 'line-through' : 'none' }}>{r.title}</div><div className="s">{r.when}</div></div><Chip tone={left !== null && left <= 14 ? 'rose' : undefined}>{left !== null ? `in ${left} days` : 'Ongoing'}</Chip></div>
           </EditableRow>); })}
@@ -37,7 +37,7 @@ export function GroomingPage() {
         {mine(appointments).length === 0 && <Row><span className="sub">No appointments yet.</span></Row>}
         {[...mine(appointments)].sort((a, b) => a.date.localeCompare(b.date)).map(a => (
           <EditableRow key={a.id} testId={'appt-' + a.id} onEdit={() => setAt(a)} onDelete={() => { remove('appointments', a.id); toast('Appointment removed'); }}>
-            <div className="row"><div style={{ width: 52 }}><div className="tiny" style={{ fontWeight: 700, color: 'var(--thomas)' }}>{M.fmtShort(a.date).split(' ')[0]}</div><div className="num" style={{ fontSize: 18 }}>{M.fmtShort(a.date).split(' ').slice(1).join(' ')}</div></div><div className="grow"><div className="t">{a.title}</div><div className="s">{a.time} · {a.place}</div></div><Chip>{M.daysUntil(a.date) < 0 ? 'Past' : `in ${M.daysUntil(a.date)} days`}</Chip></div>
+            <div className="row"><div style={{ width: 52 }}><div className="tiny" style={{ fontWeight: 700, color: 'var(--thomas)' }}>{M.fmtShort(a.date).split(' ')[0]}</div><div className="num" style={{ fontSize: 18 }}>{M.fmtShort(a.date).split(' ').slice(1).join(' ')}</div></div><div className="grow"><div className="t">{a.title}</div><div className="s">{a.time} · {a.place}</div></div><Chip>{daysUntil(a.date) < 0 ? 'Past' : `in ${daysUntil(a.date)} days`}</Chip></div>
           </EditableRow>))}
       </Group>
       <GroupTitle right={<button className="link press" data-testid="outfit-add" onClick={() => setOt('new')}><Plus size={14} style={{ verticalAlign: -2 }} /> Outfit</button>}>Outfit plan</GroupTitle>
@@ -100,7 +100,7 @@ function periods(h: M.Habit): { date: string; top: string; bottom: string }[] {
   const t = dparse(today); return Array.from({ length: 5 }, (_, i) => { const x = new Date(t.getFullYear(), t.getMonth() - (4 - i), 1); const d = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`; return { date: d, top: String(x.getFullYear()), bottom: MONTHS[x.getMonth()] }; });
 }
 const cadLabel = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' } as const;
-const daysLeft = (iso: string) => M.daysUntil(iso);
+const daysLeft = (iso: string) => daysUntil(iso);
 
 export function GoalsPage({ journalFirst }: { journalFirst?: boolean }) {
   const [tab, setTab] = useState<'goals' | 'journal'>(journalFirst ? 'journal' : 'goals');

@@ -6,7 +6,7 @@ import { Page, Segmented, Group, Row, GroupTitle, Field, toast, Empty, VisChip, 
 import { useStore, newId, live } from '../store';
 import { Chip, fnName } from '../components';
 import { fileToDataUrl, SHOP_LISTS } from '../data/extra';
-import { TODAY } from '../data/source';
+import { TODAY, daysUntil } from '../data/source';
 
 const STAGES = M.shoppingStages; const stageIdx = (s: M.ShoppingStage) => STAGES.findIndex(x => x.id === s);
 const LISTS = ['All', ...SHOP_LISTS] as const;
@@ -21,7 +21,7 @@ export function ShoppingPage() {
   const next = (s: M.ShoppingItem) => move(s, STAGES[Math.min(STAGES.length - 1, stageIdx(s.stage) + 1)].id);
   const prev = (s: M.ShoppingItem) => move(s, STAGES[Math.max(0, stageIdx(s.stage) - 1)].id);
   const del = (id: string) => { remove('shopping', id); setTarget(null); toast('Item deleted'); };
-  const rentals = shopping.filter(s => s.rental && M.daysUntil(s.rental.return) >= 0).sort((a, b) => a.rental!.return.localeCompare(b.rental!.return));
+  const rentals = shopping.filter(s => s.rental && daysUntil(s.rental.return) >= 0).sort((a, b) => a.rental!.return.localeCompare(b.rental!.return));
   const Thumb = ({ s, size = 46 }: { s: M.ShoppingItem; size?: number }) => <div className="photo-thumb" style={{ width: size, height: size, borderRadius: 12, flex: 'none', background: s.photo ? undefined : s.tint, backgroundImage: s.photo ? `url(${s.photo})` : undefined }} data-testid={'shop-thumb-' + s.id} />;
   const itemRow = (s: M.ShoppingItem) => {
     if (s.hiddenFrom === M.me) return (
@@ -37,7 +37,7 @@ export function ShoppingPage() {
               <div className="s">For {who(s.forMember)}{s.functionId ? ` · ${fnName(s.functionId)}` : ''}{s.store ? ` · ${s.store}` : ''}</div>
               <div className="hstack wrap" style={{ gap: 5, marginTop: 4 }}>
                 {s.hiddenFrom && <span className="chip"><EyeOff size={11} />Hidden from {M.member(s.hiddenFrom)?.short}</span>}
-                {s.rental && <Chip tone={M.daysUntil(s.rental.return) <= 14 && M.daysUntil(s.rental.return) >= 0 ? 'rose' : 'gold'}><CalendarClock size={11} />Rental · {M.fmtShort(s.rental.pickup).replace(/^\w+ /, '')} to {M.fmtShort(s.rental.return).replace(/^\w+ /, '')}{s.rental.deposit ? ` · deposit ${M.inr(s.rental.deposit)}` : ''}</Chip>}
+                {s.rental && <Chip tone={daysUntil(s.rental.return) <= 14 && daysUntil(s.rental.return) >= 0 ? 'rose' : 'gold'}><CalendarClock size={11} />Rental · {M.fmtShort(s.rental.pickup).replace(/^\w+ /, '')} to {M.fmtShort(s.rental.return).replace(/^\w+ /, '')}{s.rental.deposit ? ` · deposit ${M.inr(s.rental.deposit)}` : ''}</Chip>}
                 {s.trialDate && s.stage !== 'ready' && <Chip>Trial {M.fmtShort(s.trialDate).replace(/^\w+ /, '')}</Chip>}
                 {s.pickupDate && s.stage !== 'ready' && <Chip>Pickup {M.fmtShort(s.pickupDate).replace(/^\w+ /, '')}</Chip>}
                 {s.receipt && <Chip tone="sage"><Receipt size={11} />{s.receipt.name}</Chip>}
@@ -52,7 +52,7 @@ export function ShoppingPage() {
   };
   return (
     <Page title="Shopping" eyebrow="Our space" testId="shopping-page" right={<button className="btn sm press" data-testid="shop-add" onClick={() => setTarget('new')}><Plus size={14} />Add</button>}>
-      {rentals.length > 0 && <div className="card" data-testid="rental-flag" style={{ marginBottom: 14, background: M.daysUntil(rentals[0].rental!.return) <= 14 ? 'var(--rose-t)' : 'var(--gold-t)' }}><div className="hstack"><CalendarClock size={18} /><div className="grow"><b>Rentals to return</b>{rentals.map(r => <div key={r.id} className="sub">{r.title}: pickup {M.fmtShort(r.rental!.pickup)}, return {M.fmtShort(r.rental!.return)} (in {M.daysUntil(r.rental!.return)} days){r.rental!.deposit ? `, deposit ${M.inr(r.rental!.deposit)}` : ''}</div>)}</div></div></div>}
+      {rentals.length > 0 && <div className="card" data-testid="rental-flag" style={{ marginBottom: 14, background: daysUntil(rentals[0].rental!.return) <= 14 ? 'var(--rose-t)' : 'var(--gold-t)' }}><div className="hstack"><CalendarClock size={18} /><div className="grow"><b>Rentals to return</b>{rentals.map(r => <div key={r.id} className="sub">{r.title}: pickup {M.fmtShort(r.rental!.pickup)}, return {M.fmtShort(r.rental!.return)} (in {daysUntil(r.rental!.return)} days){r.rental!.deposit ? `, deposit ${M.inr(r.rental!.deposit)}` : ''}</div>)}</div></div></div>}
       <div className="hstack wrap" style={{ marginBottom: 16, justifyContent: 'space-between' }}>
         <Segmented value={area} onChange={setArea} testId="shop-area" options={[{ value: 'progress', label: `In progress · ${progress.length}` }, { value: 'bought', label: `Bought · ${bought.length}` }]} />
         <Segmented value={list} onChange={setList} testId="shop-lists" options={[...LISTS]} />

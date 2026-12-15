@@ -3,19 +3,19 @@ import { Trash2, Clock, Check as CheckIcon, Eye, Pencil } from 'lucide-react';
 import * as M from '@mock';
 import { SwipeRow, WithContext, Check, Avatars, cx } from './ui';
 import { useStore, live } from './store';
-import { TODAY } from './data/source';
+import { TODAY, daysUntil, urgency } from './data/source';
 
 export const T0 = TODAY;
 export const fnName = (id?: string) => live.functions.find(f => f.id === id)?.name;
 export const fnColor = (id?: string) => live.functions.find(f => f.id === id)?.color ?? '#8A847C';
-export const urgencyColor = (iso: string) => { const u = M.urgency(iso); return u === 'now' ? 'var(--rose)' : u === 'soon' ? 'var(--gold)' : u === 'later' ? 'var(--sage)' : 'var(--ink3)'; };
-export const relDue = (iso: string) => { const d = M.daysUntil(iso); return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : d === -1 ? 'Yesterday' : d < 0 ? `${-d} days late` : d < 7 ? M.fmtShort(iso).split(' ')[0] : M.fmtShort(iso).replace(/^\w+ /, ''); };
+export const urgencyColor = (iso: string) => { const u = urgency(iso); return u === 'now' ? 'var(--rose)' : u === 'soon' ? 'var(--gold)' : u === 'later' ? 'var(--sage)' : 'var(--ink3)'; };
+export const relDue = (iso: string) => { const d = daysUntil(iso); return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : d === -1 ? 'Yesterday' : d < 0 ? `${-d} days late` : d < 7 ? M.fmtShort(iso).split(' ')[0] : M.fmtShort(iso).replace(/^\w+ /, ''); };
 export const pctOf = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 export const byId = <T extends { id: string }>(xs: T[], id?: string) => xs.find(x => x.id === id);
 
 export function TaskRow({ t, onOpen, selected, compact }: { t: M.Task; onOpen?: () => void; selected?: boolean; compact?: boolean }) {
   const { toggleTask, deleteTask, snoozeTask, patchTask } = useStore();
-  const done = t.status === 'done'; const late = !done && M.daysUntil(t.due) < 0;
+  const done = t.status === 'done'; const late = !done && daysUntil(t.due) < 0;
   const menu = [
     { label: 'Open', run: () => onOpen?.(), icon: <Eye size={16} /> },
     { label: done ? 'Mark to do' : 'Mark done', run: () => toggleTask(t.id), icon: <CheckIcon size={16} /> },
