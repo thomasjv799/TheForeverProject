@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Upload, Search, Check as CheckIcon, X as XIcon, HelpCircle, ChevronRight, Lock, Plus, Pencil, Trash2, BedDouble } from 'lucide-react';
 import * as M from '@mock';
 import { Page, Segmented, Group, Row, GroupTitle, SwipeRow, WithContext, Switch, Sheet, Split, useIsMobile, toast, Empty, EditSheet, Field, Stepper, useDraft, ChoiceChips } from '../ui';
-import { useStore, newId, guestEvents } from '../store';
+import { useStore, newId, guestEvents, live } from '../store';
 import { csvSample, DIETS, GUEST_TAGS } from '../data/extra';
 import { Chip } from '../components';
 import { stayLine, pickupLine, modeIcon, hotelOf } from '../guestfmt';
@@ -30,7 +30,7 @@ export default function GuestsPage() {
       <div className="grid" style={{ gridTemplateColumns: 'repeat(4,1fr)', gap: 8, marginBottom: 12 }} data-testid="guest-summary">
         {([['On the list', hc(guests), ''], ['Wedding: yes', hc(wy), 'var(--sage)'], ['Declined', hc(wn), 'var(--red)'], ['Pending', hc(wp), 'var(--gold)']] as const).map(([l, n, c]) => <div key={l} className="card" style={{ padding: 10, textAlign: 'center' }}><div className="num" style={{ fontSize: 20, color: c || undefined }}>{n}</div><div className="tiny">{l}</div></div>)}
       </div>
-      <div className="tiny" style={{ margin: '0 4px 10px' }}>{guests.length} households listed here, out of {M.guestSummary.invited} invited overall.</div>
+      <div className="tiny" style={{ margin: '0 4px 10px' }}>{guests.length} households listed here, out of {live.guestSummary.invited} invited overall.</div>
       <Group><Row><div className="grow"><div className="t">Preview as Family coordinator</div><div className="s">Amma sees only the bride's side</div></div><Switch label="Family coordinator preview" on={coord} onChange={setCoord} /></Row></Group>
       {coord && <div data-testid="coord-banner" className="card hstack" style={{ marginTop: 10, background: 'var(--gold-t)', padding: 12 }}><Lock size={16} /><span style={{ fontWeight: 600 }}>You're viewing Helena's family side</span></div>}
       <div className="hstack" style={{ margin: '14px 0', flexWrap: 'wrap' }}>
@@ -109,7 +109,7 @@ function GuestSheet({ target, onClose, onSave, onDelete }: { target: M.Guest | '
       <Segmented full value={acc.needed ? 'room' : 'local'} testId="accom-toggle" onChange={v => (v === 'room' ? setAcc({}) : p({ accommodation: { needed: false } }))} options={[{ value: 'local', label: 'Local, no room needed' }, { value: 'room', label: 'Needs a room' }]} />
       {acc.needed && (
         <Group style={{ marginTop: 10 }}>
-          <Row><span className="grow">Hotel</span><select className="field" style={{ width: 'auto', maxWidth: 230 }} data-testid="accom-hotel" value={acc.hotelId ?? ''} onChange={e => setAcc({ hotelId: e.target.value || undefined, room: undefined })}><option value="">Not chosen yet</option>{M.hotels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></Row>
+          <Row><span className="grow">Hotel</span><select className="field" style={{ width: 'auto', maxWidth: 230 }} data-testid="accom-hotel" value={acc.hotelId ?? ''} onChange={e => setAcc({ hotelId: e.target.value || undefined, room: undefined })}><option value="">Not chosen yet</option>{live.hotels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></Row>
           <Row><span className="grow">Free room</span><select className="field" style={{ width: 'auto' }} data-testid="accom-room" disabled={!hotel} value={acc.room ?? ''} onChange={e => setAcc({ room: e.target.value || undefined })}><option value="">{hotel ? 'Unassigned' : 'Pick a hotel first'}</option>{freeRooms.map(r => <option key={r} value={r}>{r}</option>)}</select></Row>
           <Row><span className="grow">Nights</span><input className="field" style={{ width: 150 }} data-testid="accom-nights" placeholder="28–31 Jan" value={acc.nights ?? ''} onChange={e => setAcc({ nights: e.target.value || undefined })} /></Row>
         </Group>)}

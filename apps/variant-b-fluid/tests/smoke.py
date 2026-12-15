@@ -140,8 +140,66 @@ def budget_flow(page):
     check('api budget: not kept in this browser', 'categories' not in state(page))
     api(page, 'DELETE', '/budget/categories/' + cats[-1]['id'])
 
+def guests_flow(page):
+    stamp = int(time.time()); name = f'Smoke B Guest {stamp}'
+    fn = api(page, 'POST', '/functions', {'name': f'Smoke B Feast {stamp}', 'date': '2027-01-25', 'guestEvent': True})[1]
+    hotel = api(page, 'POST', '/hotels', {'name': f'Smoke B Inn {stamp}', 'rooms': ['101'], 'totalRooms': 1})[1]
+    try:
+        page.goto(URL + '/guests'); settle(page)
+        page.click('[data-testid=guest-add]'); page.wait_for_selector('[data-testid=guest-sheet]')
+        page.fill('[data-testid=guest-name]', name); page.fill('[data-testid=guest-household]', f'Smoke B family {stamp}')
+        page.locator(f'[data-testid=rsvp-{fn["id"]}]').get_by_role('tab', name='Yes').click()
+        page.locator('[data-testid=accom-toggle]').get_by_role('tab', name='Needs a room').click()
+        page.select_option('[data-testid=accom-hotel]', hotel['id']); page.select_option('[data-testid=accom-room]', '101')
+        page.locator('[data-testid=pickup-toggle]').get_by_role('tab', name='Needs pickup').click()
+        page.locator('[data-testid=guest-sheet]').get_by_role('button', name='Flight', exact=True).click()
+        page.fill('[data-testid=pickup-number]', 'AI 501'); page.fill('[data-testid=pickup-date]', '2027-01-24')
+        page.click('[data-testid=sheet-save]')
+        g = until(lambda: next((x for x in api(page, 'GET', '/guests')[1] if x['name'] == name), None))
+        check('api guests: a new guest is saved', g)
+        if not g: return
+        check('api guests: RSVP, room and pickup saved with it', g['rsvp'].get(fn['id']) == 'yes' and g['accommodation'].get('room') == '101' and g['pickup'].get('mode') == 'flight', str(g))
+        check('api guests: not kept in this browser', 'guests' not in state(page))
+        page.goto(URL + '/logistics'); settle(page)
+        check('api logistics: rooms read the API guest', 'Smoke' in page.inner_text(f'[data-testid=room-{hotel["id"]}-101]'))
+        page.get_by_role('tab', name='Transport').click(); page.wait_for_timeout(300)
+        page.click(f'[data-testid=assign-car-{g["id"]}]')
+        check('api logistics: a car assignment is saved', until(lambda: any(t['guestId'] == g['id'] and t.get('car') == 'Innova' for t in api(page, 'GET', '/pickups')[1])))
+        page.get_by_role('tab', name='Check-in').click(); settle(page)
+        if page.get_by_text(fn['name']).count(): page.get_by_text(fn['name']).first.click(); settle(page)
+        page.click(f'[data-testid=arrive-{g["householdId"]}]')
+        check('api logistics: an arrival is saved', until(lambda: api(page, 'GET', f'/checkin/{fn["id"]}')[1]['arrived'] >= 1))
+        check('api logistics: the headcount comes from the API', page.inner_text('[data-testid=headcount]') != '0')
+        api(page, 'DELETE', '/guests/' + g['id'])
+    finally:
+        api(page, 'DELETE', '/hotels/' + hotel['id']); api(page, 'DELETE', '/functions/' + fn['id'])
+
+def vendors_flow(page):
+    stamp = int(time.time()); name = f'Smoke B Florist {stamp}'
+    page.goto(URL + '/vendors'); settle(page)
+    page.click('[data-testid=vendor-add]'); page.wait_for_selector('[data-testid=vendor-sheet]')
+    page.fill('[data-testid=vendor-name]', name); page.fill('[data-testid=vendor-quote]', '45000'); page.click('[data-testid=sheet-save]')
+    v = until(lambda: next((x for x in api(page, 'GET', '/vendors')[1] if x['name'] == name), None))
+    check('api vendors: a new vendor is saved', v and v.get('quote') == 45000, str(v))
+    if not v: return
+    check('api vendors: not kept in this browser', 'vendors' not in state(page))
+    due = page.evaluate("new Date(Date.now() + 5.5 * 3600e3 + 5 * 864e5).toISOString().slice(0, 10)")
+    pay = api(page, 'POST', f'/vendors/{v["id"]}/payments', {'instalment': 'Advance', 'amount': 15000, 'due': due})[1]
+    page.goto(URL + '/budget'); settle(page)
+    page.click(f'[data-testid=markpaid-{pay["id"]}]')
+    paid = lambda: next(p for x in api(page, 'GET', '/vendors')[1] if x['id'] == v['id'] for p in x['payments'] if p['id'] == pay['id'])
+    check('api vendors: Mark paid on the budget saves the instalment', until(lambda: paid().get('paidOn')), str(paid()))
+    # Open it the way people do (the card expands into the detail), as the mock checks do.
+    page.goto(URL + '/vendors'); settle(page)
+    page.click(f'[data-testid=vendor-card-{v["id"]}]'); page.wait_for_selector('[data-testid=shared-detail]'); page.wait_for_timeout(600)
+    page.locator('[data-testid=shared-detail] [data-testid=vendor-status]').get_by_role('tab', name='Booked').click()
+    check('api vendors: a status change is saved', until(lambda: next(x for x in api(page, 'GET', '/vendors')[1] if x['id'] == v['id'])['status'] == 'booked'))
+    page.click('[data-testid=shared-detail] [data-testid=vendor-edit]'); page.wait_for_selector('[data-testid=vendor-sheet]')
+    page.click('[data-testid=vendor-sheet] [data-testid=sheet-delete]')
+    check('api vendors: a delete is saved', until(lambda: not any(x['id'] == v['id'] for x in api(page, 'GET', '/vendors')[1])))
+
 def reset_flow(page):
-    counts = lambda: (len(api(page, 'GET', '/tasks')[1]), len(api(page, 'GET', '/budget')[1]['categories']))
+    counts = lambda: tuple(len(x) for x in (api(page, 'GET', '/tasks')[1], api(page, 'GET', '/budget')[1]['categories'], api(page, 'GET', '/guests')[1], api(page, 'GET', '/vendors')[1]))
     before = counts()
     page.goto(URL + '/members'); settle(page)
     page.get_by_text('Reset demo data').click(); page.wait_for_timeout(1500); settle(page)
@@ -162,10 +220,12 @@ if DATA_SOURCE == 'api':
             browser = pw.chromium.launch(); errors = []
             ctx, page = new_page(browser, False, errors)
             page.goto(URL + '/'); settle(page)
-            for name, flow in [('tasks', tasks_flow), ('calendar', calendar_flow), ('budget', budget_flow), ('reset', reset_flow)]:
+            for name, flow in [('tasks', tasks_flow), ('calendar', calendar_flow), ('budget', budget_flow), ('guests and logistics', guests_flow), ('vendors', vendors_flow), ('reset', reset_flow)]:
                 print(f'{name} on the API')
                 try: flow(page)
-                except Exception as e: check(f'api {name}: flow ran', False, str(e).splitlines()[0][:300])
+                except Exception as e:
+                    check(f'api {name}: flow ran', False, ' | '.join(l.strip() for l in str(e).splitlines()[:4])[:400])
+                    shot(page, f'api_{name.split()[0]}_failed.png')
             check('api: no console or page errors', not errors, '; '.join(errors[:5]))
             ctx.close(); browser.close()
     finally:

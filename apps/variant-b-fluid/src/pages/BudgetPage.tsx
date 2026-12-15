@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Plus, X, Columns3, Trash2 } from 'lucide-rea
 import { motion } from 'motion/react';
 import * as M from '@mock';
 import { Page, Ring, Rings, Popover, Switch, Group, Row, GroupTitle, toast, Segmented, CountUp, useIsMobile } from '../ui';
-import { useStore, newId, live } from '../store';
+import { useStore, newId, live, useDuePayments } from '../store';
 import { sumSpent, sumAmount, pctOf, relDue } from '../components';
 
 const num = (v: string) => Number(v.replace(/[^\d.]/g, '')) || 0;
@@ -17,7 +17,7 @@ interface GRow { key: string; kind: Kind; cat?: M.BudgetCategory; item?: M.Budge
 interface CellInfo { text: string; raw?: string; editable?: boolean; commit?: (v: string) => void; right?: boolean; formula?: string; color?: string; bold?: boolean; tid?: string; muted?: boolean }
 
 export default function BudgetPage() {
-  const { categories, columns, collapsed, paidPayments, set, setBudget } = useStore(); const mobile = useIsMobile();
+  const { categories, columns, collapsed, set, setBudget } = useStore(); const mobile = useIsMobile();
   const [colMenu, setColMenu] = useState(false); const [newCol, setNewCol] = useState('');
   const [sel, setSel] = useState({ r: 0, c: 0 }); const [editing, setEditing] = useState<{ r: number; c: number; initial: string; replace: boolean } | null>(null);
   // Keys typed after an edit starts but before its input mounts and takes focus; flushed into the input on mount.
@@ -147,7 +147,7 @@ export default function BudgetPage() {
     else if (kind === 'cat' && cat) { setBudget(cs => cs.filter(c => c.id !== cat.id)); toast('Category deleted'); }
     else toast('Select an item, payment or category row to delete');
   };
-  const due = M.upcomingPayments;
+  const due = useDuePayments();
   return (
     <Page title="Budget" eyebrow="Our space" testId="budget-page" right={
       <div style={{ position: 'relative' }}>
@@ -181,9 +181,9 @@ export default function BudgetPage() {
 
       <GroupTitle>Upcoming payments</GroupTitle>
       <Group testId="upcoming">
-        {due.map(u => { const paid = paidPayments.includes(u.id); const late = M.daysUntil(u.due) < 0 && !paid; return (
+        {due.list.map(u => { const paid = u.paid; const late = M.daysUntil(u.due) < 0 && !paid; return (
           <Row key={u.id}><div className="grow"><div className="t" style={{ textDecoration: paid ? 'line-through' : 'none' }}>{u.vendor}</div><div className="s">{u.instalment} · <span style={{ color: late ? 'var(--red)' : undefined, fontWeight: late ? 600 : 400 }}>{relDue(u.due)}</span></div></div><b className="num" style={{ fontSize: 16 }}>{M.inr(u.amount)}</b>
-            <button className={`btn sm press ${paid ? 'gray' : ''}`} data-testid={'markpaid-' + u.id} disabled={paid} onClick={() => { set({ paidPayments: [...paidPayments, u.id] }); toast(`${u.vendor} marked paid`); }}>{paid ? 'Paid' : 'Mark paid'}</button></Row>); })}
+            <button className={`btn sm press ${paid ? 'gray' : ''}`} data-testid={'markpaid-' + u.id} disabled={paid} onClick={() => { due.markPaid(u); toast(`${u.vendor} marked paid`); }}>{paid ? 'Paid' : 'Mark paid'}</button></Row>); })}
       </Group>
 
 

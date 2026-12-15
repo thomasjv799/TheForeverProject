@@ -14,10 +14,13 @@
  * look it up when they run, not when they're queued. Nested rows the screens
  * make (subtasks) carry local ids too, and are matched by id, never position.
  */
-import type { BudgetCategory, BudgetColumn, CalendarEvent, Task } from '@mock';
+import type { BudgetCategory, BudgetColumn, CalendarEvent, Guest, Task, Transport, Vendor } from '@mock';
 import * as tasksApi from '@data/tasksApi';
 import * as calendarApi from '@data/calendarApi';
 import * as budgetApi from '@data/budgetApi';
+import * as guestsApi from '@data/guestsApi';
+import * as logisticsApi from '@data/logisticsApi';
+import * as vendorsApi from '@data/vendorsApi';
 
 // ── Bookkeeping ─────────────────────────────────────────────────────────────
 
@@ -165,4 +168,52 @@ export function columnsChanged(prev: BudgetColumn[], next: BudgetColumn[], reloa
     if (Object.keys(p).length) send(() => budgetApi.patchColumn(was, p));
   }
   for (const c of prev) if (!after.has(c.key) && c.custom) send(() => budgetApi.deleteColumn(c));
+}
+
+// ── Guests (RSVPs, rooms and pickup details travel on the guest) ───────────
+
+export function guestsChanged(prev: Guest[], next: Guest[], guestFunctions: () => Set<string>, reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const g of next) {
+    const was = before.get(g.id);
+    if (!was) enqueue('guests', async () => { ids.set(g.id, (await guestsApi.saveGuest(g, undefined, guestFunctions())).id); }, reload);
+    else if (!same(g, was)) enqueue('guests', () => guestsApi.saveGuest({ ...g, id: apiId(g.id) }, { ...was, id: apiId(g.id) }, guestFunctions()), reload);
+  }
+  for (const g of prev) if (!after.has(g.id)) enqueue('guests', () => guestsApi.deleteGuest(apiId(g.id)), reload);
+}
+
+/** Car and driver for a pickup (the pickup itself is on the guest). */
+export function transportChanged(prev: Transport[], next: Transport[], reload: () => Promise<void>) {
+  const before = new Map(prev.map(t => [t.guestId, t]));
+  for (const t of next) {
+    if (!same(t, before.get(t.guestId))) enqueue('guests', () => logisticsApi.updatePickup({ ...t, guestId: apiId(t.guestId) }), reload);
+  }
+}
+
+// ── Vendors and their instalments ───────────────────────────────────────────
+
+export function vendorsChanged(prev: Vendor[], next: Vendor[], reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const v of next) {
+    const was = before.get(v.id);
+    if (!was) enqueue('vendors', async () => { ids.set(v.id, (await vendorsApi.saveVendor(v, undefined)).id); }, reload);
+    else if (!same({ ...v, payments: undefined }, { ...was, payments: undefined })) {
+      enqueue('vendors', () => vendorsApi.saveVendor({ ...v, id: apiId(v.id) }, { ...was, id: apiId(v.id) }), reload);
+    }
+    const pays = byId(was?.payments ?? []), kept = byId(v.payments ?? []);
+    for (const p of v.payments ?? []) {
+      const old = pays.get(p.id);
+      if (!old) {
+        enqueue('vendors', async () => {
+          const made = await vendorsApi.addPayment(apiId(v.id), { instalment: p.instalment, amount: p.amount, due: p.due });
+          ids.set(p.id, made.id);
+          if (p.paidOn) await vendorsApi.setPaid(made.id, p.paidOn);
+        }, reload);
+      } else if (old.paidOn !== p.paidOn) {
+        enqueue('vendors', () => vendorsApi.setPaid(apiId(p.id), p.paidOn), reload);
+      }
+    }
+    for (const p of was?.payments ?? []) if (!kept.has(p.id)) enqueue('vendors', () => vendorsApi.deletePayment(apiId(p.id)), reload);
+  }
+  for (const v of prev) if (!after.has(v.id)) enqueue('vendors', () => vendorsApi.deleteVendor(apiId(v.id)), reload);
 }
