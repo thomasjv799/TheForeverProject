@@ -14,7 +14,7 @@
  * look it up when they run, not when they're queued. Nested rows the screens
  * make (subtasks) carry local ids too, and are matched by id, never position.
  */
-import type { BudgetCategory, BudgetColumn, CalendarEvent, Doc, Guest, ShoppingItem, Task, Transport, Vendor } from '@mock';
+import type { Appointment, BudgetCategory, BudgetColumn, CalendarEvent, ChallengeRule, DayLog, Doc, Goal, GroomingRoutine, Guest, Habit, JournalEntry, Memory, MemberId, ShoppingItem, Task, Transport, Vendor } from '@mock';
 import * as tasksApi from '@data/tasksApi';
 import * as calendarApi from '@data/calendarApi';
 import * as budgetApi from '@data/budgetApi';
@@ -23,6 +23,8 @@ import * as logisticsApi from '@data/logisticsApi';
 import * as vendorsApi from '@data/vendorsApi';
 import * as documentsApi from '@data/documentsApi';
 import * as shoppingApi from '@data/shoppingApi';
+import * as myspaceApi from '@data/myspaceApi';
+import * as journeyApi from '@data/journeyApi';
 
 // ── Bookkeeping ─────────────────────────────────────────────────────────────
 
@@ -257,4 +259,144 @@ export function shoppingChanged(prev: ShoppingItem[], next: ShoppingItem[], relo
     else if (!same(it, was)) enqueue('shopping', () => shoppingApi.saveItem({ ...it, id: apiId(it.id) }, { ...was, id: apiId(it.id) }), reload);
   }
   for (const it of prev) if (!after.has(it.id)) enqueue('shopping', () => shoppingApi.deleteItem(apiId(it.id)), reload);
+}
+
+// ── My space: the challenge ────────────────────────────────────────────────
+
+export function chalRulesChanged(prev: ChallengeRule[], next: ChallengeRule[], reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const r of next) {
+    const was = before.get(r.id);
+    if (!was) enqueue('myspace', async () => { ids.set(r.id, (await myspaceApi.addRule(r.label, r.detail ?? '')).id); }, reload);
+    else if (r.label !== was.label || r.detail !== was.detail) enqueue('myspace', () => myspaceApi.updateRule(apiId(r.id), { label: r.label, detail: r.detail ?? '' }), reload);
+  }
+  for (const r of prev) if (!after.has(r.id)) enqueue('myspace', () => myspaceApi.deleteRule(apiId(r.id)), reload);
+}
+
+/** A day's ticks, water and note (rule ids made a moment ago map to the API's). */
+export function chalLogChanged(prev: DayLog[], next: DayLog[], reload: () => Promise<void>) {
+  const before = new Map(prev.map(d => [d.date, d]));
+  for (const d of next) {
+    const was = before.get(d.date);
+    if (!was || same({ done: d.done, waterMl: d.waterMl, note: d.note }, { done: was.done, waterMl: was.waterMl, note: was.note })) continue;
+    enqueue('myspace', () => myspaceApi.logDay(d.date, {
+      done: Object.fromEntries(Object.entries(d.done).map(([k, v]) => [apiId(k), v])), waterMl: d.waterMl, ...(d.note !== undefined ? { note: d.note } : {}),
+    }), reload);
+  }
+}
+
+export const chalModeChanged = (mode: 'Flexible' | 'Steady' | 'Hard', reload: () => Promise<void>) =>
+  enqueue('myspace', () => myspaceApi.updateChallenge({ mode }), reload);
+
+export function weeklyPhotosChanged(prev: { week: number; url?: string }[], next: { week: number; url?: string }[], reload: () => Promise<void>) {
+  const before = new Map(prev.map(p => [p.week, p.url]));
+  for (const p of next) if (p.url !== before.get(p.week)) enqueue('myspace', () => myspaceApi.setWeeklyPhoto(p.week, p.url), reload);
+}
+
+// ── My space: grooming, habits, goals, the journal ──────────────────────────
+
+export function groomingChanged(kind: 'routines' | 'appointments', prev: (GroomingRoutine | Appointment)[], next: (GroomingRoutine | Appointment)[], reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const x of next) {
+    const was = before.get(x.id);
+    if (!was) enqueue('myspace', async () => { ids.set(x.id, (await myspaceApi.createGrooming(myspaceApi.groomingBody(kind, x))).id); }, reload);
+    else if (!same(x, was)) enqueue('myspace', () => myspaceApi.updateGrooming(apiId(x.id), myspaceApi.groomingBody(kind, x)), reload);
+  }
+  for (const x of prev) if (!after.has(x.id)) enqueue('myspace', () => myspaceApi.deleteGrooming(apiId(x.id)), reload);
+}
+
+export function habitsChanged(prev: Habit[], next: Habit[], reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const h of next) {
+    const was = before.get(h.id);
+    if (!was) {
+      enqueue('myspace', async () => {
+        const made = await myspaceApi.createHabit(h); ids.set(h.id, made.id);
+        for (const x of h.history) if (x.done) await myspaceApi.logHabit(made.id, x.date, true);
+      }, reload);
+      continue;
+    }
+    if (h.title !== was.title || h.cadence !== was.cadence || h.startDate !== was.startDate) enqueue('myspace', () => myspaceApi.updateHabit({ ...h, id: apiId(h.id) }), reload);
+    const old = new Map(was.history.map(x => [x.date, x.done]));
+    for (const x of h.history) if (old.get(x.date) !== x.done && !(x.done === false && !old.has(x.date))) enqueue('myspace', () => myspaceApi.logHabit(apiId(h.id), x.date, x.done), reload);
+  }
+  for (const h of prev) if (!after.has(h.id)) enqueue('myspace', () => myspaceApi.deleteHabit(apiId(h.id)), reload);
+}
+
+export function goalsChanged(prev: Goal[], next: Goal[], reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const g of next) {
+    const was = before.get(g.id);
+    if (!was) enqueue('myspace', async () => { ids.set(g.id, (await myspaceApi.createGoal(g)).id); }, reload);
+    else if (!same(g, was)) enqueue('myspace', () => myspaceApi.updateGoal({ ...g, id: apiId(g.id) }), reload);
+  }
+  for (const g of prev) if (!after.has(g.id)) enqueue('myspace', () => myspaceApi.deleteGoal(apiId(g.id)), reload);
+}
+
+export function journalChanged(prev: JournalEntry[], next: JournalEntry[], reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const e of next) {
+    const was = before.get(e.id);
+    if (!was) enqueue('myspace', async () => { ids.set(e.id, (await myspaceApi.createEntry(e.text)).id); }, reload);
+    else if (e.text !== was.text || e.date !== was.date) enqueue('myspace', () => myspaceApi.updateEntry({ ...e, id: apiId(e.id) }), reload);
+  }
+  for (const e of prev) if (!after.has(e.id)) enqueue('myspace', () => myspaceApi.deleteEntry(apiId(e.id)), reload);
+}
+
+// ── Our Journey and the honeymoon ───────────────────────────────────────────
+
+export function memoriesChanged(prev: Memory[], next: Memory[], reload: () => Promise<void>) {
+  const before = byId(prev), after = byId(next);
+  for (const m of next) {
+    const was = before.get(m.id);
+    if (!was) enqueue('journey', async () => { ids.set(m.id, (await journeyApi.saveMemory(m, undefined)).id); }, reload);
+    else if (!same(m, was)) enqueue('journey', () => journeyApi.saveMemory({ ...m, id: apiId(m.id) }, { ...was, id: apiId(m.id) }), reload);
+  }
+  for (const m of prev) if (!after.has(m.id)) enqueue('journey', () => journeyApi.deleteMemory(apiId(m.id)), reload);
+}
+
+/** Rows of a list matched by id: what's new, what changed, what's gone. */
+function rows<T extends { id?: string }>(prev: T[], next: T[], add: (x: T) => Promise<string>, change: (x: T, was: T) => Promise<unknown> | undefined, drop: (id: string) => Promise<unknown>, reload: () => Promise<void>) {
+  const before = new Map(prev.filter(x => x.id).map(x => [x.id!, x]));
+  const kept = new Set(next.map(x => x.id));
+  for (const x of next) {
+    if (!x.id) continue;  // mock seed rows only; the screens give new ones an id
+    const local = x.id, was = before.get(local);
+    if (!was) enqueue('trip', async () => { ids.set(local, await add(x)); }, reload);
+    else if (!same(x, was)) enqueue('trip', () => change({ ...x, id: apiId(local) }, was) ?? Promise.resolve(), reload);
+  }
+  for (const x of prev) if (x.id && !kept.has(x.id)) { const id = x.id; enqueue('trip', () => drop(apiId(id)), reload); }
+}
+
+export function tripChanged(prev: journeyApi.TripX, next: journeyApi.TripX, reload: () => Promise<void>) {
+  const own = (t: journeyApi.TripX) => ({ destination: t.destination, decided: t.decided, from: t.from, to: t.to, budget: t.budget });
+  if (!same(own(prev), own(next))) {
+    const was = own(prev), now = own(next);
+    const p = Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k as keyof typeof was])));
+    enqueue('trip', () => journeyApi.patchTrip(p), reload);
+  }
+  const me: MemberId = next.voters?.me ?? 'thomas';
+  rows(prev.research, next.research,
+    async r => { const made = await journeyApi.saveResearch(r, true); if (r.votes[me]) await journeyApi.vote(made.id, r.votes[me]!); return made.id; },
+    (r, was) => {
+      const strip = (x: typeof r) => ({ ...x, id: '', votes: {} });
+      const calls: Promise<unknown>[] = [];
+      return (async () => {
+        if (!same(strip(r), strip(was))) calls.push(journeyApi.saveResearch(r, false));
+        if (r.votes[me] !== was.votes[me]) calls.push(journeyApi.vote(r.id, r.votes[me] ?? null));
+        await Promise.all(calls);
+      })();
+    },
+    journeyApi.deleteResearch, reload);
+  rows(prev.days, next.days, async d => (await journeyApi.saveDay(d, true)).id, d => journeyApi.saveDay(d, false), journeyApi.deleteDay, reload);
+  for (const list of ['mine', 'shared'] as const) {
+    rows(prev.packing[list], next.packing[list],
+      async x => { const made = await journeyApi.addPacking(x.item, list); if (x.packed) await journeyApi.setPacked(made.id, true); return made.id; },
+      (x, was) => (x.packed !== was.packed ? journeyApi.setPacked(x.id!, x.packed) : undefined),
+      journeyApi.deletePacking, reload);
+  }
+  rows(prev.documents, next.documents,
+    async d => { const made = await journeyApi.addTripDocument(d.name); if (d.done) await journeyApi.setTripDocumentDone(made.id, true); return made.id; },
+    (d, was) => (d.done !== was.done ? journeyApi.setTripDocumentDone(d.id!, d.done) : undefined),
+    journeyApi.deleteTripDocument, reload);
 }

@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { motion } from 'motion/react';
 import { Footprints, Moon, Droplets, Lock, Bell, Plus, Camera, Dumbbell } from 'lucide-react';
 import * as M from '@mock';
-import { Page, Rings, Ring, Group, Row, GroupTitle, Check, Segmented, Sheet, Field, toast, VisChip, EditSheet, EditableRow, ImagePicker, Stepper, useDraft } from '../ui';
-import { useStore, newId } from '../store';
+import { Page, Rings, Ring, Group, Row, GroupTitle, Check, Segmented, Sheet, Field, toast, VisChip, EditSheet, EditableRow, ImagePicker, Stepper, useDraft, Empty } from '../ui';
+import { useStore, newId, live } from '../store';
+import { usesApi } from '../data/source';
 import { pctOf, Chip } from '../components';
 import { fileToDataUrl } from '../data/extra';
 
@@ -13,9 +14,15 @@ const dotColor = { done: 'var(--sage)', partial: 'var(--gold)', grace: '#6C8EBF'
 const statusLabel = { done: 'Done', partial: 'Partly done', grace: 'Grace day', missed: 'Missed', today: 'In progress', future: 'Not started' } as const;
 const blankRule = (): M.ChallengeRule => ({ id: newId('r'), label: '', detail: '', kind: 'check', mandatory: false });
 
+/** In api mode the log arrives after the first render; until a day is "today" there's nothing to tick. */
 export default function ChallengePage() {
+  const ready = useStore(s => s.chalLog.some(l => l.status === 'today'));
+  return ready ? <ChallengeBody /> : <Page title="Forever Challenge" eyebrow="My space" testId="challenge-page"><Empty>{usesApi ? 'Loading your challenge…' : 'No challenge day today.'}</Empty></Page>;
+}
+
+function ChallengeBody() {
   const { chalRules, chalLog, chalMode, weeklyPhotos, nudged, set, setLog, upsert, remove } = useStore();
-  const ch = M.challenge; const today = chalLog.find(l => l.status === 'today')!; const waterMl = today.waterMl;
+  const ch = { ...M.challenge, ...live.chalStats }; const today = chalLog.find(l => l.status === 'today')!; const waterMl = today.waterMl;
   const [ruleT, setRuleT] = useState<M.ChallengeRule | 'new' | null>(null); const [dayOpen, setDayOpen] = useState<string | null>(null);
   const checks = chalRules.filter(r => r.kind === 'check' && today.done[r.id]).length + (waterMl >= ch.waterTargetMl ? 1 : 0);
   const total = chalRules.length; const complete = checks === total;
@@ -126,7 +133,7 @@ function RuleSheet({ target, onClose, onSave, onDelete }: { target: M.ChallengeR
 }
 
 function DaySheet({ day, open, onClose, index }: { day?: M.DayLog; open: boolean; onClose: () => void; index: number }) {
-  const { chalRules, setLog } = useStore(); const ch = M.challenge;
+  const { chalRules, setLog } = useStore(); const ch = { ...M.challenge, ...live.chalStats };
   const isToday = day?.status === 'today'; const future = day?.status === 'future';
   return (
     <Sheet open={open} onClose={onClose} title={day ? `Day ${index} · ${M.fmtShort(day.date)}` : 'Day'} testId="day-sheet">

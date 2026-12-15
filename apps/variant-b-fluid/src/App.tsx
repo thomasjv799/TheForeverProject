@@ -131,7 +131,7 @@ function Shell() {
 export default function App() {
   const theme = useStore(s => s.theme); const loc = useLocation();
   // Api mode: these read-only slices arrive after the first render; subscribing re-renders the pages that read them through `live`.
-  useStore(s => s.functions); useStore(s => s.workspace); useStore(s => s.runSheets); useStore(s => s.contributions);
+  useStore(s => s.functions); useStore(s => s.workspace); useStore(s => s.runSheets); useStore(s => s.contributions); useStore(s => s.chalStats);
   useEffect(() => { onApiError(toast); void useStore.getState().loadAll(); }, []);
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)');

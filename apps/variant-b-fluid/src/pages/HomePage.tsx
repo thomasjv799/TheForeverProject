@@ -47,11 +47,11 @@ function DesktopHome() {
             <div className="tiny" style={{ lineHeight: 1.9 }}>{M.readiness.modules.slice(0, 3).map(m => <div key={m.label}>{m.label} <b>{m.pct}%</b></div>)}<div style={{ color: 'var(--sage)', fontWeight: 600 }}>+{M.readiness.change} this week</div></div>
           </div>
         </Widget>
-        <Widget title={`Forever Challenge · Day ${M.challenge.day}`} style={{ gridColumn: 'span 4' }} testId="challenge-widget" right={<button className="link press" onClick={() => nav('/challenge')}>Open</button>}>
+        <Widget title={`Forever Challenge · Day ${live.chalStats.day}`} style={{ gridColumn: 'span 4' }} testId="challenge-widget" right={<button className="link press" onClick={() => nav('/challenge')}>Open</button>}>
           <div className="hstack" style={{ gap: 16 }}>
             <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(done, ct.total)} color="var(--thomas)"><b>{done}/{ct.total}</b></Ring><div className="tiny">You</div></div>
-            <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(M.challenge.partnerSummary.done, M.challenge.partnerSummary.total)} color="var(--helena)" delay={0.1}><b>{M.challenge.partnerSummary.done}/{M.challenge.partnerSummary.total}</b></Ring><div className="tiny">Helena</div></div>
-            <div><div className="num" style={{ fontSize: 30 }}>{M.challenge.streak}</div><div className="tiny">day joint streak</div></div>
+            <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(live.chalStats.partnerSummary.done, live.chalStats.partnerSummary.total)} color="var(--helena)" delay={0.1}><b>{live.chalStats.partnerSummary.done}/{live.chalStats.partnerSummary.total}</b></Ring><div className="tiny">Helena</div></div>
+            <div><div className="num" style={{ fontSize: 30 }}>{live.chalStats.streak}</div><div className="tiny">day joint streak</div></div>
           </div>
         </Widget>
 
@@ -151,7 +151,7 @@ function MobileHome() {
           </section>
           <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Readiness</div><div style={{ display: 'grid', placeItems: 'center', margin: '6px 0' }}><Rings size={92} rings={[{ pct: M.readiness.overall, color: '#B08D57' }, { pct: M.readiness.modules[1].pct, color: '#7A8B6F' }, { pct: M.readiness.modules[3].pct, color: '#C9A15B' }]}><b style={{ fontSize: 17 }}>{M.readiness.overall}%</b></Rings></div></section>
-            <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Challenge · Day {M.challenge.day}</div><div className="hstack" style={{ justifyContent: 'center', gap: 6, margin: '10px 0 4px' }}><Ring size={52} stroke={7} pct={pctOf(done, ct.total)} color="var(--thomas)" /><Ring size={52} stroke={7} pct={pctOf(M.challenge.partnerSummary.done, M.challenge.partnerSummary.total)} color="var(--helena)" delay={0.1} /></div><div className="num" style={{ fontSize: 20 }}>{M.challenge.streak} <span className="tiny" style={{ fontWeight: 500 }}>day streak</span></div><div className="tiny">You {done}/{ct.total} · Helena {M.challenge.partnerSummary.done}/{M.challenge.partnerSummary.total}</div></section>
+            <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Challenge · Day {live.chalStats.day}</div><div className="hstack" style={{ justifyContent: 'center', gap: 6, margin: '10px 0 4px' }}><Ring size={52} stroke={7} pct={pctOf(done, ct.total)} color="var(--thomas)" /><Ring size={52} stroke={7} pct={pctOf(live.chalStats.partnerSummary.done, live.chalStats.partnerSummary.total)} color="var(--helena)" delay={0.1} /></div><div className="num" style={{ fontSize: 20 }}>{live.chalStats.streak} <span className="tiny" style={{ fontWeight: 500 }}>day streak</span></div><div className="tiny">You {done}/{ct.total} · Helena {live.chalStats.partnerSummary.done}/{live.chalStats.partnerSummary.total}</div></section>
           </div>
           <section className="card hstack" style={{ padding: '14px 16px' }}><div className="grow"><div className="tiny" style={{ fontWeight: 600 }}>Spent</div><div className="num" style={{ fontSize: 20 }}>{M.inr(spent)}</div></div><div className="grow"><div className="tiny" style={{ fontWeight: 600 }}>Guests</div><div className="num" style={{ fontSize: 20 }}>{live.guestSummary.confirmed}</div><div className="tiny">{live.guestSummary.pending} pending</div></div></section>
         </motion.div>

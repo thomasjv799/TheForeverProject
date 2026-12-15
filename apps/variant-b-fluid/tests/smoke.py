@@ -233,6 +233,60 @@ def shopping_flow(page):
     check('api shopping: a stage change is saved', until(lambda: next(x for x in api(page, 'GET', '/shopping')[1] if x['id'] == it['id'])['stage'] == 'alteration'))
     api(page, 'DELETE', '/shopping/' + it['id'])
 
+def myspace_flow(page):
+    stamp = int(time.time())
+    page.goto(URL + '/challenge'); settle(page)
+    c0 = api(page, 'GET', '/me/challenge')[1]
+    day = next(d for d in c0['log'] if d.get('status') == 'today')
+    page.click('[data-testid=water-plus]')
+    check('api challenge: water is saved for today', until(lambda: next(d for d in api(page, 'GET', '/me/challenge')[1]['log'] if d['date'] == day['date'])['waterMl'] == (day.get('waterMl') or 0) + 250))
+    page.click('[data-testid=rule-add]'); page.wait_for_selector('[data-testid=rule-sheet]'); page.fill('[data-testid=rule-label]', f'Smoke stretch {stamp}'); page.click('[data-testid=sheet-save]')
+    rule = until(lambda: next((r for r in api(page, 'GET', '/me/challenge')[1]['rules'] if r['label'] == f'Smoke stretch {stamp}'), None))
+    check('api challenge: a new rule is saved', rule)
+    check('api challenge: not kept in this browser', 'chalRules' not in state(page) and 'chalLog' not in state(page))
+    if rule: api(page, 'DELETE', '/me/challenge/rules/' + rule['id'])
+    page.goto(URL + '/goals'); settle(page)
+    page.click('[data-testid=habit-add]'); page.wait_for_selector('[data-testid=habit-sheet]'); page.fill('[data-testid=habit-title]', f'Smoke habit {stamp}'); page.click('[data-testid=sheet-save]')
+    h = until(lambda: next((x for x in api(page, 'GET', '/me/habits')[1] if x['title'] == f'Smoke habit {stamp}'), None))
+    check('api habits: a new habit is saved', h)
+    page.click('[data-testid=goal-add]'); page.wait_for_selector('[data-testid=goal-sheet]'); page.fill('[data-testid=goal-title]', f'Smoke goal {stamp}'); page.click('[data-testid=sheet-save]')
+    g = until(lambda: next((x for x in api(page, 'GET', '/me/goals')[1] if x['title'] == f'Smoke goal {stamp}'), None))
+    check('api goals: a new goal is saved', g)
+    page.goto(URL + '/grooming'); settle(page)
+    page.click('[data-testid=appt-add]'); page.wait_for_selector('[data-testid=appt-sheet]'); page.fill('[data-testid=appt-title]', f'Smoke trim {stamp}'); page.click('[data-testid=sheet-save]')
+    a = until(lambda: next((x for x in api(page, 'GET', '/me/grooming')[1] if x.get('title') == f'Smoke trim {stamp}'), None))
+    check('api grooming: a new appointment is saved', a and a['kind'] == 'appointment', str(a))
+    for path, x in (('/me/habits/', h), ('/me/goals/', g), ('/me/grooming/', a)):
+        if x: api(page, 'DELETE', path + x['id'])
+
+def journey_flow(page):
+    stamp = int(time.time()); title = f'Smoke B lilies {stamp}'
+    page.goto(URL + '/journey'); settle(page)
+    page.click('[data-testid=memory-add]'); page.wait_for_selector('[data-testid=memory-sheet]')
+    page.fill('[data-testid=memory-title]', title); page.locator('[data-testid=memory-sheet]').get_by_placeholder('Dec 2026').fill('Mar 2022')
+    page.set_input_files('[data-testid=memory-photo-input]', PNG); page.wait_for_selector('[data-testid=memory-photo-input-preview]', timeout=5000)
+    page.click('[data-testid=sheet-save]')
+    m = until(lambda: next((x for x in api(page, 'GET', '/memories')[1] if x['title'] == title), None))
+    check('api journey: a memory is saved with its date and photo', m and m['date'] == '2022-03' and (m.get('photo') or {}).get('url'), str(m))
+    if m: api(page, 'DELETE', '/memories/' + m['id'])
+    page.goto(URL + '/honeymoon'); settle(page)
+    page.click('[data-testid=research-add]'); page.wait_for_selector('[data-testid=research-sheet]'); page.fill('[data-testid=research-title]', f'Smoke houseboat {stamp}')
+    page.click('[data-testid=sheet-save]')
+    trip = lambda: api(page, 'GET', '/trip')[1]
+    r = until(lambda: next((x for x in trip()['research'] if x['title'] == f'Smoke houseboat {stamp}'), None))
+    check('api honeymoon: a research item is saved', r)
+    if r:
+        page.goto(URL + '/honeymoon'); settle(page)
+        page.click(f'[data-testid=vote-up-{r["id"]}]')
+        check('api honeymoon: a vote is saved', until(lambda: any(v == 'up' for x in trip()['research'] if x['id'] == r['id'] for v in x['votes'].values())))
+    # Ticked straight away, before its POST lands.
+    page.fill('[data-testid=pack-input]', f'Smoke jacket {stamp}'); page.keyboard.press('Enter')
+    page.locator('[data-testid=packing]').get_by_text(f'Smoke jacket {stamp}').locator('xpath=..').get_by_role('checkbox').click()
+    pk = lambda: next((x for x in trip()['packing']['mine'] if x['item'] == f'Smoke jacket {stamp}'), None)
+    check('api honeymoon: a packing item and its tick are saved', until(lambda: pk() and pk()['packed']), str(pk()))
+    if pk(): api(page, 'DELETE', '/trip/packing/' + pk()['id'])
+    if r: api(page, 'DELETE', '/trip/research/' + r['id'])
+
 def reset_flow(page):
     counts = lambda: tuple(len(x) for x in (api(page, 'GET', '/tasks')[1], api(page, 'GET', '/budget')[1]['categories'], api(page, 'GET', '/guests')[1], api(page, 'GET', '/vendors')[1]))
     before = counts()
@@ -255,7 +309,7 @@ if DATA_SOURCE == 'api':
             browser = pw.chromium.launch(); errors = []
             ctx, page = new_page(browser, False, errors)
             page.goto(URL + '/'); settle(page)
-            for name, flow in [('tasks', tasks_flow), ('calendar', calendar_flow), ('budget', budget_flow), ('guests and logistics', guests_flow), ('vendors', vendors_flow), ('documents', docs_flow), ('shopping', shopping_flow), ('reset', reset_flow)]:
+            for name, flow in [('tasks', tasks_flow), ('calendar', calendar_flow), ('budget', budget_flow), ('guests and logistics', guests_flow), ('vendors', vendors_flow), ('documents', docs_flow), ('shopping', shopping_flow), ('My space', myspace_flow), ('journey and honeymoon', journey_flow), ('reset', reset_flow)]:
                 print(f'{name} on the API')
                 try: flow(page)
                 except Exception as e:
