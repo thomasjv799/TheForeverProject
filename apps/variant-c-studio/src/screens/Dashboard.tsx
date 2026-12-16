@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Flame, ArrowRight, CalendarDays, Wallet, Users, Store, ListChecks, Folder, Sparkles, Lock, Check } from 'lucide-react';
 import { fmtShort, fmtDate, inr, lakh, readiness, activity, member } from '@mock';
-import { workspace, functions, calendar, guestSummary, challenge, me, partner, short, insights } from '../data/live';
+import { workspace, functions, guestSummary, challenge, me, partner, short, insights } from '../data/live';
 import { daysUntil, urgency } from '../data/source';
 import { useStore } from '../store';
 import { Hero } from '../components/Hero';
@@ -42,8 +42,11 @@ function ThisWeek() {
   );
 }
 
+/** The next `n` calendar entries from today, soonest first. */
+const useUpcoming = (n: number) => useStore(s => s.calendar).filter(e => daysUntil(e.date) >= 0).sort((a, b) => a.date.localeCompare(b.date)).slice(0, n);
+
 function Upcoming() {
-  const evs = calendar.filter(e => daysUntil(e.date) >= 0).slice(0, 5);
+  const evs = useUpcoming(5);
   return (
     <div className="card">
       <div className="card-h"><span className="h3">Upcoming</span><Link to="/events/calendar" className="small muted">Calendar</Link></div>
@@ -118,7 +121,7 @@ function Tile({ icon: I, label, value, sub, to, bad }: { icon: typeof Wallet; la
 }
 function Command() {
   const d = useDash(); const nf = nextFn();
-  const today = calendar.filter(e => daysUntil(e.date) >= 0).slice(0, 3);
+  const today = useUpcoming(3);
   const booked = d.vendors.filter(v => v.status === 'booked').length;
   const regDone = useStore.getState().regSteps.filter(Boolean).length;
   return (

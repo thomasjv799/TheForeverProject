@@ -3,9 +3,9 @@ import { persist } from 'zustand/middleware';
 import {
   tasks as seedTasks, budgetCategories, budgetColumns, guests as seedGuests, vendors as seedVendors, upcomingPayments, challenge, habits as seedHabits,
   goals as seedGoals, journal as seedJournal, shopping as seedShopping, boards as seedBoards, memories as seedMemories, decisions as seedDecisions, trip, registration,
-  documents as seedDocs, grooming,
+  documents as seedDocs, grooming, calendar as seedCalendar,
   type Task, type BudgetCategory, type BudgetColumn, type Guest, type Vendor, type UpcomingPayment, type Habit, type Goal, type JournalEntry, type ShoppingItem, type Board,
-  type Memory, type Decision, type Doc, type GroomingRoutine, type Appointment, type OutfitPlan, type ResearchItem, type Trip, type ChallengeRule, type DayLog, type Challenge, type Transport,
+  type Memory, type Decision, type Doc, type GroomingRoutine, type Appointment, type OutfitPlan, type ResearchItem, type Trip, type ChallengeRule, type DayLog, type Challenge, type Transport, type CalendarEvent,
 } from '@mock';
 import { extraGuests, initialSeating } from './data/extra';
 import { done } from './hooks';
@@ -37,6 +37,8 @@ export interface Expense { id: string; amount: number; category: string; note: s
 export interface Lists {
   tasks: Task[]; guests: Guest[]; vendors: Vendor[]; shopping: ShoppingItem[]; memories: Memory[]; decisions: Decision[]; docs: Doc[]; habits: Habit[]; goals: Goal[];
   routines: GroomingRoutine[]; appointments: Appointment[]; outfits: OutfitPlan[]; research: ResearchItem[]; tripDays: Trip['days']; journal: JournalEntry[];
+  /** Appointments and functions on the calendar (functions themselves aren't edited here). */
+  calendar: CalendarEvent[];
 }
 export type ListKey = keyof Lists;
 type Item<K extends ListKey> = Lists[K][number];
@@ -84,7 +86,7 @@ const EMPTY_CH: ChallengeState = { mode: 'Flexible', rules: [], log: [], weekly:
 const apiEmpty = () => ({
   tasks: [] as Task[], guests: [] as Guest[], vendors: [] as Vendor[], shopping: [] as ShoppingItem[], memories: [] as Memory[], docs: [] as Doc[],
   habits: [] as Habit[], goals: [] as Goal[], routines: [] as GroomingRoutine[], appointments: [] as Appointment[], journal: [] as JournalEntry[],
-  research: [] as ResearchItem[], tripDays: [] as Trip['days'], budget: { categories: [] as BudgetCategory[], columns: [] as BudgetColumn[] },
+  research: [] as ResearchItem[], tripDays: [] as Trip['days'], calendar: [] as CalendarEvent[], budget: { categories: [] as BudgetCategory[], columns: [] as BudgetColumn[] },
   seat: {} as Record<string, string>, arrived: {} as Record<string, boolean>, transport: {} as Record<string, Transport['status']>,
   ch: { ...EMPTY_CH, rules: [], log: [], weekly: [] } as ChallengeState,
   trip: { destination: '', decided: false, from: '', to: '', budget: 0, booked: 0 }, packing: { mine: [], partner: [], shared: [] } as Packing, tripDocs: [] as TripDoc[],
@@ -98,7 +100,7 @@ function withoutApiSlices<T extends object>(p: T): Partial<T> {
 const initialData = () => ({
   tasks: clone(seedTasks), guests: clone([...seedGuests, ...extraGuests]), vendors: clone(seedVendors), shopping: clone(seedShopping), memories: clone(seedMemories), decisions: clone(seedDecisions),
   docs: clone(seedDocs), habits: clone(seedHabits), goals: clone(seedGoals), routines: clone(grooming.routines), appointments: clone(grooming.appointments), outfits: clone(grooming.outfits),
-  research: clone(trip.research), tripDays: clone(trip.days), journal: clone(seedJournal),
+  research: clone(trip.research), tripDays: clone(trip.days), journal: clone(seedJournal), calendar: clone(seedCalendar),
   budget: { categories: clone(budgetCategories), columns: clone(budgetColumns) }, paidUpcoming: {} as Record<string, boolean>, seat: { ...initialSeating }, arrived: {} as Record<string, boolean>,
   transport: {} as S['transport'], coordinatorPreview: false,
   ch: { mode: challenge.mode, rules: clone(challenge.rules), log: clone(challenge.log), weekly: clone(challenge.weeklyPhotos), nudged: false } as ChallengeState,
@@ -195,7 +197,8 @@ async function loadCalendar() {
     calendarApi.loadWorkspace(), calendarApi.loadFunctions(),
     calendarApi.loadEvents(calendarApi.istDay(-CALENDAR_BEFORE), calendarApi.istDay(CALENDAR_AFTER)),
   ]);
-  live.setLive({ workspace, functions, runSheets, calendar });
+  live.setLive({ workspace, functions, runSheets });
+  if (!sync.busy('events')) serverSet({ calendar });
 }
 async function loadBudget() {
   if (sync.busy('budget')) return;
@@ -303,6 +306,7 @@ function seatChanged(prev: S['seat'], next: S['seat'], reload: () => Promise<voi
 if (usesApi) {
   useStore.subscribe((next, prev) => {
     if (sync.applyingServer()) return;
+    if (next.calendar !== prev.calendar) sync.eventsChanged(prev.calendar, next.calendar, reloadWith('the calendar', loadCalendar));
     if (next.tasks !== prev.tasks) sync.tasksChanged(prev.tasks, next.tasks, reloadWith('tasks', loadTasks));
     if (next.budget.categories !== prev.budget.categories) sync.budgetChanged(prev.budget.categories, next.budget.categories, reloadWith('the budget', loadBudget));
     if (next.budget.columns !== prev.budget.columns) sync.columnsChanged(prev.budget.columns, next.budget.columns, reloadWith('the budget', loadBudget));

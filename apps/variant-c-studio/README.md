@@ -12,14 +12,14 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # tsc --noEmit + vite build (3D is code-split)
 npm run preview      # http://localhost:4173
-python3 tests/smoke.py   # Playwright smoke test, 88 checks, 0 console errors (own preview server on 4173; set SMOKE_PORT to change)
+python3 tests/smoke.py   # Playwright smoke test, 89 checks, 0 console errors (own preview server on 4173; set SMOKE_PORT to change)
 ```
 
 ## Mock or API
 
-Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode tasks, the calendar (functions, run-sheets, the wedding's details), the budget, guests and RSVPs, logistics (hotels, pickups, reception seating, the check-in desk), vendors (with their instalments, which feed Upcoming payments), documents (uploaded files), shopping (with photos and receipts), My space (the Forever Challenge, grooming, goals, habits, the journal; the partner appears only as counts), Our Journey and the honeymoon (research and votes, days, packing, travel documents) read and write the API, through the shared adapters in `shared/data` (`@data`) and the generated client in `shared/api` (`@api`; `npm install` here runs its `npm ci` too).
+Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode tasks, the calendar (functions, run-sheets, the wedding's details, and the events you add, edit and delete on the Calendar), the budget, guests and RSVPs, logistics (hotels, pickups, reception seating, the check-in desk), vendors (with their instalments, which feed Upcoming payments), documents (uploaded files), shopping (with photos and receipts), My space (the Forever Challenge, grooming, goals, habits, the journal; the partner appears only as counts), Our Journey and the honeymoon (research and votes, days, packing, travel documents) read and write the API, through the shared adapters in `shared/data` (`@data`) and the generated client in `shared/api` (`@api`; `npm install` here runs its `npm ci` too).
 
-The screens keep changing the store as in mock mode, and `shared/data/sync.ts` (shared with Variant B) sends each change to the API in order and then reloads that module from the server. The wedding data the screens only read (workspace, functions, calendar, run sheets, contributions, hotels, pickups, guest figures, the challenge's figures, reception tables) comes from `src/data/live.ts`, which holds the mock's values offline and the API's once loaded; screens read it while rendering, never at module scope. What the API doesn't model yet stays on mock data (inspiration boards, decisions, notifications, the AI assistant, home space, outfits, the marriage registration checklist, Quick add notes, and on the dashboard the readiness score, activity feed and presence; insights are hidden, since they describe the mock's numbers). Calendar events are read from the API but, as before, C has no screen to add or edit them, and API data is never saved in localStorage. In API mode reception seating uses the API's tables and their capacities, hotel rooms show who is in them but no capacity (the API doesn't record one), the check-in desk lists households (the API checks in per household), a new document needs its file (it is uploaded), and "today" is the real date in India.
+The screens keep changing the store as in mock mode, and `shared/data/sync.ts` (shared with Variant B) sends each change to the API in order and then reloads that module from the server. The calendar's events are a store list like the others (the Calendar's New event button, or click an entry on the selected day to edit or delete it; functions open their own page instead). The wedding data the screens only read (workspace, functions, run sheets, contributions, hotels, pickups, guest figures, the challenge's figures, reception tables) comes from `src/data/live.ts`, which holds the mock's values offline and the API's once loaded; screens read it while rendering, never at module scope. What the API doesn't model yet stays on mock data (inspiration boards, decisions, notifications, the AI assistant, home space, outfits, the marriage registration checklist, Quick add notes, and on the dashboard the readiness score, activity feed and presence; insights are hidden, since they describe the mock's numbers). API data is never saved in localStorage. In API mode reception seating uses the API's tables and their capacities, hotel rooms show who is in them but no capacity (the API doesn't record one), the check-in desk lists households (the API checks in per household), a new document needs its file (it is uploaded), and "today" is the real date in India.
 
 API mode calls `/api/v1` on this origin, and Vite proxies it (dev and preview) to the API, signed in with your session cookie, as in Variants A and B:
 
@@ -37,7 +37,7 @@ VITE_DATA_SOURCE=api npm run dev                 # the app on the API
 SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # builds in API mode, runs the API checks, rebuilds in mock mode
 ```
 
-The API checks make their own rows (a task, a budget category and item, a guest, a reception table, a vendor, a shopping item, a document, a rule, a habit, a memory, research and packing) and delete them again.
+The API checks make their own rows (a task, a calendar event, a budget category and item, a guest, a reception table, a vendor, a shopping item, a document, a rule, a habit, a memory, research and packing) and delete them again.
 
 ## Routes
 
@@ -92,6 +92,6 @@ The API checks make their own rows (a task, a budget category and item, a guest,
 
 ## Tests
 
-`tests/smoke.py`: 88 checks in mock mode and 11 in API mode (`SMOKE_DATA_SOURCE=api`), 0 console/page errors. Visits every route at 1440x900 and 390x844, asserts no leftover old names or Hindu-ceremony terms, and covers each round-2 interaction. Screenshots are regenerated in `tests/screenshots/`.
+`tests/smoke.py`: 89 checks in mock mode and 12 in API mode (`SMOKE_DATA_SOURCE=api`), 0 console/page errors. Visits every route at 1440x900 and 390x844, asserts no leftover old names or Hindu-ceremony terms, and covers each round-2 interaction. Screenshots are regenerated in `tests/screenshots/`.
 
 - **Our Journey** uses Variant A's layout: a centred "N days together" heading and an alternating text/photo timeline with a centre line, which collapses to one column on phones.

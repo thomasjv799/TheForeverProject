@@ -199,6 +199,22 @@ def api_flows(page):
         api(page, 'DELETE', f'/trip/packing/{pk()["id"]}'); api(page, 'DELETE', f'/trip/research/{r["id"]}')
     check('api honeymoon: research, vote, packing tick before its POST lands', honeymoon)
 
+    def calendar():
+        title = f'Smoke fitting {stamp}'; cal = lambda: api(page, 'GET', f'/calendar?from={TODAY_IST}&to={TODAY_IST}')[1]
+        ev = None
+        try:
+            page.goto(BASE + '/events/calendar'); settle(page); page.get_by_role('button', name='New event').click()
+            d = page.get_by_role('dialog', name='New event'); d.get_by_label('Title').fill(title); d.get_by_label('Place').fill('Smoke studio'); d.get_by_role('button', name='Add event').click()
+            ev = until(lambda: next((x for x in cal() if x.get('title') == title), None)); assert ev, 'event not saved'
+            assert 'calendar' not in saved(page), 'calendar kept in localStorage'
+            page.get_by_role('button', name=f'Edit {title}', exact=True).click(); d = page.get_by_role('dialog', name='Edit event'); d.get_by_label('Place').fill('Smoke studio 2'); d.get_by_role('button', name='Save').click()
+            assert until(lambda: next((x for x in cal() if x['id'] == ev['id']), {}).get('place') == 'Smoke studio 2'), 'edit not saved'
+            page.get_by_role('button', name=f'Edit {title}', exact=True).click(); page.get_by_role('dialog', name='Edit event').get_by_role('button', name='Delete').click()
+            assert until(lambda: not any(x['id'] == ev['id'] for x in cal())), 'event not deleted'; ev = None
+        finally:
+            if ev: api(page, 'DELETE', f'/events/{ev["id"]}')
+    check('api calendar: add, edit, delete an event, not kept locally', calendar)
+
     def reset():
         before = (len(api(page, 'GET', '/tasks')[1]), len(api(page, 'GET', '/guests')[1]), len(api(page, 'GET', '/vendors')[1]))
         page.goto(BASE + '/settings'); settle(page)
@@ -334,6 +350,17 @@ def main():
                 expect(page.get_by_text('Which hymn at communion?')).to_be_visible(); page.screenshot(path=f'{SHOTS}/decisions.png')
                 page.get_by_role('button', name='Delete decision: Which hymn at communion?').click(); expect(page.get_by_test_id('decision')).to_have_count(n); expect(page.get_by_role('button', name='Undo').first).to_be_visible()
             check('decisions: add, edit, delete with Undo toast', decisions)
+
+            def calendar():
+                page.goto(BASE + '/events/calendar'); page.get_by_role('button', name='New event').click(); d = page.get_by_role('dialog', name='New event')
+                d.get_by_label('Title').fill('Florist visit'); d.get_by_label('Time').fill('3:00 PM'); d.get_by_label('Place').fill('Kochi'); d.get_by_label('Who').select_option('helena'); d.get_by_role('button', name='Add event').click()
+                day = page.get_by_test_id('day-events'); expect(day).to_contain_text('Florist visit'); expect(day).to_contain_text('3:00 PM · Kochi')
+                page.get_by_role('button', name='Edit Florist visit', exact=True).click(); d = page.get_by_role('dialog', name='Edit event'); expect(d.get_by_label('Who')).to_have_value('helena')
+                d.get_by_label('Title').fill('Florist visit, Kochi'); d.get_by_role('button', name='Save').click(); expect(day).to_contain_text('Florist visit, Kochi'); page.screenshot(path=f'{SHOTS}/calendar-edit.png')
+                page.get_by_role('button', name='Edit Florist visit, Kochi', exact=True).click(); page.get_by_role('dialog', name='Edit event').get_by_role('button', name='Delete').click()
+                expect(day.get_by_text('Florist visit, Kochi')).to_have_count(0); page.get_by_role('button', name='Undo').first.click(); expect(day.get_by_text('Florist visit, Kochi')).to_have_count(1)
+                assert any(e['title'] == 'Florist visit, Kochi' for e in saved(page).get('calendar', [])), 'event not saved locally'
+            check('calendar: add, edit, delete an event with Undo', calendar)
 
             def challenge():
                 page.goto(BASE + '/challenge'); expect(page.get_by_test_id('rule-mandatory')).to_have_count(3)
