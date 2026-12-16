@@ -76,9 +76,14 @@ async def export_json(database_url: str) -> str:
     return f'{{"manifest":{json.dumps(manifest)},"tables":{{{body}}}}}'
 
 
-async def nightly(database_url: str, put: Callable[[str, str], Awaitable[None]], today: str) -> str:
-    """Export and store under the day's key (`today` is the date in India). Returns the key."""
-    key = f"forever-{today}.json"
+def india_today() -> str:
+    """Today's date where the couple are (IST, no daylight saving)."""
+    return (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=5, minutes=30)).date().isoformat()
+
+
+async def nightly(database_url: str, put: Callable[[str, str], Awaitable[None]], today: str | None = None) -> str:
+    """Export and store under the day's key (today in India unless given). Returns the key."""
+    key = f"forever-{today or india_today()}.json"
     await put(key, await export_json(database_url))
     return key
 

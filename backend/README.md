@@ -18,6 +18,10 @@ Configuration comes only from the environment, either as variables for a plain p
 | `SESSION_SECRET` | Signs the ten-minute OAuth state cookie. Use any long random string, e.g. `openssl rand -base64 32`. | Secret, from CI |
 | `ALLOWED_ORIGINS` | Comma-separated list of other origins allowed to send POST, PATCH or DELETE. Optional; the API's own origin is always allowed. | Var, once the app needs one |
 | `FILES_DIR` | Local runs only: a directory to keep uploaded files in. Without it, file routes answer 503. The Worker uses the `FILES` R2 binding instead. | Not on Workers |
+| `BACKUPS` | Where the nightly cron writes `forever-YYYY-MM-DD.json` (`forever_api.backup`) | R2 binding only |
+| `SIGN_IN_LIMIT`, `WRITE_LIMIT` | Requests a minute per client IP for sign-in and for writes; over it, 429 (`forever_api.ratelimit`) | Rate-limit bindings only; a plain process has no limits |
+
+Unexpected errors answer 500 `/problems/internal` and log one JSON line (event, method, path, `cf-ray`, error type, stack; never cookies, bodies or error messages). On Workers, `observability` sends these to Workers Logs (`npx wrangler tail forever-api-dev`).
 
 Sign-in answers 503 until the Google values and `SESSION_SECRET` are all set. Sessions are rows in Postgres, and the `forever_session` cookie holds only a random token, never anything signed.
 
@@ -39,7 +43,11 @@ uv run pyright
 
 ## Deploying
 
-GitHub Actions (`.github/workflows/backend.yml`) runs the tests and the Terraform plans on every push. On `main` it migrates the dev database, deploys with `pywrangler deploy --env dev`, and waits until `/api/v1/health` on dev reports the new commit.
+GitHub Actions (`.github/workflows/backend.yml`) runs the tests and the Terraform plans on every push. On `main` it migrates the dev database, deploys with `pywrangler deploy --env dev`, and waits until `/api/v1/health` on dev reports the new commit. A `v*` tag of a commit on main does the same for prod (`--env prod`, `PROD_*` secrets). Setting prod up, and restoring a backup, are in [docs/prod-launch.md](../docs/prod-launch.md):
+
+```bash
+DATABASE_URL=postgresql://... PYTHONPATH=src uv run python -m forever_api.backup restore forever-2026-12-16.json
+```
 
 Infrastructure is Terraform in `infra/cloudflare` (`dev`, `prod`, and a shared `modules/environment`), with state in the R2 bucket `forever-tfstate`. CI only plans; apply by hand:
 

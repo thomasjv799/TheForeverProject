@@ -1,4 +1,5 @@
-"""Rate limiting (#19): sign-in per client IP, writes per browser session.
+"""Rate limiting (#19): sign-in and writes per client IP (Cloudflare's
+cf-connecting-ip, which a client can't choose; a cookie it could).
 Reads are never limited. Limits come from Settings.rate_limit (the Workers
 rate-limit bindings in the cloud, MemoryRateLimiter here)."""
 
@@ -38,14 +39,16 @@ def test_sign_in_is_limited_per_client_ip(api):
     assert browser.get(START, headers=from_ip("198.51.100.2"), follow_redirects=False).status_code == 302
 
 
-def test_writes_are_limited_per_session_but_reads_are_not(api, google):
+def test_writes_are_limited_per_client_ip_but_reads_are_not(api, google):
     thomas, helena = api(), api()
+    thomas.headers.update(from_ip("203.0.113.7"))
+    helena.headers.update(from_ip("198.51.100.2"))
     sign_in(thomas, google, "thomas@example.com", "Thomas")
     invited = thomas.post("/api/v1/invites", json={"email": "helena@example.com", "role": "partner"})
     assert invited.status_code == 201
     sign_in(helena, google, "helena@example.com", "Helena")
 
-    for n in range(2):  # the invite was Thomas's first write
+    for n in range(2):  # the invite was the first write from Thomas's IP
         assert thomas.post(TASKS, json={"title": f"Task {n}"}).status_code == 201
     limited = thomas.post(TASKS, json={"title": "One too many"})
 
@@ -53,6 +56,17 @@ def test_writes_are_limited_per_session_but_reads_are_not(api, google):
     assert limited.json()["type"] == "/problems/rate-limited"
     assert thomas.get(TASKS).status_code == 200
     assert helena.post(TASKS, json={"title": "Helena's task"}).status_code == 201
+
+
+def test_a_new_cookie_on_each_write_does_not_reset_the_limit(api):
+    browser = api()
+    statuses = []
+    for n in range(4):
+        browser.cookies.set("forever_session", f"made-up-{n}")
+        statuses.append(browser.post(TASKS, json={"title": "x"}, headers=from_ip("203.0.113.9")).status_code)
+
+    assert statuses[:3] == [401, 401, 401]  # counted, though not signed in
+    assert statuses[3] == 429
 
 
 def test_limits_reset_in_the_next_window():

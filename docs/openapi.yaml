@@ -25,8 +25,9 @@ info:
     - Access is enforced by the server. A route returns 404 for an item the
       caller may not see (so its existence does not leak), and 403 for an
       area their role has no access to or an item they may see but not change.
-    - Any route may return 429 when a member or IP exceeds the rate limit,
-      with `Retry-After`.
+    - Sign-in routes and any `POST`, `PUT`, `PATCH` or `DELETE` may return
+      429 `/problems/rate-limited` when the client's IP exceeds the rate
+      limit, with `Retry-After`.
     - Errors are `application/problem+json` (RFC 9457). An error the server
       didn't expect is 500 `/problems/internal`, with no details (they are
       in the server's logs).

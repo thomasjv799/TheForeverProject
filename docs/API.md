@@ -20,7 +20,8 @@ The contract is three documents:
 - **Totals are computed by the server** (budget, vendor balances, headcounts, readiness, streaks), so every variant shows the same numbers.
 - **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database. Enum values also match the mock (`'Final month'`, `"Bride's family"`), so the apps change as little as possible.
 - **Times are `HH:MM`** (24-hour IST); `timeNote` covers "Sunday Mass".
-- **Rate limited.** Any route may return 429 with `Retry-After`.
+- **Rate limited.** Sign-in and writes may return 429 `/problems/rate-limited` with `Retry-After`, counted per client IP.
+- **Unexpected errors** are 500 `/problems/internal` with no details; the details are in the server's logs.
 
 ## Modules
 

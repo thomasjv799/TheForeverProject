@@ -1,20 +1,19 @@
-"""Rate limiting (#19). Two buckets: "sign-in" (the Google flow, by client
-IP) and "write" (POST, PUT, PATCH, DELETE, by session, else by IP). Reads
-aren't limited.
+"""Rate limiting (#19). Two buckets, both by client IP: "sign-in" (the
+Google flow) and "write" (POST, PUT, PATCH, DELETE). Reads aren't limited.
 
-The limits themselves live with the limiter: the Workers rate-limit bindings
-in the cloud (wrangler.jsonc, worker.py), MemoryRateLimiter for a plain
-process and tests. A limiter only answers "may this key go ahead?".
+Keys are the IP Cloudflare saw (cf-connecting-ip), never a cookie: a client
+could send a new made-up cookie with every request and so never be counted.
+
+The limits live with the limiter: the Workers rate-limit bindings in the
+cloud (wrangler.jsonc, worker.py), MemoryRateLimiter in tests. A plain
+process (main.py) has none. A limiter only answers "may this key go ahead?".
 """
 
-import hashlib
 import time
 from collections.abc import Callable
 from typing import Protocol
 
 from fastapi import Request
-
-from forever_api import sessions
 
 SIGN_IN = "sign-in"
 WRITE = "write"
@@ -54,11 +53,7 @@ def client_ip(request: Request) -> str:
 def bucket_and_key(request: Request, api_prefix: str, unsafe_methods: frozenset[str]) -> tuple[str, str] | None:
     """Which bucket a request counts against, and as whom; None if it isn't limited."""
     if request.url.path.startswith(f"{api_prefix}/auth/"):
-        return SIGN_IN, f"ip:{client_ip(request)}"
+        return SIGN_IN, client_ip(request)
     if request.method in unsafe_methods:
-        token = request.cookies.get(sessions.SESSION_COOKIE)
-        if token:
-            # Hashed: the limiter (and its storage) never sees a usable token.
-            return WRITE, "session:" + hashlib.sha256(token.encode()).hexdigest()
-        return WRITE, f"ip:{client_ip(request)}"
+        return WRITE, client_ip(request)
     return None
