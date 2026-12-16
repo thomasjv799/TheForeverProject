@@ -56,4 +56,5 @@ module "env" {
 
 output "worker_name" { value = module.env.worker_name }
 output "files_bucket" { value = module.env.files_bucket }
+output "backups_bucket" { value = module.env.backups_bucket }
 output "hyperdrive_id" { value = module.env.hyperdrive_id }

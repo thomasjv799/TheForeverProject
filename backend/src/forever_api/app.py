@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from forever_api import db, routes, sessions
+from forever_api import db, logs, ratelimit, routes, sessions
 from forever_api.config import Settings
 from forever_api.problems import Problem, problem
 
@@ -35,7 +35,18 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
             own = f"{request.url.scheme}://{request.url.netloc}"
             if origin.rstrip("/") != own and origin.rstrip("/") not in settings_for(request).allowed_origins:
                 return problem(403, "/problems/cross-origin", "Requests from this origin aren't allowed")
-        response = await call_next(request)
+        try:
+            limiter = settings_for(request).rate_limit
+            counted = ratelimit.bucket_and_key(request, API_PREFIX, UNSAFE_METHODS) if limiter else None
+            if limiter and counted and not await limiter.allow(*counted):
+                return problem(
+                    429, "/problems/rate-limited", "Too many requests; try again in a minute",
+                    headers={"Retry-After": str(ratelimit.WINDOW_SECONDS)},
+                )
+            response = await call_next(request)
+        except Exception as exc:  # anything a route didn't turn into a problem
+            logs.unhandled_error(request, exc)
+            return problem(500, "/problems/internal", "Something went wrong on our side")
         renewed = getattr(request.state, "renewed_session", None)
         if renewed is not None and sessions.SESSION_COOKIE not in response.headers.get("set-cookie", ""):
             sessions.set_session_cookie(response, renewed)

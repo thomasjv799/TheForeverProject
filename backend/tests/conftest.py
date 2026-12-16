@@ -23,15 +23,15 @@ UNREACHABLE_DATABASE_URL = "postgresql://nobody:nothing@127.0.0.1:1/none"
 
 
 @pytest.fixture
-def fresh_database_url(database_url):
-    """A brand-new, empty database for one test, dropped afterwards."""
+def new_database(database_url):
+    """Makes brand-new, empty databases (call it for each), all dropped afterwards."""
     import asyncio
     import secrets
     from urllib.parse import urlsplit, urlunsplit
 
     import asyncpg
 
-    name = f"forever_test_{secrets.token_hex(4)}"
+    made: list[str] = []
 
     async def admin(sql: str) -> None:
         conn = await asyncpg.connect(database_url)
@@ -40,9 +40,21 @@ def fresh_database_url(database_url):
         finally:
             await conn.close()
 
-    asyncio.run(admin(f'CREATE DATABASE "{name}"'))
-    yield urlunsplit(urlsplit(database_url)._replace(path=f"/{name}"))
-    asyncio.run(admin(f'DROP DATABASE "{name}" WITH (FORCE)'))
+    def make() -> str:
+        name = f"forever_test_{secrets.token_hex(4)}"
+        asyncio.run(admin(f'CREATE DATABASE "{name}"'))
+        made.append(name)
+        return urlunsplit(urlsplit(database_url)._replace(path=f"/{name}"))
+
+    yield make
+    for name in made:
+        asyncio.run(admin(f'DROP DATABASE "{name}" WITH (FORCE)'))
+
+
+@pytest.fixture
+def fresh_database_url(new_database):
+    """A brand-new, empty database for one test, dropped afterwards."""
+    return new_database()
 
 
 # ── Sign-in fixtures (#6) ────────────────────────────────────────────────────
@@ -104,7 +116,13 @@ def google():
 
 
 @pytest.fixture
-def api(migrated_database_url, google):
+def settings_overrides() -> dict:
+    """Settings a test module changes for its `api` (override this fixture)."""
+    return {}
+
+
+@pytest.fixture
+def api(migrated_database_url, google, settings_overrides):
     """Makes clients (one per browser) against the same app and database."""
     from fastapi.testclient import TestClient
 
@@ -124,6 +142,7 @@ def api(migrated_database_url, google):
         fetch_json=google.fetch_json,
         allowed_origins=frozenset({"https://app.example.test"}),
         files=MemoryFileStore(),
+        **settings_overrides,
     )
     app = create_app(lambda _request: settings)
 

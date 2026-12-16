@@ -27,7 +27,9 @@ info:
       area their role has no access to or an item they may see but not change.
     - Any route may return 429 when a member or IP exceeds the rate limit,
       with `Retry-After`.
-    - Errors are `application/problem+json` (RFC 9457).
+    - Errors are `application/problem+json` (RFC 9457). An error the server
+      didn't expect is 500 `/problems/internal`, with no details (they are
+      in the server's logs).
     - Any `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` is neither the
       API's own nor an allowed app origin gets 403 `/problems/cross-origin`.
     - A route that needs a session returns 401 `/problems/unauthenticated`
