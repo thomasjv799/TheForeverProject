@@ -2,8 +2,10 @@
 freshly migrated database. Sessions stay out: a restore must not revive logins."""
 
 import asyncio
+import datetime
 import json
 import shutil
+from zoneinfo import ZoneInfo
 
 import asyncpg
 import pytest
@@ -33,6 +35,13 @@ def seeded(api, google, migrated_database_url):
     made(thomas.post("/api/v1/guests", json={"name": "Annamma Kurian", "householdId": home["id"]}))
     made(thomas.post("/api/v1/files", files={"file": ("menu.txt", b"appam and stew", "text/plain")}))
     made(thomas.post("/api/v1/me/journal", json={"text": "Booked the church today."}))
+    made(thomas.post("/api/v1/me/goals", json={"title": "Run 5 km", "period": "week", "current": 2.5, "target": 5}))
+    rules = thomas.get("/api/v1/me/challenge").json()["rules"]
+    today = datetime.datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+    logged = thomas.put(f"/api/v1/me/challenge/days/{today}", json={
+        "done": {r["id"]: True for r in rules if r["kind"] == "check"}, "waterMl": 2600, "weightKg": 78.5,
+    })
+    assert logged.status_code == 200, logged.text
     return migrated_database_url
 
 
@@ -70,6 +79,26 @@ def test_a_backup_restores_every_table_except_sessions(seeded, new_database):
     for table in before.keys() - {"sessions", "schema_migrations"}:
         assert after[table] == before[table], table
     assert sum(len(rows) for rows in before.values()) > 20  # the seed really reached many tables
+
+
+def test_the_seed_puts_a_value_of_every_column_type_through_the_round_trip(seeded):
+    """Guards the test above: a type only in empty tables would round-trip untested."""
+    async def types(url):
+        conn = await asyncpg.connect(url)
+        try:
+            rows = await conn.fetch(
+                "SELECT table_name, udt_name FROM information_schema.columns WHERE table_schema = 'public'"
+            )
+            filled = {n for n in {r["table_name"] for r in rows}
+                      if await conn.fetchval(f'SELECT EXISTS (SELECT 1 FROM "{n}")')}
+            return ({r["udt_name"] for r in rows},
+                    {r["udt_name"] for r in rows if r["table_name"] in filled - {"sessions", "schema_migrations"}})
+        finally:
+            await conn.close()
+
+    every, seeded_types = asyncio.run(types(seeded))
+
+    assert every - seeded_types == set()
 
 
 def test_every_table_is_in_the_backup_except_sessions_and_migrations(seeded):
