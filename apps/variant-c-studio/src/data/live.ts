@@ -1,6 +1,6 @@
 /**
  * The wedding data Variant C's screens read but never edit: the workspace,
- * functions, calendar, run sheets, contributions, hotels, pickups, the guest
+ * functions, run sheets, contributions, hotels, pickups, the guest
  * headline figures, the challenge's own figures and the reception tables.
  *
  * Each is an ES module binding: the mock's value offline, replaced by the
@@ -11,7 +11,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import * as M from '@mock';
-import type { CalendarEvent, Challenge, Contribution, Hotel, MemberId, RSVP, RunSheetItem, Transport, WeddingFunction, Workspace } from '@mock';
+import type { Challenge, Contribution, Hotel, MemberId, RSVP, RunSheetItem, Transport, WeddingFunction, Workspace } from '@mock';
 import { tables as layout, TABLE_CAP } from './extra';
 import { usesApi } from './source';
 
@@ -23,7 +23,6 @@ export interface TripMeta { voters?: { me: MemberId; partner?: { id: MemberId; s
 
 export let workspace: Workspace = M.workspace;
 export let functions: WeddingFunction[] = M.functions;
-export let calendar: CalendarEvent[] = M.calendar;
 export let runSheets: Record<string, RunSheetItem[]> = M.runSheets;
 export let contributions: Contribution[] = M.contributions;
 export let hotels: Hotel[] = M.hotels;
@@ -44,7 +43,7 @@ export let partner: MemberId = 'helena';
 export const short = (id: MemberId) => M.members.find(m => m.id === id)?.short ?? id;
 
 export interface Live {
-  workspace: Workspace; functions: WeddingFunction[]; calendar: CalendarEvent[]; runSheets: Record<string, RunSheetItem[]>; contributions: Contribution[];
+  workspace: Workspace; functions: WeddingFunction[]; runSheets: Record<string, RunSheetItem[]>; contributions: Contribution[];
   hotels: Hotel[]; pickups: Transport[]; guestSummary: GuestCounts; challenge: Challenge; tables: Table[]; householdIds: Record<string, string>;
   tripMeta: TripMeta; me: MemberId; partner: MemberId;
 }
@@ -56,7 +55,6 @@ const listeners = new Set<() => void>();
 export function setLive(p: Partial<Live>) {
   if (p.workspace) workspace = p.workspace;
   if (p.functions) functions = p.functions;
-  if (p.calendar) calendar = p.calendar;
   if (p.runSheets) runSheets = p.runSheets;
   if (p.contributions) contributions = p.contributions;
   if (p.hotels) hotels = p.hotels;
