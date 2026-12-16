@@ -29,24 +29,29 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
     @app.middleware("http")
     async def guard_and_renew(request: Request, call_next):
         """Refuse unsafe requests from origins we don't serve (on top of
-        SameSite=Lax), and send a renewed session's cookie with any response."""
-        origin = request.headers.get("origin")
-        if request.method in UNSAFE_METHODS and origin is not None:
-            own = f"{request.url.scheme}://{request.url.netloc}"
-            if origin.rstrip("/") != own and origin.rstrip("/") not in settings_for(request).allowed_origins:
-                return problem(403, "/problems/cross-origin", "Requests from this origin aren't allowed")
+        SameSite=Lax) and over the rate limit, send a renewed session's
+        cookie with any response, and turn any unexpected error into a
+        logged 500."""
         try:
-            limiter = settings_for(request).rate_limit
-            counted = ratelimit.bucket_and_key(request, API_PREFIX, UNSAFE_METHODS) if limiter else None
-            if limiter and counted and not await limiter.allow(*counted):
-                return problem(
-                    429, "/problems/rate-limited", "Too many requests; try again in a minute",
-                    headers={"Retry-After": str(ratelimit.WINDOW_SECONDS)},
-                )
-            response = await call_next(request)
+            return await guarded(request, call_next)
         except Exception as exc:  # anything a route didn't turn into a problem
             logs.unhandled_error(request, exc)
             return problem(500, "/problems/internal", "Something went wrong on our side")
+
+    async def guarded(request: Request, call_next):
+        settings = settings_for(request)
+        origin = request.headers.get("origin")
+        if request.method in UNSAFE_METHODS and origin is not None:
+            own = f"{request.url.scheme}://{request.url.netloc}"
+            if origin.rstrip("/") != own and origin.rstrip("/") not in settings.allowed_origins:
+                return problem(403, "/problems/cross-origin", "Requests from this origin aren't allowed")
+        bucket_key = ratelimit.bucket_and_key(request, API_PREFIX, UNSAFE_METHODS)
+        if settings.rate_limit and bucket_key and not await settings.rate_limit.allow(*bucket_key):
+            return problem(
+                429, "/problems/rate-limited", "Too many requests; try again in a minute",
+                headers={"Retry-After": str(ratelimit.WINDOW_SECONDS)},
+            )
+        response = await call_next(request)
         renewed = getattr(request.state, "renewed_session", None)
         if renewed is not None and sessions.SESSION_COOKIE not in response.headers.get("set-cookie", ""):
             sessions.set_session_cookie(response, renewed)

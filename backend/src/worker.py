@@ -5,7 +5,6 @@ plain FastAPI app in forever_api. Keep business logic out of here (ADR 0001:
 if Python Workers ever fail us, only this file is Workers-specific).
 """
 
-import datetime
 import logging
 import sys
 from collections.abc import Mapping
@@ -14,7 +13,7 @@ from typing import Any
 from fastapi import Request
 from workers import WorkerEntrypoint
 
-from forever_api import backup, logs
+from forever_api import backup, logs, ratelimit
 from forever_api.app import create_app
 from forever_api.config import Settings, google_from, hyperdrive_url, origins_from
 from forever_api.storage import StoredFile
@@ -83,7 +82,7 @@ class WorkersRateLimiter:
     """forever_api.ratelimit.RateLimiter over the rate-limit bindings; the
     limits are in wrangler.jsonc. A bucket without a binding isn't limited."""
 
-    BINDINGS = {"sign-in": "SIGN_IN_LIMIT", "write": "WRITE_LIMIT"}
+    BINDINGS = {ratelimit.SIGN_IN: "SIGN_IN_LIMIT", ratelimit.WRITE: "WRITE_LIMIT"}
 
     def __init__(self, env: Any) -> None:
         self.env = env
@@ -105,6 +104,7 @@ def _var(env: Any, name: str) -> str | None:
 
 
 def database_url(env: Any) -> str:
+    """The database's URL, through the HYPERDRIVE binding."""
     hyperdrive = env.HYPERDRIVE
     return hyperdrive_url(hyperdrive.user, hyperdrive.password, hyperdrive.host, hyperdrive.port, hyperdrive.database)
 
@@ -144,7 +144,6 @@ class Default(WorkerEntrypoint):
         """The nightly cron (wrangler.jsonc triggers): back up to the BACKUPS bucket.
         Takes the event's arguments loosely; everything it needs is on self.env."""
         env = self.env
-        today = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=5, minutes=30)).date().isoformat()
 
         async def put(key: str, text: str) -> None:
             from js import Object
@@ -154,7 +153,7 @@ class Default(WorkerEntrypoint):
             await env.BACKUPS.put(key, text, options)
 
         try:
-            key = await backup.nightly(database_url(env), put, today)
+            key = await backup.nightly(database_url(env), put)
         except Exception as exc:
             logs.failure("backup_failed", exc)
             raise  # the cron run shows as failed too

@@ -17,9 +17,10 @@ def event(name: str, level: int = logging.INFO, **fields: object) -> None:
 
 
 def failure(name: str, exc: BaseException, **fields: object) -> None:
-    """Something failed: its error and traceback, at ERROR."""
-    event(name, logging.ERROR, **fields, error=f"{type(exc).__name__}: {exc}",
-          traceback="".join(traceback.format_exception(exc)))
+    """Something failed: the error's type and where it was raised, at ERROR.
+    Not its message: database errors quote row values (a guest's email, say)."""
+    event(name, logging.ERROR, **fields, error=type(exc).__name__,
+          traceback="".join(traceback.format_tb(exc.__traceback__)))
 
 
 def unhandled_error(request: Request, exc: BaseException) -> None:
