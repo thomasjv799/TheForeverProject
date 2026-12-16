@@ -43,6 +43,22 @@ variable "postgres_password" {
   default   = null
 }
 
+# The API's own hostname (e.g. api.example.com) on a zone in this account.
+# Null until there is a domain: the Worker stays on workers.dev (#19).
+variable "domain" {
+  type = object({
+    hostname = string
+    zone_id  = string
+  })
+  default = null
+}
+
+# How long nightly backups are kept.
+variable "backup_retention_days" {
+  type    = number
+  default = 30
+}
+
 locals {
   prefix = "forever-${var.environment}"
 }
@@ -52,6 +68,29 @@ resource "cloudflare_r2_bucket" "files" {
   account_id = var.account_id
   name       = "${local.prefix}-files"
   location   = "apac"
+}
+
+# Nightly JSON exports of the database (forever_api.backup, the Worker's cron).
+resource "cloudflare_r2_bucket" "backups" {
+  account_id = var.account_id
+  name       = "${local.prefix}-backups"
+  location   = "apac"
+}
+
+resource "cloudflare_r2_bucket_lifecycle" "backups" {
+  account_id  = var.account_id
+  bucket_name = cloudflare_r2_bucket.backups.name
+  rules = [{
+    id         = "expire-old-backups"
+    enabled    = true
+    conditions = { prefix = "" }
+    delete_objects_transition = {
+      condition = {
+        type    = "Age"
+        max_age = var.backup_retention_days * 24 * 60 * 60 # seconds
+      }
+    }
+  }]
 }
 
 # Query caching off: the app reads what it just wrote.
@@ -89,12 +128,28 @@ resource "cloudflare_worker" "api" {
   }
 }
 
+resource "cloudflare_workers_custom_domain" "api" {
+  count      = var.domain == null ? 0 : 1
+  account_id = var.account_id
+  hostname   = var.domain.hostname
+  zone_id    = var.domain.zone_id
+  service    = cloudflare_worker.api.name
+}
+
 output "worker_name" {
   value = cloudflare_worker.api.name
 }
 
 output "files_bucket" {
   value = cloudflare_r2_bucket.files.name
+}
+
+output "backups_bucket" {
+  value = cloudflare_r2_bucket.backups.name
+}
+
+output "url" {
+  value = var.domain == null ? null : "https://${var.domain.hostname}"
 }
 
 output "hyperdrive_id" {

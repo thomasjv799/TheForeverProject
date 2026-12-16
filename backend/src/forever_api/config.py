@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
+from forever_api.ratelimit import MemoryRateLimiter, RateLimiter
 from forever_api.storage import DirFileStore, FileStore
 
 # Outbound HTTP returning (status, parsed JSON). Plain Python uses urllib
@@ -45,6 +46,8 @@ class Settings:
     allowed_origins: frozenset[str] = frozenset()
     # Uploaded files' bytes. None: uploads and downloads answer 503.
     files: FileStore | None = None
+    # Answers whether a sign-in or write may go ahead (#19). None: no limits.
+    rate_limit: RateLimiter | None = None
 
 
 def google_from(client_id: str | None, client_secret: str | None, redirect_uri: str | None) -> GoogleConfig | None:

@@ -1,7 +1,7 @@
 # The prod environment. Run through ../tf.sh prod <command>.
 #
-# Defined now so CI validates and plans it; not applied until the production
-# launch (#19). Its Hyperdrive appears once PROD_POSTGRES_URL is set.
+# Applied at the production launch (#19; docs/prod-launch.md). Its Hyperdrive
+# appears once PROD_POSTGRES_URL is set, its custom domain once `domain` is.
 
 terraform {
   required_version = ">= 1.6"
@@ -45,14 +45,27 @@ variable "postgres_password" {
   default   = null
 }
 
+# The API's hostname once there is a domain, e.g.
+# TF_VAR_domain='{"hostname":"api.example.com","zone_id":"..."}'.
+variable "domain" {
+  type = object({
+    hostname = string
+    zone_id  = string
+  })
+  default = null
+}
+
 module "env" {
   source            = "../modules/environment"
   account_id        = var.account_id
   environment       = "prod"
   postgres          = var.postgres
   postgres_password = var.postgres_password
+  domain            = var.domain
 }
 
 output "worker_name" { value = module.env.worker_name }
 output "files_bucket" { value = module.env.files_bucket }
+output "backups_bucket" { value = module.env.backups_bucket }
+output "url" { value = module.env.url }
 output "hyperdrive_id" { value = module.env.hyperdrive_id }

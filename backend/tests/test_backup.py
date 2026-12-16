@@ -1,0 +1,101 @@
+"""Nightly backup and restore (#19): every table as JSON, loaded back into a
+freshly migrated database. Sessions stay out: a restore must not revive logins."""
+
+import asyncio
+import json
+import shutil
+
+import asyncpg
+import pytest
+
+from conftest import sign_in
+from forever_api import backup
+from forever_api.migrate import DEFAULT_DIR, migrate
+
+
+def made(response):
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+@pytest.fixture
+def seeded(api, google, migrated_database_url):
+    """A workspace with a spread of types: dates, money, jsonb, nested rows, a file."""
+    thomas = api()
+    sign_in(thomas, google, "thomas@example.com", "Thomas Varghese")
+    made(thomas.post("/api/v1/invites", json={"email": "helena@example.com", "role": "partner"}))
+    task = made(thomas.post("/api/v1/tasks", json={"title": "Book the choir", "due": "2027-01-10"}))
+    made(thomas.post(f"/api/v1/tasks/{task['id']}/comments", json={"text": "Fr. Joseph says yes"}))
+    line = made(thomas.post("/api/v1/budget/categories", json={"name": "Flowers", "budget": 50000}))
+    item = made(thomas.post(f"/api/v1/budget/categories/{line['id']}/items", json={"name": "Bouquet", "amount": 4000}))
+    made(thomas.post(f"/api/v1/budget/items/{item['id']}/payments", json={"spent": 1500, "note": "Advance"}))
+    home = made(thomas.post("/api/v1/households", json={"name": "The Kurians", "side": "bride"}))
+    made(thomas.post("/api/v1/guests", json={"name": "Annamma Kurian", "householdId": home["id"]}))
+    made(thomas.post("/api/v1/files", files={"file": ("menu.txt", b"appam and stew", "text/plain")}))
+    made(thomas.post("/api/v1/me/journal", json={"text": "Booked the church today."}))
+    return migrated_database_url
+
+
+async def tables_of(url: str) -> dict[str, list[str]]:
+    """Every table's rows, as sorted JSON text."""
+    conn = await asyncpg.connect(url)
+    try:
+        names = [r["table_name"] for r in await conn.fetch(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+        )]
+        return {n: sorted(r[0] for r in await conn.fetch(f'SELECT to_jsonb(t)::text FROM "{n}" t')) for n in names}
+    finally:
+        await conn.close()
+
+
+def restored_copy(document: str, new_database) -> str:
+    target = new_database()
+    asyncio.run(migrate(target))
+    asyncio.run(backup.restore(target, document))
+    return target
+
+
+def test_a_backup_restores_every_table_except_sessions(seeded, new_database):
+    written: dict[str, str] = {}
+
+    async def put(key: str, text: str) -> None:
+        written[key] = text
+
+    key = asyncio.run(backup.nightly(seeded, put, today="2026-12-16"))
+
+    assert key == "forever-2026-12-16.json"
+    before = asyncio.run(tables_of(seeded))
+    after = asyncio.run(tables_of(restored_copy(written[key], new_database)))
+    assert before["sessions"] and after["sessions"] == []
+    for table in before.keys() - {"sessions", "schema_migrations"}:
+        assert after[table] == before[table], table
+    assert sum(len(rows) for rows in before.values()) > 20  # the seed really reached many tables
+
+
+def test_every_table_is_in_the_backup_except_sessions_and_migrations(seeded):
+    document = json.loads(asyncio.run(backup.export_json(seeded)))
+
+    all_tables = set(asyncio.run(tables_of(seeded)))
+    assert set(document["tables"]) == all_tables - {"sessions", "schema_migrations"}
+    assert document["manifest"]["counts"]["tasks"] == 1
+    assert document["manifest"]["migrations"][-1] == sorted(p.name for p in DEFAULT_DIR.glob("*.sql"))[-1]
+
+
+def test_restore_refuses_a_database_that_already_has_data(seeded, new_database):
+    document = asyncio.run(backup.export_json(seeded))
+    target = restored_copy(document, new_database)
+
+    with pytest.raises(backup.RestoreRefused, match="not empty"):
+        asyncio.run(backup.restore(target, document))
+    assert asyncio.run(tables_of(target))["tasks"] == asyncio.run(tables_of(seeded))["tasks"]
+
+
+def test_restore_refuses_a_database_at_another_migration_level(seeded, new_database, tmp_path):
+    document = asyncio.run(backup.export_json(seeded))
+    for path in sorted(DEFAULT_DIR.glob("*.sql"))[:-1]:  # all but the newest migration
+        shutil.copy(path, tmp_path)
+    older = new_database()
+    asyncio.run(migrate(older, tmp_path))
+
+    with pytest.raises(backup.RestoreRefused, match="migration"):
+        asyncio.run(backup.restore(older, document))

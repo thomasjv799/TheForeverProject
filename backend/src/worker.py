@@ -5,15 +5,34 @@ plain FastAPI app in forever_api. Keep business logic out of here (ADR 0001:
 if Python Workers ever fail us, only this file is Workers-specific).
 """
 
+import datetime
+import logging
+import sys
 from collections.abc import Mapping
 from typing import Any
 
 from fastapi import Request
 from workers import WorkerEntrypoint
 
+from forever_api import backup, logs
 from forever_api.app import create_app
 from forever_api.config import Settings, google_from, hyperdrive_url, origins_from
 from forever_api.storage import StoredFile
+
+
+def _log_to_console() -> None:
+    """One JSON line per event. The runtime files stdout as console.log and
+    stderr as console.error, so only errors go to stderr: in Workers Logs a
+    backup_written line is info, an unhandled_error line is an error."""
+    below_error, errors = logging.StreamHandler(sys.stdout), logging.StreamHandler(sys.stderr)
+    below_error.addFilter(lambda record: record.levelno < logging.ERROR)
+    errors.setLevel(logging.ERROR)
+    for handler in (below_error, errors):
+        handler.setFormatter(logging.Formatter("%(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[below_error, errors], force=True)
+
+
+_log_to_console()
 
 
 async def js_fetch_json(method: str, url: str, headers: Mapping[str, str], body: str | None) -> tuple[int, Any]:
@@ -60,23 +79,45 @@ class R2FileStore:
         await self.bucket.delete(key)
 
 
+class WorkersRateLimiter:
+    """forever_api.ratelimit.RateLimiter over the rate-limit bindings; the
+    limits are in wrangler.jsonc. A bucket without a binding isn't limited."""
+
+    BINDINGS = {"sign-in": "SIGN_IN_LIMIT", "write": "WRITE_LIMIT"}
+
+    def __init__(self, env: Any) -> None:
+        self.env = env
+
+    async def allow(self, bucket: str, key: str) -> bool:
+        from js import Object
+        from pyodide.ffi import to_js
+
+        binding = getattr(self.env, self.BINDINGS.get(bucket, ""), None)
+        if binding is None:
+            return True
+        outcome = await binding.limit(to_js({"key": key}, dict_converter=Object.fromEntries))
+        return bool(outcome.success)
+
+
 def _var(env: Any, name: str) -> str | None:
     """A var or secret binding, or None where it isn't set."""
     return getattr(env, name, None) or None
 
 
+def database_url(env: Any) -> str:
+    hyperdrive = env.HYPERDRIVE
+    return hyperdrive_url(hyperdrive.user, hyperdrive.password, hyperdrive.host, hyperdrive.port, hyperdrive.database)
+
+
 def settings_for(request: Request) -> Settings:
     env = request.scope["env"]
-    hyperdrive = env.HYPERDRIVE
 
     async def check_storage() -> None:
         # A missing key is fine (None); an unreachable bucket raises.
         await env.FILES.head("health-check")
 
     return Settings(
-        database_url=hyperdrive_url(
-            hyperdrive.user, hyperdrive.password, hyperdrive.host, hyperdrive.port, hyperdrive.database
-        ),
+        database_url=database_url(env),
         version=_var(env, "APP_VERSION") or "dev",
         check_storage=check_storage,
         google=google_from(
@@ -86,6 +127,7 @@ def settings_for(request: Request) -> Settings:
         fetch_json=js_fetch_json,
         allowed_origins=origins_from(_var(env, "ALLOWED_ORIGINS")),
         files=R2FileStore(env.FILES),
+        rate_limit=WorkersRateLimiter(env),
     )
 
 
@@ -97,3 +139,23 @@ class Default(WorkerEntrypoint):
         import asgi
 
         return await asgi.fetch(app, request.js_object, self.env)
+
+    async def scheduled(self, *_event):
+        """The nightly cron (wrangler.jsonc triggers): back up to the BACKUPS bucket.
+        Takes the event's arguments loosely; everything it needs is on self.env."""
+        env = self.env
+        today = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=5, minutes=30)).date().isoformat()
+
+        async def put(key: str, text: str) -> None:
+            from js import Object
+            from pyodide.ffi import to_js
+
+            options = to_js({"httpMetadata": {"contentType": "application/json"}}, dict_converter=Object.fromEntries)
+            await env.BACKUPS.put(key, text, options)
+
+        try:
+            key = await backup.nightly(database_url(env), put, today)
+        except Exception as exc:
+            logs.failure("backup_failed", exc)
+            raise  # the cron run shows as failed too
+        logs.event("backup_written", key=key)

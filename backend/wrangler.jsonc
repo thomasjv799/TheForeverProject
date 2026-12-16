@@ -1,8 +1,11 @@
 {
-  // Deployed by CI with `pywrangler deploy --env dev`. The Worker, bucket and
-  // Hyperdrive config are Terraform's (infra/cloudflare); IDs come from
-  // `infra/cloudflare/tf.sh dev output`. No secrets here: those are Worker
-  // secrets set with `wrangler secret put`, or GitHub secrets.
+  // Deployed by CI with `pywrangler deploy --env dev` (every push to main) and
+  // `--env prod` (a v* tag, #19). The Worker, buckets and Hyperdrive config are
+  // Terraform's (infra/cloudflare); IDs come from `infra/cloudflare/tf.sh <env>
+  // output`. No secrets here: those ship with each deploy (ADR 0002).
+  //
+  // Bindings, crons, rate limits and observability aren't inherited by named
+  // environments, so each environment lists all of them.
   "name": "forever-api",
   "main": "src/worker.py",
   "compatibility_date": "2026-12-08",
@@ -13,8 +16,39 @@
       "workers_dev": true,
       "preview_urls": false,
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "5e356f5722dc479389d014df5fd34b14" }],
-      "r2_buckets": [{ "binding": "FILES", "bucket_name": "forever-dev-files" }]
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "forever-dev-files" },
+        { "binding": "BACKUPS", "bucket_name": "forever-dev-backups" }
+      ],
+      // Nightly backup at 02:00 in India (20:30 UTC).
+      "triggers": { "crons": ["30 20 * * *"] },
+      // Per client IP for sign-in, per session for writes (forever_api.ratelimit).
+      // Namespace ids are the account's own numbers: unique per limiter.
+      "ratelimits": [
+        { "name": "SIGN_IN_LIMIT", "namespace_id": "1901", "simple": { "limit": 20, "period": 60 } },
+        { "name": "WRITE_LIMIT", "namespace_id": "1902", "simple": { "limit": 300, "period": 60 } }
+      ],
+      // Workers Logs: unhandled errors and backups are JSON lines (forever_api.logs).
+      "observability": { "enabled": true }
+    },
+    "prod": {
+      // forever-api-prod.<account>.workers.dev until there is a custom domain
+      // (Terraform's `domain` variable).
+      "workers_dev": true,
+      "preview_urls": false,
+      // From `infra/cloudflare/tf.sh prod output hyperdrive_id` once prod has
+      // a database; the prod deploy refuses to run while this is a placeholder.
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "PROD_HYPERDRIVE_ID" }],
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "forever-prod-files" },
+        { "binding": "BACKUPS", "bucket_name": "forever-prod-backups" }
+      ],
+      "triggers": { "crons": ["30 20 * * *"] },
+      "ratelimits": [
+        { "name": "SIGN_IN_LIMIT", "namespace_id": "1903", "simple": { "limit": 20, "period": 60 } },
+        { "name": "WRITE_LIMIT", "namespace_id": "1904", "simple": { "limit": 300, "period": 60 } }
+      ],
+      "observability": { "enabled": true }
     }
-    // prod arrives with the production launch (#19).
   }
 }

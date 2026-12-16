@@ -1,11 +1,14 @@
 # Backend CI: API tests and the generated client's check on every push, Terraform validate and plan for dev and
-# prod, and on main a deploy to dev (migrations, then code), checked by
-# calling /api/v1/health until it reports this commit.
+# prod, on main a deploy to dev, and on a v* tag (of a commit on main) a deploy
+# to prod (#19). Each deploy migrates, then ships the code, then calls
+# /api/v1/health until it reports this commit.
 #
 # Secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID,
-# R2_SECRET_ACCESS_KEY, DEV_POSTGRES_URL, and PROD_POSTGRES_URL once prod has
-# a database (#19); GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and SESSION_SECRET
-# for sign-in. Variables: TF_STATE_BUCKET, GOOGLE_REDIRECT_URI.
+# R2_SECRET_ACCESS_KEY, DEV_POSTGRES_URL, PROD_POSTGRES_URL; for dev sign-in
+# GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET; for prod sign-in
+# PROD_GOOGLE_CLIENT_ID, PROD_GOOGLE_CLIENT_SECRET, PROD_SESSION_SECRET (named
+# apart, so prod never falls back to dev's). Variables: TF_STATE_BUCKET,
+# GOOGLE_REDIRECT_URI, PROD_GOOGLE_REDIRECT_URI. Setup: docs/prod-launch.md.
 #
 # Worker secrets ship with each deploy through --secrets-file (ADR 0002).
 name: Backend
@@ -19,6 +22,8 @@ permissions:
 
 env:
   DEV_URL: https://forever-api-dev.thomasjvarghese49.workers.dev
+  # Until there is a custom domain (Terraform's `domain`, docs/prod-launch.md).
+  PROD_URL: https://forever-api-prod.thomasjvarghese49.workers.dev
 
 jobs:
   test:
@@ -157,4 +162,83 @@ jobs:
             sleep 5
           done
           echo "dev never reported $GITHUB_SHA as healthy" >&2
+          exit 1
+
+  deploy-prod:
+    name: Deploy to prod
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, terraform]
+    runs-on: ubuntu-latest
+    environment:
+      name: prod
+      url: ${{ env.PROD_URL }}
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is a commit on main
+        # Prod only ever runs code that went through main (and so dev) first.
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "$GITHUB_REF_NAME is not on main; tag a commit from main" >&2; exit 1
+          fi
+      - name: Prod is set up
+        # Checked before migrating, so a half-set-up prod changes nothing.
+        env:
+          PROD_POSTGRES_URL: ${{ secrets.PROD_POSTGRES_URL }}
+          PROD_GOOGLE_CLIENT_ID: ${{ secrets.PROD_GOOGLE_CLIENT_ID }}
+          PROD_GOOGLE_CLIENT_SECRET: ${{ secrets.PROD_GOOGLE_CLIENT_SECRET }}
+          PROD_SESSION_SECRET: ${{ secrets.PROD_SESSION_SECRET }}
+          PROD_GOOGLE_REDIRECT_URI: ${{ vars.PROD_GOOGLE_REDIRECT_URI }}
+        run: |
+          for name in PROD_POSTGRES_URL PROD_GOOGLE_CLIENT_ID PROD_GOOGLE_CLIENT_SECRET PROD_SESSION_SECRET PROD_GOOGLE_REDIRECT_URI; do
+            if [[ -z "${!name}" ]]; then echo "$name is not set in GitHub" >&2; exit 1; fi
+          done
+          if grep -q '"PROD_HYPERDRIVE_ID"' wrangler.jsonc; then
+            echo "wrangler.jsonc still has the prod Hyperdrive placeholder (tf.sh prod output hyperdrive_id)" >&2; exit 1
+          fi
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: uv sync --locked
+      - name: Migrate the prod database
+        run: uv run python -m forever_api.migrate
+        env:
+          DATABASE_URL: ${{ secrets.PROD_POSTGRES_URL }}
+          PYTHONPATH: src
+      - name: Deploy the Worker
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.PROD_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.PROD_GOOGLE_CLIENT_SECRET }}
+          SESSION_SECRET: ${{ secrets.PROD_SESSION_SECRET }}
+          GOOGLE_REDIRECT_URI: ${{ vars.PROD_GOOGLE_REDIRECT_URI }}
+        run: |
+          secrets_file="$RUNNER_TEMP/worker-secrets.json"
+          trap 'rm -f "$secrets_file"' EXIT
+          (umask 077; jq -n --arg a "$GOOGLE_CLIENT_SECRET" --arg b "$SESSION_SECRET" \
+            '{GOOGLE_CLIENT_SECRET: $a, SESSION_SECRET: $b}' > "$secrets_file")
+          uv run pywrangler deploy --env prod --secrets-file "$secrets_file" \
+            --var "APP_VERSION:${{ github.sha }}" \
+            --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID" \
+            --var "GOOGLE_REDIRECT_URI:$GOOGLE_REDIRECT_URI"
+      - name: Health reports this commit
+        run: |
+          for attempt in $(seq 1 36); do
+            body="$(curl -sS -A forever-ci --max-time 15 "$PROD_URL/api/v1/health" || true)"
+            echo "attempt $attempt: $body"
+            if [[ "$body" == "{\"status\":\"ok\",\"version\":\"$GITHUB_SHA\"}" ]]; then exit 0; fi
+            sleep 5
+          done
+          echo "prod never reported $GITHUB_SHA as healthy" >&2
           exit 1
