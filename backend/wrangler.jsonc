@@ -22,7 +22,7 @@
       ],
       // Nightly backup at 02:00 in India (20:30 UTC).
       "triggers": { "crons": ["30 20 * * *"] },
-      // Per client IP for sign-in, per session for writes (forever_api.ratelimit).
+      // Per client IP, for sign-in and for writes (forever_api.ratelimit).
       // Namespace ids are the account's own numbers: unique per limiter.
       "ratelimits": [
         { "name": "SIGN_IN_LIMIT", "namespace_id": "1901", "simple": { "limit": 20, "period": 60 } },

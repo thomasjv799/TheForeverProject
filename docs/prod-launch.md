@@ -10,7 +10,7 @@ What the code does, and the steps only Thomas can do (accounts, secrets,
 |---|---|
 | Tagged release deploys to prod; own database and storage | `deploy-prod` in `.github/workflows/backend.yml` runs on a `v*` tag of a commit on main: migrates `PROD_POSTGRES_URL`, deploys `--env prod`, waits for `/api/v1/health` to report the commit. Prod has its own Neon database, Hyperdrive, `forever-prod-files` and `forever-prod-backups` buckets (`infra/cloudflare/prod`). |
 | Custom domain over HTTPS | Terraform's `domain` variable (`{hostname, zone_id}`) adds a Workers custom domain; Cloudflare issues its certificate. **Waits for a domain.** |
-| Nightly export, restore tested | The Worker's cron (`30 20 * * *`, 02:00 IST) writes `forever-YYYY-MM-DD.json` (every table except sessions) to the backups bucket; kept 30 days. `python -m forever_api.backup restore FILE` loads one into a new database; `tests/test_backup.py` round-trips a backup on every CI run. Point-in-time recovery is Neon's history retention (below). |
+| Nightly export, restore tested | The Worker's cron (`30 20 * * *`, 02:00 IST) writes `forever-YYYY-MM-DD.json` (every table except sessions) to the backups bucket; kept 30 days. Uploaded files' bytes (`forever-prod-files`) are not in it, only their records. `python -m forever_api.backup restore FILE` loads one into a new database; `tests/test_backup.py` round-trips a backup on every CI run. Point-in-time recovery is Neon's history retention (below). |
 | Rate limiting on sign-in and writes | Workers rate-limit bindings (`wrangler.jsonc`): sign-in 20 requests/min per client IP (one sign-in is two requests, so about 10 sign-ins), writes 300/min per client IP (the IP, not the cookie, which a client could change each time). Over the limit: 429 `/problems/rate-limited` with `Retry-After: 60`. Cloudflare counts per data centre, so these limits slow abuse rather than cap it exactly. |
 | Errors logged and visible | Unhandled errors return 500 `/problems/internal` and log a JSON line (method, path, `cf-ray`, error type, stack; never cookies, bodies or error messages, which can quote guests' details). Workers Logs is on for both environments: Cloudflare dashboard → Workers → forever-api-prod → Logs, or `npx wrangler tail forever-api-prod`. Backups log `backup_written` or `backup_failed`. |
 
@@ -49,14 +49,23 @@ infra/cloudflare/tf.sh dev apply
 
    Paste the id over `PROD_HYPERDRIVE_ID` in `backend/wrangler.jsonc` and
    merge that to main (the prod deploy refuses to run with the placeholder).
-5. **First release.** Tag a commit on main and push the tag:
+5. **Check dev first.** So far the cron, rate limits and bucket expiry have
+   only run locally. The morning after this deploys to dev, check that dev
+   wrote a backup and logged it:
+
+   ```bash
+   npx wrangler r2 object list forever-dev-backups --remote
+   npx wrangler tail forever-api-dev   # or dashboard → Workers → forever-api-dev → Logs: backup_written
+   ```
+
+6. **First release.** Tag a commit on main and push the tag:
 
    ```bash
    git tag v1.0.0 origin/main
    git push origin v1.0.0
    ```
 
-6. **Restore drill** (the next morning, once a backup exists):
+7. **Restore drill** (the next morning, once a backup exists):
 
    ```bash
    npx wrangler r2 object get forever-prod-backups/forever-YYYY-MM-DD.json --remote --file backup.json
