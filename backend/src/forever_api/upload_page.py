@@ -21,7 +21,7 @@ ACCEPT = ",".join(files.ALLOWED_TYPES)
 
 def _gone() -> HTMLResponse:
     return page("Link expired", "<h1>This link has expired</h1><p>Upload links work once, for 15 minutes. "
-                 "Ask Claude for a new one.</p>", 410)
+                 "Ask the app that gave it to you for a new one.</p>", 410)
 
 
 @router.get("/upload/{secret}")
@@ -55,4 +55,4 @@ async def receive(secret: str, request: Request):
             return page("Can't upload", f"<h1>Can't upload this file</h1><p>{html.escape(e.title)}. Go back and try another.</p>", e.status)
     if ref is None:
         return _gone()
-    return page("Uploaded", f"<h1>Uploaded</h1><p>{html.escape(ref['name'])} is stored. You can go back to Claude now.</p>")
+    return page("Uploaded", f"<h1>Uploaded</h1><p>{html.escape(ref['name'])} is stored. You can close this page and go back to the app.</p>")

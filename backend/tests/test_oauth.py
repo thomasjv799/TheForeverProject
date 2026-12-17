@@ -295,3 +295,38 @@ def test_removing_a_member_stops_their_token_on_the_next_call(api, google, thoma
     assert thomas.delete(f"/api/v1/members/{jerin_id}").status_code == 204
 
     assert mcp_ping(jerin, tokens.access).status_code == 401
+
+
+def test_a_role_change_applies_on_the_next_call(api, google, thomas):
+    created = thomas.post("/api/v1/invites", json={"email": "amma@example.com", "role": "coordinator"})
+    assert created.status_code == 201
+    amma = api()
+    sign_in(amma, google, "amma@example.com", "Mary Joseph")
+    tokens = connect(amma, ["workspace:read", "workspace:write"])
+    add = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "add_task", "arguments": {"title": "Flowers", "owners": ["me"]}}}
+    headers = {"Authorization": f"Bearer {tokens.access}"}
+    assert amma.post("/mcp", json=add, headers=headers).json()["result"].get("isError") is not True
+    amma_id = amma.get("/api/v1/me").json()["member"]["id"]
+
+    assert thomas.patch(f"/api/v1/members/{amma_id}", json={"role": "helper"}).status_code == 200
+
+    refused = amma.post("/mcp", json=add, headers=headers).json()["result"]
+    assert refused["isError"] is True and "helper" in refused["content"][0]["text"]
+
+
+def test_a_refresh_cannot_claim_other_scopes(thomas):
+    tokens = connect(thomas, ["workspace:read", "workspace:write"])
+
+    response = thomas.post("/oauth/token", data={"grant_type": "refresh_token", "refresh_token": tokens.refresh,
+                                                  "client_id": tokens.client_id, "scope": "workspace:read"})
+
+    assert response.json()["error"] == "invalid_scope"
+
+
+def test_consent_shows_where_the_code_will_go(thomas):
+    client_id = register(thomas)
+    _, challenge = pkce()
+
+    page = thomas.get("/oauth/authorize", params=authorize_params(client_id, challenge)).text
+
+    assert "claude.ai" in page

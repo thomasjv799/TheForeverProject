@@ -8,6 +8,7 @@ The link's secret is in the URL and stored only as a hash; the public id
 tells nobody how to upload.
 """
 
+import dataclasses
 import secrets
 from datetime import timedelta
 from typing import Any
@@ -62,7 +63,7 @@ async def _link_caller(conn: asyncpg.Connection, secret: str, live: bool) -> Cal
     caller = await caller_for(conn, row["user_id"]) if row is not None else None
     if row is None or caller is None:
         return None
-    return Caller(caller.user_id, caller.member_id, caller.workspace_id, caller.role, Via(row["client_name"], row["id"]))
+    return dataclasses.replace(caller, via=Via(row["client_name"], row["id"]))
 
 
 async def open_link(conn: asyncpg.Connection, secret: str) -> Caller | None:

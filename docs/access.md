@@ -27,7 +27,7 @@ What each role may see and change, area by area. The server enforces every line 
 | Workspace details (`workspace`) | full | read | read |
 | Members list: name, avatar, role (`members`) | full: invite, change role or scope, remove, revoke invites | read | read |
 | Home | full | filtered: only areas below they may see | filtered: their tasks and the functions they belong to |
-| Activity feed | full | entries about items they may see | entries about their tasks |
+| Activity feed | full, plus the changes they made themselves | entries about items they may see, plus their own changes | entries about their tasks, plus their own changes |
 | Functions (`functions`) | full | **edit (scoped)**: functions in `scope.functionIds`; can't create or delete. Other guest functions: listed with name, date, time and their sides' RSVP counts only, to label RSVP columns (#11); no editing, no run-sheet. Other functions: none | read the functions linked to their tasks |
 | Run-sheets (`runSheets`) | full | **edit (scoped)**: functions in scope; others none | read items they own (`ownerMemberId`), and those items' functions |
 | Calendar (`calendar`) | full; only partners add, edit or delete appointments | read: functions in scope, appointments linked to them or where they are in `who`, and the dated tasks they may see | read: their tasks' due dates, those tasks' functions, and appointments where they are in `who` |
@@ -90,3 +90,4 @@ Full rules are in [the partner-status design](superpowers/specs/2026-12-09-partn
 - **Comments are their author's.** Anyone who can see a task may comment; only the author may delete a comment, partners included.
 - **Files inherit.** Downloading a file runs the same check as reading its owning item.
 - **AI scope (future).** When the assistant exists it reads Our space only; My space and `private` items are never sent to it.
+- **MCP is the member, narrowed.** A call through `/mcp` runs as the member who connected the client, with these same rules, and the member and role are looked up again on every call. The OAuth scopes they granted can only take away (`workspace:delete` is off by default), and members, roles, invites and workspace settings are never reachable there. Each member sees and revokes only their own connections (`/me/connections`). See [`api/mcp.md`](api/mcp.md).

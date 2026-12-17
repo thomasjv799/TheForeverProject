@@ -22,6 +22,7 @@ import asyncpg
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from forever_api import access, files, myspace, tasks, uploads
+from forever_api.oauth import SCOPE_LABELS
 from forever_api.config import Settings
 from forever_api.membership import Caller, other_partner
 from forever_api.mcp_schemas import SCHEMAS
@@ -93,13 +94,6 @@ class Args(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-SCOPE_ADVICE = {
-    READ: "Reading Our space",
-    WRITE: "Create and update things in Our space",
-    MYSPACE: "Read and change your own My space",
-    FILES: "Upload files",
-    DELETE: "Delete single items you're allowed to delete",
-}
 
 
 def _obj(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -135,9 +129,13 @@ async def _owner_ids(ctx: Context, owners: list[str]) -> list[str]:
     return resolved
 
 
+def _no_task(task_id: str) -> ToolError:
+    return ToolError(f"No task {task_id} that you can see. Call list_tasks to find the right id.")
+
+
 def _task_or_404(task: dict[str, Any] | None, task_id: str) -> dict[str, Any]:
     if task is None:
-        raise ToolError(f"No task {task_id} that you can see. Call list_tasks to find the right id.")
+        raise _no_task(task_id)
     return task
 
 
@@ -292,7 +290,7 @@ async def comment_on_task(ctx: Context, a: Comment) -> dict[str, Any]:
 
 async def delete_task(ctx: Context, a: TaskId) -> dict[str, Any]:
     if not await tasks.delete_task(ctx.conn, ctx.caller, a.task_id):
-        raise ToolError(f"No task {a.task_id} that you can see. Call list_tasks to find the right id.")
+        raise _no_task(a.task_id)
     return {"deleted": True, "taskId": a.task_id}
 
 
@@ -427,7 +425,7 @@ async def call_tool(ctx: Context, params: dict[str, Any]) -> dict[str, Any]:
         raise RpcError(-32602, f"Unknown tool {params.get('name')!r}; call tools/list for the tools this connection has.")
     if tool.scope not in ctx.scopes:
         return _failed(f"This connection wasn't given the {tool.scope} scope, so it can't use {tool.name}. "
-                       f"To allow it, disconnect it in the app and connect again with \"{SCOPE_ADVICE[tool.scope]}\" ticked.")
+                       f"To allow it, disconnect it in the app and connect again with \"{SCOPE_LABELS[tool.scope]}\" ticked.")
     try:
         args = tool.input.model_validate(params.get("arguments") or {})
     except ValidationError as e:

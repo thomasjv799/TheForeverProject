@@ -222,7 +222,8 @@ export interface Notification { id: ID; by: MemberId; text: string; ago: string;
 /** `via`: the MCP client a change came through ("Claude Desktop"); absent for changes made in the app (#20). */
 export interface Activity { by: MemberId; text: string; ago: string; via?: string; }
 /** An MCP client a member connected (docs/api/mcp.md); the caller's own only. */
-export interface Connection { id: ID; clientName: string; scopes: string[]; connectedAt: string; lastUsedAt: string | null; }
+export type McpScope = 'workspace:read' | 'workspace:write' | 'myspace' | 'files:write' | 'workspace:delete';
+export interface Connection { id: ID; clientName: string; scopes: McpScope[]; connectedAt: string; lastUsedAt: string | null; }
 export interface Insight { scope: 'events' | 'budget' | 'guests' | 'tasks'; severity: 'info' | 'warn'; text: string; }
 export interface AISuggestion { prompt: string; answer: string; tasks?: { title: string; owner: MemberId; due: ISODate }[]; draft?: { to: string; channel: string; body: string }; }
 

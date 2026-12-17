@@ -9,7 +9,7 @@ keeps the check and refuses to be framed.
 """
 
 import html
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -141,6 +141,8 @@ def _consent_page(request: oauth.AuthorizeRequest, sealed: str, member_name: str
         f"<h1>Connect {name}?</h1>"
         f"<p>{name} will act as {html.escape(member_name)}, with what your role allows. Its changes show as yours, "
         f"tagged “via {name}”. You can disconnect it any time in the app.</p>"
+        f"<p>After you allow it, you'll go back to <b>{html.escape(urlsplit(request.redirect_uri).netloc)}</b>. "
+        "If that isn't the app you're connecting, cancel.</p>"
         f'<form method="post" action="/oauth/authorize"><input type="hidden" name="request" value="{html.escape(sealed)}">'
         f'{rows}<div class="actions"><button name="decision" value="allow">Allow</button>'
         f'<button name="decision" value="deny">Cancel</button></div></form>'

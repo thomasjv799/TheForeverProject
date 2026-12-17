@@ -217,8 +217,8 @@ async def _issue_tokens(conn: asyncpg.Connection, grant_id: str, scopes: list[st
         "INSERT INTO mcp_tokens (id, grant_id, kind, expires_at) VALUES ($1, $2, $3, now() + $4)",
         [(hash_secret(access), grant_id, "access", ACCESS_LIFETIME), (hash_secret(refresh), grant_id, "refresh", REFRESH_LIFETIME)],
     )
-    # Forget tokens that can no longer be used: expired, or refresh tokens
-    # used long enough ago that a replay no longer matters.
+    # Forget expired tokens. Used refresh tokens stay until they expire, so
+    # a replay is still caught.
     await conn.execute(
         "DELETE FROM mcp_tokens WHERE grant_id = $1 AND expires_at < now()", grant_id,
     )
@@ -270,12 +270,14 @@ async def refresh(conn: asyncpg.Connection, form: dict[str, str]) -> dict[str, A
             # and raise only after this commits.
             await conn.execute("DELETE FROM mcp_grants WHERE id = $1", row["grant_id"])
         else:
+            # Scopes belong to the grant, not to each token, so a refresh
+            # always carries the grant's own; asking for others is refused
+            # rather than answered with a scope the token wouldn't have.
             scopes = list(row["scopes"])
-            narrower = parse_scopes(form.get("scope")) if form.get("scope") else None
-            if narrower is not None and not set(narrower) <= set(scopes):
-                raise OAuthError("invalid_scope", "A refresh can't add scopes the member didn't grant")
+            if form.get("scope") and set(parse_scopes(form["scope"])) != set(scopes):
+                raise OAuthError("invalid_scope", "A refresh keeps the scopes the member granted; connect again to change them")
             await conn.execute("UPDATE mcp_tokens SET used_at = now() WHERE id = $1", row["id"])
-            issued = await _issue_tokens(conn, row["grant_id"], list(narrower) if narrower is not None else scopes)
+            issued = await _issue_tokens(conn, row["grant_id"], scopes)
     if replayed:
         raise OAuthError("invalid_grant", "This refresh token was already used, so the connection was ended; connect again")
     return issued

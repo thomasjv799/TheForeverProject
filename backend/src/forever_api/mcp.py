@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse, Response
 from forever_api import db, mcp_tools, membership, oauth, ratelimit
 from forever_api.config import Settings
 from forever_api.membership import Via
-from forever_api.oauth_routes import origin_of, resource_url
+from forever_api.oauth_routes import origin_of
 
 router = APIRouter()
 
@@ -129,5 +129,3 @@ async def _dispatch(context: "mcp_tools.Context", method: str, params: dict[str,
         return await mcp_tools.read_resource(context, params)
     raise mcp_tools.RpcError(METHOD_NOT_FOUND, f"Unknown method {method}")
 
-
-__all__ = ["router", "resource_url"]

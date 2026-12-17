@@ -57,18 +57,20 @@ async def upload(conn: asyncpg.Connection, store: FileStore, caller: Caller, nam
     if not looks_right(data):
         raise Problem(415, "/problems/unsupported-type", f"This file isn't really {content_type}")
     via_grant = caller.via.grant_id if caller.via is not None else None
-    if via_grant is not None:
-        recent = await conn.fetchval(
-            "SELECT count(*) FROM files WHERE via_grant = $1 AND created_at > now() - interval '1 hour'", via_grant
-        )
-        if (recent or 0) >= MCP_UPLOADS_PER_HOUR:
-            raise Problem(429, "/problems/rate-limited",
-                          f"This connection has uploaded {MCP_UPLOADS_PER_HOUR} files in the last hour; try again later")
     await _sweep(conn, store, caller)
     file_id = new_id()
     # The row commits only once the bytes are stored, so no row points at nothing
     # and a failed insert leaves no bytes behind.
     async with conn.transaction():
+        if via_grant is not None:
+            # One upload at a time per connection, so parallel calls can't all pass the count.
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", via_grant)
+            recent = await conn.fetchval(
+                "SELECT count(*) FROM files WHERE via_grant = $1 AND created_at > now() - interval '1 hour'", via_grant
+            )
+            if (recent or 0) >= MCP_UPLOADS_PER_HOUR:
+                raise Problem(429, "/problems/rate-limited",
+                              f"This connection has uploaded {MCP_UPLOADS_PER_HOUR} files in the last hour; try again later")
         row = await conn.fetchrow(
             "INSERT INTO files (id, workspace_id, uploaded_by, name, size, content_type, via_grant)"
             " VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
