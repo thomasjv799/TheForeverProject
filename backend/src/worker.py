@@ -69,7 +69,10 @@ class R2FileStore:
         found = await self.bucket.get(key)
         if found is None or not hasattr(found, "arrayBuffer"):  # a miss may arrive as JS null
             return None
-        data = (await found.arrayBuffer()).to_bytes()
+        raw = await found.arrayBuffer()
+        # The workers SDK's binding wrapper hands back a memoryview; a bare
+        # binding gives a JS ArrayBuffer.
+        data = raw.to_bytes() if hasattr(raw, "to_bytes") else bytes(raw)
         metadata = getattr(found, "httpMetadata", None)
         content_type = getattr(metadata, "contentType", None) or "application/octet-stream"
         return StoredFile(data, content_type)
