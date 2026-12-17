@@ -16,8 +16,9 @@ TASKS = "/api/v1/tasks"
 
 @pytest.fixture
 def settings_overrides():
+    # A fixed clock, so a minute boundary mid-test can't reset the counts.
     # Sign-in is two requests (start, callback), so 4 allows two sign-ins.
-    return {"rate_limit": MemoryRateLimiter({"sign-in": 4, "write": 3})}
+    return {"rate_limit": MemoryRateLimiter({"sign-in": 4, "write": 3}, clock=lambda: 0.0)}
 
 
 def from_ip(ip: str) -> dict[str, str]:
