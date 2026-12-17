@@ -314,13 +314,15 @@ def test_a_role_change_applies_on_the_next_call(api, google, thomas):
     assert refused["isError"] is True and "helper" in refused["content"][0]["text"]
 
 
-def test_a_refresh_cannot_claim_other_scopes(thomas):
+@pytest.mark.parametrize("asked", ["workspace:read", " ".join(ALL_SCOPES)])
+def test_a_refresh_issues_and_reports_the_granted_scopes_whatever_is_asked(thomas, asked):
     tokens = connect(thomas, ["workspace:read", "workspace:write"])
 
     response = thomas.post("/oauth/token", data={"grant_type": "refresh_token", "refresh_token": tokens.refresh,
-                                                  "client_id": tokens.client_id, "scope": "workspace:read"})
+                                                  "client_id": tokens.client_id, "scope": asked})
 
-    assert response.json()["error"] == "invalid_scope"
+    assert response.status_code == 200
+    assert response.json()["scope"] == "workspace:read workspace:write"
 
 
 def test_consent_shows_where_the_code_will_go(thomas):

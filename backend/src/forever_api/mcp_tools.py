@@ -360,7 +360,8 @@ async def get_upload(ctx: Context, a: UploadId) -> dict[str, Any]:
     return found
 
 
-ATTACH = "Every file must belong to an item: attach it with that item's tool within 24 hours, or it is deleted."
+ATTACH = ("Every file must belong to an item. No MCP tool can attach a file to one yet, so the member attaches it in the app; "
+          "an upload nothing takes is deleted after 24 hours.")
 FILE_REF = SCHEMAS["FileRef"]
 
 TOOLS: dict[str, Tool] = {t.name: t for t in [

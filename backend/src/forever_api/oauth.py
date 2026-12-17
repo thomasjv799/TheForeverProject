@@ -271,11 +271,10 @@ async def refresh(conn: asyncpg.Connection, form: dict[str, str]) -> dict[str, A
             await conn.execute("DELETE FROM mcp_grants WHERE id = $1", row["grant_id"])
         else:
             # Scopes belong to the grant, not to each token, so a refresh
-            # always carries the grant's own; asking for others is refused
-            # rather than answered with a scope the token wouldn't have.
+            # always issues the grant's own and says so in `scope`. A
+            # requested scope is ignored (RFC 6749 3.3): clients often resend
+            # everything they first asked for, more than the member ticked.
             scopes = list(row["scopes"])
-            if form.get("scope") and set(parse_scopes(form["scope"])) != set(scopes):
-                raise OAuthError("invalid_scope", "A refresh keeps the scopes the member granted; connect again to change them")
             await conn.execute("UPDATE mcp_tokens SET used_at = now() WHERE id = $1", row["id"])
             issued = await _issue_tokens(conn, row["grant_id"], scopes)
     if replayed:

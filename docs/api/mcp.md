@@ -30,7 +30,7 @@ The Worker is its own OAuth 2.1 authorization server. Google sign-in, the app's 
 
 A call to `/mcp` without a valid token gets a 401 with `WWW-Authenticate: Bearer resource_metadata="…"`, which is how a client finds all of the above from the URL alone.
 
-- Access tokens last **1 hour**. Refresh tokens last **30 days** and rotate on every use. A used refresh token that comes back ends the whole connection, since someone else may hold it.
+- Access tokens last **1 hour**. Refresh tokens last **30 days** and rotate on every use. A refresh always issues the scopes the member granted and reports them in `scope`. A `scope` sent with the refresh is ignored. A used refresh token that comes back ends the whole connection, since someone else may hold it.
 - Codes and tokens are random and stored only as SHA-256 hashes.
 - A connection holds the user, not the member or role. Every call looks the member up again, so removing a member or changing their role takes effect on the next call.
 - Members see and revoke their own connections in the app: `GET /api/v1/me/connections` and `DELETE /api/v1/me/connections/{id}`.
@@ -92,7 +92,7 @@ MCP and the app share one upload service (`files.upload`). It stores files in R2
 - Allowed types are JPEG, PNG, HEIC, WebP and PDF, up to **15 MB**. The first bytes must match the declared type (415 otherwise).
 - Small files, up to 1 MB, go as base64 in `upload_file`.
 - For bigger files, `create_upload_link` returns a single-use link to an upload page that works for **15 minutes**. The member opens it and picks the file, then the client calls `get_upload` with the `linkId`.
-- Every file must belong to an item. An upload stays the uploader's alone until an item's tool attaches it, and it is deleted after 24 hours if nothing does.
+- Every file must belong to an item. An upload stays the uploader's alone until an item takes it, and it is deleted after 24 hours if nothing does. **No MCP tool attaches files yet**: the module tools (documents, shopping…) will. Until then the member attaches the file in the app. Upload links aren't tied to an item yet either.
 
 ## Limits
 
