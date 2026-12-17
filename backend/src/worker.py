@@ -85,7 +85,7 @@ class WorkersRateLimiter:
     """forever_api.ratelimit.RateLimiter over the rate-limit bindings; the
     limits are in wrangler.jsonc. A bucket without a binding isn't limited."""
 
-    BINDINGS = {ratelimit.SIGN_IN: "SIGN_IN_LIMIT", ratelimit.WRITE: "WRITE_LIMIT"}
+    BINDINGS = {ratelimit.SIGN_IN: "SIGN_IN_LIMIT", ratelimit.WRITE: "WRITE_LIMIT", ratelimit.MCP: "MCP_LIMIT"}
 
     def __init__(self, env: Any) -> None:
         self.env = env

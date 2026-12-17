@@ -17,7 +17,7 @@ from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, budget, calendar, challenge, db, documents, files, google, grooming, guests, habits, honeymoon, journal, journey, logistics, membership, myspace, sessions, shopping, tasks, vendors
+from forever_api import access, activity, budget, calendar, challenge, db, documents, files, google, grooming, guests, habits, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
@@ -144,6 +144,27 @@ async def get_me(caller: CurrentCaller, conn: Conn):
         "workspace": await membership.workspace(conn, caller.workspace_id),
         "can": access.can(caller.role),
     }
+
+
+# ── Connected MCP clients (#20) ──────────────────────────────────────────────
+
+@private.get("/me/connections")
+async def list_connections(caller: CurrentCaller, conn: Conn):
+    return await oauth.connections(conn, caller.user_id)
+
+
+@private.delete("/me/connections/{connectionId}", status_code=204)
+async def revoke_connection(connectionId: str, caller: CurrentCaller, conn: Conn):
+    if not await oauth.revoke_connection(conn, caller.user_id, connectionId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.get("/activity")
+async def list_activity(
+    caller: CurrentCaller, conn: Conn, limit: Annotated[int, Query(ge=1, le=200)] = 50, before: AwareDatetime | None = None,
+):
+    return await activity.recent(conn, caller, limit, before)
 
 
 # ── Workspace and members ────────────────────────────────────────────────────

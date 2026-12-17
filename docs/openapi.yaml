@@ -177,6 +177,32 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /me/connections:
+    get:
+      tags: [Auth]
+      operationId: listConnections
+      summary: The MCP clients (e.g. Claude Desktop) the caller has connected
+      description: |
+        One entry per client the caller signed in to the MCP server (`/mcp`,
+        docs/api/mcp.md) with. Only the caller's own; nobody sees another
+        member's connections.
+      responses:
+        '200':
+          description: Connections, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Connection' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /me/connections/{connectionId}:
+    parameters: [{ $ref: '#/components/parameters/connectionId' }]
+    delete:
+      tags: [Auth]
+      operationId: revokeConnection
+      summary: Disconnect an MCP client; its tokens stop working at once
+      responses:
+        '204': { description: 'Revoked.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ─────────────────────────── Workspace ──────────────────────────
   /workspace:
@@ -334,6 +360,11 @@ paths:
       tags: [Home]
       operationId: listActivity
       summary: Recent activity about things the caller may see
+      description: |
+        Tasks only for now; other modules add their entries later. An entry
+        about a task shows to whoever may see that task now, and always to
+        whoever made the change. `via` names the MCP client a change came
+        through ("Claude Desktop"); it is null for changes made in the app.
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: before, in: query, description: 'Return entries older than this instant.', schema: { type: string, format: date-time } }
@@ -1781,6 +1812,9 @@ paths:
         Unattached files are deleted after 24 hours. An item takes only an
         unattached file its caller uploaded (400 otherwise, 409 if another item
         already has it); replacing or deleting the item deletes the file.
+
+        JPEG, PNG, HEIC, WebP and PDF only (415 otherwise), up to 15 MB. The
+        same rules apply to uploads through MCP (docs/api/mcp.md).
       requestBody:
         required: true
         content:
@@ -1804,7 +1838,12 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '413':
-          description: File larger than 20 MB.
+          description: File larger than 15 MB.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '415':
+          description: Not a JPEG, PNG, HEIC, WebP or PDF.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -2854,6 +2893,7 @@ components:
     tableId: { name: tableId, in: path, required: true, schema: { type: string } }
     vendorId: { name: vendorId, in: path, required: true, schema: { type: string } }
     fileId: { name: fileId, in: path, required: true, schema: { type: string } }
+    connectionId: { name: connectionId, in: path, required: true, schema: { type: string } }
     documentId: { name: documentId, in: path, required: true, schema: { type: string } }
     shoppingItemId: { name: shoppingItemId, in: path, required: true, schema: { type: string } }
     ruleId: { name: ruleId, in: path, required: true, schema: { type: string } }
@@ -3081,7 +3121,20 @@ components:
             field: { type: string }
             from: { type: [string, number, boolean, 'null'] }
             to: { type: [string, number, boolean, 'null'] }
+        via: { type: [string, 'null'], description: 'The MCP client the change came through, e.g. "Claude Desktop"; null when made in the app.' }
         at: { type: string, format: date-time }
+    Connection:
+      type: object
+      description: An MCP client the caller connected (docs/api/mcp.md).
+      required: [id, clientName, scopes, connectedAt, lastUsedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        clientName: { type: string, description: 'As the client registered itself, e.g. "Claude Desktop".' }
+        scopes:
+          type: array
+          items: { type: string, enum: ['workspace:read', 'workspace:write', 'myspace', 'files:write', 'workspace:delete'] }
+        connectedAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, 'null'], format: date-time }
 
     # ── functions ──
     WeddingFunction:

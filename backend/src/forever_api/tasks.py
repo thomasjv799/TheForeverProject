@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 import asyncpg
 
+from forever_api import activity
 from forever_api.access import (
     PRIVATE_TASK_HAS_OTHER_OWNER,
     may_change_tasks,
@@ -228,6 +229,7 @@ async def create_task(conn: asyncpg.Connection, caller: Caller, fields: dict[str
         )
         await _set_owners(conn, caller, task_id, owners)
         await _check_written_task(conn, caller, task_id)
+        await activity.record(conn, caller, "created", "task", task_id, str(fields["title"]))
     task = await get_task(conn, caller, task_id)
     assert task is not None
     return task
@@ -242,6 +244,8 @@ async def update_task(
     async with conn.transaction():
         if not await _may_touch(conn, caller, task_id, may_edit_task(caller.role, changing)):
             return None
+        before = await conn.fetchrow("SELECT title, status FROM tasks WHERE id = $1", task_id)
+        assert before is not None
         await _check_function(conn, caller, fields)
         placeholder = {f: f"${i}" for i, f in enumerate(fields, start=3)}
         sets = [f"{TASK_FIELDS[f]} = {p}" for f, p in placeholder.items()]
@@ -258,6 +262,12 @@ async def update_task(
         if owners is not None:
             await _set_owners(conn, caller, task_id, owners)
         await _check_written_task(conn, caller, task_id)
+        label = str(fields.get("title", before["title"]))
+        if "status" in fields and fields["status"] != before["status"]:
+            verb = "completed" if fields["status"] == "done" else "reopened" if before["status"] == "done" else "moved"
+            await activity.record(conn, caller, verb, "task", task_id, label, "status", before["status"], fields["status"])
+        elif changing:
+            await activity.record(conn, caller, "updated", "task", task_id, label)
     return await get_task(conn, caller, task_id)
 
 
@@ -265,7 +275,8 @@ async def delete_task(conn: asyncpg.Connection, caller: Caller, task_id: str) ->
     async with conn.transaction():
         if not await _may_touch(conn, caller, task_id, may_change_tasks(caller.role)):
             return False
-        await conn.execute("DELETE FROM tasks WHERE id = $1", task_id)
+        title = await conn.fetchval("DELETE FROM tasks WHERE id = $1 RETURNING title", task_id)
+        await activity.record(conn, caller, "deleted", "task", task_id, str(title))
     return True
 
 
@@ -353,6 +364,8 @@ async def add_comment(
             " VALUES ($1, $2, $3, $4, $5) RETURNING *",
             new_id(), task_id, caller.member_id, text, await _mentions(conn, caller.workspace_id, text),
         )
+        title = await conn.fetchval("SELECT title FROM tasks WHERE id = $1", task_id)
+        await activity.record(conn, caller, "commented", "task", task_id, str(title))
     assert row is not None
     return _comment_json(row)
 

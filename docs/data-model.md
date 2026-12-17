@@ -23,7 +23,19 @@ The SQL dialect (Postgres or D1/SQLite) is chosen in #4; nothing here depends on
 | **workspace** | `id`, `wedding_date_time`, `church`, `reception_venue`, `place`, `tradition`, `tagline` | Has members, and owns every other row. Created by the first sign-in of someone without an invite. |
 | **member** | `id`, `workspace_id`, `user_id` (unique), `role` (`partner`, `coordinator`, `helper`), `name`, `short`, `initials`, `color`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `joined_at` | → workspace, → user. At most two partners per workspace; the two partners can't be removed. |
 | **invite** | `id`, `workspace_id`, `email`, `role`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `invited_by`, `revoked_at`, `accepted_at` | → workspace, → member (`invited_by`, null once that member is removed). Unique pending invite per email per workspace. Accepted when that email signs in with Google. |
-| **activity** | `id`, `workspace_id`, `actor_id`, `verb`, `object_type`, `object_id`, `object_label`, `change_field`, `change_from`, `change_to`, `at` | → member. Written by the server on every change. Shown to a member only if they may see the object it's about. |
+| **activity** | `id`, `workspace_id`, `actor_id`, `verb`, `object_type`, `object_id`, `label`, `field`, `from_value`, `to_value`, `via`, `at` | → member by id, with no foreign key, so entries outlive a removed member. Written by the server inside each change's transaction (tasks only so far, #20). `via` names the MCP client the change came through. Shown to a member if they may see the object now, or made the change. |
+
+## MCP connections (#20)
+
+See [`api/mcp.md`](api/mcp.md). Codes, tokens and link secrets are stored only as SHA-256 hashes.
+
+| Entity | Fields | Relationships |
+|---|---|---|
+| **oauth_client** | `id`, `name`, `redirect_uris[]` | A client that registered itself (RFC 7591). Public, so it has no secret. |
+| **mcp_grant** | `id`, `user_id`, `client_id`, `client_name`, `scopes[]`, `last_used_at` | → user, → oauth_client. One member's consent to one client: a "connected client" in the app. Deleting it revokes every token. |
+| **oauth_code** | `id` (hash), `client_id`, `user_id`, `redirect_uri`, `code_challenge`, `scopes[]`, `resource`, `expires_at` | Single use, ten minutes. |
+| **mcp_token** | `id` (hash), `grant_id`, `kind` (`access`, `refresh`), `expires_at`, `used_at` | → mcp_grant. Access tokens last 1 hour, refresh tokens 30 days. A used refresh token is kept until it expires, so a replay can be detected. |
+| **upload_link** | `id` (hash), `public_id`, `grant_id`, `expires_at`, `file_id`, `used_at` | → mcp_grant, → file. Single use, 15 minutes. |
 
 ## Functions and calendar
 
@@ -87,7 +99,7 @@ The category summary is computed from booked vendors and their payments.
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **file** | `id`, `uploaded_by`, `name`, `size`, `content_type`, `owner_type`, `owner_id` | → member. `owner_type`/`owner_id` point at the item it's attached to (document, shopping item photo or receipt, memory, weekly photo, trip document); null until attached, deleted after 24 hours if never attached. Bytes live in R2 (cloud) or a local directory (`FILES_DIR`) under the file's id. Migration 0012 allows all six kinds. |
+| **file** | `id`, `uploaded_by`, `name`, `size`, `content_type`, `owner_type`, `owner_id`, `via_grant` | → member, → mcp_grant (`via_grant`, the MCP connection that uploaded it, for its 20-an-hour limit). JPEG, PNG, HEIC, WebP or PDF, up to 15 MB. `owner_type`/`owner_id` point at the item it's attached to (document, shopping item photo or receipt, memory, weekly photo, trip document); null until attached, deleted after 24 hours if never attached. Bytes live in R2 (cloud) or a local directory (`FILES_DIR`) under the file's id. Migration 0012 allows all six kinds. |
 | **document** | `id`, `name`, `folder`, `file_id`, `owner_id`, `visibility`, `added` | → file, → member. |
 | **registration** | `workspace_id` (PK), `route`, `parish`, `office`, `steps` (JSON), `documents` (JSON, each may point at a document), `witnesses[]` | One per workspace. |
 

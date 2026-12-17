@@ -21,6 +21,7 @@ The contract is three documents:
 - **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database. Enum values also match the mock (`'Final month'`, `"Bride's family"`), so the apps change as little as possible.
 - **Times are `HH:MM`** (24-hour IST); `timeNote` covers "Sunday Mass".
 - **Rate limited.** Sign-in and writes may return 429 `/problems/rate-limited` with `Retry-After`, counted per client IP.
+- **Also an MCP server.** `/mcp` serves the same data, under the same access rules, to Claude Desktop and other MCP clients, with OAuth scopes on top. Its tools, scopes and limits are in [`api/mcp.md`](api/mcp.md), not in `openapi.yaml`.
 - **Unexpected errors** are 500 `/problems/internal` with no details; the details are in the server's logs.
 
 ## Modules
@@ -28,7 +29,7 @@ The contract is three documents:
 | Module | Routes (under `/api/v1`) |
 |---|---|
 | Health | `/health` (no session) |
-| Auth | `/auth/google/start`, `/auth/google/callback`, `/auth/signout`, `/me` |
+| Auth | `/auth/google/start`, `/auth/google/callback`, `/auth/signout`, `/me`, `/me/connections` (MCP clients the caller connected) |
 | Workspace, members, invites | `/workspace`, `/members`, `/invites` |
 | Home | `/home`, `/activity` |
 | Functions, calendar, run-sheets | `/functions`, `/functions/{id}/run-sheet`, `/run-sheet-items/{id}`, `/calendar`, `/events` |
@@ -37,7 +38,7 @@ The contract is three documents:
 | Guests | `/households`, `/households/{id}/rsvp/{functionId}`, `/guests`, `/guests/{id}/rsvp/{functionId}`, `/guests/summary`, `/guests/import` |
 | Logistics | `/hotels`, `/pickups`, `/tables`, `/households/{id}/seat`, `/checkin/{functionId}` |
 | Vendors | `/vendors`, `/vendors/summary`, `/vendors/{id}/payments`, `/vendor-payments/{id}` |
-| Files | `/files` (upload), `/files/{id}` (download, authorised by the owning item) |
+| Files | `/files` (upload: JPEG, PNG, HEIC, WebP, PDF, up to 15 MB), `/files/{id}` (download, authorised by the owning item) |
 | Documents | `/documents`, `/registration` |
 | Shopping | `/shopping` |
 | My space | `/me/challenge` (rules, days, weekly photos), `/me/grooming`, `/me/goals`, `/me/habits`, `/me/journal`, `/partner/status` |

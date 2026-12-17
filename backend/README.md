@@ -20,8 +20,11 @@ Configuration comes only from the environment, either as variables for a plain p
 | `FILES_DIR` | Local runs only: a directory to keep uploaded files in. Without it, file routes answer 503. The Worker uses the `FILES` R2 binding instead. | Not on Workers |
 | `BACKUPS` | Where the nightly cron writes `forever-YYYY-MM-DD.json` (`forever_api.backup`) | R2 binding only |
 | `SIGN_IN_LIMIT`, `WRITE_LIMIT` | Requests a minute per client IP for sign-in and for writes; over it, 429 (`forever_api.ratelimit`) | Rate-limit bindings only; a plain process has no limits |
+| `MCP_LIMIT` | Calls a minute per MCP connection to `/mcp` (#20, [docs/api/mcp.md](../docs/api/mcp.md)) | Rate-limit binding only |
 
 Unexpected errors answer 500 `/problems/internal` and log one JSON line (event, method, path, `cf-ray`, error type, stack; never cookies, bodies or error messages). On Workers, `observability` sends these to Workers Logs (`npx wrangler tail forever-api-dev`).
+
+The MCP server (`/mcp`, its OAuth routes under `/oauth` and `/.well-known`, and upload links under `/upload`) runs in the same app and needs no other settings. See [docs/api/mcp.md](../docs/api/mcp.md).
 
 Sign-in answers 503 until the Google values and `SESSION_SECRET` are all set. Sessions are rows in Postgres, and the `forever_session` cookie holds only a random token, never anything signed.
 

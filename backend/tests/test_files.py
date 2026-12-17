@@ -78,15 +78,19 @@ def test_an_unattached_file_is_its_uploaders_alone(thomas, helena):
     assert thomas.get(f["url"]).status_code == 404
 
 
-def test_html_is_never_served_inline(thomas):
-    f = upload(thomas, "page.html", b"<script>alert(1)</script>", "text/html")
-    got = thomas.get(f["url"])
-    assert got.headers["content-type"] == "application/octet-stream"
-    assert got.headers["content-disposition"].startswith("attachment")
+def test_only_photos_and_pdfs_can_be_uploaded(thomas):
+    html = thomas.post(FILES, files={"file": ("page.html", b"<script>alert(1)</script>", "text/html")})
+    disguised = thomas.post(FILES, files={"file": ("page.pdf", b"<script>alert(1)</script>", "application/pdf")})
+
+    assert html.status_code == 415
+    assert disguised.status_code == 415
+    for kind, data in [("image/jpeg", b"\xff\xd8\xff\xe0" + b"0" * 16), ("image/webp", b"RIFF\x00\x00\x00\x00WEBPVP8 "),
+                       ("image/heic", b"\x00\x00\x00\x18ftypheic" + b"0" * 8), ("application/pdf", b"%PDF-1.7")]:
+        assert thomas.post(FILES, files={"file": ("f", data, kind)}).status_code == 201, kind
 
 
-def test_a_file_over_20_mb_is_refused(thomas):
-    big = thomas.post(FILES, files={"file": ("big.bin", b"\x00" * (20 * 1024 * 1024 + 1), "application/octet-stream")})
+def test_a_file_over_15_mb_is_refused(thomas):
+    big = thomas.post(FILES, files={"file": ("big.pdf", b"%PDF-" + b"0" * (15 * 1024 * 1024), "application/pdf")})
     assert big.status_code == 413
 
 
@@ -107,7 +111,7 @@ def test_a_shared_document_is_both_partners(thomas, helena):
 
 
 def test_a_private_document_and_its_file_are_its_owners_alone(thomas, helena):
-    f = upload(thomas, "passport.pdf", b"%PDF", "application/pdf")
+    f = upload(thomas, "passport.pdf", b"%PDF-1.7", "application/pdf")
     d = document(thomas, f["id"], "Passport", "IDs", "private")
     assert ok(helena.get(DOCUMENTS)) == []
     assert helena.get(f["url"]).status_code == 404
@@ -141,7 +145,7 @@ def test_a_document_takes_only_your_own_unattached_upload(thomas, helena):
 # ── Shopping ─────────────────────────────────────────────────────────────────
 
 def test_a_shopping_item_carries_a_photo_receipt_stage_and_rental(thomas, helena):
-    photo, receipt = upload(thomas), upload(thomas, "bill.pdf", b"%PDF", "application/pdf")
+    photo, receipt = upload(thomas), upload(thomas, "bill.pdf", b"%PDF-1.7", "application/pdf")
     item = made(thomas.post(SHOPPING, json={
         "title": "Manthrakodi saree", "list": "Outfits", "price": 85000, "stage": "ordered", "store": "Kalyan Silks",
         "photoFileId": photo["id"], "receiptFileId": receipt["id"], "receiptAmount": 85000,

@@ -22,6 +22,15 @@ COLORS = ("#2F6F73", "#7B4B7A", "#8A6A2E", "#55654B", "#C77B5A", "#4F6D8C")
 
 
 @dataclass(frozen=True)
+class Via:
+    """The MCP client a request came through (#20): its name for "via
+    Claude Desktop", and the grant, for per-connection limits."""
+
+    client_name: str
+    grant_id: str
+
+
+@dataclass(frozen=True)
 class Caller:
     """The signed-in member making a request."""
 
@@ -29,6 +38,8 @@ class Caller:
     member_id: str
     workspace_id: str
     role: Role
+    # None in the app; set on calls through /mcp.
+    via: Via | None = None
 
 
 def initials_of(name: str) -> str:

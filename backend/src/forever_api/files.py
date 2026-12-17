@@ -18,8 +18,19 @@ from forever_api.membership import Caller
 from forever_api.problems import Problem, not_found
 from forever_api.storage import FileStore
 
-MAX_BYTES = 20 * 1024 * 1024
+MAX_BYTES = 15 * 1024 * 1024
 UNATTACHED_HOURS = 24
+# Through MCP (#20), per connection; the app's own uploads aren't counted.
+MCP_UPLOADS_PER_HOUR = 20
+# What may be uploaded, with how each type's bytes begin, so a file can't
+# claim to be a photo and be something else.
+ALLOWED_TYPES = {
+    "image/jpeg": lambda b: b[:3] == b"\xff\xd8\xff",
+    "image/png": lambda b: b[:8] == b"\x89PNG\r\n\x1a\n",
+    "image/webp": lambda b: b[:4] == b"RIFF" and b[8:12] == b"WEBP",
+    "image/heic": lambda b: b[4:8] == b"ftyp" and b[8:12] in (b"heic", b"heix", b"mif1", b"msf1", b"heim", b"heis", b"hevc", b"hevx"),
+    "application/pdf": lambda b: b[:5] == b"%PDF-",
+}
 # Shown in the browser; anything else downloads, as bytes, so an upload can
 # never run as a page on the API's origin.
 INLINE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/avif", "application/pdf"})
@@ -33,16 +44,35 @@ def file_ref(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 async def upload(conn: asyncpg.Connection, store: FileStore, caller: Caller, name: str, content_type: str, data: bytes) -> dict[str, Any]:
+    """The one way in for every upload: the app's /files, MCP's base64
+    upload_file, and upload links (#20). Same types, size and sweep for all."""
     if len(data) > MAX_BYTES:
-        raise Problem(413, "/problems/too-large", "Files can be at most 20 MB")
+        raise Problem(413, "/problems/too-large", "Files can be at most 15 MB")
+    content_type = content_type.split(";")[0].strip().lower()
+    if content_type == "image/heif":
+        content_type = "image/heic"
+    looks_right = ALLOWED_TYPES.get(content_type)
+    if looks_right is None:
+        raise Problem(415, "/problems/unsupported-type", "Only JPEG, PNG, HEIC, WebP and PDF files can be uploaded")
+    if not looks_right(data):
+        raise Problem(415, "/problems/unsupported-type", f"This file isn't really {content_type}")
+    via_grant = caller.via.grant_id if caller.via is not None else None
+    if via_grant is not None:
+        recent = await conn.fetchval(
+            "SELECT count(*) FROM files WHERE via_grant = $1 AND created_at > now() - interval '1 hour'", via_grant
+        )
+        if (recent or 0) >= MCP_UPLOADS_PER_HOUR:
+            raise Problem(429, "/problems/rate-limited",
+                          f"This connection has uploaded {MCP_UPLOADS_PER_HOUR} files in the last hour; try again later")
     await _sweep(conn, store, caller)
     file_id = new_id()
     # The row commits only once the bytes are stored, so no row points at nothing
     # and a failed insert leaves no bytes behind.
     async with conn.transaction():
         row = await conn.fetchrow(
-            "INSERT INTO files (id, workspace_id, uploaded_by, name, size, content_type) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
-            file_id, caller.workspace_id, caller.member_id, name[:200] or "file", len(data), content_type or "application/octet-stream",
+            "INSERT INTO files (id, workspace_id, uploaded_by, name, size, content_type, via_grant)"
+            " VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
+            file_id, caller.workspace_id, caller.member_id, name[:200] or "file", len(data), content_type, via_grant,
         )
         await store.put(file_id, data, content_type)
     assert row is not None

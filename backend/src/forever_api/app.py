@@ -6,10 +6,11 @@ from collections.abc import Callable
 
 import asyncpg
 from fastapi import FastAPI, Request
+from fastapi.responses import Response
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from forever_api import db, logs, ratelimit, routes, sessions
+from forever_api import db, logs, mcp, oauth_routes, ratelimit, routes, sessions, upload_page
 from forever_api.config import Settings
 from forever_api.problems import Problem, problem
 
@@ -18,6 +19,21 @@ API_PREFIX = "/api/v1"
 SettingsFor = Callable[[Request], Settings]
 
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+# Bearer-token or anonymous endpoints for MCP clients (#20): they read no
+# cookies, so any origin may call them, with CORS for browser-based clients.
+OPEN_PATHS = frozenset({"/mcp", "/oauth/register", "/oauth/token", "/oauth/revoke"})
+CORS_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, MCP-Protocol-Version, Mcp-Session-Id",
+    "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id",
+    "Access-Control-Max-Age": "86400",
+}
+
+
+def _open_to_any_origin(path: str) -> bool:
+    return path in OPEN_PATHS or path.startswith("/.well-known/")
 
 
 def create_app(settings_for: SettingsFor) -> FastAPI:
@@ -40,22 +56,37 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
 
     async def guarded(request: Request, call_next):
         settings = settings_for(request)
+        if _open_to_any_origin(request.url.path):
+            if request.method == "OPTIONS":
+                return Response(status_code=204, headers=CORS_HEADERS)
+            limited = await _over_limit(request, settings)
+            response = limited or await call_next(request)
+            response.headers.update(CORS_HEADERS)
+            return response
         origin = request.headers.get("origin")
         if request.method in UNSAFE_METHODS and origin is not None:
             own = f"{request.url.scheme}://{request.url.netloc}"
             if origin.rstrip("/") != own and origin.rstrip("/") not in settings.allowed_origins:
                 return problem(403, "/problems/cross-origin", "Requests from this origin aren't allowed")
+        limited = await _over_limit(request, settings)
+        if limited is not None:
+            return limited
+        response = await call_next(request)
+        renewed = getattr(request.state, "renewed_session", None)
+        if renewed is not None and sessions.SESSION_COOKIE not in response.headers.get("set-cookie", ""):
+            sessions.set_session_cookie(response, renewed)
+        return response
+
+    async def _over_limit(request: Request, settings: Settings):
+        """A 429 if the request's IP bucket is spent. /mcp counts per
+        connection instead, once its token is known (mcp.py)."""
         bucket_key = ratelimit.bucket_and_key(request, API_PREFIX, UNSAFE_METHODS)
         if settings.rate_limit and bucket_key and not await settings.rate_limit.allow(*bucket_key):
             return problem(
                 429, "/problems/rate-limited", "Too many requests; try again in a minute",
                 headers={"Retry-After": str(ratelimit.WINDOW_SECONDS)},
             )
-        response = await call_next(request)
-        renewed = getattr(request.state, "renewed_session", None)
-        if renewed is not None and sessions.SESSION_COOKIE not in response.headers.get("set-cookie", ""):
-            sessions.set_session_cookie(response, renewed)
-        return response
+        return None
 
     @app.exception_handler(Problem)
     async def raised_problem(_request: Request, exc: Problem):
@@ -92,4 +123,7 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
 
     app.include_router(routes.public, prefix=API_PREFIX)
     app.include_router(routes.private, prefix=API_PREFIX)
+    app.include_router(oauth_routes.router)
+    app.include_router(mcp.router)
+    app.include_router(upload_page.router)
     return app

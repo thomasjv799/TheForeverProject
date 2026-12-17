@@ -1,5 +1,6 @@
-"""Rate limiting (#19). Two buckets, both by client IP: "sign-in" (the
-Google flow) and "write" (POST, PUT, PATCH, DELETE). Reads aren't limited.
+"""Rate limiting (#19). Two buckets by client IP: "sign-in" (the Google
+flow and the MCP OAuth routes) and "write" (POST, PUT, PATCH, DELETE). Reads
+aren't limited. A third, "mcp", counts calls to /mcp per connection (#20).
 
 Keys are the IP Cloudflare saw (cf-connecting-ip), never a cookie: a client
 could send a new made-up cookie with every request and so never be counted.
@@ -17,6 +18,7 @@ from fastapi import Request
 
 SIGN_IN = "sign-in"
 WRITE = "write"
+MCP = "mcp"
 # Every bucket counts per minute (the Workers bindings allow 10 s or 60 s).
 WINDOW_SECONDS = 60
 
@@ -51,9 +53,14 @@ def client_ip(request: Request) -> str:
 
 
 def bucket_and_key(request: Request, api_prefix: str, unsafe_methods: frozenset[str]) -> tuple[str, str] | None:
-    """Which bucket a request counts against, and as whom; None if it isn't limited."""
-    if request.url.path.startswith(f"{api_prefix}/auth/"):
+    """Which bucket a request counts against, and as whom; None if it isn't
+    limited. /mcp isn't counted here: it has its own per-connection bucket
+    (mcp.py, #20), apart from the apps' limits."""
+    path = request.url.path
+    if path.startswith(f"{api_prefix}/auth/") or path.startswith("/oauth/"):
         return SIGN_IN, client_ip(request)
+    if path == "/mcp":
+        return None
     if request.method in unsafe_methods:
         return WRITE, client_ip(request)
     return None

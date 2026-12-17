@@ -12,8 +12,10 @@ dependencies = [
 [dependency-groups]
 dev = [
   "httpx2",
+  "mcp>=2.3.0",
   "pyright",
   "pytest",
+  "pyyaml>=6.0.5",
   "workers-py",
   "workers-runtime-sdk",
 ]
