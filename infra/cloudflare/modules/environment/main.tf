@@ -122,9 +122,10 @@ resource "cloudflare_worker" "api" {
     previews_enabled = false
   }
 
-  # Wrangler tags the Worker on every deploy (cf:environment, cf:service).
+  # Wrangler owns these on every deploy: its tags (cf:environment,
+  # cf:service) and Workers Logs, from wrangler.jsonc's observability.
   lifecycle {
-    ignore_changes = [tags]
+    ignore_changes = [tags, observability]
   }
 }
 
