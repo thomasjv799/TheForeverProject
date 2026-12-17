@@ -721,7 +721,12 @@ def test_a_coordinator_finds_only_their_sides_guests(api, google, thomas):
     amma = join(api, google, thomas, "amma@example.com", "Mary Joseph", "coordinator",
                 scope={"sides": ["bride"], "functionIds": [wedding["id"]]})
 
-    found = mcp(amma, [READ], lambda s: s.call_tool("find_guests", {}))
+    async def steps(s):
+        return await s.call_tool("find_guests", {}), await s.call_tool("add_guest", {"name": "X", "household_name": "The Nairs", "side": "groom"})
+
+    found, other_side = mcp(amma, [READ, WRITE], steps)
 
     assert [g["name"] for g in found.structured_content["guests"]] == ["Someone of The Kurians"]
+    assert other_side.is_error and "only on your sides: bride" in text(other_side)
+    assert [h["name"] for h in thomas.get("/api/v1/households").json()] == ["The Kurians", "The Menons"]
     assert [e["object"]["label"] for e in amma.get("/api/v1/activity").json()] == ["Someone of The Kurians"]

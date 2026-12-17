@@ -695,6 +695,9 @@ async def add_guest(ctx: Context, a: AddGuest) -> dict[str, Any]:
     except Problem as e:
         if e.status == 400 and "householdId" in e.title:
             raise ToolError(f"No household {a.household_id} that you can see. Use a guest's householdId from find_guests.") from None
+        if e.status == 403 and a.household_name is not None and access.may_change_guests(ctx.caller.role):
+            sides = await ctx.conn.fetchval("SELECT scope_sides FROM members WHERE id = $1", ctx.caller.member_id) or []
+            raise ToolError(f"You can add households only on your sides: {', '.join(sides) or 'none'}.") from None
         raise
 
 

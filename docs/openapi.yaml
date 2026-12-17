@@ -361,9 +361,11 @@ paths:
       operationId: listActivity
       summary: Recent activity about things the caller may see
       description: |
-        Tasks only for now; other modules add their entries later. An entry
-        about a task shows to whoever may see that task now, and always to
-        whoever made the change. `via` names the MCP client a change came
+        Tasks, documents, shopping, memories, appointments, budget payments,
+        guests and RSVPs, vendors and vendor payments. An entry shows to
+        whoever may see its item now, under the item's own rule (a shopping
+        surprise's entries stay hidden from the partner it's hidden from),
+        and always to whoever made the change. `via` names the MCP client a change came
         through ("Claude Desktop"); it is null for changes made in the app.
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
