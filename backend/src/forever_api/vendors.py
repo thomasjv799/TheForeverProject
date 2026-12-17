@@ -11,6 +11,7 @@ from typing import Any
 
 import asyncpg
 
+from forever_api import activity
 from forever_api.ids import new_id
 from forever_api.membership import Caller
 from forever_api.problems import Problem
@@ -94,6 +95,7 @@ async def create_vendor(conn: asyncpg.Connection, caller: Caller, fields: dict[s
     async with conn.transaction():
         made = await insert_row(conn, "vendors", VENDOR_FIELDS, {"id": new_id(), "workspace_id": caller.workspace_id}, fields)
         await _set_functions(conn, caller, made["id"], function_ids)
+        await activity.record(conn, caller, "created", "vendor", made["id"], made["name"])
     vendor = await get_vendor(conn, caller, made["id"])
     assert vendor is not None
     return vendor
@@ -102,12 +104,18 @@ async def create_vendor(conn: asyncpg.Connection, caller: Caller, fields: dict[s
 async def update_vendor(conn: asyncpg.Connection, caller: Caller, vendor_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
     function_ids = fields.pop("functionIds", None)
     async with conn.transaction():
-        if await _vendor_row(conn, caller, vendor_id, lock=True) is None:
+        before = await _vendor_row(conn, caller, vendor_id, lock=True)
+        if before is None:
             return None
         if fields:
             await update_row(conn, "vendors", VENDOR_FIELDS, vendor_id, fields)
         if function_ids is not None:
             await _set_functions(conn, caller, vendor_id, function_ids)
+        name = fields.get("name", before["name"])
+        if "status" in fields and fields["status"] != before["status"]:
+            await activity.record(conn, caller, "moved", "vendor", vendor_id, name, "status", before["status"], fields["status"])
+        elif fields or function_ids is not None:
+            await activity.record(conn, caller, "updated", "vendor", vendor_id, name)
     return await get_vendor(conn, caller, vendor_id)
 
 
@@ -123,6 +131,7 @@ async def create_payment(conn: asyncpg.Connection, caller: Caller, vendor_id: st
         if vendor is None:
             return None
         made = await insert_row(conn, "vendor_payments", PAYMENT_FIELDS, {"id": new_id(), "vendor_id": vendor_id}, fields)
+        await activity.record(conn, caller, "created", "vendor_payment", made["id"], vendor["name"], "amount", None, fields.get("amount"))
     return _payment_json(made, vendor["name"])
 
 
@@ -133,10 +142,16 @@ SELECT p.*, v.name AS vendor_name FROM vendor_payments p JOIN vendors v ON v.id 
 
 async def update_payment(conn: asyncpg.Connection, caller: Caller, payment_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
     async with conn.transaction():
-        if await conn.fetchrow(_PAYMENT + " FOR UPDATE OF p", caller.workspace_id, payment_id) is None:
+        before = await conn.fetchrow(_PAYMENT + " FOR UPDATE OF p", caller.workspace_id, payment_id)
+        if before is None:
             return None
         if fields:
             await update_row(conn, "vendor_payments", PAYMENT_FIELDS, payment_id, fields)
+        if "paidOn" in fields and (fields["paidOn"] is None) != (before["paid_on"] is None):
+            verb = "paid" if fields["paidOn"] is not None else "unpaid"
+            await activity.record(conn, caller, verb, "vendor_payment", payment_id, before["vendor_name"], "amount", None, before["amount"])
+        elif fields:
+            await activity.record(conn, caller, "updated", "vendor_payment", payment_id, before["vendor_name"])
         row = await conn.fetchrow(_PAYMENT, caller.workspace_id, payment_id)
     assert row is not None
     return _payment_json(row, row["vendor_name"])

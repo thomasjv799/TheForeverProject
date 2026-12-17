@@ -8,7 +8,7 @@ from typing import Any
 
 import asyncpg
 
-from forever_api import files
+from forever_api import activity, files
 from forever_api.access import may_hide_shopping_item, shopping_visible
 from forever_api.ids import new_id
 from forever_api.membership import Caller
@@ -68,6 +68,11 @@ async def _item(conn: asyncpg.Connection, caller: Caller, item_id: str, lock: bo
     return await conn.fetchrow(f"{_sql(caller)} AND s.id = $3" + (" FOR UPDATE" if lock else ""), caller.workspace_id, caller.member_id, item_id)
 
 
+async def get_item(conn: asyncpg.Connection, caller: Caller, item_id: str) -> dict[str, Any] | None:
+    row = await _item(conn, caller, item_id)
+    return (await _with_files(conn, caller, [row]))[0] if row is not None else None
+
+
 async def _check_refs(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any], created_by: str) -> None:
     if "hiddenFrom" in fields and not may_hide_shopping_item(caller.member_id, created_by, fields["hiddenFrom"]):
         if fields["hiddenFrom"] == caller.member_id:
@@ -104,6 +109,7 @@ async def create_item(conn: asyncpg.Connection, caller: Caller, fields: dict[str
         for wire, file_id in file_ids.items():
             if file_id:
                 await _set_file(conn, caller, item_id, wire, file_id)
+        await activity.record(conn, caller, "created", "shopping_item", item_id, fields["title"])
     return await _saved(conn, caller, item_id)
 
 
@@ -123,6 +129,11 @@ async def update_item(conn: asyncpg.Connection, store: FileStore | None, caller:
             if file_id != old:
                 await _set_file(conn, caller, item_id, wire, file_id)
                 replaced.append(old)
+        title = fields.get("title", row["title"])
+        if "stage" in fields and fields["stage"] != row["stage"]:
+            await activity.record(conn, caller, "moved", "shopping_item", item_id, title, "stage", row["stage"], fields["stage"])
+        elif fields or file_ids:
+            await activity.record(conn, caller, "updated", "shopping_item", item_id, title)
         gone = await files.delete_rows(conn, caller, replaced)
     await files.delete_objects(store, gone)
     return await _saved(conn, caller, item_id)

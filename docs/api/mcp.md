@@ -55,7 +55,11 @@ Three layers, all of which must allow a call:
 
 ## Tools
 
-Every tool has `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint: false` annotations, an input schema, and an output schema. Task, Goal, PartnerStatus and FileRef come from `openapi.yaml`, through `backend/tests/gen_mcp_schemas.py`; a test fails if they drift. Ids come from the list tools. Owners can be given as `me`, a member id, or a member's name.
+Every tool has `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint: false` annotations, an input schema, and an output schema. The output schemas (Task, Goal, PartnerStatus, FileRef, Document, ShoppingItem, Memory, WeddingFunction, CalendarEntry, CalendarEvent, Budget, Payment, Guest, GuestSummary, Vendor, VendorPayment) come from `openapi.yaml`, through `backend/tests/gen_mcp_schemas.py`; a test fails if they drift. Lists come wrapped in an object (`{documents: [...]}`), since an output schema must be one. Ids come from the list tools. Owners and appointment attendees can be given as `me`, a member id, or a member's name. Amounts are whole rupees.
+
+The tools are task-shaped, not one per route: what a member would ask a planner to do. Each module's tools make the same area check as its HTTP routes (partners only for documents, shopping, Our Journey, the budget and vendors; guests scoped by side for coordinators), then call the same domain functions.
+
+### Tasks and My space
 
 | Tool | Scope | Read-only | Destructive | Idempotent | Behind it |
 |---|---|---|---|---|---|
@@ -70,11 +74,54 @@ Every tool has `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorl
 | `delete_task` | `workspace:delete` | no | **yes** | yes | `tasks.delete_task` (`DELETE /tasks/{id}`) |
 | `list_my_goals` | `myspace` | yes | no | yes | `myspace.list_goals` (`GET /me/goals`) |
 | `get_partner_status` | `myspace` | yes | no | yes | `myspace.partner_status` (`GET /partner/status`), numbers only |
+
+### Documents, shopping and Our Journey
+
+| Tool | Scope | Read-only | Destructive | Idempotent | Behind it |
+|---|---|---|---|---|---|
+| `list_documents` | `workspace:read` | yes | no | yes | `documents.list_documents` (`GET /documents`), optional `folder` |
+| `add_document` | `workspace:write` | no | no | no | `documents.create_document` (`POST /documents`): an upload's `file_id` becomes a document |
+| `list_shopping` | `workspace:read` | yes | no | yes | `shopping.list_items` (`GET /shopping`); surprises hidden from the caller aren't listed |
+| `add_shopping_item` | `workspace:write` | no | no | no | `shopping.create_item` (`POST /shopping`), optional `photo_file_id` |
+| `update_shopping_item` | `workspace:write` | no | no | yes | `shopping.update_item` (`PATCH /shopping/{id}`): stage, price, store, dates |
+| `attach_shopping_file` | `workspace:write` | no | **yes** | yes | `shopping.update_item` with `photoFileId` or `receiptFileId`; replaces (and deletes) the old file |
+| `list_memories` | `workspace:read` | yes | no | yes | `journey.list_memories` (`GET /memories`) |
+| `add_memory` | `workspace:write` | no | no | no | `journey.create_memory` (`POST /memories`), optional `photo_file_id` |
+| `set_memory_photo` | `workspace:write` | no | **yes** | yes | `journey.update_memory` with `photoFileId`; replaces (and deletes) the old photo |
+
+### Functions and the calendar
+
+| Tool | Scope | Read-only | Destructive | Idempotent | Behind it |
+|---|---|---|---|---|---|
+| `list_functions` | `workspace:read` | yes | no | yes | `calendar.list_functions` (`GET /functions`) |
+| `get_calendar` | `workspace:read` | yes | no | yes | `calendar.get_calendar` (`GET /calendar`); `end` defaults to 30 days after `start` |
+| `add_appointment` | `workspace:write` | no | no | no | `calendar.create_event` (`POST /events`), partners only |
+
+### Budget, guests and vendors
+
+| Tool | Scope | Read-only | Destructive | Idempotent | Behind it |
+|---|---|---|---|---|---|
+| `get_budget` | `workspace:read` | yes | no | yes | `budget.get_budget` (`GET /budget`) |
+| `record_budget_payment` | `workspace:write` | no | no | no | `budget.create_payment` (`POST /budget/items/{id}/payments`) |
+| `find_guests` | `workspace:read` | yes | no | yes | `guests.list_guests` (`GET /guests`), with `q`, `side`, `function_id`, `rsvp`, `tag`; paginated |
+| `get_guest_summary` | `workspace:read` | yes | no | yes | `guests.summary` (`GET /guests/summary`) |
+| `add_guest` | `workspace:write` | no | no | no | `guests.create_guest` (`POST /guests`), into a household or a new one (`guests.create_household`) |
+| `set_rsvp` | `workspace:write` | no | no | yes | `guests.set_rsvp` (`PUT /guests/{id}/rsvp/{fn}`), or with `whole_household` `guests.set_household_rsvp` |
+| `list_vendors` | `workspace:read` | yes | no | yes | `vendors.list_vendors` (`GET /vendors`) |
+| `add_vendor` | `workspace:write` | no | no | no | `vendors.create_vendor` (`POST /vendors`) |
+| `update_vendor` | `workspace:write` | no | no | yes | `vendors.update_vendor` (`PATCH /vendors/{id}`) |
+| `add_vendor_payment` | `workspace:write` | no | no | no | `vendors.create_payment` (`POST /vendors/{id}/payments`) |
+| `mark_vendor_payment_paid` | `workspace:write` | no | no | yes | `vendors.update_payment` with `paidOn` (`PATCH /vendor-payments/{id}`) |
+
+### Files
+
+| Tool | Scope | Read-only | Destructive | Idempotent | Behind it |
+|---|---|---|---|---|---|
 | `upload_file` | `files:write` | no | no | no | `files.upload` (`POST /files`), base64, up to 1 MB |
-| `create_upload_link` | `files:write` | no | no | no | `uploads.create_link` |
+| `create_upload_link` | `files:write` (and `workspace:write` with `for_item`) | no | no | no | `uploads.create_link` |
 | `get_upload` | `files:write` | yes | no | yes | `uploads.link_status` |
 
-Each module (#9–#16) adds its own tools here. Their tickets are closed, so that's follow-up work.
+Not on MCP yet: deleting anything but a task, run-sheets, logistics (rooms, pickups, seating, check-in), contributions, budget lines and columns, the guest CSV import, the honeymoon, and the rest of My space (challenge, grooming, habits, journal).
 
 ## Resources
 
@@ -92,7 +139,8 @@ MCP and the app share one upload service (`files.upload`). It stores files in R2
 - Allowed types are JPEG, PNG, HEIC, WebP and PDF, up to **15 MB**. The first bytes must match the declared type (415 otherwise).
 - Small files, up to 1 MB, go as base64 in `upload_file`.
 - For bigger files, `create_upload_link` returns a single-use link to an upload page that works for **15 minutes**. The member opens it and picks the file, then the client calls `get_upload` with the `linkId`.
-- Every file must belong to an item. An upload stays the uploader's alone until an item takes it, and it is deleted after 24 hours if nothing does. **No MCP tool attaches files yet**: the module tools (documents, shopping…) will. Until then the member attaches the file in the app. Upload links aren't tied to an item yet either.
+- Every file must belong to an item. An upload stays the uploader's alone until an item takes it, and it is deleted after 24 hours if nothing does. Pass the upload's id to `add_document`, `attach_shopping_file`, `add_shopping_item`, `add_memory` or `set_memory_photo`. An item takes only an upload of the caller's that nothing has taken yet.
+- An upload link can be for one item: give `create_upload_link` a `for_item` (`shopping_photo`, `shopping_receipt` or `memory_photo` with an `item_id`, or `document` with a `name` and `folder`). This needs `workspace:write` as well. The item is checked when the link is made, and the page says what the file is for. The file goes to the item as soon as it arrives. If the item can't take it by then (it was deleted, or the member's role changed), the file is kept unattached. `get_upload` then returns `attachError`, and the member has 24 hours to attach it in the app. Otherwise `get_upload` returns `attachedTo: {type, id}`.
 
 ## Limits
 
@@ -102,7 +150,18 @@ MCP and the app share one upload service (`files.upload`). It stores files in R2
 
 ## Attribution
 
-Changes are recorded as the member and tagged with the client. The feed (`GET /api/v1/activity`) has `via: "Claude Desktop"` on entries made through MCP, and the app shows "Thomas, via Claude Desktop". Only task changes are recorded so far.
+Changes are recorded as the member and tagged with the client. The feed (`GET /api/v1/activity`) has `via: "Claude Desktop"` on entries made through MCP, and the app shows "Thomas, via Claude Desktop". The domain functions record their own entries, so the app's changes show up as well, with `via: null`. Recorded so far:
+
+- tasks;
+- documents and memories added;
+- shopping items added, changed or moved between stages;
+- appointments added;
+- budget payments;
+- guests added and RSVPs;
+- vendors added, changed or moved;
+- vendor payments added or paid.
+
+An entry shows to whoever may see its item now, under the same rule as the item. A shopping surprise's entries stay hidden from the partner it's hidden from, a coordinator sees only entries about their own sides' guests, and vendor and budget entries are for partners only. The member who made a change always sees its entry.
 
 ## Errors
 

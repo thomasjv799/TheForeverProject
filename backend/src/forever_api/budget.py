@@ -10,6 +10,7 @@ from typing import Any
 
 import asyncpg
 
+from forever_api import activity
 from forever_api.access import contributions_visible, may_change_contributions
 from forever_api.ids import new_id
 from forever_api.membership import Caller
@@ -219,10 +220,12 @@ async def _set_custom(conn: asyncpg.Connection, caller: Caller, payment_id: str,
 async def create_payment(conn: asyncpg.Connection, caller: Caller, item_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
     custom = fields.pop("custom", None) or {}
     async with conn.transaction():
-        if await conn.fetchrow(_ITEM, caller.workspace_id, item_id) is None:
+        item = await conn.fetchrow(_ITEM, caller.workspace_id, item_id)
+        if item is None:
             return None
         made = (await insert_row(conn, "payments", PAYMENT_FIELDS, {"id": new_id(), "item_id": item_id}, fields))["id"]
         await _set_custom(conn, caller, made, custom)
+        await activity.record(conn, caller, "paid", "budget_payment", made, item["name"], "spent", None, fields.get("spent"))
     return await _payment(conn, caller, made)
 
 

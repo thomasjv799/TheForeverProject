@@ -9,7 +9,7 @@ from typing import Any
 
 import asyncpg
 
-from forever_api import files
+from forever_api import activity, files
 from forever_api.access import journey_visible
 from forever_api.ids import new_id
 from forever_api.membership import Caller
@@ -56,6 +56,11 @@ async def _memory(conn: asyncpg.Connection, caller: Caller, memory_id: str, lock
     return await conn.fetchrow(f"{_sql(caller)} AND m.id = $3" + (" FOR UPDATE" if lock else ""), caller.workspace_id, caller.member_id, memory_id)
 
 
+async def get_memory(conn: asyncpg.Connection, caller: Caller, memory_id: str) -> dict[str, Any] | None:
+    row = await _memory(conn, caller, memory_id)
+    return (await _with_photos(conn, caller, [row]))[0] if row is not None else None
+
+
 async def _saved(conn: asyncpg.Connection, caller: Caller, memory_id: str) -> dict[str, Any]:
     row = await _memory(conn, caller, memory_id)
     assert row is not None
@@ -70,6 +75,7 @@ async def create_memory(conn: asyncpg.Connection, caller: Caller, fields: dict[s
         if photo:
             await files.attach(conn, caller, photo, "memory", memory_id)
             await conn.execute("UPDATE memories SET photo_file_id = $2 WHERE id = $1", memory_id, photo)
+        await activity.record(conn, caller, "created", "memory", memory_id, fields["title"])
     return await _saved(conn, caller, memory_id)
 
 
@@ -88,6 +94,8 @@ async def update_memory(conn: asyncpg.Connection, store: FileStore | None, calle
                 await files.attach(conn, caller, photo, "memory", memory_id)
             await conn.execute("UPDATE memories SET photo_file_id = $2 WHERE id = $1", memory_id, photo)
             gone = await files.delete_rows(conn, caller, [row["photo_file_id"]])
+        if fields or changes_photo:
+            await activity.record(conn, caller, "updated", "memory", memory_id, fields.get("title", row["title"]))
     await files.delete_objects(store, gone)
     return await _saved(conn, caller, memory_id)
 

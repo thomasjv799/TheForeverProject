@@ -17,6 +17,7 @@ from typing import Any
 
 import asyncpg
 
+from forever_api import activity
 from forever_api.access import households_visible, may_change_guests, sides_managed
 from forever_api.ids import ist, new_id
 from forever_api.membership import Caller
@@ -227,6 +228,9 @@ async def set_household_rsvp(conn: asyncpg.Connection, caller: Caller, household
         if not may_change_guests(caller.role):
             raise forbidden()
         await _rsvp_function(conn, caller.workspace_id, function_id)
+        household = await _household(conn, caller, household_id)
+        assert household is not None
+        await activity.record(conn, caller, "answered", "household", household_id, household["name"], "rsvp", None, value)
         await conn.execute(
             "INSERT INTO rsvps (guest_id, function_id, value) SELECT id, $2, $3 FROM guests WHERE household_id = $1"
             " ON CONFLICT (guest_id, function_id) DO UPDATE SET value = excluded.value",
@@ -237,11 +241,14 @@ async def set_household_rsvp(conn: asyncpg.Connection, caller: Caller, household
 
 async def set_rsvp(conn: asyncpg.Connection, caller: Caller, guest_id: str, function_id: str, value: str) -> dict[str, Any] | None:
     async with conn.transaction():
-        if await _guest(conn, caller, guest_id) is None:
+        guest = await _guest(conn, caller, guest_id)
+        if guest is None:
             return None
         if not may_change_guests(caller.role):
             raise forbidden()
         await _rsvp_function(conn, caller.workspace_id, function_id)
+        before = await conn.fetchval("SELECT value FROM rsvps WHERE guest_id = $1 AND function_id = $2", guest_id, function_id)
+        await activity.record(conn, caller, "answered", "guest", guest_id, guest["name"], "rsvp", before, value)
         await conn.execute(
             "INSERT INTO rsvps (guest_id, function_id, value) VALUES ($1, $2, $3)"
             " ON CONFLICT (guest_id, function_id) DO UPDATE SET value = excluded.value",
@@ -297,6 +304,7 @@ async def create_guest(conn: asyncpg.Connection, caller: Caller, fields: dict[st
         await _replace_rsvps(conn, made["id"], rsvp)
         await _set_stay_and_pickup(conn, caller, made["id"], stay, pickup)
         await _check_table_fits(conn, fields["householdId"])
+        await activity.record(conn, caller, "created", "guest", made["id"], fields["name"])
     made_guest = await get_guest(conn, caller, made["id"])
     assert made_guest is not None
     return made_guest

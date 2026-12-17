@@ -3112,7 +3112,7 @@ components:
           type: object
           required: [type, id, label]
           properties:
-            type: { type: string, description: 'e.g. task, vendor, guest.' }
+            type: { type: string, description: 'task, document, shopping_item, memory, event, budget_payment, guest, household, vendor or vendor_payment.' }
             id: { type: string }
             label: { type: string }
         change:
@@ -3320,8 +3320,8 @@ components:
           type: [integer, 'null']
           minimum: 0
           description: 'The figure typed in the Total column on the line''s total row (e.g. 63,000 "Rounded"). Kept as entered; computed totals are in `totals`.'
-        totalNote: { type: string }
-        note: { type: string }
+        totalNote: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
         position: { type: integer, minimum: 0 }
     BudgetItem:
       allOf:
@@ -3352,9 +3352,9 @@ components:
       type: object
       properties:
         spent: { $ref: '#/components/schemas/Money' }
-        date: { type: string, format: date }
-        note: { type: string }
-        source: { type: string, description: 'Who paid or which account.' }
+        date: { type: [string, 'null'], format: date }
+        note: { type: [string, 'null'] }
+        source: { type: [string, 'null'], description: 'Who paid or which account.' }
         custom:
           type: object
           description: Values for custom columns, keyed by column key; any other key is 400. On PATCH the values merge, and an empty string clears one.

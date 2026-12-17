@@ -27,12 +27,13 @@ def _gone() -> HTMLResponse:
 @router.get("/upload/{secret}")
 async def show(secret: str, request: Request):
     async with db.connect(request.app.state.settings_for(request).database_url) as conn:
-        caller = await uploads.open_link(conn, secret)
-    if caller is None or caller.via is None:
+        link = await uploads.open_link(conn, secret)
+    if link is None or link.caller.via is None:
         return _gone()
-    client = html.escape(caller.via.client_name)
+    client = html.escape(link.caller.via.client_name)
+    purpose = f"<p><strong>{html.escape(link.label)}</strong></p>" if link.label else ""
     return page("Upload a file", (
-        f"<h1>Upload a file</h1><p>For {client}. JPEG, PNG, HEIC, WebP or PDF, up to 15 MB.</p>"
+        f"<h1>Upload a file</h1>{purpose}<p>For {client}. JPEG, PNG, HEIC, WebP or PDF, up to 15 MB.</p>"
         f'<form method="post" enctype="multipart/form-data"><input type="file" name="file" accept="{ACCEPT}" required>'
         '<div class="actions"><button value="allow">Upload</button></div></form>'
     ))
@@ -50,9 +51,14 @@ async def receive(secret: str, request: Request):
     data = await upload.read()
     async with db.connect(settings.database_url) as conn:
         try:
-            ref = await uploads.use_link(conn, settings.files, secret, upload.filename or "file", upload.content_type or "", data)
+            done = await uploads.use_link(conn, settings.files, secret, upload.filename or "file", upload.content_type or "", data)
         except Problem as e:
             return page("Can't upload", f"<h1>Can't upload this file</h1><p>{html.escape(e.title)}. Go back and try another.</p>", e.status)
-    if ref is None:
+    if done is None:
         return _gone()
-    return page("Uploaded", f"<h1>Uploaded</h1><p>{html.escape(ref['name'])} is stored. You can close this page and go back to the app.</p>")
+    name = html.escape(done.file["name"])
+    if done.attach_error is not None:
+        return page("Uploaded", f"<h1>Uploaded, not added</h1><p>{name} is stored, but couldn't be added to what it was for: "
+                                f"{html.escape(done.attach_error)}. Add it in the app within 24 hours, or it is deleted.</p>")
+    as_ = f" as {html.escape(done.label[0].lower() + done.label[1:])}" if done.label else ""
+    return page("Uploaded", f"<h1>Uploaded</h1><p>{name} is stored{as_}. You can close this page and go back to the app.</p>")

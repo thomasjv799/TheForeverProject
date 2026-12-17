@@ -10,6 +10,7 @@ from typing import Any
 
 import asyncpg
 
+from forever_api import activity
 from forever_api.access import (
     Role,
     events_visible,
@@ -305,8 +306,10 @@ async def _visible_event(conn: asyncpg.Connection, caller: Caller, event_id: str
 async def create_event(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> dict[str, Any]:
     if not may_change_events(caller.role):
         raise forbidden()
-    fields = await _validated_event(conn, caller, fields)
-    row = await insert_row(conn, "calendar_events", EVENT_FIELDS, {"id": new_id(), "workspace_id": caller.workspace_id}, fields)
+    async with conn.transaction():
+        fields = await _validated_event(conn, caller, fields)
+        row = await insert_row(conn, "calendar_events", EVENT_FIELDS, {"id": new_id(), "workspace_id": caller.workspace_id}, fields)
+        await activity.record(conn, caller, "created", "event", row["id"], row["title"])
     return _event_json(row)
 
 

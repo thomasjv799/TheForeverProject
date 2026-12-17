@@ -87,13 +87,19 @@ def test_a_client_connects_and_sees_tools_with_annotations_and_schemas(thomas):
 
     assert {"list_tasks", "get_task", "add_task", "update_task", "set_task_done", "add_subtask", "set_subtask_done",
             "comment_on_task", "delete_task", "list_my_goals", "get_partner_status", "upload_file", "create_upload_link",
-            "get_upload"} == set(tools)
+            "get_upload", "list_documents", "add_document", "list_shopping", "add_shopping_item", "update_shopping_item",
+            "attach_shopping_file", "list_memories", "add_memory", "set_memory_photo", "list_functions", "get_calendar",
+            "add_appointment", "get_budget", "record_budget_payment", "find_guests", "get_guest_summary", "add_guest",
+            "set_rsvp", "list_vendors", "add_vendor", "update_vendor", "add_vendor_payment",
+            "mark_vendor_payment_paid"} == set(tools)
     for tool in tools.values():
         assert tool.annotations is not None and tool.output_schema is not None
     assert tools["list_tasks"].annotations.read_only_hint is True
     assert tools["add_task"].annotations.read_only_hint is False
     assert tools["delete_task"].annotations.destructive_hint is True
     assert tools["set_task_done"].annotations.idempotent_hint is True
+    assert tools["attach_shopping_file"].annotations.destructive_hint is True
+    assert tools["find_guests"].annotations.read_only_hint is True
 
 
 def test_there_are_no_tools_for_members_roles_invites_or_settings(thomas):
@@ -112,7 +118,8 @@ def test_a_token_lists_only_the_tools_its_scopes_allow(thomas):
 
     names = mcp(thomas, [READ], steps)
 
-    assert names == {"list_tasks", "get_task"}
+    assert names == {"list_tasks", "get_task", "list_documents", "list_shopping", "list_memories", "list_functions",
+                     "get_calendar", "get_budget", "find_guests", "get_guest_summary", "list_vendors"}
 
 
 def test_the_output_schemas_match_the_contract():
@@ -441,3 +448,280 @@ def test_docs_list_every_tool():
     doc = (Path(__file__).resolve().parents[2] / "docs" / "api" / "mcp.md").read_text()
     for name in TOOLS:
         assert f"`{name}`" in doc, name
+
+
+# ── Module tools (documents, shopping, journey, calendar, budget, guests, vendors) ──
+
+def b64(data: bytes) -> str:
+    return base64.b64encode(data).decode()
+
+
+def made(response):
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def upload(s, name="photo.png"):
+    """Inside a session: a small PNG uploaded as base64; its id."""
+    return s.call_tool("upload_file", {"name": name, "content_type": "image/png", "data_base64": b64(PNG)})
+
+
+def sessions(browser, scopes):
+    """One connection, many sessions: run(steps) opens a session on it."""
+    tokens = connect(browser, scopes)
+
+    def run(steps):
+        async def go():
+            transport = httpx2.ASGITransport(app=browser.app)
+            async with httpx2.AsyncClient(transport=transport, base_url="https://testserver",
+                                          headers={"Authorization": f"Bearer {tokens.access}"}) as http:
+                async with streamable_http_client("https://testserver/mcp", http_client=http) as (read, write):
+                    async with ClientSession(read, write) as s:
+                        await s.initialize()
+                        return await steps(s)
+        return asyncio.run(go())
+
+    return run
+
+
+def test_an_upload_becomes_a_document(thomas, helena):
+    async def steps(s):
+        file_id = (await upload(s, "contract.png")).structured_content["id"]
+        added = await s.call_tool("add_document", {"file_id": file_id, "name": "Venue contract", "folder": "Contracts"})
+        again = await s.call_tool("add_document", {"file_id": file_id, "name": "Twice", "folder": "Other"})
+        unknown = await s.call_tool("add_document", {"file_id": "nope", "name": "X", "folder": "Other"})
+        listed = await s.call_tool("list_documents", {"folder": "Contracts"})
+        return added, again, unknown, listed
+
+    added, again, unknown, listed = mcp(thomas, [READ, WRITE, FILES], steps)
+
+    assert not added.is_error and added.structured_content["visibility"] == "shared"
+    assert again.is_error and "already belongs" in text(again)
+    assert unknown.is_error and "upload_file" in text(unknown)
+    assert [d["name"] for d in listed.structured_content["documents"]] == ["Venue contract"]
+    # The file now belongs to the document, so the other partner can open it too.
+    assert helena.get(added.structured_content["file"]["url"]).content == PNG
+
+
+def test_a_shopping_item_gets_its_photo_and_receipt_and_moves_on(thomas, helena):
+    async def steps(s):
+        item = (await s.call_tool("add_shopping_item", {"title": "Wedding saree", "shopping_list": "Outfits", "price": 85000})).structured_content
+        photo = await s.call_tool("attach_shopping_file", {"item_id": item["id"], "kind": "photo",
+                                                            "file_id": (await upload(s)).structured_content["id"]})
+        receipt = await s.call_tool("attach_shopping_file", {"item_id": item["id"], "kind": "receipt", "receipt_amount": 85000,
+                                                              "file_id": (await upload(s, "bill.png")).structured_content["id"]})
+        moved = await s.call_tool("update_shopping_item", {"item_id": item["id"], "stage": "ordered"})
+        missing = await s.call_tool("attach_shopping_file", {"item_id": "nope", "kind": "photo",
+                                                              "file_id": (await upload(s)).structured_content["id"]})
+        listed = await s.call_tool("list_shopping", {"stage": "ordered"})
+        return photo, receipt, moved, missing, listed
+
+    photo, receipt, moved, missing, listed = mcp(thomas, [READ, WRITE, FILES], steps)
+
+    assert photo.structured_content["photo"]["name"] == "photo.png"
+    assert receipt.structured_content["receipt"]["amount"] == 85000
+    assert moved.structured_content["stage"] == "ordered"
+    assert missing.is_error and "list_shopping" in text(missing)
+    assert [i["title"] for i in listed.structured_content["items"]] == ["Wedding saree"]
+    feed = helena.get("/api/v1/activity").json()
+    assert (feed[0]["verb"], feed[0]["object"]["type"], feed[0]["via"]) == ("moved", "shopping_item", "Claude Desktop")
+    assert feed[0]["change"] == {"field": "stage", "from": "idea", "to": "ordered"}
+
+
+def test_a_surprise_stays_out_of_the_other_partners_feed(thomas, helena):
+    made(thomas.post("/api/v1/shopping", json={"title": "Diamond earrings", "list": "Gifts", "hiddenFrom": member_id(helena)}))
+
+    async def steps(s):
+        return await s.call_tool("list_shopping", {})
+
+    listed = mcp(helena, [READ], steps)
+
+    assert listed.structured_content["items"] == []
+    assert "Diamond" not in json.dumps(helena.get("/api/v1/activity").json())
+    assert [e["object"]["label"] for e in thomas.get("/api/v1/activity").json()] == ["Diamond earrings"]
+
+
+def test_an_upload_link_for_an_item_puts_the_file_there(thomas):
+    item = made(thomas.post("/api/v1/shopping", json={"title": "Wedding saree", "list": "Outfits"}))
+    run = sessions(thomas, [READ, WRITE, FILES])
+
+    photo_link = run(lambda s: s.call_tool("create_upload_link", {"for_item": {"kind": "shopping_photo", "item_id": item["id"]}})).structured_content
+    doc_link = run(lambda s: s.call_tool("create_upload_link", {"for_item": {"kind": "document", "name": "Venue contract",
+                                                                            "folder": "Contracts"}})).structured_content
+    assert photo_link["for"] == "The photo for Wedding saree"
+
+    path = photo_link["url"].removeprefix("https://testserver")
+    assert "The photo for Wedding saree" in thomas.get(path).text
+    posted = thomas.post(path, files={"file": ("saree.png", PNG, "image/png")})
+    assert posted.status_code == 200 and "the photo for Wedding saree" in posted.text
+    pdf = b"%PDF-1.7 " + b"x" * (2 * 1024 * 1024)
+    assert thomas.post(doc_link["url"].removeprefix("https://testserver"), files={"file": ("c.pdf", pdf, "application/pdf")}).status_code == 200
+
+    status = run(lambda s: s.call_tool("get_upload", {"link_id": photo_link["linkId"]})).structured_content
+    assert status["status"] == "uploaded" and status["attachedTo"] == {"type": "shopping_photo", "id": item["id"]}
+    assert thomas.get("/api/v1/shopping").json()[0]["photo"]["name"] == "saree.png"
+    docs = thomas.get("/api/v1/documents").json()
+    assert [(d["name"], d["folder"], d["file"]["size"]) for d in docs] == [("Venue contract", "Contracts", len(pdf))]
+
+
+def test_an_upload_link_needs_write_and_a_real_item(thomas):
+    def make(scopes, for_item):
+        return mcp(thomas, scopes, lambda s: s.call_tool("create_upload_link", {"for_item": for_item}))
+
+    no_write = make([FILES], {"kind": "memory_photo", "item_id": "x"})
+    missing = make([WRITE, FILES], {"kind": "memory_photo", "item_id": "nope"})
+    half_doc = make([WRITE, FILES], {"kind": "document", "name": "X"})
+
+    assert no_write.is_error and "workspace:write" in text(no_write)
+    assert missing.is_error and "list_memories" in text(missing)
+    assert half_doc.is_error and "folder" in text(half_doc)
+
+
+def test_a_file_whose_item_went_is_kept_and_get_upload_says_why(thomas):
+    item = made(thomas.post("/api/v1/shopping", json={"title": "Veil", "list": "Outfits"}))
+    run = sessions(thomas, [READ, WRITE, FILES])
+    link = run(lambda s: s.call_tool("create_upload_link", {"for_item": {"kind": "shopping_receipt", "item_id": item["id"]}})).structured_content
+    assert thomas.delete(f"/api/v1/shopping/{item['id']}").status_code == 204
+
+    posted = thomas.post(link["url"].removeprefix("https://testserver"), files={"file": ("bill.png", PNG, "image/png")})
+
+    assert posted.status_code == 200 and "not added" in posted.text
+    status = run(lambda s: s.call_tool("get_upload", {"link_id": link["linkId"]})).structured_content
+    assert status["status"] == "uploaded" and "attachedTo" not in status and "gone" in status["attachError"]
+
+
+def test_memories_with_photos(thomas):
+    async def steps(s):
+        first = await s.call_tool("add_memory", {"title": "First coffee", "date": "2021-06", "place": "Kochi",
+                                                  "photo_file_id": (await upload(s)).structured_content["id"]})
+        second = await s.call_tool("add_memory", {"title": "Proposal", "date": "2026-02-14"})
+        photo = await s.call_tool("set_memory_photo", {"memory_id": second.structured_content["id"],
+                                                        "file_id": (await upload(s, "ring.png")).structured_content["id"]})
+        bad = await s.call_tool("add_memory", {"title": "When?", "date": "last summer"})
+        listed = await s.call_tool("list_memories", {})
+        return first, photo, bad, listed
+
+    first, photo, bad, listed = mcp(thomas, [READ, WRITE, FILES], steps)
+
+    assert first.structured_content["photo"]["name"] == "photo.png"
+    assert photo.structured_content["photo"]["name"] == "ring.png"
+    assert bad.is_error and "2023-05" in text(bad)
+    assert [m["title"] for m in listed.structured_content["memories"]] == ["First coffee", "Proposal"]
+
+
+def test_functions_the_calendar_and_appointments(thomas, helena):
+    wedding = made(thomas.post("/api/v1/functions", json={"name": "Wedding", "date": "2027-01-30", "guestEvent": True}))
+
+    async def steps(s):
+        functions = await s.call_tool("list_functions", {})
+        added = await s.call_tool("add_appointment", {"title": "Dress fitting", "date": "2027-01-10", "time": "16:30",
+                                                       "who": ["me", "Helena"], "function_id": wedding["id"]})
+        bad = await s.call_tool("add_appointment", {"title": "X", "date": "2027-01-10", "function_id": "nope"})
+        cal = await s.call_tool("get_calendar", {"start": "2027-01-01", "end": "2027-01-31"})
+        default = await s.call_tool("get_calendar", {"start": "2027-01-01"})
+        return functions, added, bad, cal, default
+
+    functions, added, bad, cal, default = mcp(thomas, [READ, WRITE], steps)
+
+    assert [f["name"] for f in functions.structured_content["functions"]] == ["Wedding"]
+    assert sorted(added.structured_content["who"]) == sorted([member_id(thomas), member_id(helena)])
+    assert bad.is_error and "list_functions" in text(bad)
+    assert [(e["kind"], e["title"]) for e in cal.structured_content["entries"]] == [("event", "Dress fitting"), ("function", "Wedding")]
+    assert [e["title"] for e in default.structured_content["entries"]] == ["Dress fitting", "Wedding"]
+
+
+def test_the_budget_and_recording_a_payment(thomas, helena):
+    line = made(thomas.post("/api/v1/budget/categories", json={"name": "Venue", "budget": 500000}))
+    item = made(thomas.post(f"/api/v1/budget/categories/{line['id']}/items", json={"name": "Hall advance", "amount": 100000}))
+
+    async def steps(s):
+        paid = await s.call_tool("record_budget_payment", {"item_id": item["id"], "spent": 50000, "date": "2026-12-01",
+                                                            "source": "Bride's family"})
+        missing = await s.call_tool("record_budget_payment", {"item_id": "nope", "spent": 1})
+        sheet = await s.call_tool("get_budget", {})
+        return paid, missing, sheet
+
+    paid, missing, sheet = mcp(thomas, [READ, WRITE], steps)
+
+    assert paid.structured_content["spent"] == 50000
+    assert missing.is_error and "get_budget" in text(missing)
+    assert sheet.structured_content["totals"]["spent"] == 50000
+    entry = helena.get("/api/v1/activity").json()[0]
+    assert (entry["verb"], entry["object"]["label"], entry["via"], entry["change"]["to"]) == ("paid", "Hall advance", "Claude Desktop", 50000)
+
+
+def test_guests_and_rsvps(thomas):
+    wedding = made(thomas.post("/api/v1/functions", json={"name": "Wedding", "date": "2027-01-30", "guestEvent": True}))
+    rehearsal = made(thomas.post("/api/v1/functions", json={"name": "Rehearsal", "date": "2027-01-29", "guestEvent": False}))
+
+    async def steps(s):
+        first = await s.call_tool("add_guest", {"name": "Babu & Mini Kurian", "headcount": 2, "household_name": "The Kurians",
+                                                 "side": "bride", "rsvp": {wedding["id"]: "pending"}})
+        home = first.structured_content["householdId"]
+        second = await s.call_tool("add_guest", {"name": "Anu Kurian", "household_id": home, "rsvp": {wedding["id"]: "pending"}})
+        neither = await s.call_tool("add_guest", {"name": "Nobody"})
+        answered = await s.call_tool("set_rsvp", {"guest_id": second.structured_content["id"], "function_id": wedding["id"],
+                                                   "rsvp": "yes", "whole_household": True})
+        no_rsvps = await s.call_tool("set_rsvp", {"guest_id": second.structured_content["id"], "function_id": rehearsal["id"], "rsvp": "yes"})
+        found = await s.call_tool("find_guests", {"q": "anu", "limit": 1})
+        summary = await s.call_tool("get_guest_summary", {})
+        return answered, neither, no_rsvps, found, summary
+
+    answered, neither, no_rsvps, found, summary = mcp(thomas, [READ, WRITE], steps)
+
+    assert [g["rsvp"][wedding["id"]] for g in answered.structured_content["guests"]] == ["yes", "yes"]
+    assert neither.is_error and "household_name" in text(neither)
+    assert no_rsvps.is_error and "no RSVPs" in text(no_rsvps)
+    assert [g["name"] for g in found.structured_content["guests"]] == ["Anu Kurian"]
+    assert summary.structured_content["confirmed"] == 3
+
+
+def test_vendors_and_their_payments(thomas, helena):
+    async def steps(s):
+        vendor = (await s.call_tool("add_vendor", {"name": "Lens & Light", "category": "Photography", "quote": 150000})).structured_content
+        booked = await s.call_tool("update_vendor", {"vendor_id": vendor["id"], "status": "booked", "next_step": "Send the shot list"})
+        payment = (await s.call_tool("add_vendor_payment", {"vendor_id": vendor["id"], "amount": 50000, "due": "2026-12-20",
+                                                             "instalment": "Advance"})).structured_content
+        paid = await s.call_tool("mark_vendor_payment_paid", {"payment_id": payment["id"], "paid_on": "2026-12-15"})
+        bad = await s.call_tool("update_vendor", {"vendor_id": vendor["id"], "function_ids": ["nope"]})
+        listed = await s.call_tool("list_vendors", {"status": "booked"})
+        return booked, paid, bad, listed
+
+    booked, paid, bad, listed = mcp(thomas, [READ, WRITE], steps)
+
+    assert booked.structured_content["status"] == "booked"
+    assert paid.structured_content["paidOn"] == "2026-12-15"
+    assert bad.is_error and "list_functions" in text(bad)
+    assert [(v["name"], v["paid"], v["balance"]) for v in listed.structured_content["vendors"]] == [("Lens & Light", 50000, 100000)]
+    feed = [(e["verb"], e["object"]["type"]) for e in helena.get("/api/v1/activity").json()]
+    assert feed == [("paid", "vendor_payment"), ("created", "vendor_payment"), ("moved", "vendor"), ("created", "vendor")]
+
+
+def test_a_helper_reaches_no_partners_only_module(thomas, jerin):
+    made(thomas.post("/api/v1/vendors", json={"name": "Lens & Light", "category": "Photography"}))
+
+    async def steps(s):
+        return [await s.call_tool(name, args) for name, args in [
+            ("get_budget", {}), ("list_vendors", {}), ("list_documents", {}), ("list_shopping", {}), ("list_memories", {}),
+            ("find_guests", {}), ("add_vendor", {"name": "X", "category": "Y"}), ("add_appointment", {"title": "X", "date": "2027-01-01"}),
+        ]]
+
+    results = mcp(jerin, [READ, WRITE], steps)
+
+    for result in results:
+        assert result.is_error and "helper" in text(result), text(result)
+    assert jerin.get("/api/v1/activity").json() == []
+
+
+def test_a_coordinator_finds_only_their_sides_guests(api, google, thomas):
+    wedding = made(thomas.post("/api/v1/functions", json={"name": "Wedding", "date": "2027-01-30", "guestEvent": True}))
+    for name, side in (("The Kurians", "bride"), ("The Menons", "groom")):
+        home = made(thomas.post("/api/v1/households", json={"name": name, "side": side}))
+        made(thomas.post("/api/v1/guests", json={"name": f"Someone of {name}", "householdId": home["id"], "rsvp": {wedding["id"]: "yes"}}))
+    amma = join(api, google, thomas, "amma@example.com", "Mary Joseph", "coordinator",
+                scope={"sides": ["bride"], "functionIds": [wedding["id"]]})
+
+    found = mcp(amma, [READ], lambda s: s.call_tool("find_guests", {}))
+
+    assert [g["name"] for g in found.structured_content["guests"]] == ["Someone of The Kurians"]
+    assert [e["object"]["label"] for e in amma.get("/api/v1/activity").json()] == ["Someone of The Kurians"]

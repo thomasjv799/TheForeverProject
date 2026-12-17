@@ -7,7 +7,7 @@ from typing import Any
 
 import asyncpg
 
-from forever_api import files
+from forever_api import activity, files
 from forever_api.access import documents_visible, may_change_document
 from forever_api.ids import new_id
 from forever_api.membership import Caller
@@ -56,6 +56,7 @@ async def create_document(conn: asyncpg.Connection, caller: Caller, fields: dict
             "INSERT INTO documents (id, workspace_id, name, folder, file_id, owner_id, visibility) VALUES ($1, $2, $3, $4, $5, $6, $7)",
             document_id, caller.workspace_id, fields["name"], fields["folder"], file_id, caller.member_id, fields["visibility"],
         )
+        await activity.record(conn, caller, "created", "document", document_id, fields["name"])
     made = await _document(conn, caller, document_id)
     assert made is not None
     return _json(made)
