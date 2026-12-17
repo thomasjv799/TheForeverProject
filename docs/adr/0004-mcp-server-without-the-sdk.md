@@ -1,6 +1,6 @@
 # 4. The MCP server is plain FastAPI, stateless, with its own OAuth
 
-- Status: **Proposed** (needs Thomas's OK)
+- Status: **Accepted** (Thomas, 2026-12-17)
 - Date: 2026-12-17
 - Issue: #20
 
