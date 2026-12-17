@@ -47,6 +47,7 @@ export const activityLog = [
   { by: 'amma' as MemberId, text: "confirmed 12 guests on the bride's side", ago: '2 h ago' },
   { by: 'helena' as MemberId, text: 'added a quote from Lumière Studio (₹70,000)', ago: '5 h ago' },
   { by: 'jerin' as MemberId, text: "completed 'Shortlist the brass band'", ago: 'Yesterday' },
+  { by: 'thomas' as MemberId, text: "added 'Confirm the choir for the Nuptial Mass'", ago: 'Yesterday', via: 'Claude Desktop' },
   { by: 'thomas' as MemberId, text: 'logged ₹10,200 for November PT', ago: 'Yesterday' },
   { by: 'helena' as MemberId, text: 'changed the Holy Matrimony readiness to 52%', ago: '2 days ago' },
   { by: 'thomas' as MemberId, text: 'invited Jerin as Helper (reception tasks)', ago: '4 days ago' },

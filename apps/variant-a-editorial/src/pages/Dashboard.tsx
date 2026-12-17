@@ -7,7 +7,7 @@ import { readiness, guestSummary as mockSummary, challenge, daysUntil, fmtDate, 
 import { usesApi } from '../data/source';
 import { useStore, useDuePayments } from '../store';
 import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } from '../components/ui';
-import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames, useFunctions } from '../components/shared';
+import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames, useFunctions, ActivityRow } from '../components/shared';
 import { nextFunction, eventTone, toneColor, catTotals } from '../lib';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -178,7 +178,7 @@ export default function Dashboard() {
       <section className="grid2" style={{ gap: 56 }}>
         <div>
           <ScrollHeading title="Activity" />
-          <div className="rows">{activity.map((a, i) => <div key={i} className="row"><Avatar id={a.by} size="sm" /><span className="grow small"><b>{member(a.by)?.short}</b> {a.text}</span><span className="tiny mute">{a.ago}</span></div>)}</div>
+          <div className="rows">{activity.slice(0, 6).map((a, i) => <ActivityRow key={i} a={a} />)}</div>
         </div>
         <div>
           <ScrollHeading title="Quick add" />

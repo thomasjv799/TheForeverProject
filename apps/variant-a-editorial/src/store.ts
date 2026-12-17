@@ -6,12 +6,12 @@ import {
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
   functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions,
-  hotels as seedHotels, transport as seedTransport,
+  hotels as seedHotels, transport as seedTransport, connections as seedConnections,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Hotel, Transport,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Hotel, Transport, Connection,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -27,6 +27,7 @@ import * as documentsApi from '@data/documentsApi';
 import * as shoppingApi from '@data/shoppingApi';
 import * as myspaceApi from '@data/myspaceApi';
 import * as journeyApi from '@data/journeyApi';
+import * as connectionsApi from '@data/connectionsApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -110,6 +111,10 @@ export interface State {
   regDocs: typeof seedReg.documents;
   notifs: typeof seedNotifs;
   activity: Activity[];
+  /** The viewer's connected MCP clients, e.g. Claude Desktop (#20). */
+  connections: Connection[];
+  loadConnections: () => Promise<void>;
+  revokeConnection: (id: string) => Promise<void>;
   permissions: Record<MemberId, Record<string, boolean>>;
   homeSetup: typeof homeSpace.setup;
   docs: Doc[];
@@ -249,7 +254,8 @@ const initial = () => ({
   regSteps: seedReg.steps,
   regDocs: seedReg.documents,
   notifs: seedNotifs,
-  activity: seedActivity,
+  activity: usesApi ? [] : seedActivity,
+  connections: usesApi ? [] : seedConnections,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
@@ -272,7 +278,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -744,6 +750,20 @@ export const useStore = create<State>()(
       removeGrooming: (k, id) => {
         set(s => ({ grooming: { ...s.grooming, [k]: (s.grooming[k] as unknown as { id: string }[]).filter(x => x.id !== id) } }));
         if (usesApi && k !== 'outfits') mySpaceWrite(() => myspaceApi.deleteGrooming(id));
+      },
+      loadConnections: async () => {
+        if (!usesApi) return;
+        try {
+          const [connections, activity] = await Promise.all([connectionsApi.loadConnections(), connectionsApi.loadActivity()]);
+          set({ connections, activity });
+        } catch (e) { get().say(`Couldn't load connected apps: ${(e as Error).message}`); }
+      },
+      revokeConnection: async id => {
+        const gone = get().connections.find(c => c.id === id);
+        set(s => ({ connections: s.connections.filter(c => c.id !== id) }));
+        if (!usesApi) { get().say(`Disconnected ${gone?.clientName ?? 'the app'}`); return; }
+        try { await connectionsApi.revokeConnection(id); get().say(`Disconnected ${gone?.clientName ?? 'the app'}`); }
+        catch (e) { if (gone) set(s => ({ connections: [gone, ...s.connections] })); get().say(`Couldn't disconnect: ${(e as Error).message}`); }
       },
       loadJourney: async () => {
         if (!usesApi) return;

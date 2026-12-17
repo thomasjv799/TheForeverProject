@@ -99,6 +99,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The MCP clients (e.g. Claude Desktop) the caller has connected
+         * @description One entry per client the caller signed in to the MCP server (`/mcp`,
+         *     docs/api/mcp.md) with. Only the caller's own; nobody sees another
+         *     member's connections.
+         */
+        get: operations["listConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/connections/{connectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["connectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect an MCP client; its tokens stop working at once */
+        delete: operations["revokeConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace": {
         parameters: {
             query?: never;
@@ -228,7 +269,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Recent activity about things the caller may see */
+        /**
+         * Recent activity about things the caller may see
+         * @description Tasks only for now; other modules add their entries later. An entry
+         *     about a task shows to whoever may see that task now, and always to
+         *     whoever made the change. `via` names the MCP client a change came
+         *     through ("Claude Desktop"); it is null for changes made in the app.
+         */
         get: operations["listActivity"];
         put?: never;
         post?: never;
@@ -1231,6 +1278,9 @@ export interface paths {
          *     Unattached files are deleted after 24 hours. An item takes only an
          *     unattached file its caller uploaded (400 otherwise, 409 if another item
          *     already has it); replacing or deleting the item deletes the file.
+         *
+         *     JPEG, PNG, HEIC, WebP and PDF only (415 otherwise), up to 15 MB. The
+         *     same rules apply to uploads through MCP (docs/api/mcp.md).
          */
         post: operations["uploadFile"];
         delete?: never;
@@ -2033,8 +2083,21 @@ export interface components {
                 from?: string | number | boolean | null;
                 to?: string | number | boolean | null;
             };
+            /** @description The MCP client the change came through, e.g. "Claude Desktop"; null when made in the app. */
+            via?: string | null;
             /** Format: date-time */
             at: string;
+        };
+        /** @description An MCP client the caller connected (docs/api/mcp.md). */
+        Connection: {
+            id: components["schemas"]["Id"];
+            /** @description As the client registered itself, e.g. "Claude Desktop". */
+            clientName: string;
+            scopes: ("workspace:read" | "workspace:write" | "myspace" | "files:write" | "workspace:delete")[];
+            /** Format: date-time */
+            connectedAt: string;
+            /** Format: date-time */
+            lastUsedAt: string | null;
         };
         WeddingFunction: components["schemas"]["WeddingFunctionInput"] & {
             id: components["schemas"]["Id"];
@@ -2939,6 +3002,7 @@ export interface components {
         tableId: string;
         vendorId: string;
         fileId: string;
+        connectionId: string;
         documentId: string;
         shoppingItemId: string;
         ruleId: string;
@@ -3098,6 +3162,49 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connections, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    revokeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["connectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getWorkspace: {
@@ -5547,8 +5654,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description File larger than 20 MB. */
+            /** @description File larger than 15 MB. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a JPEG, PNG, HEIC, WebP or PDF. */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

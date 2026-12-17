@@ -1,15 +1,39 @@
 import { useEffect } from 'react';
-import { Wand2, Download, RotateCcw } from 'lucide-react';
-import type { MemberId } from '@mock';
+import { Wand2, Download, RotateCcw, Unplug } from 'lucide-react';
+import type { Connection, MemberId } from '@mock';
 import { members, insights, homeSpace, inr, fmtDate, member, fmtShort } from '@mock';
 import { permissionModules, activityLog } from '../data/extra';
 import { useStore } from '../store';
+import { ActivityRow } from '../components/shared';
+import { usesApi } from '../data/source';
 import { Page, PageHead, Chip, Avatar, ScrollHeading, Seg, Bar, CheckBox } from '../components/ui';
 import { useState } from 'react';
 
 const roleLabel = { owner: 'Owner', family_coordinator: 'Family coordinator', helper: 'Helper' } as const;
+
+const scopeLabel: Record<string, string> = { 'workspace:read': 'read', 'workspace:write': 'write', myspace: 'My space', 'files:write': 'files', 'workspace:delete': 'delete' };
+
+function ConnectedApps() {
+  const connections = useStore(s => s.connections);
+  const revoke = useStore(s => s.revokeConnection);
+  const url = `${usesApi ? location.origin : 'https://<your API>'}/mcp`;
+  const day = (iso: string) => fmtDate(iso.slice(0, 10));
+  return (
+    <section><ScrollHeading title="Connected apps" />
+      <p className="small mute" style={{ margin: '0 0 12px' }}>Apps like Claude Desktop that plan with you through MCP. They act as you, within your role, and their changes show as yours, “via” the app. Add one with the URL <code>{url}</code>.</p>
+      {connections.length === 0
+        ? <div className="small mute">No apps connected.</div>
+        : <div className="rows">{connections.map((c: Connection) => <div key={c.id} className="row">
+            <div className="grow"><b>{c.clientName}</b><div className="small mute">Connected {day(c.connectedAt)}{c.lastUsedAt ? ` · last used ${day(c.lastUsedAt)}` : ''} · {c.scopes.map(x => scopeLabel[x] ?? x).join(', ')}</div></div>
+            <button className="btn" aria-label={`Disconnect ${c.clientName}`} onClick={() => void revoke(c.id)}><Unplug size={14} /> Disconnect</button>
+          </div>)}</div>}
+    </section>
+  );
+}
+
 export default function MembersPage() {
-  const { permissions, theme, viewer, say } = useStore();
+  const { permissions, theme, viewer, say, activity } = useStore();
+  const log = usesApi ? activity : activityLog;
   const set = useStore(s => s.set);
   const [sel, setSel] = useState<MemberId>('amma');
   const [notif, setNotif] = useState({ email: true, digest: true, quiet: false });
@@ -23,8 +47,9 @@ export default function MembersPage() {
         <div className="grid4" style={{ gap: 0 }}>{permissionModules.map(mod => <div key={mod} className="row" style={{ borderRight: '1px solid var(--line)', padding: '12px 16px' }}><span className="grow">{mod}</span>
           <button role="switch" aria-checked={permissions[sel][mod]} aria-label={`${member(sel)?.short} can access ${mod}`} onClick={() => set({ permissions: { ...permissions, [sel]: { ...permissions[sel], [mod]: !permissions[sel][mod] } } })} style={{ width: 46, height: 26, borderRadius: 13, border: 0, background: permissions[sel][mod] ? 'var(--sage)' : 'var(--line-strong)', position: 'relative', transition: 'background .2s' }}><span style={{ position: 'absolute', top: 3, left: permissions[sel][mod] ? 23 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .2s' }} /></button></div>)}</div>
       </section>
+      <ConnectedApps />
       <section className="split">
-        <div><ScrollHeading title="Activity log" /><div className="rows">{activityLog.map((a, i) => <div key={i} className="row"><Avatar id={a.by} size="sm" /><span className="grow small"><b>{member(a.by)?.short}</b> {a.text}</span><span className="tiny mute">{a.ago}</span></div>)}</div></div>
+        <div><ScrollHeading title="Activity log" /><div className="rows">{log.map((a, i) => <ActivityRow key={i} a={a} />)}</div></div>
         <div className="stack l"><ScrollHeading title="Settings" />
           <div className="stack s"><span className="eyebrow">Theme</span><Seg value={theme} onChange={t => set({ theme: t })} label="Theme" options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} /></div>
           <div className="stack s"><span className="eyebrow">Wedding details</span><div className="small">30 Jan 2027 · Poonthoppu, Alappuzha · 6 functions · Kerala Christian (Latin Catholic)</div></div>

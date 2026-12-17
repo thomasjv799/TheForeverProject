@@ -750,6 +750,13 @@ def interactions(browser):
         page.get_by_label('Delete Which choir sings?').click(); page.get_by_test_id('confirm-yes').click()
         expect(page.locator('[data-testid=decision-card]')).to_have_count(n)
     check('decisions: add, edit, delete', decisions)
+    def connected_apps():
+        page.goto(BASE + '/members'); settle(page)
+        expect(page.get_by_text('Connected apps')).to_be_visible()
+        expect(page.get_by_text(', via Claude Desktop').first).to_be_visible()
+        page.get_by_label('Disconnect Claude Desktop').click()
+        expect(page.get_by_text('No apps connected.')).to_be_visible()
+    check('members: connected apps are listed and disconnected; activity says via', connected_apps)
     def challenge():
         page.goto(BASE + '/challenge'); settle(page)
         expect(page.get_by_test_id('rule-mandatory')).to_have_count(2); expect(page.get_by_test_id('water-row')).to_contain_text('Mandatory')

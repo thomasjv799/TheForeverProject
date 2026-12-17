@@ -10,7 +10,8 @@ either source.
 - `filesApi.ts`: uploads; the other modules attach what it returns.
 - One module per API area: `tasksApi`, `calendarApi`, `budgetApi`, `guestsApi`,
   `logisticsApi`, `seatingApi` (reception tables, households), `vendorsApi`, `documentsApi`, `shoppingApi`, `myspaceApi`,
-  `journeyApi`.
+  `journeyApi`, and `connectionsApi` (the caller's connected MCP clients and the
+  activity feed, with `via` for changes made through MCP, #20).
 
 - `sync.ts`: for a variant whose screens edit a local store (B, C). Diff
   functions compare a slice before and after a change and send the difference

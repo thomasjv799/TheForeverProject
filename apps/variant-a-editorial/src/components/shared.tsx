@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Trash2, MessageSquare } from 'lucide-react';
 import { member, members, urgency, daysUntil, fmtShort, workspace } from '@mock';
-import type { CalendarEvent, Task, MemberId } from '@mock';
-import { Avatars, Chip, CheckBox, Field } from './ui';
+import type { Activity, CalendarEvent, Task, MemberId } from '@mock';
+import { Avatar, Avatars, Chip, CheckBox, Field } from './ui';
 import { iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
 import { useStore, uid } from '../store';
 import { usesApi } from '../data/source';
@@ -100,3 +100,8 @@ export function EventEditor({ event, onClose }: { event: CalendarEvent; onClose:
 export const newEvent = (date: string): CalendarEvent => ({ id: uid('e'), title: '', date, who: ['thomas'] });
 export const dateHuman = (d: string) => parseISO(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 export const whoNames = (ids: MemberId[]) => ids.map(i => member(i)?.short).join(' & ');
+
+/** One line of an activity feed: "Thomas, via Claude Desktop added 'Book the choir'" (#20). */
+export function ActivityRow({ a }: { a: Activity }) {
+  return <div className="row"><Avatar id={a.by} size="sm" /><span className="grow small"><b>{member(a.by)?.short ?? 'Someone'}</b>{a.via && <span className="mute">, via {a.via}</span>} {a.text}</span><span className="tiny mute">{a.ago}</span></div>;
+}

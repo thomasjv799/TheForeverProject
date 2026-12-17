@@ -373,7 +373,12 @@ export const activity: T.Activity[] = [
   { by: 'amma', text: "confirmed 12 guests on the bride's side", ago: '2h ago' },
   { by: 'helena', text: 'added a quote from Lumière Studio', ago: '5h ago' },
   { by: 'jerin', text: "completed 'Shortlist the brass band'", ago: 'Yesterday' },
+  { by: 'thomas', text: "added 'Confirm the choir for the Nuptial Mass'", ago: 'Yesterday', via: 'Claude Desktop' },
   { by: 'thomas', text: 'logged ₹10,200 for November PT', ago: 'Yesterday' },
+];
+/** The viewer's connected MCP clients (#20). */
+export const connections: T.Connection[] = [
+  { id: 'cn1', clientName: 'Claude Desktop', scopes: ['workspace:read', 'workspace:write', 'myspace', 'files:write'], connectedAt: '2026-12-03T19:20:00+05:30', lastUsedAt: '2026-12-16T21:05:00+05:30' },
 ];
 export const presence = { member: 'helena' as T.MemberId, module: 'Budget' };
 export const insights: T.Insight[] = [
