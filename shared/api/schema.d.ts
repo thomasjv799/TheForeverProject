@@ -271,9 +271,11 @@ export interface paths {
         };
         /**
          * Recent activity about things the caller may see
-         * @description Tasks only for now; other modules add their entries later. An entry
-         *     about a task shows to whoever may see that task now, and always to
-         *     whoever made the change. `via` names the MCP client a change came
+         * @description Tasks, documents, shopping, memories, appointments, budget payments,
+         *     guests and RSVPs, vendors and vendor payments. An entry shows to
+         *     whoever may see its item now, under the item's own rule (a shopping
+         *     surprise's entries stay hidden from the partner it's hidden from),
+         *     and always to whoever made the change. `via` names the MCP client a change came
          *     through ("Claude Desktop"); it is null for changes made in the app.
          */
         get: operations["listActivity"];
@@ -2073,7 +2075,7 @@ export interface components {
             /** @description e.g. created, completed, moved, commented. */
             verb: string;
             object: {
-                /** @description e.g. task, vendor, guest. */
+                /** @description task, document, shopping_item, memory, event, budget_payment, guest, household, vendor or vendor_payment. */
                 type: string;
                 id: string;
                 label: string;
@@ -2261,8 +2263,8 @@ export interface components {
             budget?: components["schemas"]["Money"];
             /** @description The figure typed in the Total column on the line's total row (e.g. 63,000 "Rounded"). Kept as entered; computed totals are in `totals`. */
             total?: number | null;
-            totalNote?: string;
-            note?: string;
+            totalNote?: string | null;
+            note?: string | null;
             position?: number;
         };
         BudgetItem: components["schemas"]["BudgetItemInput"] & {
@@ -2287,10 +2289,10 @@ export interface components {
         PaymentInput: {
             spent?: components["schemas"]["Money"];
             /** Format: date */
-            date?: string;
-            note?: string;
+            date?: string | null;
+            note?: string | null;
             /** @description Who paid or which account. */
-            source?: string;
+            source?: string | null;
             /** @description Values for custom columns, keyed by column key; any other key is 400. On PATCH the values merge, and an empty string clears one. */
             custom?: {
                 [key: string]: string;
