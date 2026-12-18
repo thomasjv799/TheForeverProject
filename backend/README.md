@@ -21,6 +21,7 @@ Configuration comes only from the environment, either as variables for a plain p
 | `BACKUPS` | Where the nightly cron writes `forever-YYYY-MM-DD.json` (`forever_api.backup`) | R2 binding only |
 | `SIGN_IN_LIMIT`, `WRITE_LIMIT` | Requests a minute per client IP for sign-in and for writes; over it, 429 (`forever_api.ratelimit`) | Rate-limit bindings only; a plain process has no limits |
 | `MCP_LIMIT` | Calls a minute per MCP connection to `/mcp` (#20, [docs/api/mcp.md](../docs/api/mcp.md)) | Rate-limit binding only |
+| `MCP_IP_LIMIT` | Calls a minute per client IP to `/mcp`, counted before the token is looked up (#19) | Rate-limit binding only |
 
 Unexpected errors answer 500 `/problems/internal` and log one JSON line (event, method, path, `cf-ray`, error type, stack; never cookies, bodies or error messages). On Workers, `observability` sends these to Workers Logs (`npx wrangler tail forever-api-dev`).
 

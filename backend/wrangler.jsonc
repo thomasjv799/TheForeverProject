@@ -22,13 +22,15 @@
       ],
       // Nightly backup at 02:00 in India (20:30 UTC).
       "triggers": { "crons": ["30 20 * * *"] },
-      // Per client IP for sign-in and writes, per connection for MCP (forever_api.ratelimit).
+      // Per client IP for sign-in and writes; per connection and per client IP for MCP (forever_api.ratelimit).
       // Namespace ids are the account's own numbers: unique per limiter.
       "ratelimits": [
         { "name": "SIGN_IN_LIMIT", "namespace_id": "1901", "simple": { "limit": 20, "period": 60 } },
         { "name": "WRITE_LIMIT", "namespace_id": "1902", "simple": { "limit": 300, "period": 60 } },
-        // Per MCP connection (#20), apart from the apps' limits.
-        { "name": "MCP_LIMIT", "namespace_id": "1905", "simple": { "limit": 60, "period": 60 } }
+        // MCP (#20), apart from the apps' limits: per connection, and per client
+        // IP before the token is looked up (so made-up tokens cost no queries).
+        { "name": "MCP_LIMIT", "namespace_id": "1905", "simple": { "limit": 60, "period": 60 } },
+        { "name": "MCP_IP_LIMIT", "namespace_id": "1907", "simple": { "limit": 120, "period": 60 } }
       ],
       // Workers Logs: unhandled errors and backups are JSON lines (forever_api.logs).
       "observability": { "enabled": true }
@@ -49,7 +51,8 @@
       "ratelimits": [
         { "name": "SIGN_IN_LIMIT", "namespace_id": "1903", "simple": { "limit": 20, "period": 60 } },
         { "name": "WRITE_LIMIT", "namespace_id": "1904", "simple": { "limit": 300, "period": 60 } },
-        { "name": "MCP_LIMIT", "namespace_id": "1906", "simple": { "limit": 60, "period": 60 } }
+        { "name": "MCP_LIMIT", "namespace_id": "1906", "simple": { "limit": 60, "period": 60 } },
+        { "name": "MCP_IP_LIMIT", "namespace_id": "1908", "simple": { "limit": 120, "period": 60 } }
       ],
       "observability": { "enabled": true }
     }

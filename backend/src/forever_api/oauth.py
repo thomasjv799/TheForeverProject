@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 
 import asyncpg
 
-from forever_api.ids import ist, new_id
+from forever_api.ids import ist, new_id, new_token
 
 # docs/api/mcp.md: what each scope lets a token do.
 SCOPES = ("workspace:read", "workspace:write", "myspace", "files:write", "workspace:delete")
@@ -212,7 +212,7 @@ def _s256(verifier: str) -> str:
 
 
 async def _issue_tokens(conn: asyncpg.Connection, grant_id: str, scopes: list[str]) -> dict[str, Any]:
-    access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    access, refresh = new_token(), new_token()
     await conn.executemany(
         "INSERT INTO mcp_tokens (id, grant_id, kind, expires_at) VALUES ($1, $2, $3, now() + $4)",
         [(hash_secret(access), grant_id, "access", ACCESS_LIFETIME), (hash_secret(refresh), grant_id, "refresh", REFRESH_LIFETIME)],

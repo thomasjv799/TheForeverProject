@@ -21,15 +21,13 @@ def test_health_is_ok_when_the_database_answers(database_url):
     assert response.json() == {"status": "ok", "version": "abc123"}
 
 
-def test_health_is_a_503_problem_when_the_database_is_down():
-    response = client_for(UNREACHABLE_DATABASE_URL).get("/api/v1/health")
+def test_health_does_not_query_the_database():
+    # Public and unlimited, so it mustn't spend Hyperdrive quota (#19): it
+    # answers the version even when the database is down.
+    response = client_for(UNREACHABLE_DATABASE_URL, version="abc123").get("/api/v1/health")
 
-    assert response.status_code == 503
-    assert response.headers["content-type"] == "application/problem+json"
-    problem = response.json()
-    assert problem["status"] == 503
-    assert problem["type"] == "/problems/unavailable"
-    assert problem["title"]
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "version": "abc123"}
 
 
 def test_health_is_a_503_problem_when_storage_is_down(database_url):
@@ -37,7 +35,10 @@ def test_health_is_a_503_problem_when_storage_is_down(database_url):
 
     assert response.status_code == 503
     assert response.headers["content-type"] == "application/problem+json"
-    assert response.json()["type"] == "/problems/unavailable"
+    problem = response.json()
+    assert problem["status"] == 503
+    assert problem["type"] == "/problems/unavailable"
+    assert problem["title"]
 
 
 def test_unknown_routes_are_404_problems(database_url):

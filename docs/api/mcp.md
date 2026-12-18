@@ -144,7 +144,7 @@ MCP and the app share one upload service (`files.upload`). It stores files in R2
 
 ## Limits
 
-- **60 calls a minute per connection** (the `MCP_LIMIT` rate-limit binding). Over the limit, the answer is HTTP 429 with a JSON-RPC error that says to wait a minute.
+- **60 calls a minute per connection** (the `MCP_LIMIT` rate-limit binding) and **120 a minute per client IP** (`MCP_IP_LIMIT`). The IP count comes first, before the token is looked up, so made-up tokens can't spend database queries; a token that isn't 43 base64url characters is refused without one. Over either limit, the answer is HTTP 429 with `Retry-After: 60` and a JSON-RPC error that says to wait a minute.
 - **20 uploads an hour per connection**, counted in Postgres (`files.via_grant`).
 - These limits are separate from the apps' per-IP limits. `/mcp` isn't counted in the write bucket. `/oauth/*` counts toward the sign-in bucket.
 
