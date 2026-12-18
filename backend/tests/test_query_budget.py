@@ -114,3 +114,26 @@ def test_health_answers_the_version_without_the_database():
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "version": "abc123"}
+
+
+# ── Other readers of a cookie or a secret in the URL ────────────────────────
+
+def test_the_mcp_consent_page_does_not_look_up_a_made_up_session():
+    import asyncio
+
+    from forever_api import sessions
+
+    class NoQueries:
+        def __getattr__(self, name):
+            raise AssertionError(f"queried the database ({name})")
+
+    assert asyncio.run(sessions.session_user(NoQueries(), "made-up")) is None  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_a_made_up_upload_link_is_gone_without_a_query(method):
+    client = without_a_database()
+
+    response = getattr(client, method)("/upload/made-up", **({"files": {"file": ("a.png", b"x", "image/png")}} if method == "post" else {}))
+
+    assert response.status_code == 410

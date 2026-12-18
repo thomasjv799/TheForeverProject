@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from starlette.datastructures import UploadFile
 
-from forever_api import db, files, uploads
+from forever_api import db, files, ids, uploads
 from forever_api.oauth_routes import page
 from forever_api.problems import Problem
 
@@ -26,6 +26,8 @@ def _gone() -> HTMLResponse:
 
 @router.get("/upload/{secret}")
 async def show(secret: str, request: Request):
+    if not ids.could_be_token(secret):  # no query for a made-up link (#19)
+        return _gone()
     async with db.connect(request.app.state.settings_for(request).database_url) as conn:
         link = await uploads.open_link(conn, secret)
     if link is None or link.caller.via is None:
@@ -41,6 +43,8 @@ async def show(secret: str, request: Request):
 
 @router.post("/upload/{secret}")
 async def receive(secret: str, request: Request):
+    if not ids.could_be_token(secret):
+        return _gone()
     settings = request.app.state.settings_for(request)
     if settings.files is None:
         return page("Can't upload", "<h1>Can't upload</h1><p>File storage isn't set up on this server.</p>", 503)

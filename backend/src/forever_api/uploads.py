@@ -17,7 +17,6 @@ tells nobody how to upload.
 
 import dataclasses
 import json
-import secrets
 from datetime import timedelta
 from typing import Any, Literal
 
@@ -25,7 +24,7 @@ import asyncpg
 
 from forever_api import documents, files, journey, shopping
 from forever_api.access import may_edit, may_upload
-from forever_api.ids import ist, new_id
+from forever_api.ids import ist, new_id, new_token
 from forever_api.membership import Caller, Via, caller_for
 from forever_api.oauth import hash_secret
 from forever_api.problems import Problem, forbidden, not_found
@@ -79,7 +78,7 @@ async def create_link(conn: asyncpg.Connection, caller: Caller, origin: str, tar
     assert caller.via is not None
     if target is not None:
         target = {**target, "label": await check_target(conn, caller, target)}
-    secret, public_id = secrets.token_urlsafe(32), new_id()
+    secret, public_id = new_token(), new_id()
     row = await conn.fetchrow(
         "INSERT INTO upload_links (id, public_id, grant_id, expires_at, target) VALUES ($1, $2, $3, now() + $4, $5::jsonb) RETURNING expires_at",
         hash_secret(secret), public_id, caller.via.grant_id, LINK_LIFETIME, json.dumps(target) if target else None,

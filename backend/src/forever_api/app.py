@@ -108,9 +108,9 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
     @app.get(f"{API_PREFIX}/health")
     async def health(request: Request):
         # No database query: health is public and unlimited, and every query
-        # spends the account's daily Hyperdrive quota (#19). CI's deploy poll
-        # needs only the version; the deploy's migrate step has already
-        # reached the database.
+        # spends the account's daily Hyperdrive quota (#19). So it no longer
+        # says whether the Worker can reach Postgres through Hyperdrive; CI's
+        # deploy poll only checks the version.
         settings = settings_for(request)
         if settings.check_storage is not None:
             try:

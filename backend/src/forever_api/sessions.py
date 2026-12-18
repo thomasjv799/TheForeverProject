@@ -50,7 +50,10 @@ class SessionUser:
 
 
 async def session_user(conn: asyncpg.Connection, token: str) -> SessionUser | None:
-    """The user behind a live session, renewing it if it's a day old."""
+    """The user behind a live session, renewing it if it's a day old. A
+    token that can't be one is None without a query."""
+    if not ids.could_be_token(token):
+        return None
     row = await conn.fetchrow(
         "SELECT user_id, last_seen_at < now() - $2::interval AS stale"
         " FROM sessions WHERE id = $1 AND expires_at > now()",
