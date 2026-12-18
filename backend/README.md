@@ -44,6 +44,8 @@ TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/forever_test uv run
 uv run pyright
 ```
 
+The apps' API-mode smoke tests run against this app on your machine, not dev: `uv run python scripts/local_api.py` migrates a local database (`forever_local` in the tests' container), signs in a local couple and serves on 127.0.0.1. The smoke tests start it themselves (`shared/testing/local_api.py`).
+
 ## Deploying
 
 GitHub Actions (`.github/workflows/backend.yml`) runs the tests and the Terraform plans on every push. On `main` it migrates the dev database, deploys with `pywrangler deploy --env dev`, and waits until `/api/v1/health` on dev reports the new commit. A `v*` tag of a commit on main does the same for prod (`--env prod`, `PROD_*` secrets). Setting prod up, and restoring a backup, are in [docs/prod-launch.md](../docs/prod-launch.md):

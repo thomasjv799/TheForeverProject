@@ -2,12 +2,15 @@
 and mobile, fails on console/page errors, and runs key interactions. Run from the app folder:
 python3 tests/smoke.py
 
-SMOKE_DATA_SOURCE=api runs only the modules switched to the API (Tasks), against the API that
-FOREVER_API_URL names, signed in with FOREVER_SESSION (see README: "Mock or API")."""
+SMOKE_DATA_SOURCE=api runs only the modules switched to the API (Tasks), against a local API it
+starts (shared/testing/local_api.py); with SMOKE_API=remote, against the API that FOREVER_API_URL names,
+signed in with FOREVER_SESSION (see README: "Mock or API")."""
 import os, re, struct, zlib, subprocess, sys, time, socket, signal
 from datetime import datetime, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'shared', 'testing'))
+from local_api import use_local_api  # API mode runs on a local API unless SMOKE_API=remote
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / 'tests' / 'screenshots'
@@ -306,7 +309,9 @@ def guests_flow(browser):
             page.wait_for_timeout(800)
             saved = [g for g in api('GET', '/guests').json() if g['name'] == name]
             assert saved and saved[0]['household'] == home and saved[0]['headcount'] == 3, saved
-            assert saved[0]['rsvp'] == {made['fn']: 'yes'}, saved[0]['rsvp']
+            # The workspace's other guest functions start pending.
+            rsvp = saved[0]['rsvp']
+            assert rsvp.get(made['fn']) == 'yes' and all(v == 'pending' for k, v in rsvp.items() if k != made['fn']), rsvp
             assert invited() == made['before'] + 3
             expect(page.get_by_test_id('guests-invited')).to_have_text(str(made['before'] + 3))
         check('guests: add in the drawer, saved with its household and counted by the server', add)
@@ -989,6 +994,7 @@ def mobile_checks(browser):
 
 def main():
     if DATA_SOURCE == 'api':
+        use_local_api()
         # Vite reads them from the environment or .env.local; check both the same way.
         local = (ROOT / '.env.local').read_text() if (ROOT / '.env.local').exists() else ''
         for key in ['FOREVER_API_URL', 'FOREVER_SESSION']:

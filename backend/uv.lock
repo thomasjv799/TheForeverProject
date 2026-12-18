@@ -269,6 +269,7 @@ dev = [
     { name = "pyright" },
     { name = "pytest" },
     { name = "pyyaml" },
+    { name = "uvicorn" },
     { name = "workers-py" },
     { name = "workers-runtime-sdk" },
 ]
@@ -287,6 +288,7 @@ dev = [
     { name = "pyright" },
     { name = "pytest" },
     { name = "pyyaml", specifier = ">=6.0.5" },
+    { name = "uvicorn", specifier = ">=0.58.0" },
     { name = "workers-py" },
     { name = "workers-runtime-sdk" },
 ]

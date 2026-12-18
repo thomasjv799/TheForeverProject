@@ -16,6 +16,7 @@ dev = [
   "pyright",
   "pytest",
   "pyyaml>=6.0.5",
+  "uvicorn>=0.58.0",
   "workers-py",
   "workers-runtime-sdk",
 ]
@@ -25,7 +26,7 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
 # worker.py imports Workers-only modules (asgi, js) that exist only in the runtime.
 exclude = ["src/worker.py", ".venv", "python_modules"]
 pythonVersion = "3.14"

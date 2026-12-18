@@ -2,10 +2,13 @@ import datetime
 """Smoke test for Variant B (Fluid). Starts `vite preview` on :4172, visits every route at desktop + mobile,
 fails on console/page errors and exercises the key interactions. Run: python3 tests/smoke.py (after `npm run build`).
 
-SMOKE_DATA_SOURCE=api builds in API mode and runs the API flows instead, against the API that
-FOREVER_API_URL names, signed in with FOREVER_SESSION (see README: "Mock or API")."""
+SMOKE_DATA_SOURCE=api builds in API mode and runs the API flows instead, against a local API it starts
+(shared/testing/local_api.py); with SMOKE_API=remote, against the API that FOREVER_API_URL names, signed in
+with FOREVER_SESSION (see README: "Mock or API")."""
 import json, os, socket, subprocess, sys, time
 from playwright.sync_api import sync_playwright, expect
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'shared', 'testing'))
+from local_api import use_local_api  # API mode runs on a local API unless SMOKE_API=remote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(ROOT, 'tests', 'screenshots'); os.makedirs(SHOTS, exist_ok=True)
@@ -304,6 +307,7 @@ def reset_flow(page):
     check('api reset: the screens still show the API data', page.get_by_test_id('tile-all').inner_text().split()[0] == str(before[0]), page.get_by_test_id('tile-all').inner_text())
 
 if DATA_SOURCE == 'api':
+    use_local_api()
     local = open(os.path.join(ROOT, '.env.local')).read() if os.path.exists(os.path.join(ROOT, '.env.local')) else ''
     for key in ['FOREVER_API_URL', 'FOREVER_SESSION']:
         if not (os.environ.get(key) or any(l.startswith(key + '=') and len(l) > len(key) + 1 for l in local.splitlines())):

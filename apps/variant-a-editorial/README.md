@@ -32,6 +32,8 @@ VITE_DATA_SOURCE=api npm run dev                 # the app on the API
 SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # the API checks, module by module
 ```
 
+The API-mode smoke test doesn't use `.env.local`: it starts the API on this machine (`backend/scripts/local_api.py`, through `shared/testing/local_api.py`) over a local Postgres (`docker start forever-test-pg`), signed in as Thomas (with Helena as the other partner, and the wedding and reception as functions), and stops it afterwards. A smoke run is thousands of requests, and against the dev Worker they spend the account's daily Hyperdrive queries (100,000, shared with prod). To check a deploy, `SMOKE_API=remote` runs it against `FOREVER_API_URL` as before; use it sparingly.
+
 In API mode, members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars still show; tasks aren't saved in localStorage.
 
 ## Routes

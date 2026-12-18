@@ -21,3 +21,6 @@ __pycache__/
 .pytest_cache/
 python_modules/
 .wrangler/
+
+# Local API for smoke tests (backend/scripts/local_api.py): uploaded files.
+backend/.local-files/

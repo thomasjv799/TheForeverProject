@@ -1,9 +1,12 @@
 """Smoke test for Variant C · Studio. Run: python3 tests/smoke.py (starts its own `vite preview` on :4173).
 
-SMOKE_DATA_SOURCE=api builds in API mode and runs the API flows instead, against the API that
-FOREVER_API_URL names, signed in with FOREVER_SESSION (see README: "Mock or API")."""
+SMOKE_DATA_SOURCE=api builds in API mode and runs the API flows instead, against a local API it
+starts (shared/testing/local_api.py); with SMOKE_API=remote, against the API that FOREVER_API_URL names,
+signed in with FOREVER_SESSION (see README: "Mock or API")."""
 import datetime, json, os, re, signal, subprocess, sys, time, urllib.request, zlib, struct, glob, traceback
 from playwright.sync_api import sync_playwright, expect
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'shared', 'testing'))
+from local_api import use_local_api  # API mode runs on a local API unless SMOKE_API=remote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(ROOT, 'tests', 'screenshots')
@@ -155,9 +158,9 @@ def api_flows(page):
 
     def documents():
         page.goto(BASE + '/documents'); settle(page); page.get_by_role('button', name='Upload').click(); d = page.get_by_role('dialog', name='Upload document')
-        d.get_by_label('Document file').set_input_files(files=[{'name': f'smoke-{stamp}.txt', 'mimeType': 'text/plain', 'buffer': b'smoke'}]); page.wait_for_timeout(300)
+        d.get_by_label('Document file').set_input_files(files=[{**PNG, 'name': f'smoke-{stamp}.png'}]); page.wait_for_timeout(300)  # the API takes images and PDFs only
         d.get_by_role('button', name='Add').click()
-        doc = until(lambda: find(page, '/documents', lambda x: x['name'] == f'smoke-{stamp}.txt')); assert doc, 'document not uploaded'
+        doc = until(lambda: find(page, '/documents', lambda x: x['name'] == f'smoke-{stamp}.png')); assert doc, 'document not uploaded'
         api(page, 'DELETE', f'/documents/{doc["id"]}')
     check('api documents: upload a file', documents)
 
@@ -225,6 +228,7 @@ def api_flows(page):
     check('api reset: leaves the server alone', reset)
 
 def main_api():
+    use_local_api()
     for key in ['FOREVER_API_URL', 'FOREVER_SESSION']:
         if not os.environ.get(key): sys.exit(f'SMOKE_DATA_SOURCE=api needs {key} (see README: "Mock or API")')
     subprocess.check_call(['npm', 'run', 'build'], cwd=ROOT, env={**os.environ, 'VITE_DATA_SOURCE': 'api'}, stdout=subprocess.DEVNULL)
