@@ -44,7 +44,7 @@
       "preview_urls": false,
       // From `infra/cloudflare/tf.sh prod output hyperdrive_id` once prod has
       // a database; the prod deploy refuses to run while this is a placeholder.
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "PROD_HYPERDRIVE_ID" }],
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "e0a26f3229c64849806cefbba64cdeae" }],
       "r2_buckets": [
         { "binding": "FILES", "bucket_name": "forever-prod-files" },
         { "binding": "BACKUPS", "bucket_name": "forever-prod-backups" }
