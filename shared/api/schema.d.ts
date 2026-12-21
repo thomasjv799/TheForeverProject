@@ -224,6 +224,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that you finished your personal steps of Onboarding (partner)
+         * @description Sets `Me.personalOnboardedAt`, so `/me` stops sending the invited Partner to their personal steps (personal Target, personal prep). Finishing and skipping both call it. The steps have already saved through the ordinary endpoints (`PATCH /budget/targets`, `POST /me/goals`), so this writes only the marker. Once set it stays: a second call changes nothing and answers the same. Coordinators and Helpers: 403.
+         */
+        post: operations["finishPersonalOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/members": {
         parameters: {
             query?: never;
@@ -2290,10 +2310,15 @@ export interface components {
             member: components["schemas"]["Member"];
             workspace: components["schemas"]["Workspace"];
             /**
-             * @description Which Onboarding the app should show this member now, or null for none. `workspace`: the Workspace's own steps (Functions, dates and venues, ...), for the Partner who created the Workspace (its earliest-joined Partner) until it is finished or skipped. Coordinators, Helpers and the invited Partner never get `workspace`.
+             * @description Which Onboarding the app should show this member now, or null for none. `workspace`: the Workspace's own steps (Functions, dates and venues, ..., invite partner, personal prep), for the Partner who created the Workspace (its earliest-joined Partner) until it is finished or skipped. `personal`: the invited Partner's two steps (personal Target, personal prep), until their `personalOnboardedAt` is set. Coordinators and Helpers never get either.
              * @enum {string|null}
              */
-            onboarding: "workspace" | null;
+            onboarding: "workspace" | "personal" | null;
+            /**
+             * Format: date-time
+             * @description When this Partner finished (or skipped) their personal steps of Onboarding (POST /me/onboarding); null while not yet, and always for Coordinators and Helpers.
+             */
+            readonly personalOnboardedAt: string | null;
             /** @description Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md. */
             can: {
                 [key: string]: "full" | "scoped" | "read" | "status" | "none";
@@ -3681,6 +3706,28 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    finishPersonalOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description You, with `personalOnboardedAt` set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };

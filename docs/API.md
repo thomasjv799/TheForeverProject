@@ -63,6 +63,14 @@ The Google OAuth redirect URI is `{origin}/api/v1/auth/google/callback`; the cre
 - `POST /workspace/onboarding` with `{"skipped": false}` at the end, or `{"skipped": true}` on Skip, ends it for the Workspace: `Workspace.onboardedAt` and `onboardingSkipped` record when and how. Partners only; once set it stays, and a second call changes nothing.
 - Workspaces that already had Functions before #37 count as onboarded.
 
+### Personal steps (#39)
+
+- The creating Partner's Onboarding gains step 5, inviting their partner (`POST /invites` with `role: partner`, skippable), and step 6, personal prep: each pick (Fitness, Skin, ...) becomes a Visible goal in their My space (`POST /me/goals`), which they can edit or delete afterwards like any other.
+- Each **Partner** records when they finished their personal steps: `POST /me/onboarding` (no body) sets `Me.personalOnboardedAt`. Partners only; once set it stays. The creating Partner's app calls it after step 6, before ending the Workspace's Onboarding.
+- The invited Partner (any Partner but the Workspace's earliest-joined) gets `Me.onboarding: personal` until their `personalOnboardedAt` is set, whether or not the Workspace's own Onboarding is over. The app shows them two steps: their personal Target (`PATCH /budget/targets` with `personal`), then personal prep. Skipping also calls `POST /me/onboarding`, so it is shown once.
+- The creating Partner never gets `personal`, even after skipping the Workspace's Onboarding. Coordinators and Helpers never get either, and `POST /me/onboarding` is 403 for them.
+- Partners of a Workspace already onboarded before #39 count as having finished their personal steps.
+
 ## Differences from `shared/mock`
 
 The apps still run on `shared/mock`. These are the places the contract differs from it. Each is resolved when an app's data layer switches to the API (#8 for Variant A, #17 and #18 for B and C), not by editing the mock now, so the wireframes keep working.

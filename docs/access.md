@@ -26,6 +26,7 @@ What each role may see and change, area by area. The server enforces every line 
 |---|---|---|---|
 | Workspace details (`workspace`) | full | read | read |
 | Onboarding (`Me.onboarding`, `POST /workspace/onboarding`) | the Partner who created the Workspace goes through it; either Partner may end it | never shown; 403 | never shown; 403 |
+| Personal steps of Onboarding (`Me.personalOnboardedAt`, `POST /me/onboarding`) | each Partner records their own; the invited Partner is shown them until then | never shown; 403 | never shown; 403 |
 | Members list: name, avatar, role (`members`) | full: invite, change role or scope, remove, revoke invites | read | read |
 | Home | full | filtered: only areas below they may see | filtered: their tasks and the functions they belong to |
 | Activity feed | full, plus the changes they made themselves | entries about items they may see, plus their own changes | entries about their tasks, plus their own changes |

@@ -318,6 +318,24 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /me/onboarding:
+    post:
+      tags: [Auth]
+      operationId: finishPersonalOnboarding
+      summary: Record that you finished your personal steps of Onboarding (partner)
+      description: >-
+        Sets `Me.personalOnboardedAt`, so `/me` stops sending the invited Partner to their personal steps
+        (personal Target, personal prep). Finishing and skipping both call it. The steps have already saved
+        through the ordinary endpoints (`PATCH /budget/targets`, `POST /me/goals`), so this writes only the
+        marker. Once set it stays: a second call changes nothing and answers the same. Coordinators and Helpers: 403.
+      responses:
+        '200':
+          description: You, with `personalOnboardedAt` set.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /members:
     get:
       tags: [Workspace]
@@ -3368,18 +3386,24 @@ components:
         scope: { $ref: '#/components/schemas/MemberScope' }
     Me:
       type: object
-      required: [member, workspace, can, onboarding]
+      required: [member, workspace, can, onboarding, personalOnboardedAt]
       properties:
         member: { $ref: '#/components/schemas/Member' }
         workspace: { $ref: '#/components/schemas/Workspace' }
         onboarding:
           type: [string, 'null']
-          enum: [workspace, null]
+          enum: [workspace, personal, null]
           description: >-
             Which Onboarding the app should show this member now, or null for none. `workspace`: the Workspace's
-            own steps (Functions, dates and venues, ...), for the Partner who created the Workspace (its
-            earliest-joined Partner) until it is finished or skipped. Coordinators, Helpers and the invited
-            Partner never get `workspace`.
+            own steps (Functions, dates and venues, ..., invite partner, personal prep), for the Partner who
+            created the Workspace (its earliest-joined Partner) until it is finished or skipped. `personal`: the
+            invited Partner's two steps (personal Target, personal prep), until their `personalOnboardedAt` is set.
+            Coordinators and Helpers never get either.
+        personalOnboardedAt:
+          type: [string, 'null']
+          format: date-time
+          readOnly: true
+          description: When this Partner finished (or skipped) their personal steps of Onboarding (POST /me/onboarding); null while not yet, and always for Coordinators and Helpers.
         can:
           type: object
           description: Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md.

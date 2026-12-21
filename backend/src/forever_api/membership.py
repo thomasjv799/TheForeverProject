@@ -212,16 +212,37 @@ async def workspace(conn: asyncpg.Connection, workspace_id: str) -> dict[str, An
 
 async def onboarding_due(conn: asyncpg.Connection, caller: Caller) -> str | None:
     """Which Onboarding the caller should see now (Me.onboarding): the
-    workspace's own, for its earliest-joined partner while it isn't over."""
+    workspace's own, for its earliest-joined partner while it isn't over;
+    the personal steps (#39), for the other partner until they finish them."""
     if caller.role != "partner":
         return None
-    creator = await conn.fetchval(
-        "SELECT m.id FROM members m JOIN workspaces w ON w.id = m.workspace_id"
-        " WHERE m.workspace_id = $1 AND m.role = 'partner' AND w.onboarded_at IS NULL"
-        " ORDER BY m.joined_at, m.id LIMIT 1",
-        caller.workspace_id,
+    row = await conn.fetchrow(
+        "SELECT (SELECT m.id FROM members m WHERE m.workspace_id = w.id AND m.role = 'partner'"
+        "        ORDER BY m.joined_at, m.id LIMIT 1) AS creator,"
+        " w.onboarded_at,"
+        " (SELECT personal_onboarded_at FROM members WHERE id = $2) AS personal_onboarded_at"
+        " FROM workspaces w WHERE w.id = $1",
+        caller.workspace_id, caller.member_id,
     )
-    return "workspace" if creator == caller.member_id else None
+    if row is None:
+        return None
+    if row["creator"] == caller.member_id:
+        return "workspace" if row["onboarded_at"] is None else None
+    return "personal" if row["personal_onboarded_at"] is None else None
+
+
+async def personal_onboarded_at(conn: asyncpg.Connection, caller: Caller) -> str | None:
+    """When the caller finished their personal steps (Me.personalOnboardedAt)."""
+    return ist(await conn.fetchval("SELECT personal_onboarded_at FROM members WHERE id = $1", caller.member_id))
+
+
+async def finish_personal_onboarding(conn: asyncpg.Connection, caller: Caller) -> None:
+    """Record that the caller finished their personal steps; the first time stays."""
+    await conn.execute(
+        "UPDATE members SET personal_onboarded_at = now(), updated_at = now()"
+        " WHERE id = $1 AND personal_onboarded_at IS NULL",
+        caller.member_id,
+    )
 
 
 async def finish_onboarding(conn: asyncpg.Connection, workspace_id: str, skipped: bool) -> dict[str, Any]:
