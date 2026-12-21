@@ -8,7 +8,7 @@ A private shared workspace for an engaged couple in India to plan their wedding 
 
 ## Run the wireframes
 
-Three clickable front-end wireframes for Thomas & Helena's Kerala Christian wedding (Holy Matrimony at St. Francis Assisi Church, Poonthoppu, 30 Jan 2027), one per UI variant, all on the same mock data (`shared/mock/`, shaped like [`docs/API.md`](docs/API.md)). No backend yet.
+Three clickable front-end wireframes for Thomas & Helena's Kerala Christian wedding (Holy Matrimony at St. Francis Assisi Church, Poonthoppu, 30 Jan 2027), one per UI variant, on mock data shaped like [`docs/API.md`](docs/API.md) (`shared/mock/` for Variant A, pinned copies for B and C). Variant A can also run on the API.
 
 | App | Feel | Run |
 |---|---|---|
