@@ -15,7 +15,9 @@ create a workspace): signing in shows the invite-only screen, and its Sign out r
 
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=fresh starts the local API signed in as Thomas to a new, empty workspace and
 checks Onboarding (#37) end to end: sent there from any route, step 1 (Functions and The wedding), step 2 (dates,
-times and venues, "not fixed yet"), saving as it goes, Back, finishing, and never again; at mobile width first."""
+times and venues, "not fixed yet"), step 3 (the combined Target, template categories with planned amounts, the
+personal Target), step 4 (Sources and Contributions), saving as it goes, Back, finishing, the budget sheet afterwards,
+and never again; at mobile width first."""
 import os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1216,7 +1218,14 @@ def interactions(browser):
         expect(page.get_by_role('button', name='Holy Matrimony')).to_have_attribute('aria-pressed', 'true')
         page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
         expect(page.get_by_role('region', name='Holy Matrimony').get_by_label('Date')).to_have_value('2027-01-30')
-        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=3')
+        # The sample sheet's lines are the template, so all are ticked with their planned amounts.
+        expect(page.get_by_role('checkbox', name='Marriage Food')).to_be_checked()
+        expect(page.get_by_label('Planned for Marriage Food')).to_have_value('450000')
+        expect(page.get_by_label('Combined Target')).to_have_value('900000')  # as the budget interaction above set it
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=4')
+        expect(page.get_by_label('Source name').first).to_be_visible()
+        finish_onboarding(page); page.wait_for_url(BASE + '/')
     check('onboarding flow', onboarding)
     def onboarding_skip():
         page.goto(BASE + '/onboarding?step=1'); settle(page)
@@ -1394,6 +1403,15 @@ def invite_only_flow(browser, label, viewport):
     assert not real, real
     ctx.close()
 
+def finish_onboarding(page):
+    """Continue through the steps after the one on screen (later tickets add more) until Onboarding ends."""
+    for _ in range(10):
+        if '/onboarding' not in page.url: return
+        before = page.url
+        page.get_by_test_id('onb-next').click()
+        page.wait_for_function('(u) => location.href !== u', arg=before)
+    assert '/onboarding' not in page.url, page.url
+
 def onboarding_preview(browser):
     """Fresh workspace, mobile width: any route sends Thomas to Onboarding; its welcome and step 1 fit the screen.
     Saves nothing, so the desktop run starts from an empty workspace."""
@@ -1432,8 +1450,8 @@ def onboarding_flow(browser):
         page.goto(BASE + '/tasks'); page.wait_for_url(BASE + '/onboarding')
         assert api('GET', '/me').json()['onboarding'] == 'workspace'
         page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
-        expect(page.get_by_text('Step 1 of 2')).to_be_visible()
-    check('onboarding: a fresh workspace opens it, step 1 of 2', due)
+        expect(page.get_by_text(re.compile(r'^Step 1 of \d'))).to_be_visible()
+    check('onboarding: a fresh workspace opens it at step 1', due)
     def needs_a_choice():
         page.get_by_test_id('onb-next').click()
         expect(page.get_by_role('alert')).to_have_text('Choose at least one function.')
@@ -1466,7 +1484,7 @@ def onboarding_flow(browser):
             page.set_viewport_size(DESKTOP)
     check('mobile onboarding: step 2 fits the screen', step_two_mobile)
     def kept():
-        page.reload(); expect(page.get_by_text('Step 2 of 2')).to_be_visible()
+        page.reload(); expect(page.get_by_text(re.compile(r'^Step 2 of \d'))).to_be_visible()
         for name in ('Church wedding', 'Reception', 'Madhuram Vaikkal'):
             expect(page.get_by_role('region', name=name)).to_be_visible()
         page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=1')
@@ -1487,17 +1505,118 @@ def onboarding_flow(browser):
         expect(madhuram.get_by_label('Date')).to_have_value('')  # ticking it clears the date
         madhuram.get_by_label('Venue').fill("Bride's home")
         page.screenshot(path=str(SHOTS / 'onboarding-dates.png'), full_page=True)
-        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=3')
         made = functions()
         assert (made['Church wedding']['date'], made['Church wedding']['time'], made['Church wedding']['venue']) == ('2027-02-14', '10:30', "St. Mary's Church, Kottayam"), made['Church wedding']
         assert (made['Reception']['date'], made['Reception'].get('time'), made['Reception']['venue']) == ('2027-02-14', None, 'Lakeside Hall'), made['Reception']
         assert (made['Madhuram Vaikkal'].get('date'), made['Madhuram Vaikkal'].get('time'), made['Madhuram Vaikkal']['venue']) == (None, None, "Bride's home"), made['Madhuram Vaikkal']
         ws = api('GET', '/workspace').json()
         assert ws['weddingDateTime'] == '2027-02-14T10:30:00+05:30', ws
+        assert not ws.get('onboardedAt'), ws
+    check('onboarding step 2: saves dates, times and venues, "not fixed yet" too', step_two)
+    thomas = api('GET', '/me').json()['member']['id']
+    def budget():
+        return api('GET', '/budget').json()
+    def mine(b):
+        return next(p for p in b['targets']['partners'] if p['memberId'] == thomas)
+    TEMPLATE = ['Fixation', 'Marriage Food', 'Auditorium and Decor', 'Photography', 'Body & Grooming']
+    def step_three():
+        expect(page.get_by_role('heading', name='Plan the budget')).to_be_visible()
+        offered = page.get_by_role('group', name='Budget categories').get_by_role('checkbox')
+        assert [offered.nth(i).get_attribute('aria-label') or '' for i in range(offered.count())] == TEMPLATE, \
+            [offered.nth(i).get_attribute('aria-label') for i in range(offered.count())]
+        page.get_by_label('Combined Target').fill('1200000')
+        page.get_by_role('checkbox', name='Fixation').check(); page.get_by_label('Planned for Fixation').fill('75000')
+        page.get_by_role('checkbox', name='Photography').check(); page.get_by_label('Planned for Photography').fill('70000')
+        page.get_by_role('checkbox', name='Marriage Food').check()
+        page.get_by_role('checkbox', name='Marriage Food').uncheck()  # changed their mind
+        page.get_by_role('checkbox', name='Body & Grooming').check(); page.get_by_label('Planned for Body & Grooming').fill('100000')
+        page.get_by_label('Your personal Target').fill('120000')
+        expect(page.get_by_test_id('onb-planned')).to_contain_text('2,45,000')
+        page.screenshot(path=str(SHOTS / 'onboarding-budget.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=4')
+        b = budget()
+        lines = {c['name']: c for c in b['categories']}
+        assert sorted(lines) == ['Body & Grooming', 'Fixation', 'Photography'], sorted(lines)
+        assert (lines['Fixation']['budget'], lines['Photography']['budget'], lines['Body & Grooming']['budget']) == (75000, 70000, 100000), lines
+        assert lines['Body & Grooming']['ownerId'] == thomas and lines['Fixation']['ownerId'] is None, lines
+        assert b['targets']['combined']['target'] == 1200000, b['targets']
+        assert mine(b)['target'] == 120000 and mine(b)['planned'] == 100000, b['targets']
+    check('onboarding step 3: sets the combined Target, creates the ticked template categories, sets the personal Target', step_three)
+    def step_four():
+        expect(page.get_by_role('heading', name='Where is the money coming from?')).to_be_visible()
+        names = page.get_by_label('Source name')
+        expect(names).to_have_count(3)
+        assert [names.nth(i).input_value() for i in range(3)] == ['Couple', "Bride's family", "Groom's family"]
+        names.nth(0).fill('Thomas and Helena')
+        page.get_by_role('button', name="Remove Groom's family").click()
+        page.get_by_label('Add a source').fill('Savings'); page.get_by_label('Add a source').press('Enter')
+        page.get_by_label('Add a source').fill('savings'); page.get_by_label('Add a source').press('Enter')
+        expect(names).to_have_count(3)  # no second Savings
+        page.get_by_label("Contribution from Bride's family").fill('300000')
+        page.get_by_label('Contribution from Savings').fill('200000')
+        page.screenshot(path=str(SHOTS / 'onboarding-sources.png'), full_page=True)
+        page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=3')
+    check('onboarding step 4: renames, removes and adds Sources with Contributions', step_four)
+    def back_to_three():
+        # Step 4 wasn't saved (Back), and step 3 shows what was saved.
+        expect(page.get_by_role('checkbox', name='Fixation')).to_be_checked()
+        expect(page.get_by_role('checkbox', name='Marriage Food')).not_to_be_checked()
+        expect(page.get_by_label('Planned for Photography')).to_have_value('70000')
+        expect(page.get_by_label('Combined Target')).to_have_value('1200000')
+        expect(page.get_by_label('Your personal Target')).to_have_value('120000')
+        page.get_by_label('Planned for Photography').fill('80000')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=4')
+        lines = {c['name']: c for c in budget()['categories']}
+        assert len(budget()['categories']) == 3 and lines['Photography']['budget'] == 80000, lines
+    check('onboarding: Back to step 3 shows what was saved, and Continue adds nothing twice', back_to_three)
+    def step_four_mobile():
+        page.set_viewport_size(MOBILE)
+        try:
+            expect(page.get_by_label('Source name').first).to_be_visible()
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+            assert h <= 2, f'horizontal overflow {h}px'
+            page.screenshot(path=str(SHOTS / 'mobile-onboarding-sources.png'), full_page=True)
+            page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=3')
+            expect(page.get_by_label('Planned for Fixation')).to_be_visible()
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+            assert h <= 2, f'horizontal overflow {h}px'
+            page.screenshot(path=str(SHOTS / 'mobile-onboarding-budget.png'), full_page=True)
+            page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=4')
+        finally:
+            page.set_viewport_size(DESKTOP)
+    check('mobile onboarding: steps 3 and 4 fit the screen', step_four_mobile)
+    def sources_saved():
+        names = page.get_by_label('Source name')
+        names.nth(0).fill('Thomas and Helena')
+        page.get_by_role('button', name="Remove Groom's family").click()
+        page.get_by_label('Add a source').fill('Savings'); page.get_by_label('Add a source').press('Enter')
+        page.get_by_label("Contribution from Bride's family").fill('300000')
+        page.get_by_label('Contribution from Savings').fill('200000')
+        page.get_by_test_id('onb-next').click()
+        page.wait_for_function("() => !location.search.includes('step=4')")
+        b = budget()
+        assert [x['name'] for x in b['sources']] == ['Thomas and Helena', "Bride's family", 'Savings'], b['sources']
+        by_id = {x['id']: x['name'] for x in b['sources']}
+        pledged = sorted((by_id[c['sourceId']], c['amount']) for c in b['contributions'])
+        assert pledged == [("Bride's family", 300000), ('Savings', 200000)], pledged
+        finish_onboarding(page); page.wait_for_url(BASE + '/')
+        ws = api('GET', '/workspace').json()
         assert ws['onboardedAt'] and ws['onboardingSkipped'] is False, ws
-    check('onboarding step 2: saves dates, times and venues, "not fixed yet" too, then finishes', step_two)
+    check('onboarding step 4: saves the Sources and Contributions, then finishes', sources_saved)
+    def sheet():
+        page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+        lines = page.get_by_test_id('budget-sheet').locator('td[data-cell^="cat-"][data-cell$=":item"]')
+        expect(lines).to_contain_text(['Fixation', 'Photography', 'Body & Grooming'])
+        expect(lines).to_have_count(3)
+        expect(page.get_by_test_id('target-combined')).to_contain_text('12,00,000')
+        expect(page.get_by_test_id('target-thomas')).to_contain_text('1,20,000')
+        expect(page.get_by_test_id('sources').locator('b')).to_have_text(['Thomas and Helena', "Bride's family", 'Savings'])
+        expect(page.get_by_label("Pledged by Bride's family")).to_have_value('300000')
+        expect(page.get_by_label('Pledged by Thomas and Helena')).to_have_value('')
+    check('onboarding: the budget sheet afterwards has the plan, the Target and the Sources', sheet)
     def dashboard():
-        settle(page)
+        page.goto(BASE + '/'); settle(page)
         expect(page.get_by_test_id('countdown')).to_have_attribute('role', 'timer')
         expect(page.get_by_test_id('wedding-line')).to_contain_text("St. Mary's Church")
         page.goto(BASE + '/onboarding'); page.wait_for_url(BASE + '/')

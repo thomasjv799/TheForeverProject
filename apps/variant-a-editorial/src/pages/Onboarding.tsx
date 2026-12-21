@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Church, Plus } from 'lucide-react';
-import type { WeddingFunction } from '@mock';
-import { functionPresets } from '../data/extra';
+import { Church, Plus, X } from 'lucide-react';
+import { inr, type MemberId, type WeddingFunction } from '@mock';
+import { slug } from '@data/apiBase';
+import { functionPresets, templateCategories } from '../data/extra';
+import { parseMoney } from '../lib';
 import { usesApi } from '../data/source';
 import { useSession } from '../session';
 import { useStore } from '../store';
@@ -25,6 +27,8 @@ interface Step { id: string; title: string; Body: (p: StepProps) => ReactNode }
 const STEPS: Step[] = [
   { id: 'functions', title: 'Functions', Body: FunctionsStep },
   { id: 'dates', title: 'Dates and venues', Body: DatesStep },
+  { id: 'budget', title: 'Budget', Body: BudgetStep },
+  { id: 'sources', title: 'Sources', Body: SourcesStep },
 ];
 
 export default function Onboarding() {
@@ -237,6 +241,170 @@ function DatesStep({ footer }: StepProps) {
         );
       })}
     </div>
+    {footer(save)}
+  </>;
+}
+
+/** An amount as typed: null when blank (not known yet). */
+const amountOf = (typed: string): number | null => typed.trim() ? parseMoney(typed) : null;
+const typed = (n: number | null | undefined) => n == null ? '' : String(n);
+
+/** The budget sheet as the API has it, before a step builds its fields from it (api mode). */
+function useBudgetLoaded() {
+  return useStore(s => !usesApi || s.budgetTotals !== null);
+}
+
+/** Who the viewer is on the sheet: their member (api mode), or the demo viewer (mock mode). */
+function useSelf(): { self: MemberId; also: string | undefined } {
+  const id = useSession(s => s.me?.member.id);
+  const viewer = useStore(s => s.viewer);
+  return usesApi && id ? { self: slug(id), also: id } : { self: viewer, also: undefined };
+}
+
+/** Step 3: the combined Target, the template's categories with planned amounts, and the viewer's personal Target. */
+function BudgetStep({ footer }: StepProps) {
+  return useBudgetLoaded() ? <BudgetPlan footer={footer} /> : <p className="mute">Loading…</p>;
+}
+
+function BudgetPlan({ footer }: StepProps) {
+  const categories = useStore(s => s.categories);
+  const targets = useStore(s => s.budgetTargets);
+  const { addCategory, patchCategory, deleteCategory, setTargets, startBudgetSave } = useStore.getState();
+  const { self, also } = useSelf();
+  const savedPersonal = targets.personal[self] ?? (also ? targets.personal[also as MemberId] : null) ?? null;
+  type Row = { on: boolean; amount: string };
+  const [rows, setRows] = useState<Record<string, Row>>(() => Object.fromEntries(templateCategories.map(t => {
+    const saved = categories.find(c => same(c.name, t.name));
+    return [t.name, { on: !!saved, amount: typed(saved?.budget) }];
+  })));
+  const [combined, setCombined] = useState(typed(targets.combined));
+  const [personal, setPersonal] = useState(typed(savedPersonal));
+  const edit = (name: string, p: Partial<Row>) => setRows(rs => ({ ...rs, [name]: { ...rs[name], ...p } }));
+  const planned = templateCategories.reduce((sum, t) => sum + (rows[t.name].on ? amountOf(rows[t.name].amount) ?? 0 : 0), 0);
+  const target = amountOf(combined);
+
+  const save = async () => {
+    const done = startBudgetSave();
+    const st = useStore.getState();
+    const change: { combined?: number | null; personal?: number | null } = {};
+    if (target !== st.budgetTargets.combined) change.combined = target;
+    if (amountOf(personal) !== savedPersonal) change.personal = amountOf(personal);
+    if (Object.keys(change).length) setTargets(change);
+    // Against what's saved, by name, so Continue again (after Back, or a failure) adds nothing twice.
+    for (const t of templateCategories) {
+      const r = rows[t.name];
+      const saved = st.categories.find(c => same(c.name, t.name));
+      const budget = amountOf(r.amount) ?? 0;
+      if (r.on && !saved) addCategory({ name: t.name, budget, ...(t.personal && { ownerId: self }) });
+      else if (r.on && saved && saved.budget !== budget) patchCategory(saved.id, { budget });
+      else if (!r.on && saved && !saved.items.length) deleteCategory(saved.id);
+    }
+    return done();
+  };
+
+  return <>
+    <div className="stack s">
+      <h2 className="display" style={{ fontSize: 42 }}>Plan the budget</h2>
+      <p className="mute">A Target for the whole wedding, then the lines you need from the budget template and what you plan for each. Leave anything you don't know yet.</p>
+    </div>
+    <Field label="Combined Target"><input className="input num" inputMode="numeric" placeholder="For the whole wedding, e.g. 1200000" value={combined} onChange={e => setCombined(e.target.value)} /></Field>
+    <div className="rows" role="group" aria-label="Budget categories">
+      {templateCategories.map(t => {
+        const r = rows[t.name];
+        const used = categories.find(c => same(c.name, t.name))?.items.length;
+        return (
+          <div key={t.name} className="row onb-line">
+            <label className="hstack grow" style={{ cursor: 'pointer', flexWrap: 'nowrap', minWidth: 0 }}>
+              <input type="checkbox" aria-label={t.name} checked={r.on} disabled={!!used} onChange={e => edit(t.name, { on: e.target.checked })} />
+              <span style={{ minWidth: 0 }}>{t.name}{t.personal && <span className="chip" style={{ marginLeft: 8 }}>Yours</span>}</span>
+            </label>
+            <input className="input num onb-amount" inputMode="numeric" aria-label={`Planned for ${t.name}`} placeholder={String(t.budget)} value={r.amount}
+              onChange={e => edit(t.name, { amount: e.target.value, ...(e.target.value.trim() && { on: true }) })} />
+          </div>
+        );
+      })}
+    </div>
+    <p className="small mute" data-testid="onb-planned">{inr(planned)} planned{target !== null ? ` of the ${inr(target)} Target` : ''}{target !== null && planned > target ? <span className="rose"> · {inr(planned - target)} over</span> : null}</p>
+    <Field label="Your personal Target"><input className="input num" inputMode="numeric" placeholder="Optional, for the lines that are yours" value={personal} onChange={e => setPersonal(e.target.value)} /></Field>
+    <p className="small mute" style={{ marginTop: -16 }}>Lines marked Yours are your own budget. Your partner sees them and your Target, so the sheet adds up.</p>
+    {footer(save)}
+  </>;
+}
+
+/** Step 4: the Sources (seeded with the couple and both families), and what each has pledged, where known. */
+function SourcesStep({ footer }: StepProps) {
+  return useBudgetLoaded() ? <SourcesPlan footer={footer} /> : <p className="mute">Loading…</p>;
+}
+
+function SourcesPlan({ footer }: StepProps) {
+  const sources = useStore(s => s.sources);
+  const contributions = useStore(s => s.contributions);
+  const { addSource, renameSource, removeSource, setPledge, removeContribution, startBudgetSave } = useStore.getState();
+  // A row is a saved source (id) or one to add on Continue; `key` is stable either way.
+  type Row = { key: string; id?: string; name: string; amount: string };
+  const [rows, setRows] = useState<Row[]>(() => sources.map(x => ({
+    key: x.id, id: x.id, name: x.name, amount: typed(contributions.find(c => c.sourceId === x.id)?.amount),
+  })));
+  const [adding, setAdding] = useState('');
+  const [error, setError] = useState('');
+  const edit = (key: string, p: Partial<Row>) => { setError(''); setRows(rs => rs.map(r => r.key === key ? { ...r, ...p } : r)); };
+  const add = () => {
+    const name = adding.trim();
+    if (!name) return;
+    const taken = rows.find(r => same(r.name, name));
+    if (taken) { setError(`There is already a source called ${taken.name}.`); return; }
+    setRows(rs => [...rs, { key: `new:${name}:${rs.length}`, name, amount: '' }]);
+    setAdding(''); setError('');
+  };
+
+  const save = async () => {
+    if (rows.some(r => !r.name.trim())) { setError('Give every source a name, or remove it.'); return false; }
+    const dup = rows.find((r, i) => rows.some((o, j) => j < i && same(o.name, r.name)));
+    if (dup) { setError(`There is already a source called ${dup.name.trim()}.`); return false; }
+    const st = useStore.getState();
+    const gone = st.sources.filter(x => !rows.some(r => r.id === x.id));
+    const paid = gone.find(x => st.categories.some(c => c.items.some(i => i.payments.some(p => p.sourceId === x.id))));
+    if (paid) { setError(`${paid.name} is used by payments on the budget sheet, so it can't be removed here.`); return false; }
+    const done = startBudgetSave();
+    for (const x of gone) {
+      for (const c of st.contributions.filter(c => c.sourceId === x.id)) removeContribution(c.id);
+      removeSource(x.id);
+    }
+    const ids = new Map<string, string>();
+    for (const r of rows) {
+      const saved = r.id ? st.sources.find(x => x.id === r.id) : undefined;
+      if (saved && saved.name !== r.name.trim()) renameSource(saved.id, r.name);
+      const id = saved?.id ?? addSource(r.name);
+      if (!id) return false;
+      ids.set(r.key, id);
+      const amount = amountOf(r.amount);
+      const pledge = useStore.getState().contributions.find(c => c.sourceId === id);
+      if (pledge ? pledge.amount !== amount : amount !== null) setPledge(id, amount);
+    }
+    // Saved now: a retry after a later failure mustn't add them twice.
+    setRows(rs => rs.map(r => ({ ...r, id: ids.get(r.key) ?? r.id })));
+    return done();
+  };
+
+  return <>
+    <div className="stack s">
+      <h2 className="display" style={{ fontSize: 42 }}>Where is the money coming from?</h2>
+      <p className="mute">The Sources paying for the wedding, and what each has pledged. Rename them to suit your families, and leave an amount blank if it isn't known yet.</p>
+    </div>
+    <div className="rows" role="group" aria-label="Sources">
+      {rows.map(r => (
+        <div key={r.key} className="row onb-line">
+          <input className="input grow" style={{ minWidth: 0 }} aria-label="Source name" value={r.name} onChange={e => edit(r.key, { name: e.target.value })} />
+          <input className="input num onb-amount" inputMode="numeric" aria-label={`Contribution from ${r.name.trim() || 'this source'}`} placeholder="Not known yet" value={r.amount} onChange={e => edit(r.key, { amount: e.target.value })} />
+          <button type="button" className="icon-btn sm bare" aria-label={`Remove ${r.name.trim() || 'this source'}`} onClick={() => { setError(''); setRows(rs => rs.filter(o => o.key !== r.key)); }}><X size={16} /></button>
+        </div>
+      ))}
+    </div>
+    <form className="hstack" onSubmit={e => { e.preventDefault(); add(); }}>
+      <input className="input" style={{ flex: 1, minWidth: 0 }} aria-label="Add a source" placeholder="Add a source, e.g. Savings" value={adding} onChange={e => setAdding(e.target.value)} />
+      <button type="submit" className="btn" disabled={!adding.trim()}><Plus size={14} /> Add</button>
+    </form>
+    {error && <p role="alert" className="small rose">{error}</p>}
     {footer(save)}
   </>;
 }
