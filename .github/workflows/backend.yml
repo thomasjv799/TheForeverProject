@@ -1,7 +1,9 @@
-# Backend CI: API tests and the generated client's check on every push, Terraform validate and plan for dev and
-# prod, on main a deploy to dev, and on a v* tag (of a commit on main) a deploy
-# to prod (#19). Each deploy migrates, then ships the code, then calls
-# /api/v1/health until it reports this commit.
+# Backend CI: API tests, the generated client's check and Variant A's API-mode
+# build on every push, Terraform validate and plan for dev and prod, on main a
+# deploy to dev, and on a v* tag (of a commit on main) a deploy to prod (#19).
+# Each deploy migrates, builds Variant A in API mode, ships it with the API in
+# one `wrangler deploy` as static assets (ADR 0005, #29), then runs
+# scripts/check-deploy.sh until health reports this commit and / serves the app.
 #
 # Secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 # R2_SECRET_ACCESS_KEY, DEV_POSTGRES_URL, PROD_POSTGRES_URL; for dev sign-in
@@ -68,6 +70,24 @@ jobs:
       - name: schema.d.ts is generated from docs/openapi.yaml
         run: npm run check
 
+  app:
+    name: Variant A builds in API mode, and the deploy check works
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: apps/variant-a-editorial
+      - name: Build in API mode
+        run: npm run build
+        working-directory: apps/variant-a-editorial
+        env:
+          VITE_DATA_SOURCE: api
+      - name: Post-deploy check script
+        run: bash scripts/tests/test-check-deploy.sh
+
   terraform:
     name: Terraform (${{ matrix.environment }})
     runs-on: ubuntu-latest
@@ -97,7 +117,7 @@ jobs:
   deploy-dev:
     name: Deploy to dev
     if: github.ref == 'refs/heads/main'
-    needs: [test, terraform]
+    needs: [test, app, terraform]
     runs-on: ubuntu-latest
     environment:
       name: dev
@@ -129,6 +149,14 @@ jobs:
             if [[ -z "${!name}" ]]; then echo "$name is not set in GitHub" >&2; exit 1; fi
           done
       - run: uv sync --locked
+      - name: Build Variant A in API mode
+        # Before migrating, so a failed build changes nothing. Shipped as the Worker's static assets (wrangler.jsonc's `assets`).
+        working-directory: apps/variant-a-editorial
+        env:
+          VITE_DATA_SOURCE: api
+        run: |
+          npm ci
+          npm run build
       - name: Migrate the dev database
         run: uv run python -m forever_api.migrate
         env:
@@ -151,23 +179,15 @@ jobs:
             --var "APP_VERSION:${{ github.sha }}" \
             --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID" \
             --var "GOOGLE_REDIRECT_URI:$GOOGLE_REDIRECT_URI"
-      - name: Health reports this commit
-        # Right after a deploy a few requests can fail or reach the old
-        # version (docs/feasibility-python-workers.md), so retry for 3 minutes.
-        run: |
-          for attempt in $(seq 1 36); do
-            body="$(curl -sS -A forever-ci --max-time 15 "$DEV_URL/api/v1/health" || true)"
-            echo "attempt $attempt: $body"
-            if [[ "$body" == "{\"status\":\"ok\",\"version\":\"$GITHUB_SHA\"}" ]]; then exit 0; fi
-            sleep 5
-          done
-          echo "dev never reported $GITHUB_SHA as healthy" >&2
-          exit 1
+      - name: Health reports this commit and / serves the app
+        # Retries for about 3 minutes: right after a deploy a few requests can
+        # fail or reach the old version.
+        run: bash ../scripts/check-deploy.sh "$DEV_URL" "$GITHUB_SHA"
 
   deploy-prod:
     name: Deploy to prod
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, terraform]
+    needs: [test, app, terraform]
     runs-on: ubuntu-latest
     environment:
       name: prod
@@ -212,6 +232,14 @@ jobs:
         with:
           node-version: 22
       - run: uv sync --locked
+      - name: Build Variant A in API mode
+        # Before migrating, so a failed build changes nothing. Shipped as the Worker's static assets (wrangler.jsonc's `assets`).
+        working-directory: apps/variant-a-editorial
+        env:
+          VITE_DATA_SOURCE: api
+        run: |
+          npm ci
+          npm run build
       - name: Migrate the prod database
         run: uv run python -m forever_api.migrate
         env:
@@ -232,13 +260,5 @@ jobs:
             --var "APP_VERSION:${{ github.sha }}" \
             --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID" \
             --var "GOOGLE_REDIRECT_URI:$GOOGLE_REDIRECT_URI"
-      - name: Health reports this commit
-        run: |
-          for attempt in $(seq 1 36); do
-            body="$(curl -sS -A forever-ci --max-time 15 "$PROD_URL/api/v1/health" || true)"
-            echo "attempt $attempt: $body"
-            if [[ "$body" == "{\"status\":\"ok\",\"version\":\"$GITHUB_SHA\"}" ]]; then exit 0; fi
-            sleep 5
-          done
-          echo "prod never reported $GITHUB_SHA as healthy" >&2
-          exit 1
+      - name: Health reports this commit and / serves the app
+        run: bash ../scripts/check-deploy.sh "$PROD_URL" "$GITHUB_SHA"
