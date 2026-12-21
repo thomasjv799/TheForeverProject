@@ -32,7 +32,7 @@ import uvicorn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from forever_api import calendar, membership, sessions  # noqa: E402
+from forever_api import calendar, membership, myspace, sessions  # noqa: E402
 from forever_api.google import GoogleIdentity  # noqa: E402
 from forever_api.migrate import migrate  # noqa: E402
 
@@ -77,6 +77,12 @@ async def _prepare(url: str) -> str:
         if await membership.other_partner(conn, caller) is None:
             await membership.create_invite(conn, caller, other.email, "partner", [], [], None)
             await membership.sign_in(conn, other)
+        # The other partner's My space (#36): one goal she shows, one she keeps Private.
+        helena = await membership.caller_for(conn, await membership.sign_in(conn, other))
+        assert helena is not None
+        if not await myspace.list_goals(conn, helena):
+            await myspace.create_goal(conn, helena, {"title": "Swim twice a week", "period": "month", "current": 3, "target": 8, "unit": "sessions"})
+            await myspace.create_goal(conn, helena, {"title": "Write my vows", "period": "month", "visibility": "private"})
         if not await calendar.list_functions(conn, caller):
             for fields in FUNCTIONS:
                 await calendar.create_function(conn, caller, fields)

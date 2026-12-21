@@ -4,7 +4,9 @@
 export type ID = string;
 export type ISODate = string; // "2027-01-30"
 export type MemberId = 'thomas' | 'helena' | 'amma' | 'jerin';
-export type Visibility = 'private' | 'summary' | 'shared';
+export type Visibility = 'private' | 'shared';
+/** A My space goal, habit or grooming item (ADR 0006): the other partner reads a Visible one, read-only; a Private one only counts in their status. */
+export type MySpaceVisibility = 'visible' | 'private';
 export type Side = 'bride' | 'groom' | 'friends';
 export type RSVP = 'yes' | 'no' | 'maybe' | 'pending';
 
@@ -167,13 +169,14 @@ export interface Challenge {
   partnerSummary: { member: MemberId; done: number; total: number };
 }
 
-export interface GroomingRoutine { id: ID; title: string; when: string; owner: MemberId; done?: boolean; }
-export interface Appointment { id: ID; title: string; date: ISODate; time: string; place: string; owner: MemberId; }
+export interface GroomingRoutine { id: ID; title: string; when: string; owner: MemberId; done?: boolean; visibility: MySpaceVisibility; }
+export interface Appointment { id: ID; title: string; date: ISODate; time: string; place: string; owner: MemberId; visibility: MySpaceVisibility; }
 export interface OutfitPlan { id: ID; functionId: ID; owner: MemberId; outfit: string; accessories: string; fitting?: ISODate; status: 'idea' | 'ordered' | 'trial' | 'alteration' | 'ready'; }
 
 /** Habits and goals carry explicit periods and dates. */
-export interface Habit { id: ID; owner: MemberId; title: string; cadence: 'daily' | 'weekly' | 'monthly'; startDate: ISODate; streak: number; history: { date: ISODate; done: boolean }[]; }
-export interface Goal { id: ID; owner: MemberId | 'both'; title: string; current: number; target: number; unit: string; visibility: Visibility; startDate: ISODate; targetDate: ISODate; period: string; milestones: { label: string; date: ISODate; done: boolean }[]; }
+export interface Habit { id: ID; owner: MemberId; title: string; cadence: 'daily' | 'weekly' | 'monthly'; startDate: ISODate; visibility: MySpaceVisibility; streak: number; history: { date: ISODate; done: boolean }[]; }
+/** A Shared goal (owner 'both') has visibility 'shared'; every other goal is Visible or Private. */
+export interface Goal { id: ID; owner: MemberId | 'both'; title: string; current: number; target: number; unit: string; visibility: MySpaceVisibility | 'shared'; startDate: ISODate; targetDate: ISODate; period: string; milestones: { label: string; date: ISODate; done: boolean }[]; }
 export interface JournalEntry { id: ID; owner: MemberId; date: ISODate; text: string; }
 
 /**

@@ -566,8 +566,9 @@ def files_flow(browser):
 def myspace_flow(browser):
     """Api mode only. The challenge's mandatory rules have no remove control,
     a custom rule and today's water are saved, a weekly photo is stored; a
-    grooming appointment, a habit and a journal entry are saved. What the
-    flow adds is removed afterwards."""
+    grooming appointment (Visible, then Private), a Private habit and a
+    journal entry are saved; the partner's Visible goal shows, read-only.
+    What the flow adds is removed afterwards."""
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
     stamp = int(time.time())
@@ -618,20 +619,35 @@ def myspace_flow(browser):
             page.get_by_test_id('add-appointment').click()
             page.get_by_label('Appointment title').fill(appt)
             page.get_by_test_id('save-appointment').click(); page.wait_for_timeout(1000)
-            assert any(g['title'] == appt and g['kind'] == 'appointment' for g in api('GET', '/me/grooming').json())
+            saved = lambda: next(g for g in api('GET', '/me/grooming').json() if g['title'] == appt and g['kind'] == 'appointment')
+            assert saved()['visibility'] == 'visible', saved()
             open_page('/grooming')
             expect(page.get_by_test_id('appointments')).to_contain_text(appt)
             expect(page.get_by_test_id('outfits')).to_have_count(0)
-        check('grooming: an appointment is saved and survives a reload', grooming)
+            page.get_by_label(f'{appt} is visible to Helena. Make it private').click(); page.wait_for_timeout(1000)
+            assert saved()['visibility'] == 'private', saved()
+            open_page('/grooming')
+            expect(page.get_by_label(f'{appt} is private. Make it visible to Helena')).to_be_visible()
+        check('grooming: an appointment is saved Visible, switched to Private, and survives a reload', grooming)
         def habits():
             open_page('/goals')
             page.get_by_test_id('add-habit').click()
             page.get_by_label('Habit title').fill(habit)
+            page.get_by_label('Visibility').select_option('private')
             page.get_by_test_id('save-habit').click(); page.wait_for_timeout(1000)
-            assert any(h['title'] == habit for h in api('GET', '/me/habits').json())
+            assert any(h['title'] == habit and h['visibility'] == 'private' for h in api('GET', '/me/habits').json())
             open_page('/goals')
             expect(page.get_by_test_id('habits')).to_contain_text(habit)
-        check('habits: a habit is saved and survives a reload', habits)
+        check('habits: a Private habit is saved and survives a reload', habits)
+        def partner():
+            # The local API seeds Helena with one Visible and one Private goal (backend/scripts/local_api.py).
+            assert [g['title'] for g in api('GET', '/partner/goals').json()] == ['Swim twice a week']
+            open_page('/goals')
+            theirs = page.get_by_test_id('partner-goals')
+            expect(theirs).to_contain_text('Swim twice a week')
+            expect(theirs).not_to_contain_text('Write my vows')
+            expect(theirs.get_by_test_id('partner-private-count')).to_contain_text('1 more goal or habit private')
+        check("partner: Helena's Visible goal shows read-only, her Private one only as a count", partner)
         def journal():
             open_page('/journal')
             page.get_by_label('Journal entry').fill(entry)
@@ -965,12 +981,30 @@ def interactions(browser):
         page.get_by_label('Appointment title').fill('Test barber')
         page.get_by_test_id('save-appointment').click()
         expect(page.get_by_test_id('appointments')).to_contain_text('Test barber')
-    check('grooming: add appointment', grooming)
+        toggle = page.get_by_label('Test barber is visible to Helena. Make it private')
+        toggle.click()
+        expect(page.get_by_label('Test barber is private. Make it visible to Helena')).to_be_visible()
+    check('grooming: add appointment, Visible by default, switched to Private', grooming)
+    def partner_grooming():
+        page.goto(BASE + '/grooming'); settle(page)
+        theirs = page.get_by_test_id('partner-grooming')
+        expect(theirs).to_contain_text('Facial')
+        expect(theirs).to_contain_text('Makeup trial')
+        expect(theirs).not_to_contain_text('Hair spa')
+        expect(theirs.get_by_test_id('partner-private-count')).to_contain_text('1 more item private')
+        expect(theirs.get_by_test_id('vis-toggle')).to_have_count(0)
+    check("grooming: Helena's Visible items read-only, her Private ones only counted", partner_grooming)
     def goals():
         page.goto(BASE + '/goals'); settle(page)
         expect(page.locator('[data-testid=habit-strip]').first).to_be_visible()
         expect(page.locator('[data-testid=goal-dates]').first).to_be_visible()
-    check('goals: dated habit strips and goal dates', goals)
+        theirs = page.get_by_test_id('partner-goals')
+        expect(theirs).to_contain_text('Swim twice a week')
+        expect(theirs).to_contain_text('Morning yoga')
+        expect(theirs).not_to_contain_text('Write my vows')
+        expect(theirs).not_to_contain_text('Journal before bed')
+        expect(theirs.get_by_test_id('partner-private-count')).to_contain_text('2 more goals and habits private')
+    check("goals: dated habit strips and goal dates; Helena's Visible goals and habits", goals)
     def docs():
         page.goto(BASE + '/documents'); settle(page)
         page.get_by_test_id('doc-upload').set_input_files(PNG); page.wait_for_timeout(500)

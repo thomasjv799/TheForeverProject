@@ -88,6 +88,8 @@ export interface State {
   chal: ChallengeState;
   /** The other partner's My space as numbers (api mode); null until loaded or with no partner. */
   partnerStatus: myspaceApi.PartnerStatus | null;
+  /** The other partner's Visible goals, habits and grooming, read-only (api mode; ADR 0006). */
+  partnerItems: myspaceApi.PartnerItems | null;
   loadMySpace: () => Promise<void>;
   saveHabit: (h: Habit, isNew: boolean) => Promise<void>;
   tickHabit: (h: Habit, date: string, done: boolean) => void;
@@ -251,6 +253,7 @@ const initial = () => ({
   boards,
   chal: usesApi ? NO_CHALLENGE : seedChallenge(),
   partnerStatus: null as myspaceApi.PartnerStatus | null,
+  partnerItems: null as myspaceApi.PartnerItems | null,
   nudged: false,
   habits: usesApi ? [] : seedHabits,
   goals: usesApi ? [] : seedGoals,
@@ -287,7 +290,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -300,7 +303,8 @@ const newEvents = new Map<string, Promise<CalendarEvent>>();
 const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
 
-/** Persist key and version. Bumped from v1 (previous data shape): old saved state is dropped on load. */
+/** Persist key and version. Bumped from v1 (previous data shape): old saved state is dropped on load.
+ * The version went to 3 when My space items gained Visible/Private (#36). */
 export const PERSIST_KEY = 'tfp-variant-a-v2';
 try { localStorage.removeItem('tfp-variant-a-v1'); } catch { /* storage unavailable */ }
 
@@ -705,7 +709,9 @@ export const useStore = create<State>()(
           ]);
           set(s => ({ chal: challengeFromApi(c), grooming: { ...grooming, outfits: s.grooming.outfits }, goals, habits, journal }));
         } catch (e) { get().say(`Couldn't load My space: ${(e as Error).message}`); }
-        myspaceApi.loadPartnerStatus().then(partnerStatus => set({ partnerStatus }), () => set({ partnerStatus: null }));
+        myspaceApi.loadPartner().then(
+          p => set({ partnerStatus: p?.status ?? null, partnerItems: p?.items ?? null }),
+          () => set({ partnerStatus: null, partnerItems: null }));
       },
       saveHabit: async (h, isNew) => {
         if (!usesApi) { get().upsert('habits', h); return; }
@@ -885,7 +891,7 @@ export const useStore = create<State>()(
     }),
     {
       name: PERSIST_KEY,
-      version: 2,
+      version: 3,
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
       // In api mode, never bring back server data a mock-mode session saved here;

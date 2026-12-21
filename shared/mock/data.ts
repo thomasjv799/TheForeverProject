@@ -256,15 +256,15 @@ export const challenge: T.Challenge = {
 
 export const grooming = {
   routines: [
-    { id: 'gr1', title: 'Facial', when: '10 days before the wedding (20 Jan)', owner: 'helena' },
-    { id: 'gr2', title: 'Hair spa', when: 'Weekly until the wedding', owner: 'helena' },
-    { id: 'gr3', title: 'Beard trim and shaping', when: '2 days before (28 Jan)', owner: 'thomas' },
-    { id: 'gr4', title: 'Manicure & pedicure', when: '3 days before (27 Jan)', owner: 'thomas' },
+    { id: 'gr1', title: 'Facial', when: '10 days before the wedding (20 Jan)', owner: 'helena', visibility: 'visible' },
+    { id: 'gr2', title: 'Hair spa', when: 'Weekly until the wedding', owner: 'helena', visibility: 'private' },
+    { id: 'gr3', title: 'Beard trim and shaping', when: '2 days before (28 Jan)', owner: 'thomas', visibility: 'visible' },
+    { id: 'gr4', title: 'Manicure & pedicure', when: '3 days before (27 Jan)', owner: 'thomas', visibility: 'private' },
   ] as T.GroomingRoutine[],
   appointments: [
-    { id: 'ap1', title: 'Dermatologist', date: '2026-12-14', time: '11:30 AM', place: 'Skin clinic, Kochi', owner: 'thomas' },
-    { id: 'ap2', title: 'Makeup trial', date: '2027-01-16', time: '10:00 AM', place: 'Studio, Alappuzha', owner: 'helena' },
-    { id: 'ap3', title: 'Salon · haircut', date: '2027-01-27', time: '5:00 PM', place: 'Salon, Alappuzha', owner: 'thomas' },
+    { id: 'ap1', title: 'Dermatologist', date: '2026-12-14', time: '11:30 AM', place: 'Skin clinic, Kochi', owner: 'thomas', visibility: 'private' },
+    { id: 'ap2', title: 'Makeup trial', date: '2027-01-16', time: '10:00 AM', place: 'Studio, Alappuzha', owner: 'helena', visibility: 'visible' },
+    { id: 'ap3', title: 'Salon · haircut', date: '2027-01-27', time: '5:00 PM', place: 'Salon, Alappuzha', owner: 'thomas', visibility: 'visible' },
   ] as T.Appointment[],
   outfits: [
     { id: 'of1', functionId: 'madhuram', owner: 'thomas', outfit: 'Cream kurta with kasavu mundu', accessories: 'Gold-border stole', status: 'ready' },
@@ -275,14 +275,18 @@ export const grooming = {
 
 const hist = (pattern: string, endIso = '2026-12-08') => pattern.split('').map((c, i) => ({ date: addDays(endIso, i - pattern.length + 1), done: c === '1' }));
 export const habits: T.Habit[] = [
-  { id: 'h1', owner: 'thomas', title: 'Sleep by 11 PM', cadence: 'daily', startDate: '2026-11-21', streak: 3, history: hist('11011101111011') },
-  { id: 'h2', owner: 'thomas', title: 'Read 10 pages', cadence: 'daily', startDate: '2026-11-21', streak: 14, history: hist('11111111111111') },
-  { id: 'h3', owner: 'thomas', title: 'Call Amma and Appa', cadence: 'weekly', startDate: '2026-10-01', streak: 6, history: [{ date: '2026-11-08', done: true }, { date: '2026-11-15', done: true }, { date: '2026-11-22', done: true }, { date: '2026-11-29', done: true }, { date: '2026-12-06', done: true }] },
-  { id: 'h4', owner: 'thomas', title: 'Review the budget together', cadence: 'monthly', startDate: '2026-08-01', streak: 4, history: [{ date: '2026-09-01', done: true }, { date: '2026-10-01', done: true }, { date: '2026-11-01', done: true }, { date: '2026-12-01', done: true }] },
+  { id: 'h1', owner: 'thomas', title: 'Sleep by 11 PM', cadence: 'daily', startDate: '2026-11-21', visibility: 'private', streak: 3, history: hist('11011101111011') },
+  { id: 'h2', owner: 'thomas', title: 'Read 10 pages', cadence: 'daily', startDate: '2026-11-21', visibility: 'visible', streak: 14, history: hist('11111111111111') },
+  { id: 'h3', owner: 'thomas', title: 'Call Amma and Appa', cadence: 'weekly', startDate: '2026-10-01', visibility: 'visible', streak: 6, history: [{ date: '2026-11-08', done: true }, { date: '2026-11-15', done: true }, { date: '2026-11-22', done: true }, { date: '2026-11-29', done: true }, { date: '2026-12-06', done: true }] },
+  { id: 'h4', owner: 'thomas', title: 'Review the budget together', cadence: 'monthly', startDate: '2026-08-01', visibility: 'visible', streak: 4, history: [{ date: '2026-09-01', done: true }, { date: '2026-10-01', done: true }, { date: '2026-11-01', done: true }, { date: '2026-12-01', done: true }] },
+  { id: 'h5', owner: 'helena', title: 'Morning yoga', cadence: 'daily', startDate: '2026-11-25', visibility: 'visible', streak: 5, history: hist('01101111011111') },
+  { id: 'h6', owner: 'helena', title: 'Journal before bed', cadence: 'daily', startDate: '2026-11-25', visibility: 'private', streak: 2, history: hist('11001011100111') },
 ];
 export const goals: T.Goal[] = [
   { id: 'gl1', owner: 'thomas', title: 'Reach 76 kg', current: 78.9, target: 76, unit: 'kg', visibility: 'private', startDate: '2026-11-21', targetDate: '2027-01-19', period: 'Nov 2026 – Jan 2027', milestones: [{ label: '80 kg', date: '2026-12-01', done: true }, { label: '78 kg', date: '2026-12-25', done: false }, { label: '76 kg', date: '2027-01-19', done: false }] },
-  { id: 'gl2', owner: 'thomas', title: 'Learn the first dance', current: 3, target: 8, unit: 'sessions', visibility: 'private', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
+  { id: 'gl2', owner: 'thomas', title: 'Learn the first dance', current: 3, target: 8, unit: 'sessions', visibility: 'visible', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
+  { id: 'gl5', owner: 'helena', title: 'Swim twice a week', current: 6, target: 12, unit: 'sessions', visibility: 'visible', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
+  { id: 'gl6', owner: 'helena', title: 'Write my vows', current: 0, target: 1, unit: 'draft', visibility: 'private', startDate: '2026-12-10', targetDate: '2027-01-20', period: 'By 20 Jan', milestones: [] },
   { id: 'gl3', owner: 'both', title: 'Save ₹5L for our home', current: 320000, target: 500000, unit: '₹', visibility: 'shared', startDate: '2026-06-01', targetDate: '2027-06-30', period: 'By June 2027', milestones: [{ label: '₹1L', date: '2026-08-01', done: true }, { label: '₹3L', date: '2026-11-01', done: true }, { label: '₹5L', date: '2027-06-30', done: false }] },
   { id: 'gl4', owner: 'both', title: 'Finish the pre-marriage course', current: 0, target: 2, unit: 'days', visibility: 'shared', startDate: '2026-12-12', targetDate: '2026-12-13', period: 'This week', milestones: [] },
 ];
