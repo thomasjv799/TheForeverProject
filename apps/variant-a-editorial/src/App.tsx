@@ -15,8 +15,31 @@ import { Grooming, Goals, Journal } from './pages/MySpace';
 import { Shopping, Inspiration, Journey, Honeymoon, Decisions } from './pages/OurSpace';
 import MembersPage, { Assistant, LifeAfter } from './pages/Members';
 import Onboarding from './pages/Onboarding';
+import SignIn from './pages/SignIn';
+import { useSession } from './session';
 
+/** Signed out, any route shows the sign-in screen at its own address, so signing in returns there (#30). */
 export default function App() {
+  const status = useSession(s => s.status);
+  const check = useSession(s => s.check);
+  useEffect(() => { void check(); }, [check]);
+  if (status === 'checking') return null;
+  if (status === 'signedOut') return <SignIn />;
+  if (status === 'unreachable') return <Unreachable />;
+  return <SignedIn />;
+}
+
+function Unreachable() {
+  return (
+    <main className="onb-main" style={{ margin: '0 auto', minHeight: '100vh', justifyContent: 'center' }}>
+      <h1 className="display" style={{ fontSize: 40 }}>Can't reach The Forever Project</h1>
+      <p className="mute">Check your connection and try again.</p>
+      <div><button type="button" className="btn primary" onClick={() => window.location.reload()}>Try again</button></div>
+    </main>
+  );
+}
+
+function SignedIn() {
   // Mock mode keeps its seeded, saved tasks; api mode fetches them once here.
   const loadTasks = useStore(s => s.loadTasks);
   const loadCalendar = useStore(s => s.loadCalendar);

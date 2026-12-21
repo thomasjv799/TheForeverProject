@@ -1,18 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Church } from 'lucide-react';
+import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Church, LogOut } from 'lucide-react';
 import { workspace, members, notifications, guests as _g, ai, member, inr } from '@mock';
 import type { MemberId } from '@mock';
 import { useStore, uid } from '../store';
 import { ourNav, myNav, footNav, isMySpace, titleFor } from './nav';
 import { Avatar, Avatars, Drawer, Modal, Field, EASE, Chip, Skel } from './ui';
 import { daysToWedding } from '../lib';
+import { useSession } from '../session';
+
+/** Ends the session and shows the sign-in screen at /. */
+function useSignOut() {
+  const nav = useNavigate();
+  const signOut = useSession(s => s.signOut);
+  const say = useStore(s => s.say);
+  return () => signOut().then(() => nav('/', { replace: true }), () => say("Couldn't sign out. Try again."));
+}
 
 function Sidebar({ my }: { my: boolean }) {
   const items = my ? myNav : ourNav;
   const nav = useNavigate();
   const openAI = useStore(s => s.set);
+  const signOut = useSignOut();
   return (
     <aside className="sidebar" aria-label="Sidebar">
       <Link to="/" className="brand" aria-label="The Forever Project">
@@ -39,6 +49,7 @@ function Sidebar({ my }: { my: boolean }) {
         </nav>
         <div className="hstack txt" style={{ padding: '4px 8px' }}><Avatars ids={['thomas', 'helena', 'amma', 'jerin']} /><span className="small mute txt">4 members</span></div>
         <button type="button" className="btn ghost sm txt" onClick={() => nav('/onboarding')} style={{ justifyContent: 'flex-start' }}>Replay onboarding</button>
+        <button type="button" className="btn ghost sm txt" onClick={() => void signOut()} style={{ justifyContent: 'flex-start' }}><LogOut size={15} />Sign out</button>
       </div>
     </aside>
   );
@@ -179,10 +190,12 @@ export function AIPanel() {
 function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const nav = useNavigate();
   const all = [...ourNav, ...myNav, ...footNav.filter(f => f.to !== '/assistant')];
+  const signOut = useSignOut();
   return (
     <Drawer open={open} onClose={onClose} title="More">
       <div className="rows">{all.map(n => <button key={n.to} className="menu-item" onClick={() => { onClose(); nav(n.to); }}><n.icon size={17} />{n.label}</button>)}
-        <button className="menu-item" onClick={() => { onClose(); useStore.setState({ aiOpen: true }); }}><Wand2 size={17} />AI assistant</button></div>
+        <button className="menu-item" onClick={() => { onClose(); useStore.setState({ aiOpen: true }); }}><Wand2 size={17} />AI assistant</button>
+        <button className="menu-item" onClick={() => { onClose(); void signOut(); }}><LogOut size={17} />Sign out</button></div>
     </Drawer>
   );
 }
