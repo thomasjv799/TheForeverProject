@@ -46,7 +46,7 @@ TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/forever_test uv run
 uv run pyright
 ```
 
-The apps' API-mode smoke tests run against this app on your machine, not dev: `uv run python scripts/local_api.py` migrates a local database (`forever_local` in the tests' container), signs in a local couple and serves on 127.0.0.1. The smoke tests start it themselves (`shared/testing/local_api.py`) with `--throwaway`, which gives each run its own database and uploads folder and removes them on exit, so several runs can go at once.
+The apps' API-mode smoke tests run against this app on your machine, not dev: `uv run python scripts/local_api.py` migrates a local database (`forever_local` in the tests' container), signs in a local couple and serves on 127.0.0.1. The smoke tests start it themselves (`shared/testing/local_api.py`) with `--throwaway`, which gives each run its own database and uploads folder and removes them on exit, so several runs can go at once. With `--signed-out` it prints an empty `FOREVER_SESSION` and plays Google itself (a local consent page that signs in Thomas and returns to `--app-origin`), for the sign-in smoke tests.
 
 ## Deploying
 

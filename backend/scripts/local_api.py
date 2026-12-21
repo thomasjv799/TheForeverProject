@@ -14,6 +14,11 @@ local couple's first partner, then prints two lines and serves until stopped:
     FOREVER_API_URL=http://127.0.0.1:8788
     FOREVER_SESSION=<a session token>
 
+With --signed-out it prints FOREVER_SESSION= (empty) instead, so the app
+starts signed out, and "Continue with Google" works without Google: the
+consent page is a local stand-in that signs in the local couple's first
+partner and sends the browser back to --app-origin's callback.
+
 The smoke tests start it themselves (shared/testing/local_api.py) with
 --throwaway: a database and uploads folder of its own, named at random and
 removed when it stops, so several smoke runs (one per worktree) can go at once.
@@ -22,6 +27,7 @@ Local runs only: it never touches a deployed database unless --database-url says
 
 import argparse
 import asyncio
+import dataclasses
 import datetime as dt
 import os
 import secrets
@@ -30,7 +36,7 @@ import signal
 import sys
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import asyncpg
 import uvicorn
@@ -38,7 +44,8 @@ import uvicorn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from forever_api import calendar, membership, sessions  # noqa: E402
+from forever_api import calendar, google, membership, sessions  # noqa: E402
+from forever_api.config import GoogleConfig  # noqa: E402
 from forever_api.google import GoogleIdentity  # noqa: E402
 from forever_api.migrate import migrate  # noqa: E402
 
@@ -100,6 +107,45 @@ async def _prepare(url: str) -> str:
         await conn.close()
 
 
+CONSENT_PATH = "/local-google/consent"
+
+
+async def _as_first_partner(method: str, url: str, headers, body: str | None):
+    """Google's token and userinfo answers, always for the first partner."""
+    me = PARTNERS[0]
+    if method == "POST" and url == google.TOKEN_URL:
+        return 200, {"access_token": "local", "token_type": "Bearer"}
+    if method == "GET" and url == google.USERINFO_URL:
+        return 200, {"sub": me.sub, "email": me.email, "email_verified": True, "name": me.name}
+    return 404, {"error": "not_found"}
+
+
+def _signed_out_app(port: int, app_origin: str):
+    """The app with sign-in on, Google played locally: the consent page
+    agrees at once and returns to the app's callback with a code."""
+    from fastapi import Request
+    from fastapi.responses import RedirectResponse
+
+    from forever_api.app import create_app
+    from forever_api.config import from_environ
+
+    google.AUTH_URL = f"http://127.0.0.1:{port}{CONSENT_PATH}"
+    settings = dataclasses.replace(
+        from_environ(os.environ),
+        google=GoogleConfig("local", "local", f"{app_origin.rstrip('/')}/api/v1/auth/google/callback"),
+        session_secret=secrets.token_urlsafe(32),
+        fetch_json=_as_first_partner,
+    )
+    app = create_app(lambda _request: settings)
+
+    @app.get(CONSENT_PATH)
+    async def consent(request: Request):
+        q = request.query_params
+        return RedirectResponse(f"{q['redirect_uri']}?{urlencode({'code': 'local', 'state': q['state']})}", 302)
+
+    return app
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the API locally, signed in, for the smoke tests.")
     parser.add_argument("--port", type=int, default=8788)
@@ -107,9 +153,13 @@ def main() -> None:
     parser.add_argument("--files-dir", default=str(ROOT / ".local-files"))
     parser.add_argument("--throwaway", action="store_true",
                         help="use a new database and uploads folder, removed on exit (ignores --database-url and --files-dir)")
+    parser.add_argument("--signed-out", action="store_true",
+                        help="print no session; sign in through a local stand-in for Google")
+    parser.add_argument("--app-origin", default="http://127.0.0.1:4171",
+                        help="where the app runs, for the sign-in callback (with --signed-out)")
     args = parser.parse_args()
     if args.throwaway:
-        parts = urlsplit(args.database_url)
+        parts = urlsplit(str(args.database_url))
         args.database_url = urlunsplit(parts._replace(path=f"/forever_local_{secrets.token_hex(4)}"))
         args.files_dir = tempfile.mkdtemp(prefix="forever-local-files-")
 
@@ -117,9 +167,12 @@ def main() -> None:
     os.environ.update(DATABASE_URL=args.database_url, APP_VERSION="local", FILES_DIR=args.files_dir)
     Path(args.files_dir).mkdir(exist_ok=True)
     print(f"FOREVER_API_URL=http://127.0.0.1:{args.port}", flush=True)
-    print(f"FOREVER_SESSION={token}", flush=True)
+    print(f"FOREVER_SESSION={'' if args.signed_out else token}", flush=True)
 
-    from forever_api.main import app  # reads the environment set above
+    if args.signed_out:
+        app = _signed_out_app(args.port, args.app_origin)
+    else:
+        from forever_api.main import app  # reads the environment set above
 
     # uvicorn shuts down on SIGTERM, then sends it again to this process; exit
     # normally on it, so the clean-up below runs instead of the default kill.
