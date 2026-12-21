@@ -145,6 +145,24 @@ class TestAnEmptyList:
         assert_invite_only(thomas)
         assert workspaces(migrated_database_url) == 0
 
+    def test_still_lets_existing_members_in(self, api, google, migrated_database_url):
+        from forever_api import membership
+        from forever_api.google import GoogleIdentity
+
+        async def seed() -> None:
+            conn = await asyncpg.connect(migrated_database_url)
+            try:
+                who = GoogleIdentity(sub="sub-thomas@example.com", email="thomas@example.com", name="Thomas", avatar_url=None)
+                await membership.sign_in(conn, who, frozenset({"thomas@example.com"}))
+            finally:
+                await conn.close()
+
+        asyncio.run(seed())
+        thomas = api()
+        sign_in(thomas, google, "thomas@example.com", "Thomas")
+
+        assert thomas.get("/api/v1/me").status_code == 200
+
 
 def test_the_list_is_read_from_a_comma_separated_value():
     from forever_api.config import from_environ
@@ -157,4 +175,5 @@ def test_the_list_is_read_from_a_comma_separated_value():
 
     assert creators(" Thomas@Example.com , helena@example.com,,") == {"thomas@example.com", "helena@example.com"}
     assert creators("") == frozenset()
+    assert creators(" ") == frozenset()  # what CI sends when the GitHub secret is unset
     assert creators(None) == frozenset()
