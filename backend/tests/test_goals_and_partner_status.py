@@ -1,8 +1,9 @@
 """Goals, the first private My space area, and partner status (#7).
 
-Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md. The owner
-sees their goals in full; the other partner gets numbers only, through
-/partner/status, and only for goals marked `summary`; coordinators and
+Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md, amended by
+ADR 0006. The owner sees and edits their goals in full; the other partner gets
+numbers over all of them through /partner/status (and reads the Visible ones
+through /partner/goals, see test_my_space_visibility.py); coordinators and
 helpers get nothing.
 """
 
@@ -66,7 +67,7 @@ def test_the_owner_creates_lists_edits_and_deletes_goals(thomas):
 
     assert created["owner"] == member_id(thomas)
     assert created["shared"] is False
-    assert created["visibility"] == "summary"
+    assert created["visibility"] == "visible"
     assert created["period"] == "week"
     assert created["targetDate"] == "2026-12-13"
     assert created["milestones"] == [{"label": "First run", "date": "2026-12-08", "done": True}]
@@ -101,8 +102,8 @@ def test_goals_are_validated(thomas):
 
 # ── The other partner ────────────────────────────────────────────────────────
 
-def test_the_partner_never_sees_your_goals_whatever_their_visibility(thomas, helena):
-    add_goal(thomas, title="Lose 5 kg", visibility="summary")
+def test_your_goals_never_land_in_the_partners_own_list(thomas, helena):
+    add_goal(thomas, title="Lose 5 kg", visibility="visible")
     add_goal(thomas, title="Write vows", visibility="private")
 
     assert helena.get(GOALS).json() == []
@@ -139,12 +140,12 @@ def test_goals_stay_inside_their_workspace(api, google, thomas):
 
 # ── Partner status ───────────────────────────────────────────────────────────
 
-def test_partner_status_counts_only_summary_goals_as_numbers(thomas, helena):
+def test_partner_status_counts_visible_and_private_goals_as_numbers(thomas, helena):
     add_goal(helena, title="Walk 30 days", current=30, target=30, unit="days")          # done, 1.0
     add_goal(helena, title="Read 4 books", current=1, target=4, unit="books")           # 0.25
     add_goal(helena, title="Plan the menu", milestones=[{"label": "Taste test", "done": True},
                                                         {"label": "Final call", "done": False}])  # 0.5
-    add_goal(helena, title="Secret gift", current=1, target=1, visibility="private")    # not counted
+    add_goal(helena, title="Secret gift", current=0, target=1, visibility="private")    # counted, 0
     add_goal(helena, title="Couple budget", current=1, target=1, shared=True)           # not counted
 
     response = thomas.get(STATUS)
@@ -152,7 +153,7 @@ def test_partner_status_counts_only_summary_goals_as_numbers(thomas, helena):
     assert response.status_code == 200
     assert response.json() == {
         "memberId": member_id(helena),
-        "goals": {"done": 1, "total": 3, "progress": 0.58},
+        "goals": {"done": 1, "total": 4, "progress": 0.44},
         "challenge": None,
         "habits": None,
         "grooming": None,
@@ -178,10 +179,9 @@ def test_goal_done_and_progress_rules(thomas, helena):
     assert thomas.get(STATUS).json()["goals"] == {"done": 2, "total": 3, "progress": 0.67}
 
 
-def test_partner_status_goals_are_null_when_nothing_is_shared(thomas, helena):
+def test_partner_status_goals_are_null_without_goals_of_their_own(thomas, helena):
     assert thomas.get(STATUS).json()["goals"] is None
 
-    add_goal(helena, title="Only mine", visibility="private")
     add_goal(helena, title="Ours", shared=True)
 
     assert thomas.get(STATUS).json()["goals"] is None

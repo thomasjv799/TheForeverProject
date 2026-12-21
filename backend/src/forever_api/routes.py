@@ -392,13 +392,38 @@ async def delete_goal(goalId: str, caller: CurrentCaller, conn: Conn):
 
 # ── Partner status (#7) ──────────────────────────────────────────────────────
 
-@private.get("/partner/status")
-async def get_partner_status(caller: CurrentCaller, conn: Conn):
+async def _the_other_partner(conn: asyncpg.Connection, caller: Caller) -> str:
+    """The other partner's member id, for a partner caller; 403 for anyone
+    else, 404 while there's no other partner yet."""
     _require(access.may_see_partner_status(caller.role))
     partner_id = await membership.other_partner(conn, caller)
     if partner_id is None:
         raise Problem(404, "/problems/no-partner", "There's no other partner yet")
+    return partner_id
+
+
+@private.get("/partner/status")
+async def get_partner_status(caller: CurrentCaller, conn: Conn):
+    partner_id = await _the_other_partner(conn, caller)
     return await myspace.partner_status(conn, caller.workspace_id, partner_id, caller.member_id)
+
+
+# The other partner's Visible items, read-only (#36, ADR 0006). There is no
+# /partner/journal: the Journal goes to nobody but its owner.
+
+@private.get("/partner/goals")
+async def list_partner_goals(caller: CurrentCaller, conn: Conn):
+    return await myspace.partner_goals(conn, caller.workspace_id, await _the_other_partner(conn, caller))
+
+
+@private.get("/partner/habits")
+async def list_partner_habits(caller: CurrentCaller, conn: Conn):
+    return await habits.partner_habits(conn, caller.workspace_id, await _the_other_partner(conn, caller))
+
+
+@private.get("/partner/grooming")
+async def list_partner_grooming(caller: CurrentCaller, conn: Conn):
+    return await grooming.partner_items(conn, caller.workspace_id, await _the_other_partner(conn, caller))
 
 
 # ── Tasks (#8) ───────────────────────────────────────────────────────────────
@@ -1699,8 +1724,8 @@ async def delete_trip_document(tripDocumentId: str, caller: CurrentCaller, conn:
 
 
 # ── The rest of My space (#15): challenge, grooming, habits, journal ─────────
-# Every route acts on the caller's own My space; the partner gets numbers only,
-# through /partner/status.
+# Every route acts on the caller's own My space; the other partner reads it
+# only through /partner/* (status, and their Visible items).
 
 class ChallengeInput(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)

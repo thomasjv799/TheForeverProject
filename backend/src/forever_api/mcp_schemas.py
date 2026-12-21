@@ -121,18 +121,22 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                     'description': 'Null for goals tracked by milestones only.'},
                          'unit': {'type': ['string', 'null']},
                          'shared': {'type': 'boolean',
-                                    'description': 'A couple goal both partners see and edit in full. Ignores '
-                                                   '`visibility` and never counts in status. Setting it to false makes '
-                                                   "the goal the caller's own."},
+                                    'description': 'A Shared goal both partners see and edit in full. Ignores '
+                                                   '`visibility`, never counts in status and never appears in '
+                                                   "`/partner/goals`. Setting it to false makes the goal the caller's "
+                                                   'own.'},
                          'visibility': {'type': 'string',
-                                        'enum': ['private', 'summary'],
-                                        'default': 'summary',
-                                        'description': 'What the other partner gets of a My space item. `summary`: it '
-                                                       'counts in\n'
-                                                       'their `/partner/status` (numbers only, never its text). '
-                                                       '`private`: it\n'
-                                                       'counts for nobody but its owner, indistinguishable from not '
-                                                       'existing.\n'},
+                                        'enum': ['visible', 'private'],
+                                        'default': 'visible',
+                                        'description': 'What the other partner gets of a My space item (ADR 0006). '
+                                                       '`visible`:\n'
+                                                       'they read it in full, read-only, through `/partner/goals`,\n'
+                                                       '`/partner/habits` or `/partner/grooming`. `private`: they '
+                                                       'never see its\n'
+                                                       'title or details; it only counts in their `/partner/status`. '
+                                                       'Either\n'
+                                                       'way it counts in status, and coordinators and helpers see '
+                                                       'nothing.\n'},
                          'milestones': {'type': 'array',
                                         'items': {'type': 'object',
                                                   'required': ['label', 'done'],
@@ -146,10 +150,11 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
           'required': ['id', 'owner']},
  'PartnerStatus': {'type': 'object',
                    'description': 'Status only. This schema deliberately has no titles, notes, logs, photos\n'
-                                  "or text. Counts include only the partner's own items with\n"
-                                  '`visibility: summary`; shared couple goals never count. An area is null\n'
-                                  "when there's nothing to show (not built, not started, or all private).\n"
-                                  'Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.\n',
+                                  "or text. Counts include every one of the partner's own items, Visible\n"
+                                  'and Private alike (ADR 0006); shared couple goals never count. An area\n'
+                                  "is null when there's nothing to show (not built, not started, or no\n"
+                                  'items). Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md,\n'
+                                  'as amended by ADR 0006.\n',
                    'required': ['memberId', 'challenge', 'goals', 'habits', 'grooming'],
                    'properties': {'memberId': {'type': 'string'},
                                   'challenge': {'oneOf': [{'type': 'object',

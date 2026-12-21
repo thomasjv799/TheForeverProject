@@ -2,9 +2,10 @@
 
 Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.
 - Every function here acts on the caller's own goals, plus the couple's shared
-  goals. No function returns another member's goal.
-- The one exception is `goals_status`. It reads the partner's summary goals
-  and returns numbers only.
+  goals, except the two below. No function changes another member's goal.
+- `partner_goals` returns the other partner's Visible goals, read-only, and
+  `goals_status` numbers over all their own goals, Private ones included
+  (ADR 0006).
 """
 
 import json
@@ -14,12 +15,12 @@ from typing import Any, Literal, NamedTuple
 import asyncpg
 
 from forever_api import challenge, grooming, habits
-from forever_api.access import OWN_OR_SHARED
+from forever_api.access import OWN_OR_SHARED, PARTNER_VISIBLE
 from forever_api.ids import new_id
 from forever_api.membership import Caller
 
 Period = Literal["date", "week", "month"]
-Visibility = Literal["private", "summary"]
+Visibility = Literal["visible", "private"]
 
 # Columns a caller may set, wire name -> column.
 GOAL_FIELDS = {
@@ -68,6 +69,14 @@ def _column_value(field: str, value: Any) -> Any:
 async def list_goals(conn: asyncpg.Connection, caller: Caller) -> list[dict[str, Any]]:
     rows = await conn.fetch(
         f"SELECT * FROM goals WHERE {_MINE} ORDER BY created_at, id", caller.workspace_id, caller.member_id
+    )
+    return [_goal_json(r) for r in rows]
+
+
+async def partner_goals(conn: asyncpg.Connection, workspace_id: str, partner_id: str) -> list[dict[str, Any]]:
+    """The other partner's own Visible goals (not shared ones), to read only."""
+    rows = await conn.fetch(
+        f"SELECT * FROM goals WHERE {PARTNER_VISIBLE} AND NOT shared ORDER BY created_at, id", workspace_id, partner_id
     )
     return [_goal_json(r) for r in rows]
 
@@ -130,11 +139,11 @@ def _goal_progress(current: float, target: float | None, milestones: list[dict[s
 
 
 async def goals_status(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> dict[str, Any] | None:
-    """Numbers only, over the member's own goals marked summary; None if
-    there are none. Reads no text columns, so none can leak."""
+    """Numbers only, over all the member's own goals, Visible and Private;
+    None if there are none. Reads no text columns, so none can leak."""
     rows = await conn.fetch(
         "SELECT current, target, milestones FROM goals"
-        " WHERE workspace_id = $1 AND owner_id = $2 AND NOT shared AND visibility = 'summary'",
+        " WHERE workspace_id = $1 AND owner_id = $2 AND NOT shared",
         workspace_id, member_id,
     )
     if not rows:

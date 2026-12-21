@@ -172,7 +172,7 @@ def test_deleting_needs_the_delete_scope(thomas):
 # ── Roles, through MCP exactly as over HTTP ──────────────────────────────────
 
 def test_a_partner_cannot_read_the_other_partners_goals_in_full(thomas, helena):
-    helena.post("/api/v1/me/goals", json={"title": "Secret dress fittings", "period": "month", "current": 1, "target": 3})
+    helena.post("/api/v1/me/goals", json={"title": "Secret dress fittings", "period": "month", "current": 1, "target": 3, "visibility": "private"})
     thomas.post("/api/v1/me/goals", json={"title": "Run 5 km", "period": "week"})
 
     async def steps(s):
