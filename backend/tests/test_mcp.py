@@ -636,16 +636,21 @@ def test_the_budget_and_recording_a_payment(thomas, helena):
     item = made(thomas.post(f"/api/v1/budget/categories/{line['id']}/items", json={"name": "Hall advance", "amount": 100000}))
 
     async def steps(s):
-        paid = await s.call_tool("record_budget_payment", {"item_id": item["id"], "spent": 50000, "date": "2026-12-01",
-                                                            "source": "Bride's family"})
-        missing = await s.call_tool("record_budget_payment", {"item_id": "nope", "spent": 1})
         sheet = await s.call_tool("get_budget", {})
-        return paid, missing, sheet
+        bride = next(x["id"] for x in sheet.structured_content["sources"] if x["name"] == "Bride's family")
+        paid = await s.call_tool("record_budget_payment", {"item_id": item["id"], "spent": 50000, "date": "2026-12-01",
+                                                            "source_id": bride})
+        missing = await s.call_tool("record_budget_payment", {"item_id": "nope", "spent": 1})
+        no_source = await s.call_tool("record_budget_payment", {"item_id": item["id"], "spent": 1, "source_id": "nope"})
+        sheet = await s.call_tool("get_budget", {})
+        return paid, missing, no_source, sheet, bride
 
-    paid, missing, sheet = mcp(thomas, [READ, WRITE], steps)
+    paid, missing, no_source, sheet, bride = mcp(thomas, [READ, WRITE], steps)
 
-    assert paid.structured_content["spent"] == 50000
+    assert paid.structured_content["spent"] == 50000 and paid.structured_content["sourceId"] == bride
     assert missing.is_error and "get_budget" in text(missing)
+    assert no_source.is_error and "get_budget" in text(no_source)
+    assert [x["totals"]["paid"] for x in sheet.structured_content["sources"] if x["id"] == bride] == [50000]
     assert sheet.structured_content["totals"]["spent"] == 50000
     entry = helena.get("/api/v1/activity").json()[0]
     assert (entry["verb"], entry["object"]["label"], entry["via"], entry["change"]["to"]) == ("paid", "Hall advance", "Claude Desktop", 50000)
