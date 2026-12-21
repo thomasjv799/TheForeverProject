@@ -32,6 +32,11 @@ def unauthenticated() -> Problem:
     return Problem(401, "/problems/unauthenticated", "Sign in to continue")
 
 
+def invite_only() -> Problem:
+    """Signed in, but in no workspace: not invited, and not allowed to create one (#31)."""
+    return Problem(403, "/problems/invite-only", "This is invite-only. Ask your partner to invite you.")
+
+
 def forbidden() -> Problem:
     return Problem(403, "/problems/forbidden", "Your role can't do this")
 

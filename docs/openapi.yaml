@@ -165,6 +165,9 @@ paths:
       tags: [Auth]
       operationId: signOut
       summary: End this device's session
+      description: |
+        Needs a live session, not a workspace: someone signed in without one
+        (`/problems/invite-only`) can sign out too.
       responses:
         '204': { description: 'Signed out; the session cookie is cleared.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -173,6 +176,12 @@ paths:
       tags: [Auth]
       operationId: getMe
       summary: The signed-in member, their workspace and what they may do
+      description: |
+        403 `/problems/invite-only` means signed in but in no workspace: the
+        caller had no invite and isn't allowed to create a workspace
+        (`WORKSPACE_CREATORS`, #31). Every other member route answers the same
+        way. The app shows "This is invite-only. Ask your partner to invite
+        you." with a way to sign out; once invited, signing in again joins.
       responses:
         '200':
           description: Current member.
@@ -180,6 +189,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/InviteOnly' }
   /me/connections:
     get:
       tags: [Auth]
@@ -2997,6 +3007,11 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     Unauthorized:
       description: No valid session.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    InviteOnly:
+      description: Signed in, but in no workspace (`/problems/invite-only`, #31).
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }

@@ -115,6 +115,14 @@ def google():
     return FakeGoogle()
 
 
+# Who may create a Workspace (#31) in tests that aren't about the allowlist:
+# the people they sign in as their own couple. test_invite_only.py sets its own.
+TEST_CREATORS = frozenset({
+    "thomas@example.com", "helena@example.com", "other@example.com", "someone@example.com",
+    "attacker@example.com", "third@example.com", "someone-else@example.com", "x@example.com", "anu@example.com",
+})
+
+
 @pytest.fixture
 def settings_overrides() -> dict:
     """Settings a test module changes for its `api` (override this fixture)."""
@@ -130,20 +138,21 @@ def api(migrated_database_url, google, settings_overrides):
     from forever_api.config import GoogleConfig, Settings
     from forever_api.storage import MemoryFileStore
 
-    settings = Settings(
-        database_url=migrated_database_url,
-        version="test",
-        google=GoogleConfig(
+    settings = Settings(**{
+        "database_url": migrated_database_url,
+        "version": "test",
+        "google": GoogleConfig(
             client_id="client-id",
             client_secret="client-secret",
             redirect_uri="https://testserver/api/v1/auth/google/callback",
         ),
-        session_secret="test-session-secret",
-        fetch_json=google.fetch_json,
-        allowed_origins=frozenset({"https://app.example.test"}),
-        files=MemoryFileStore(),
+        "session_secret": "test-session-secret",
+        "fetch_json": google.fetch_json,
+        "allowed_origins": frozenset({"https://app.example.test"}),
+        "files": MemoryFileStore(),
+        "workspace_creators": TEST_CREATORS,
         **settings_overrides,
-    )
+    })
     app = create_app(lambda _request: settings)
 
     def new_browser() -> TestClient:

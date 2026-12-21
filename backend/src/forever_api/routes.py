@@ -21,7 +21,7 @@ from forever_api import access, activity, budget, calendar, calendar_feed, chall
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
-from forever_api.problems import Problem, forbidden, not_found, unauthenticated
+from forever_api.problems import Problem, forbidden, invite_only, not_found, unauthenticated
 
 
 def settings_of(request: Request) -> Settings:
@@ -52,8 +52,10 @@ async def current_caller(
     if found is None:
         raise unauthenticated()
     caller = await membership.caller_for(conn, found.user_id)
-    if caller is None:  # removed from the workspace
-        raise unauthenticated()
+    if caller is None:
+        # Signed in but refused a workspace (#31). Someone removed from one has
+        # no session left (membership.remove_member), so they get the 401 above.
+        raise invite_only()
     if found.renewed:
         # The app's middleware re-sets the cookie on whatever response goes
         # out, including problems and routes that return a Response.
@@ -113,7 +115,7 @@ async def finish_google_sign_in(request: Request, state: str, code: str | None =
         raise Problem(400, "/problems/sign-in-failed", str(e)) from e
 
     async with db.connect(settings.database_url) as conn:
-        user_id = await membership.sign_in(conn, who)
+        user_id = await membership.sign_in(conn, who, settings.workspace_creators)
         token = await sessions.start_session(conn, user_id, request.headers.get("user-agent"))
 
     response = RedirectResponse(pending.return_to, 302)
@@ -128,9 +130,13 @@ def _same(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode(), b.encode())
 
 
-@private.post("/auth/signout", status_code=204)
-async def sign_out(request: Request, conn: Conn):
-    await sessions.end_session(conn, request.cookies.get(sessions.SESSION_COOKIE, ""))
+# Public, but needs a live session: someone signed in without a workspace (#31)
+# must be able to sign out too.
+@public.post("/auth/signout", status_code=204)
+async def sign_out(token: Annotated[str, Depends(session_token)], conn: Conn):
+    if await sessions.session_user(conn, token) is None:
+        raise unauthenticated()
+    await sessions.end_session(conn, token)
     response = Response(status_code=204)
     sessions.clear_session_cookie(response)
     return response

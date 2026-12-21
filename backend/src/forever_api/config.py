@@ -48,6 +48,9 @@ class Settings:
     files: FileStore | None = None
     # Answers whether a sign-in or write may go ahead (#19). None: no limits.
     rate_limit: RateLimiter | None = None
+    # Emails (lower-cased) that may create a Workspace at first sign-in (#31).
+    # Empty: nobody can; everyone else joins by invite.
+    workspace_creators: frozenset[str] = frozenset()
 
 
 def google_from(client_id: str | None, client_secret: str | None, redirect_uri: str | None) -> GoogleConfig | None:
@@ -59,6 +62,11 @@ def google_from(client_id: str | None, client_secret: str | None, redirect_uri: 
 def origins_from(value: str | None) -> frozenset[str]:
     """ALLOWED_ORIGINS is a comma-separated list of origins."""
     return frozenset(o.strip().rstrip("/") for o in (value or "").split(",") if o.strip())
+
+
+def creators_from(value: str | None) -> frozenset[str]:
+    """WORKSPACE_CREATORS is a comma-separated list of emails, matched without case."""
+    return frozenset(e.strip().lower() for e in (value or "").split(",") if e.strip())
 
 
 def from_environ(environ: Mapping[str, str]) -> Settings:
@@ -77,6 +85,7 @@ def from_environ(environ: Mapping[str, str]) -> Settings:
         fetch_json=urllib_fetch_json,
         allowed_origins=origins_from(environ.get("ALLOWED_ORIGINS")),
         files=_dir_store(environ.get("FILES_DIR")),
+        workspace_creators=creators_from(environ.get("WORKSPACE_CREATORS")),
     )
 
 

@@ -17,7 +17,11 @@ local couple's first partner, then prints two lines and serves until stopped:
 With --signed-out it prints FOREVER_SESSION= (empty) instead, so the app
 starts signed out, and "Continue with Google" works without Google: the
 consent page is a local stand-in that signs in the local couple's first
-partner and sends the browser back to --app-origin's callback.
+partner and sends the browser back to --app-origin's callback. Add
+--sign-in-as EMAIL to have the stand-in sign in someone else: an email with
+no invite that isn't the first partner's gets no workspace, which is how the
+smoke tests reach the invite-only screen (#31). Only the first partner is on
+WORKSPACE_CREATORS here.
 
 The smoke tests start it themselves (shared/testing/local_api.py) with
 --throwaway: a database and uploads folder of its own, named at random and
@@ -56,6 +60,8 @@ PARTNERS = [
     GoogleIdentity(sub="local-thomas", email="thomas@forever.localhost", name="Thomas", avatar_url=None),
     GoogleIdentity(sub="local-helena", email="helena@forever.localhost", name="Helena", avatar_url=None),
 ]
+# Only the first partner may create a workspace (#31), as in prod.
+CREATORS = frozenset({PARTNERS[0].email})
 # The screens default new tasks to the wedding, as on dev.
 FUNCTIONS = [
     {"name": "Holy Matrimony", "subtitle": "Wedding Mass", "date": dt.date(2027, 1, 30), "time": "11:00",
@@ -93,12 +99,12 @@ async def _prepare(url: str) -> str:
     conn = await asyncpg.connect(url)
     try:
         me, other = PARTNERS
-        user_id = await membership.sign_in(conn, me)
+        user_id = await membership.sign_in(conn, me, CREATORS)
         caller = await membership.caller_for(conn, user_id)
         assert caller is not None
         if await membership.other_partner(conn, caller) is None:
             await membership.create_invite(conn, caller, other.email, "partner", [], [], None)
-            await membership.sign_in(conn, other)
+            await membership.sign_in(conn, other, CREATORS)
         if not await calendar.list_functions(conn, caller):
             for fields in FUNCTIONS:
                 await calendar.create_function(conn, caller, fields)
@@ -110,19 +116,26 @@ async def _prepare(url: str) -> str:
 CONSENT_PATH = "/local-google/consent"
 
 
-async def _as_first_partner(method: str, url: str, headers, body: str | None):
-    """Google's token and userinfo answers, always for the first partner."""
-    me = PARTNERS[0]
-    if method == "POST" and url == google.TOKEN_URL:
-        return 200, {"access_token": "local", "token_type": "Bearer"}
-    if method == "GET" and url == google.USERINFO_URL:
-        return 200, {"sub": me.sub, "email": me.email, "email_verified": True, "name": me.name}
-    return 404, {"error": "not_found"}
+def _google_as(email: str):
+    """Google's token and userinfo answers, always for this email (a partner's
+    own account, or a stranger's)."""
+    me = next((p for p in PARTNERS if p.email == email), None) or GoogleIdentity(
+        sub=f"local-{email}", email=email, name=email.split("@")[0].title(), avatar_url=None
+    )
+
+    async def fetch_json(method: str, url: str, headers, body: str | None):
+        if method == "POST" and url == google.TOKEN_URL:
+            return 200, {"access_token": "local", "token_type": "Bearer"}
+        if method == "GET" and url == google.USERINFO_URL:
+            return 200, {"sub": me.sub, "email": me.email, "email_verified": True, "name": me.name}
+        return 404, {"error": "not_found"}
+
+    return fetch_json
 
 
-def _signed_out_app(port: int, app_origin: str):
+def _signed_out_app(port: int, app_origin: str, email: str):
     """The app with sign-in on, Google played locally: the consent page
-    agrees at once and returns to the app's callback with a code."""
+    agrees at once, as `email`, and returns to the app's callback with a code."""
     from fastapi import Request
     from fastapi.responses import RedirectResponse
 
@@ -134,7 +147,7 @@ def _signed_out_app(port: int, app_origin: str):
         from_environ(os.environ),
         google=GoogleConfig("local", "local", f"{app_origin.rstrip('/')}/api/v1/auth/google/callback"),
         session_secret=secrets.token_urlsafe(32),
-        fetch_json=_as_first_partner,
+        fetch_json=_google_as(email),
     )
     app = create_app(lambda _request: settings)
 
@@ -155,6 +168,8 @@ def main() -> None:
                         help="use a new database and uploads folder, removed on exit (ignores --database-url and --files-dir)")
     parser.add_argument("--signed-out", action="store_true",
                         help="print no session; sign in through a local stand-in for Google")
+    parser.add_argument("--sign-in-as", default=PARTNERS[0].email, metavar="EMAIL",
+                        help="who the stand-in for Google signs in (with --signed-out); default the first partner")
     parser.add_argument("--app-origin", default="http://127.0.0.1:4171",
                         help="where the app runs, for the sign-in callback (with --signed-out)")
     args = parser.parse_args()
@@ -164,13 +179,14 @@ def main() -> None:
         args.files_dir = tempfile.mkdtemp(prefix="forever-local-files-")
 
     token = asyncio.run(_prepare(args.database_url))
-    os.environ.update(DATABASE_URL=args.database_url, APP_VERSION="local", FILES_DIR=args.files_dir)
+    os.environ.update(DATABASE_URL=args.database_url, APP_VERSION="local", FILES_DIR=args.files_dir,
+                      WORKSPACE_CREATORS=",".join(CREATORS))
     Path(args.files_dir).mkdir(exist_ok=True)
     print(f"FOREVER_API_URL=http://127.0.0.1:{args.port}", flush=True)
     print(f"FOREVER_SESSION={'' if args.signed_out else token}", flush=True)
 
     if args.signed_out:
-        app = _signed_out_app(args.port, args.app_origin)
+        app = _signed_out_app(args.port, args.app_origin, args.sign_in_as)
     else:
         from forever_api.main import app  # reads the environment set above
 
