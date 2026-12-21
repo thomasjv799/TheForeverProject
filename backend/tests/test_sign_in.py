@@ -24,7 +24,11 @@ def test_first_sign_in_creates_the_workspace_with_you_as_partner(api, google):
     assert body["can"]["partnerStatus"] == "status"
 
 
-PUBLIC_PATHS = {"/api/v1/health", "/api/v1/auth/google/start", "/api/v1/auth/google/callback"}
+PUBLIC_PATHS = {
+    "/api/v1/health", "/api/v1/auth/google/start", "/api/v1/auth/google/callback",
+    # The calendar feed's token is its credential (#22; test_calendar_feed.py).
+    "/api/v1/calendar/feed/{token}.ics",
+}
 
 
 def test_every_route_but_health_and_sign_in_refuses_requests_without_a_session(api):

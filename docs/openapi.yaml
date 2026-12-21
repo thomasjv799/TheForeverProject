@@ -207,6 +207,49 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /me/calendar-feed:
+    get:
+      tags: [Functions]
+      operationId: getCalendarFeed
+      summary: Whether the caller has a calendar feed link, and when it was last fetched
+      description: |
+        The link's URL isn't returned: only a hash of its token is stored, so
+        the URL is shown once, when it is made. To see it again, make a new
+        one (which replaces this one).
+      responses:
+        '200':
+          description: The caller's feed link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarFeed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Functions]
+      operationId: createCalendarFeed
+      summary: Make the caller's calendar feed link, replacing any they had
+      description: |
+        Each member has at most one link. Making one revokes the old one at
+        once, which is how a leaked link is replaced. The response is the only
+        time the URL is given out.
+      responses:
+        '201':
+          description: The new link, with its URL.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NewCalendarFeed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Functions]
+      operationId: revokeCalendarFeed
+      summary: Revoke the caller's calendar feed link; it answers 404 from now on
+      responses:
+        '204': { description: 'Revoked.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   # ─────────────────────────── Workspace ──────────────────────────
   /workspace:
     get:
@@ -548,6 +591,39 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/CalendarEntry' } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /calendar/feed/{token}.ics:
+    get:
+      tags: [Functions]
+      operationId: getCalendarFeedIcs
+      summary: A member's calendar as iCalendar, for Google and Apple Calendar to subscribe to
+      description: |
+        No session: the token in the URL is the credential, because calendar
+        apps can't send cookies. It answers for the member the link belongs
+        to, with exactly what `GET /calendar` gives them (their role and scope
+        as they are now), from 60 days ago to 60 days after the wedding (or a
+        year ahead if there's no wedding date yet).
+
+        Timed functions and appointments are one-hour events in
+        `Asia/Kolkata`; untimed ones and task due dates are all-day events.
+        Each entry's `UID` is stable (`function-{id}`, `event-{id}`,
+        `task-{id}` at the API's host), so moved or renamed entries update in
+        place and deleted ones drop out. One-way: edits in the calendar app
+        don't come back. An unknown or revoked token is 404. Counted per
+        client IP.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+      responses:
+        '200':
+          description: The calendar.
+          content:
+            text/calendar:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /events:
     post:
       tags: [Functions]
@@ -3140,6 +3216,21 @@ components:
           items: { type: string, enum: ['workspace:read', 'workspace:write', 'myspace', 'files:write', 'workspace:delete'] }
         connectedAt: { type: string, format: date-time }
         lastUsedAt: { type: [string, 'null'], format: date-time }
+
+    CalendarFeed:
+      type: object
+      description: A member's private calendar feed link (the URL itself is only in NewCalendarFeed).
+      required: [createdAt, lastFetchedAt]
+      properties:
+        createdAt: { type: string, format: date-time }
+        lastFetchedAt: { type: [string, 'null'], format: date-time, description: 'When a calendar app last fetched it, to within an hour; null if never.' }
+    NewCalendarFeed:
+      allOf:
+        - $ref: '#/components/schemas/CalendarFeed'
+        - type: object
+          required: [url]
+          properties:
+            url: { type: string, format: uri, description: 'The https feed URL to paste into Google or Apple Calendar. Given only once.' }
 
     # ── functions ──
     WeddingFunction:

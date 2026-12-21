@@ -44,8 +44,9 @@ See [`api/mcp.md`](api/mcp.md). Codes, tokens and link secrets are stored only a
 | **function** (wedding function) | `id`, `name`, `subtitle`, `date`, `time`, `time_note`, `venue`, `notes`, `color`, `dress_code`, `swatches[]`, `guest_event` | Has run-sheet items, RSVPs (if `guest_event`), tasks, calendar events. Computed: `invited`, `confirmed` (from RSVPs × headcount), `readiness` (share of its tasks done), `status` (from date). |
 | **run_sheet_item** | `id`, `function_id`, `time`, `segment`, `note`, `owner_member_id`, `owner_label`, `status` (`confirmed`, `draft`, `pending`), `position` | → function (deleted with it), → member (optional; cleared when the member is removed). |
 | **calendar_event** (appointment) | `id`, `title`, `date`, `time`, `time_note`, `place`, `who[]` (member ids), `function_id` | → function (optional; deleting the function unlinks it), → member (each of `who`; removing a member takes them out of `who`). |
+| **calendar_feed** (private `.ics` link, #22) | `member_id`, `token_hash`, `created_at`, `last_fetched_at` | → member, at most one each (deleted with the member). Only a SHA-256 hash of the URL's token is kept, so the URL is shown once. `last_fetched_at` is recorded at most hourly. |
 
-The calendar view (`GET /calendar`) is computed from functions, calendar events and dated tasks; it has no table.
+The calendar view (`GET /calendar`) and the feed (`GET /calendar/feed/{token}.ics`) are computed from functions, calendar events and dated tasks; they have no table of their own.
 
 ## Tasks
 

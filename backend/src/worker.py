@@ -86,7 +86,7 @@ class WorkersRateLimiter:
     limits are in wrangler.jsonc. A bucket without a binding isn't limited."""
 
     BINDINGS = {ratelimit.SIGN_IN: "SIGN_IN_LIMIT", ratelimit.WRITE: "WRITE_LIMIT", ratelimit.MCP: "MCP_LIMIT",
-                ratelimit.MCP_IP: "MCP_IP_LIMIT"}
+                ratelimit.MCP_IP: "MCP_IP_LIMIT", ratelimit.FEED: "FEED_LIMIT"}
 
     def __init__(self, env: Any) -> None:
         self.env = env

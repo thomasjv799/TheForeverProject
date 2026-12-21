@@ -12,6 +12,7 @@ dependencies = [
 [dependency-groups]
 dev = [
   "httpx2",
+  "icalendar>=7.3.3",
   "mcp>=2.3.0",
   "pyright",
   "pytest",

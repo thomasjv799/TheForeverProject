@@ -1,6 +1,7 @@
 """Rate limiting (#19). Two buckets by client IP: "sign-in" (the Google
 flow and the MCP OAuth routes) and "write" (POST, PUT, PATCH, DELETE). Reads
-aren't limited. Calls to /mcp count twice (#20, mcp.py): "mcp-ip" per client
+aren't limited, except calendar-feed fetches ("feed", #22, per client IP:
+the feed needs no session). Calls to /mcp count twice (#20, mcp.py): "mcp-ip" per client
 IP before the token is looked up, so made-up tokens can't spend database
 queries, then "mcp" per connection.
 
@@ -22,6 +23,9 @@ SIGN_IN = "sign-in"
 WRITE = "write"
 MCP = "mcp"
 MCP_IP = "mcp-ip"
+# Calendar-feed fetches (#22), per client IP: the feed needs no session, so
+# this is what stops made-up tokens spending database queries.
+FEED = "feed"
 # Every bucket counts per minute (the Workers bindings allow 10 s or 60 s).
 WINDOW_SECONDS = 60
 
@@ -64,6 +68,8 @@ def bucket_and_key(request: Request, api_prefix: str, unsafe_methods: frozenset[
         return SIGN_IN, client_ip(request)
     if path == "/mcp":
         return None
+    if path.startswith(f"{api_prefix}/calendar/feed/"):
+        return FEED, client_ip(request)
     if request.method in unsafe_methods:
         return WRITE, client_ip(request)
     return None

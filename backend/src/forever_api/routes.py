@@ -17,7 +17,7 @@ from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, activity, budget, calendar, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
+from forever_api import access, activity, budget, calendar, calendar_feed, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
@@ -159,6 +159,38 @@ async def revoke_connection(connectionId: str, caller: CurrentCaller, conn: Conn
     if not await oauth.revoke_connection(conn, caller.user_id, connectionId):
         raise not_found()
     return Response(status_code=204)
+
+
+# ── The calendar feed (#22) ──────────────────────────────────────────────────
+
+@private.get("/me/calendar-feed")
+async def get_calendar_feed(caller: CurrentCaller, conn: Conn):
+    return _found(await calendar_feed.link(conn, caller))
+
+
+@private.post("/me/calendar-feed", status_code=201)
+async def create_calendar_feed(request: Request, caller: CurrentCaller, conn: Conn):
+    return await calendar_feed.make_link(conn, caller, f"{request.url.scheme}://{request.url.netloc}")
+
+
+@private.delete("/me/calendar-feed", status_code=204)
+async def revoke_calendar_feed(caller: CurrentCaller, conn: Conn):
+    if not await calendar_feed.revoke_link(conn, caller):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@public.get("/calendar/feed/{token}.ics")
+async def get_calendar_feed_ics(request: Request, token: str):
+    # No session: the token is the credential. One that can't be a token
+    # is a 404 before a connection is opened, so it costs no query (#19).
+    if not ids.could_be_token(token):
+        raise not_found()
+    async with db.connect(settings_of(request).database_url) as conn:
+        body = await calendar_feed.feed(conn, token, request.url.netloc)
+    if body is None:
+        raise not_found()
+    return Response(body, media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "private, no-store"})
 
 
 @private.get("/activity")

@@ -143,6 +143,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/calendar-feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the caller has a calendar feed link, and when it was last fetched
+         * @description The link's URL isn't returned: only a hash of its token is stored, so
+         *     the URL is shown once, when it is made. To see it again, make a new
+         *     one (which replaces this one).
+         */
+        get: operations["getCalendarFeed"];
+        put?: never;
+        /**
+         * Make the caller's calendar feed link, replacing any they had
+         * @description Each member has at most one link. Making one revokes the old one at
+         *     once, which is how a leaked link is replaced. The response is the only
+         *     time the URL is given out.
+         */
+        post: operations["createCalendarFeed"];
+        /** Revoke the caller's calendar feed link; it answers 404 from now on */
+        delete: operations["revokeCalendarFeed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace": {
         parameters: {
             query?: never;
@@ -391,6 +420,38 @@ export interface paths {
          *     `GET /tasks`, so private tasks never appear for anyone but their creator.
          */
         get: operations["getCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/feed/{token}.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A member's calendar as iCalendar, for Google and Apple Calendar to subscribe to
+         * @description No session: the token in the URL is the credential, because calendar
+         *     apps can't send cookies. It answers for the member the link belongs
+         *     to, with exactly what `GET /calendar` gives them (their role and scope
+         *     as they are now), from 60 days ago to 60 days after the wedding (or a
+         *     year ahead if there's no wedding date yet).
+         *
+         *     Timed functions and appointments are one-hour events in
+         *     `Asia/Kolkata`; untimed ones and task due dates are all-day events.
+         *     Each entry's `UID` is stable (`function-{id}`, `event-{id}`,
+         *     `task-{id}` at the API's host), so moved or renamed entries update in
+         *     place and deleted ones drop out. One-way: edits in the calendar app
+         *     don't come back. An unknown or revoked token is 404. Counted per
+         *     client IP.
+         */
+        get: operations["getCalendarFeedIcs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2104,6 +2165,23 @@ export interface components {
             /** Format: date-time */
             lastUsedAt: string | null;
         };
+        /** @description A member's private calendar feed link (the URL itself is only in NewCalendarFeed). */
+        CalendarFeed: {
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When a calendar app last fetched it, to within an hour; null if never.
+             */
+            lastFetchedAt: string | null;
+        };
+        NewCalendarFeed: components["schemas"]["CalendarFeed"] & {
+            /**
+             * Format: uri
+             * @description The https feed URL to paste into Google or Apple Calendar. Given only once.
+             */
+            url: string;
+        };
         WeddingFunction: components["schemas"]["WeddingFunctionInput"] & {
             id: components["schemas"]["Id"];
             /** @description Heads invited, over the guests the caller may see (guest functions only). */
@@ -3212,6 +3290,71 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getCalendarFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's feed link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarFeed"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createCalendarFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new link, with its URL. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewCalendarFeed"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    revokeCalendarFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     getWorkspace: {
         parameters: {
             query?: never;
@@ -3710,6 +3853,30 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getCalendarFeedIcs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     createEvent: {

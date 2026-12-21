@@ -349,6 +349,12 @@ async def get_calendar(conn: asyncpg.Connection, caller: Caller, start: date, en
     `start` to `end` inclusive, by date then time (untimed last)."""
     if end < start or end - start > timedelta(days=MAX_CALENDAR_DAYS):
         raise Problem(400, "/problems/validation", f"to must be on or after from, at most {MAX_CALENDAR_DAYS} days later")
+    return await calendar_entries(conn, caller, start, end)
+
+
+async def calendar_entries(conn: asyncpg.Connection, caller: Caller, start: date, end: date) -> list[dict[str, Any]]:
+    """get_calendar without its range limit, for the calendar feed (#22),
+    whose window follows the wedding date."""
     args = (caller.workspace_id, caller.member_id, start, end)
     entries: list[dict[str, Any]] = []
     for f in await conn.fetch(

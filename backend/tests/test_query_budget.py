@@ -137,3 +137,21 @@ def test_a_made_up_upload_link_is_gone_without_a_query(method):
     response = getattr(client, method)("/upload/made-up", **({"files": {"file": ("a.png", b"x", "image/png")}} if method == "post" else {}))
 
     assert response.status_code == 410
+
+
+# ── The calendar feed (#22) ─────────────────────────────────────────────────
+
+@pytest.mark.parametrize("token", MALFORMED)
+def test_a_feed_token_that_cannot_be_one_is_a_404_without_a_query(token):
+    response = without_a_database().get(f"/api/v1/calendar/feed/{token}.ics")
+
+    assert response.status_code == 404
+
+
+def test_feed_fetches_are_counted_per_client_ip_before_the_token_is_looked_up():
+    client = without_a_database(rate_limit=MemoryRateLimiter({"feed": 0}, clock=lambda: 0.0))
+
+    response = client.get(f"/api/v1/calendar/feed/{WELL_FORMED}.ics", headers={"cf-connecting-ip": "203.0.113.7"})
+
+    assert response.status_code == 429
+    assert response.json()["type"] == "/problems/rate-limited"

@@ -20,7 +20,8 @@ The contract is three documents:
 - **Totals are computed by the server** (budget, vendor balances, headcounts, readiness, streaks), so every variant shows the same numbers.
 - **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database. Enum values also match the mock (`'Final month'`, `"Bride's family"`), so the apps change as little as possible.
 - **Times are `HH:MM`** (24-hour IST); `timeNote` covers "Sunday Mass".
-- **Rate limited.** Sign-in and writes may return 429 `/problems/rate-limited` with `Retry-After`, counted per client IP.
+- **Rate limited.** Sign-in, writes and calendar-feed fetches may return 429 `/problems/rate-limited` with `Retry-After`, counted per client IP.
+- **A calendar feed for Google and Apple Calendar.** Each member can make one private `.ics` link (`POST /me/calendar-feed`) and paste it into Google Calendar (Other calendars → From URL) or Apple Calendar (File → New Calendar Subscription). It holds what `GET /calendar` gives them, from 60 days ago to 60 days after the wedding. It's one-way, and only a hash of its token is stored, so the URL is shown once; making a new link replaces the old one.
 - **Also an MCP server.** `/mcp` serves the same data, under the same access rules, to Claude Desktop and other MCP clients, with OAuth scopes on top. Its tools, scopes and limits are in [`api/mcp.md`](api/mcp.md), not in `openapi.yaml`.
 - **Unexpected errors** are 500 `/problems/internal` with no details; the details are in the server's logs.
 
@@ -32,7 +33,7 @@ The contract is three documents:
 | Auth | `/auth/google/start`, `/auth/google/callback`, `/auth/signout`, `/me`, `/me/connections` (MCP clients the caller connected) |
 | Workspace, members, invites | `/workspace`, `/members`, `/invites` |
 | Home | `/home`, `/activity` |
-| Functions, calendar, run-sheets | `/functions`, `/functions/{id}/run-sheet`, `/run-sheet-items/{id}`, `/calendar`, `/events` |
+| Functions, calendar, run-sheets | `/functions`, `/functions/{id}/run-sheet`, `/run-sheet-items/{id}`, `/calendar`, `/events`, `/me/calendar-feed` (the caller's private feed link) and `/calendar/feed/{token}.ics` (the feed itself, no session) |
 | Tasks | `/tasks` (filters `list=today\|overdue\|mine\|partner\|week`), subtasks, comments |
 | Budget | `/budget`, categories, items, payments, columns, contributions |
 | Guests | `/households`, `/households/{id}/rsvp/{functionId}`, `/guests`, `/guests/{id}/rsvp/{functionId}`, `/guests/summary`, `/guests/import` |
