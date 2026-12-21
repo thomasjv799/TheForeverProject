@@ -34,7 +34,7 @@ What each role may see and change, area by area. The server enforces every line 
 | Calendar feed (`/me/calendar-feed`, the `.ics` link) | their own link only; the feed holds exactly their Calendar row | the same | the same |
 | Tasks (`tasks`) | full (except other partner's `private` tasks: none) | **edit (scoped)**: tasks linked to functions in scope or owned by them; may only create or edit a task so that it stays in scope | only tasks they own: read, change `status`, tick subtasks, comment |
 | Budget sheet: categories, items, payments, columns (`budget`) | full | none (403) | none (403) |
-| Budget contributions (`contributions`) | full | **edit (scoped)**: their side's source only (`bride` → `Bride's family`, `groom` → `Groom's family`) | none |
+| Budget sources and contributions (`contributions`) | full: add, rename, reorder and remove sources; record contributions | **edit (scoped)**: only the source whose `side` is in their `scope.sides` (seeded as Bride's family / Groom's family, kept through renames): read it with its pledged and paid totals, rename or reorder it, and manage its contributions; can't add or remove sources | none |
 | Households, guests, RSVPs (`guests`) | full | **edit (scoped)**: households whose side is in `scope.sides` | none |
 | Guest summary | full | computed over their sides only | none |
 | CSV import | full | **edit (scoped)**: rows must be on their sides | none |
