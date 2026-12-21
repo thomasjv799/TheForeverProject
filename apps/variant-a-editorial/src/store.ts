@@ -175,7 +175,8 @@ export interface State {
   addItem: (cid: string, p?: { name?: string; amount?: number }) => string;
   deleteItem: (cid: string, iid: string) => void;
   addPayment: (cid: string, iid: string, p?: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => string;
-  addCategory: () => void;
+  /** Adds a budget line ('New category' with nothing planned unless given) and returns its id. */
+  addCategory: (p?: { name: string; budget: number; ownerId?: MemberId }) => string;
   deletePayment: (cid: string, iid: string, pid: string) => void;
   addColumn: (label: string) => void;
   patchColumn: (key: string, p: { label?: string; visible?: boolean }) => void;
@@ -190,6 +191,11 @@ export interface State {
   removeSource: (id: string) => void;
   /** What a source pledged (its contribution); null while not known. */
   setPledge: (sourceId: string, amount: number | null) => void;
+  /** Removes a contribution (a pledge), so its source can go. */
+  removeContribution: (id: string) => void;
+  /** Starts a save made of budget actions (Onboarding, #38): the function it returns resolves once every budget
+   * write sent so far has landed and the sheet is reloaded, true if none failed since the start (always true in mock mode). */
+  startBudgetSave: () => () => Promise<boolean>;
   setRsvp: (gid: string, fid: string, v: RSVP) => void;
   /** In api mode, the server's guest summary (null in mock mode, where the page uses the mock's). */
   guestSummary: guestsApi.GuestSummary | null;
@@ -618,10 +624,11 @@ export const useStore = create<State>()(
         budgetWrite(() => budgetApi.addPayment(iid, id, p));
         return id;
       },
-      addCategory: () => {
+      addCategory: (p = { name: 'New category', budget: 0 }) => {
         const id = uid('c');
-        set(s => ({ categories: [...s.categories, { id, name: 'New category', budget: 0, items: [] }] }));
-        budgetWrite(() => budgetApi.addCategory(id, { name: 'New category', budget: 0 }));
+        set(s => ({ categories: [...s.categories, { id, name: p.name, budget: p.budget, ownerId: p.ownerId, items: [] }] }));
+        budgetWrite(() => budgetApi.addCategory(id, p));
+        return id;
       },
       deletePayment: (cid, iid, pid) => {
         set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: i.payments.filter(p => p.id !== pid) }) })));
@@ -686,6 +693,19 @@ export const useStore = create<State>()(
           set(s => ({ contributions: [...s.contributions, { id, sourceId, amount }] }));
           budgetWrite(() => budgetApi.addContribution(id, sourceId, amount));
         }
+      },
+      removeContribution: id => {
+        set(s => ({ contributions: s.contributions.filter(c => c.id !== id) }));
+        budgetWrite(() => budgetApi.deleteContribution(id));
+      },
+      startBudgetSave: () => {
+        const failedBefore = budgetApi.writesFailed();
+        return async () => {
+          if (!usesApi) return true;
+          await budgetApi.settled();
+          await get().loadBudget();
+          return budgetApi.writesFailed() === failedBefore;
+        };
       },
       loadBudget: async () => {
         if (!usesApi) return;
