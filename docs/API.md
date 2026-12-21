@@ -48,6 +48,13 @@ The contract is three documents:
 
 The Google OAuth redirect URI is `{origin}/api/v1/auth/google/callback`; the credentials setup (#2) must register exactly that path.
 
+## Targets and personal budgets (#35)
+
+- The **Workspace** has an optional combined **Target** for the whole wedding, and each **Partner** an optional personal Target. Both are budget data, so they are read only inside `GET /budget` (`targets`) and written only with `PATCH /budget/targets`, both partner-only. They are not on `Workspace` or `Member`, so Coordinators and Helpers, who can read those, see no more of the budget than before.
+- A Partner sets the combined Target and their own personal Target; `null` clears either.
+- A budget category's planned amount is its `budget`. A category may have an `ownerId`, a Partner: that Partner's personal budget. Owned categories are on the sheet like any other, so both Partners see them and they count in every total.
+- `targets.combined` compares the combined Target with what's planned across the whole sheet (owned categories included). `targets.partners[]` compares each Partner's personal Target with the planned amounts of the categories they own.
+
 ## Differences from `shared/mock`
 
 The apps still run on `shared/mock`. These are the places the contract differs from it. Each is resolved when an app's data layer switches to the API (#8 for Variant A, #17 and #18 for B and C), not by editing the mock now, so the wireframes keep working.

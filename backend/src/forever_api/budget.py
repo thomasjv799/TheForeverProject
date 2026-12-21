@@ -19,7 +19,8 @@ from forever_api.rows import insert_row, update_row
 
 TEMPLATE_COLUMNS = [("amount", "Amount"), ("spent", "Amount spent"), ("total", "Total"), ("note", "Notes"), ("source", "Source")]
 
-CATEGORY_FIELDS = {"name": "name", "budget": "budget", "total": "total", "totalNote": "total_note", "note": "note", "position": "position"}
+CATEGORY_FIELDS = {"name": "name", "budget": "budget", "total": "total", "totalNote": "total_note", "note": "note", "position": "position",
+                   "ownerId": "owner_id"}
 ITEM_FIELDS = {"categoryId": "category_id", "name": "name", "amount": "amount", "total": "total", "position": "position"}
 PAYMENT_FIELDS = {"spent": "spent", "date": "date", "note": "note", "source": "source"}
 
@@ -65,7 +66,7 @@ def _item_json(row: asyncpg.Record, payments: list[dict[str, Any]]) -> dict[str,
 def _category_json(row: asyncpg.Record, items: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "id": row["id"], "name": row["name"], "budget": row["budget"], "total": row["total"],
-        "totalNote": row["total_note"], "note": row["note"], "position": row["position"], "items": items,
+        "totalNote": row["total_note"], "note": row["note"], "position": row["position"], "ownerId": row["owner_id"], "items": items,
         "totals": totals(row["budget"], sum(i["amount"] for i in items), sum(i["spent"] for i in items)),
     }
 
@@ -115,7 +116,50 @@ async def get_budget(conn: asyncpg.Connection, caller: Caller) -> dict[str, Any]
             **totals(*(sum(c["totals"][k] for c in categories) for k in ("budget", "committed", "spent"))),
             "contributed": sum(c["amount"] for c in contributions),
         },
+        "targets": await _targets(conn, caller, categories),
     }
+
+
+# ── Targets (#35) ────────────────────────────────────────────────────────────
+
+async def _targets(conn: asyncpg.Connection, caller: Caller, categories: list[dict[str, Any]]) -> dict[str, Any]:
+    """The combined Target against every line's planned amount, and each
+    partner's personal Target against the lines they own."""
+    combined = await conn.fetchval("SELECT target FROM workspaces WHERE id = $1", caller.workspace_id)
+    partners = await conn.fetch(
+        "SELECT id, target FROM members WHERE workspace_id = $1 AND role = 'partner' ORDER BY joined_at, id", caller.workspace_id
+    )
+    return {
+        "combined": {"target": combined, "planned": sum(c["budget"] for c in categories)},
+        "partners": [
+            {"memberId": p["id"], "target": p["target"],
+             "planned": sum(c["budget"] for c in categories if c["ownerId"] == p["id"])}
+            for p in partners
+        ],
+    }
+
+
+async def get_targets(conn: asyncpg.Connection, caller: Caller) -> dict[str, Any]:
+    rows = await conn.fetch("SELECT * FROM budget_categories WHERE workspace_id = $1", caller.workspace_id)
+    return await _targets(conn, caller, [{"budget": r["budget"], "ownerId": r["owner_id"]} for r in rows])
+
+
+async def update_targets(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> dict[str, Any]:
+    """`combined` is the workspace's; `personal` the calling partner's own."""
+    if "combined" in fields:
+        await conn.execute("UPDATE workspaces SET target = $2, updated_at = now() WHERE id = $1", caller.workspace_id, fields["combined"])
+    if "personal" in fields:
+        await conn.execute("UPDATE members SET target = $2, updated_at = now() WHERE id = $1", caller.member_id, fields["personal"])
+    return await get_targets(conn, caller)
+
+
+async def _require_owner(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> None:
+    """An owner is a partner of this workspace, or null for a shared line."""
+    owner = fields.get("ownerId")
+    if owner is not None and await conn.fetchval(
+        "SELECT true FROM members WHERE workspace_id = $1 AND id = $2 AND role = 'partner'", caller.workspace_id, owner
+    ) is None:
+        raise Problem(400, "/problems/validation", "ownerId must be a partner in this workspace")
 
 
 # ── Writes ───────────────────────────────────────────────────────────────────
@@ -140,6 +184,7 @@ async def _payment(conn: asyncpg.Connection, caller: Caller, payment_id: str) ->
 
 
 async def create_category(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> dict[str, Any]:
+    await _require_owner(conn, caller, fields)
     if "position" not in fields:
         fields = {**fields, "position": await _next_position(
             conn, "SELECT position FROM budget_categories WHERE workspace_id = $1", caller.workspace_id)}
@@ -152,6 +197,7 @@ async def create_category(conn: asyncpg.Connection, caller: Caller, fields: dict
 async def update_category(conn: asyncpg.Connection, caller: Caller, category_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
     if await conn.fetchrow(_CATEGORY, caller.workspace_id, category_id) is None:
         return None
+    await _require_owner(conn, caller, fields)
     await update_row(conn, "budget_categories", CATEGORY_FIELDS, category_id, fields)
     return await _category(conn, caller, category_id)
 

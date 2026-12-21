@@ -36,8 +36,8 @@ Each item lists where B and C read the old shape today. Paths are relative to ea
 
 ### Targets and personal budgets
 
-- The Workspace gains a combined **Target** (nullable). The planned amount per category stays `budget`.
-- Budget categories gain an optional owner (a Partner). Owned categories are that partner's personal budget. Both partners see them, they count in every total, and Coordinators and Helpers can't see them.
+- The Workspace gains a combined **Target** (nullable), read in `GET /budget` as `targets` and set with `PATCH /budget/targets`, not on `Workspace`. The planned amount per category stays `budget`.
+- Budget categories gain an optional `ownerId` (a Partner). Owned categories are that partner's personal budget. Both partners see them, they count in every total, and Coordinators and Helpers can't see them.
 - Each Partner has an optional personal Target. Totals are server-computed: planned against the combined Target, and per partner against their personal Target.
 - Both budget screens need the Target, owned categories and the new totals.
 

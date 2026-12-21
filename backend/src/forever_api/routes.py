@@ -694,9 +694,10 @@ class CategoryInput(BaseModel):
     totalNote: str | None = Field(default=None, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
     position: int | None = Field(default=None, ge=0)
+    ownerId: str | None = Field(default=None, max_length=100)
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"total", "totalNote", "note"})
+        return _changes(self, {"total", "totalNote", "note", "ownerId"})
 
 
 class ItemInput(BaseModel):
@@ -725,6 +726,19 @@ class PaymentInput(BaseModel):
 async def get_budget(caller: CurrentCaller, conn: Conn):
     _budget_sheet(caller)
     return await budget.get_budget(conn, caller)
+
+
+class TargetsInput(BaseModel):
+    """docs/openapi.yaml BudgetTargetsInput: null clears a Target."""
+
+    combined: Money | None = None
+    personal: Money | None = None
+
+
+@private.patch("/budget/targets")
+async def update_budget_targets(body: TargetsInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    return await budget.update_targets(conn, caller, body.model_dump(exclude_unset=True))
 
 
 @private.post("/budget/categories", status_code=201)

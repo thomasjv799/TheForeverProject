@@ -8,16 +8,19 @@
  * that row's POST has landed by the time the write goes out.
  */
 import { must, type Schemas } from '@api/client';
-import type { BudgetCategory, BudgetColumn, Contribution, Payment } from '@mock';
-import { api } from './apiBase';
+import type { BudgetCategory, BudgetColumn, BudgetTargets, Contribution, MemberId, Payment } from '@mock';
+import { api, memberId, slug } from './apiBase';
 
 export interface ServerTotals { committed: number; spent: number; left: number; budget: number; contributed?: number }
 export interface Sheet {
   categories: BudgetCategory[];
   columns: BudgetColumn[];
   contributions: Contribution[];
-  /** The server's figures, per line (by the id the grid uses) and for the sheet. */
-  totals: { lines: Record<string, ServerTotals>; sheet: ServerTotals };
+  /** The combined Target and each Partner's personal Target (#35). */
+  targets: BudgetTargets;
+  /** The server's figures, per line (by the id the grid uses) and for the sheet;
+   * `planned` is what's planned against the combined Target and per Partner. */
+  totals: { lines: Record<string, ServerTotals>; sheet: ServerTotals; planned: { combined: number; partners: Partial<Record<MemberId, number>> } };
 }
 
 /** Local id or key -> the API's, once its POST lands; and back. */
@@ -56,16 +59,31 @@ export async function loadBudget(): Promise<Sheet> {
   const b = await must(api.GET('/budget'));
   return {
     categories: b.categories.map(c => ({
-      id: localOf(c.id), name: c.name ?? '', budget: c.budget ?? 0, note: c.note ?? undefined,
+      id: localOf(c.id), name: c.name ?? '', budget: c.budget ?? 0, note: c.note ?? undefined, ownerId: c.ownerId ? slug(c.ownerId) : undefined,
       items: (c.items ?? []).map(i => ({ id: localOf(i.id), name: i.name ?? '', amount: i.amount ?? 0, payments: (i.payments ?? []).map(paymentFromApi) })),
     })),
     columns: b.columns.map(c => ({ id: c.id, key: localOf(c.key ?? ''), label: c.label ?? '', visible: c.visible ?? true, custom: c.custom ?? false })),
     contributions: b.contributions.map(c => ({ source: c.source ?? 'Couple', amount: c.amount ?? 0 })),
-    totals: { lines: Object.fromEntries(b.categories.map(c => [localOf(c.id), c.totals])), sheet: b.totals },
+    targets: {
+      combined: b.targets.combined.target ?? null,
+      personal: Object.fromEntries(b.targets.partners.map(p => [slug(p.memberId), p.target ?? null])),
+    },
+    totals: {
+      lines: Object.fromEntries(b.categories.map(c => [localOf(c.id), c.totals])), sheet: b.totals,
+      planned: { combined: b.targets.combined.planned, partners: Object.fromEntries(b.targets.partners.map(p => [slug(p.memberId), p.planned])) },
+    },
   };
 }
 
-type CategoryPatch = Partial<Pick<BudgetCategory, 'name' | 'budget' | 'note'>>;
+/** The combined Target, and the caller's own personal Target; null clears one. */
+export async function setTargets(p: { combined?: number | null; personal?: number | null }) {
+  await must(api.PATCH('/budget/targets', { body: p }));
+}
+
+/** `ownerId: null` makes a line shared again. */
+type CategoryPatch = Partial<Pick<BudgetCategory, 'name' | 'budget' | 'note'>> & { ownerId?: MemberId | null };
+const categoryBody = ({ ownerId, ...rest }: CategoryPatch) =>
+  ownerId === undefined ? rest : { ...rest, ownerId: ownerId === null ? null : memberId(ownerId) };
 type ItemPatch = { name?: string; amount?: number };
 type PaymentPatch = Partial<Pick<Payment, 'spent' | 'note' | 'source' | 'custom'>>;
 
@@ -73,10 +91,10 @@ const path = <K extends string>(key: K, local: string) => ({ params: { path: { [
 const paymentBody = (p: PaymentPatch) => ({ ...p, ...(p.custom ? { custom: custom(p.custom) } : {}) });
 
 export async function addCategory(local: string, p: CategoryPatch & { name: string }) {
-  remember(local, (await must(api.POST('/budget/categories', { body: p }))).id);
+  remember(local, (await must(api.POST('/budget/categories', { body: categoryBody(p) }))).id);
 }
 export async function patchCategory(local: string, p: CategoryPatch) {
-  await must(api.PATCH('/budget/categories/{categoryId}', { ...path('categoryId', local), body: p }));
+  await must(api.PATCH('/budget/categories/{categoryId}', { ...path('categoryId', local), body: categoryBody(p) }));
 }
 export async function deleteCategory(local: string) {
   await must(api.DELETE('/budget/categories/{categoryId}', path('categoryId', local)));

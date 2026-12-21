@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
-import { inr, fmtShort, daysUntil, insights } from '@mock';
+import { inr, fmtShort, daysUntil, insights, member } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
-import type { BudgetCategory, BudgetItem, Payment } from '@mock';
+import type { BudgetCategory, BudgetItem, MemberId, Payment } from '@mock';
 import { useStore, useDuePayments } from '../store';
 import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty } from '../components/ui';
 import { Confirm } from '../components/forms';
@@ -22,11 +22,44 @@ interface Cell { text: string; raw: string; edit: boolean; muted?: boolean }
 const letter = (i: number) => String.fromCharCode(65 + i);
 const WIDTHS: Record<string, number> = { amount: 120, spent: 124, total: 112, note: 220, source: 110 };
 const sumSpent = (it: BudgetItem) => it.payments.reduce((a, p) => a + p.spent, 0);
+const shortName = (id: MemberId) => member(id)?.short ?? 'Partner';
+
+/** A Target shown as a figure; click to type a new one. Empty clears it. */
+function TargetField({ label, value, onSave }: { label: string; value: number | null; onSave: (v: number | null) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const save = () => { if (draft === null) return; const t = draft.trim(); setDraft(null); const v = t ? parseMoney(t) : null; if (v !== value) onSave(v); };
+  if (draft !== null) return (
+    <input className="input" style={{ width: 150 }} autoFocus inputMode="numeric" aria-label={label} value={draft} onChange={e => setDraft(e.target.value)}
+      onFocus={e => e.target.select()} onBlur={save}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); setDraft(null); } }} />
+  );
+  return <button type="button" className="btn sm" aria-label={`${label}: ${value === null ? 'not set' : inr(value)}. Change`} onClick={() => setDraft(value === null ? '' : String(value))}>{value === null ? 'Set target' : inr(value)} <Pencil size={13} /></button>;
+}
+
+/** Planned against a Target: a bar and what's left to plan, or how far over. */
+function TargetRow({ testId, title, sub, planned, target, edit }: { testId: string; title: string; sub: string; planned: number; target: number | null; edit: ReactNode }) {
+  const over = target !== null && planned > target;
+  return (
+    <div className="row" data-testid={testId} style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <div className="grow stack s" style={{ minWidth: 220 }}>
+        <b>{title}</b>
+        <span className="small mute">{sub}</span>
+        {target !== null && <Bar pct={target ? Math.min(100, (planned / target) * 100) : 100} tone={over ? 'rose' : 'sage'} />}
+      </div>
+      <div className="stack s" style={{ alignItems: 'flex-end' }}>
+        {edit}
+        <span className="small num" data-testid={`${testId}-planned`}>
+          {inr(planned)} planned{target === null ? '' : over ? <span className="rose"> · {inr(planned - target)} over</span> : <span className="mute"> · {inr(target - planned)} to plan</span>}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export default function BudgetPage() {
   const s = useStore();
   const duePayments = useDuePayments();
-  const { categories, columns, contributions, budgetTotals, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, say } = s;
+  const { categories, columns, contributions, budgetTotals, budgetTargets, viewer, setTargets, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, say } = s;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState(false);
   const [newCol, setNewCol] = useState('');
@@ -43,7 +76,7 @@ export default function BudgetPage() {
     { key: 'item', label: 'Expense / Item', w: 240, num: false, custom: false },
     ...vis.map(c => ({ key: c.key, label: c.label, w: WIDTHS[c.key] ?? 140, num: ['amount', 'spent', 'total'].includes(c.key), custom: c.custom })),
   ];
-  const ACT_W = 96, RN_W = 44;
+  const ACT_W = 188, RN_W = 44;
   const tableW = RN_W + ACT_W + cols.reduce((a, c) => a + c.w, 0);
 
   // In api mode the figures are the server's (refreshed once each edit lands); in mock mode, added up here.
@@ -59,6 +92,10 @@ export default function BudgetPage() {
   const bySource = Object.entries(contributions.reduce<Record<string, number>>((a, c) => ({ ...a, [c.source]: (a[c.source] ?? 0) + c.amount }), {}))
     .map(([source, amount]) => ({ source, amount }));
   const contribTotal = sheetTotals?.contributed ?? contributions.reduce((a, c) => a + c.amount, 0);
+  // Targets (#35): the server's planned figures in api mode; added up here in mock mode.
+  const partners = Object.keys(budgetTargets.personal) as MemberId[];
+  const plannedAll = budgetTotals?.planned.combined ?? budget;
+  const plannedBy = (id: MemberId) => budgetTotals?.planned.partners[id] ?? categories.filter(c => c.ownerId === id).reduce((a, c) => a + c.budget, 0);
 
   const rows: Row[] = useMemo(() => {
     const r: Row[] = [];
@@ -183,7 +220,9 @@ export default function BudgetPage() {
             }}
             onBlur={() => finishEdit(true)} />
         ) : (
-          <>{cell.text}{ci === 1 && row.kind === 'cat' ? null : null}{ci === 0 && row.kind === 'cat' && <span className="tagb">Budget ›</span>}</>
+          <>{cell.text}{ci === 0 && row.kind === 'cat' && (row.cat.ownerId
+            ? <span className="tagb" data-testid="owner-tag" style={{ color: member(row.cat.ownerId)?.color }}>{shortName(row.cat.ownerId)}'s ›</span>
+            : <span className="tagb">Budget ›</span>)}</>
         )}
       </td>
     );
@@ -201,6 +240,23 @@ export default function BudgetPage() {
         <div className="stat"><b>{inr(budget - spent)}</b><span>left to spend</span></div>
       </div>
       <div className="bar-seg" aria-label="Budget used"><i style={{ width: `${(spent / budget) * 100}%`, background: 'var(--sage)' }} /><i style={{ width: `${((allotted - spent) / budget) * 100}%`, background: 'var(--kasavu)' }} /></div>
+
+      <section data-testid="budget-targets">
+        <ScrollHeading title="Targets" />
+        <div className="rows">
+          <TargetRow testId="target-combined" title="The wedding" sub="Combined Target: every line on the sheet, personal ones included"
+            planned={plannedAll} target={budgetTargets.combined}
+            edit={<TargetField label="Combined Target" value={budgetTargets.combined} onSave={v => { setTargets({ combined: v }); say(v === null ? 'Target cleared' : 'Target saved'); }} />} />
+          {partners.map(id => (
+            <TargetRow key={id} testId={`target-${id}`} title={`${shortName(id)}'s personal budget`}
+              sub={`${categories.filter(c => c.ownerId === id).map(c => c.name).join(', ') || 'No lines of their own yet'}`}
+              planned={plannedBy(id)} target={budgetTargets.personal[id] ?? null}
+              edit={id === viewer
+                ? <TargetField label="My personal Target" value={budgetTargets.personal[id] ?? null} onSave={v => { setTargets({ personal: v }); say(v === null ? 'Target cleared' : 'Target saved'); }} />
+                : <span className="num">{budgetTargets.personal[id] == null ? <span className="mute">No target</span> : inr(budgetTargets.personal[id]!)}</span>} />
+          ))}
+        </div>
+      </section>
 
       <section className="split">
         <div>
@@ -278,6 +334,11 @@ export default function BudgetPage() {
                     {cols.map((c, ci) => cellEl(row, c, ci))}
                     <td className="act">
                       {row.kind === 'cat' && <>
+                        <select className="own" aria-label={`Whose budget is ${row.cat.name}`} value={row.cat.ownerId ?? ''}
+                          onChange={e => { const v = (e.target.value || null) as MemberId | null; patchCategory(row.cat.id, { ownerId: v }); say(v ? `${row.cat.name} is now ${shortName(v)}'s` : `${row.cat.name} is shared`); }}>
+                          <option value="">Shared</option>
+                          {partners.map(id => <option key={id} value={id}>{shortName(id)}'s</option>)}
+                        </select>
                         <button type="button" aria-label={`Add item to ${row.cat.name}`} title="Add item" onClick={() => { setCollapsed(x => ({ ...x, [row.cat.id]: false })); const id = addItem(row.cat.id); setSel({ rid: 'item-' + id, col: 0 }); focusCell('item-' + id, 0); }}><ListPlus size={17} /></button>
                         <button type="button" aria-label={`Delete category ${row.cat.name}`} title="Delete category" onClick={() => setDelCat(row.cat)}><Trash2 size={16} /></button></>}
                       {row.kind === 'item' && <>

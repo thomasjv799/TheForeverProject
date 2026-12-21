@@ -877,6 +877,29 @@ paths:
               schema: { $ref: '#/components/schemas/Budget' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /budget/targets:
+    patch:
+      tags: [Budget]
+      operationId: updateBudgetTargets
+      summary: Set or clear the combined Target and the caller's personal Target (partner)
+      description: |
+        `combined` is the Workspace's Target for the whole wedding; `personal`
+        is the calling Partner's own. Fields left out keep their values; `null`
+        clears one. Coordinators and helpers get 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BudgetTargetsInput' }
+      responses:
+        '200':
+          description: The Targets with their planned amounts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetTargets' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /budget/categories:
     post:
       tags: [Budget]
@@ -3383,12 +3406,39 @@ components:
     # ── budget ──
     Budget:
       type: object
-      required: [categories, columns, contributions, totals]
+      required: [categories, columns, contributions, totals, targets]
       properties:
         categories: { type: array, items: { $ref: '#/components/schemas/BudgetCategory' } }
         columns: { type: array, items: { $ref: '#/components/schemas/BudgetColumn' } }
         contributions: { type: array, items: { $ref: '#/components/schemas/Contribution' } }
         totals: { $ref: '#/components/schemas/BudgetTotals' }
+        targets: { $ref: '#/components/schemas/BudgetTargets' }
+    BudgetTargets:
+      type: object
+      description: Planned amounts against the Targets (#35). Owned categories count in `combined` too.
+      required: [combined, partners]
+      properties:
+        combined:
+          type: object
+          required: [target, planned]
+          properties:
+            target: { type: [integer, 'null'], minimum: 0, description: 'The Workspace''s combined Target; null when not set.' }
+            planned: { $ref: '#/components/schemas/Money', description: 'Sum of every category''s `budget`.' }
+        partners:
+          type: array
+          description: One entry per Partner, in joining order.
+          items:
+            type: object
+            required: [memberId, target, planned]
+            properties:
+              memberId: { $ref: '#/components/schemas/Id' }
+              target: { type: [integer, 'null'], minimum: 0, description: 'Their personal Target; null when not set.' }
+              planned: { $ref: '#/components/schemas/Money', description: 'Sum of `budget` over the categories they own.' }
+    BudgetTargetsInput:
+      type: object
+      properties:
+        combined: { type: [integer, 'null'], minimum: 0 }
+        personal: { type: [integer, 'null'], minimum: 0, description: 'The calling Partner''s own Target.' }
     BudgetTotals:
       type: object
       required: [budget, committed, spent, left]
@@ -3419,6 +3469,9 @@ components:
         totalNote: { type: [string, 'null'] }
         note: { type: [string, 'null'] }
         position: { type: integer, minimum: 0 }
+        ownerId:
+          type: [string, 'null']
+          description: 'The Partner whose personal budget this line is, or null for a shared line. Must be a Partner of this Workspace.'
     BudgetItem:
       allOf:
         - $ref: '#/components/schemas/BudgetItemInput'
