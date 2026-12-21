@@ -276,3 +276,13 @@ def test_the_link_routes_need_a_session(api):
     assert stranger.get(FEED).status_code == 401
     assert stranger.post(FEED).status_code == 401
     assert stranger.delete(FEED).status_code == 401
+
+
+def test_uids_stay_the_same_when_the_api_moves_to_another_host(api, thomas):
+    thomas.post(EVENTS, json={"title": "Venue visit", "date": day(5)})
+    path = urlsplit(make_link(thomas)["url"]).path
+
+    on_workers_dev = entries(api().get(path))
+    on_a_custom_domain = entries(api().get(path, headers={"host": "wedding.example.com"}))
+
+    assert set(on_workers_dev) == set(on_a_custom_domain)

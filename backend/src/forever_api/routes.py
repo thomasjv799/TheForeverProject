@@ -189,7 +189,7 @@ async def get_calendar_feed_ics(request: Request, token: str):
     if not ids.could_be_token(token):
         raise not_found()
     async with db.connect(settings_of(request).database_url) as conn:
-        body = await calendar_feed.feed(conn, token, request.url.netloc)
+        body = await calendar_feed.feed(conn, token)
     if body is None:
         raise not_found()
     return Response(body, media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "private, no-store"})

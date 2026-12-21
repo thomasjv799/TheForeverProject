@@ -33,6 +33,10 @@ FETCH_RECORDED_EVERY = timedelta(hours=1)
 # Functions and appointments have a start time but no end.
 TIMED_DURATION = "PT1H"
 
+# Every UID ends with this, not the API's host, so moving to a custom domain
+# doesn't make every subscriber's calendar drop and re-add each entry.
+UID_SUFFIX = "theforeverproject"
+
 
 # ── The link ─────────────────────────────────────────────────────────────────
 
@@ -75,7 +79,7 @@ def window(wedding: date | None, on: date) -> tuple[date, date]:
     return on - timedelta(days=DAYS_BACK), end
 
 
-async def feed(conn: asyncpg.Connection, token: str, host: str) -> str | None:
+async def feed(conn: asyncpg.Connection, token: str) -> str | None:
     """The .ics for the member whose link this is; None if there's no such
     link. (The route refuses a token that can't be one before connecting.)"""
     row = await conn.fetchrow(
@@ -97,7 +101,7 @@ async def feed(conn: asyncpg.Connection, token: str, host: str) -> str | None:
     now = datetime.now(timezone.utc)
     if row["last_fetched_at"] is None or now - row["last_fetched_at"] >= FETCH_RECORDED_EVERY:
         await conn.execute("UPDATE calendar_feeds SET last_fetched_at = $2 WHERE member_id = $1", row["id"], now)
-    return render(entries, host, now)
+    return render(entries, now)
 
 
 # ── iCalendar (RFC 5545) ─────────────────────────────────────────────────────
@@ -132,10 +136,10 @@ def _fold(line: str) -> str:
     return "\r\n ".join(parts)
 
 
-def _event(entry: dict[str, Any], host: str, stamp: str) -> list[str]:
+def _event(entry: dict[str, Any], stamp: str) -> list[str]:
     day = date.fromisoformat(entry["date"])
     title = entry["title"] if entry["kind"] != "task" else f"Due: {entry['title']}"
-    lines = ["BEGIN:VEVENT", f"UID:{entry['kind']}-{entry['id']}@{host}", f"DTSTAMP:{stamp}",
+    lines = ["BEGIN:VEVENT", f"UID:{entry['kind']}-{entry['id']}@{UID_SUFFIX}", f"DTSTAMP:{stamp}",
              f"SUMMARY:{_text(title)}"]
     if entry["time"]:
         hours, minutes = entry["time"].split(":")
@@ -150,7 +154,7 @@ def _event(entry: dict[str, Any], host: str, stamp: str) -> list[str]:
     return lines
 
 
-def render(entries: list[dict[str, Any]], host: str, now: datetime) -> str:
+def render(entries: list[dict[str, Any]], now: datetime) -> str:
     stamp = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = [
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//The Forever Project//Wedding calendar//EN",
@@ -160,6 +164,6 @@ def render(entries: list[dict[str, Any]], host: str, now: datetime) -> str:
         *VTIMEZONE,
     ]
     for entry in entries:
-        lines += _event(entry, host, stamp)
+        lines += _event(entry, stamp)
     lines.append("END:VCALENDAR")
     return "".join(_fold(line) + "\r\n" for line in lines)

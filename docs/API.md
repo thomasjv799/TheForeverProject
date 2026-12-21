@@ -21,7 +21,7 @@ The contract is three documents:
 - **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database. Enum values also match the mock (`'Final month'`, `"Bride's family"`), so the apps change as little as possible.
 - **Times are `HH:MM`** (24-hour IST); `timeNote` covers "Sunday Mass".
 - **Rate limited.** Sign-in, writes and calendar-feed fetches may return 429 `/problems/rate-limited` with `Retry-After`, counted per client IP.
-- **A calendar feed for Google and Apple Calendar.** Each member can make one private `.ics` link (`POST /me/calendar-feed`) and paste it into Google Calendar (Other calendars → From URL) or Apple Calendar (File → New Calendar Subscription). It holds what `GET /calendar` gives them, from 60 days ago to 60 days after the wedding. It's one-way, and only a hash of its token is stored, so the URL is shown once; making a new link replaces the old one.
+- **A calendar feed for Google and Apple Calendar.** Each member can make one private `.ics` link (`POST /me/calendar-feed`) and paste it into Google Calendar (Other calendars → From URL) or Apple Calendar (File → New Calendar Subscription). It holds what `GET /calendar` gives them, from 60 days ago to 60 days after the wedding (a year ahead while there's no wedding date). It's one-way, and only a hash of its token is stored, so the URL is shown once; making a new link replaces the old one.
 - **Also an MCP server.** `/mcp` serves the same data, under the same access rules, to Claude Desktop and other MCP clients, with OAuth scopes on top. Its tools, scopes and limits are in [`api/mcp.md`](api/mcp.md), not in `openapi.yaml`.
 - **Unexpected errors** are 500 `/problems/internal` with no details; the details are in the server's logs.
 

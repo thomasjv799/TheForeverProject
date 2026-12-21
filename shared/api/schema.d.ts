@@ -446,7 +446,7 @@ export interface paths {
          *     Timed functions and appointments are one-hour events in
          *     `Asia/Kolkata`; untimed ones and task due dates are all-day events.
          *     Each entry's `UID` is stable (`function-{id}`, `event-{id}`,
-         *     `task-{id}` at the API's host), so moved or renamed entries update in
+         *     `task-{id}`, each `@theforeverproject` whatever the API's host), so moved or renamed entries update in
          *     place and deleted ones drop out. One-way: edits in the calendar app
          *     don't come back. An unknown or revoked token is 404. Counted per
          *     client IP.

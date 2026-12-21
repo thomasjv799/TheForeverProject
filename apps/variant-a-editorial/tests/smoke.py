@@ -139,16 +139,6 @@ def calendar_feed_flow(browser):
     ctx, page = new_page(browser, DESKTOP, errors)
     app = browser.new_context()  # a calendar app: no session cookie
     made = {}
-    # GET /me/calendar-feed answers 404 while there's no link, and the browser logs
-    # each one as a console error; those are expected, so only they are let through.
-    no_link = []
-    page.on('response', lambda r: no_link.append(r.url) if r.status == 404 and r.url.endswith('/me/calendar-feed') else None)
-    def unexpected():
-        rest, allowed = [], len(no_link)
-        for e in errors:
-            if allowed and 'status of 404' in e: allowed -= 1
-            else: rest.append(e)
-        return rest
     def open_dialog():
         page.goto(BASE + '/events'); settle(page)
         page.get_by_role('button', name='Subscribe to calendar').click()
@@ -178,7 +168,7 @@ def calendar_feed_flow(browser):
             dialog.get_by_role('button', name='Revoke link').click()
             expect(dialog.get_by_role('button', name='Make my link')).to_be_visible()
             assert app.request.get(made['url']).status == 404
-            assert not unexpected(), unexpected()
+            assert not errors, errors  # no link is a 204, so nothing is logged
         check('calendar feed: a revoked link is a 404', revoke)
     finally:
         app.close(); ctx.close()
