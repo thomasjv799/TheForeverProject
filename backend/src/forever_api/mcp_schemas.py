@@ -403,7 +403,7 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                          'description': 'Opaque server-generated id.'}},
                    'required': ['id']},
  'Budget': {'type': 'object',
-            'required': ['categories', 'columns', 'contributions', 'totals'],
+            'required': ['categories', 'columns', 'contributions', 'totals', 'targets'],
             'properties': {'categories': {'type': 'array',
                                           'items': {'type': 'object',
                                                     'properties': {'name': {'type': 'string'},
@@ -421,6 +421,13 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                                                    'totalNote': {'type': ['string', 'null']},
                                                                    'note': {'type': ['string', 'null']},
                                                                    'position': {'type': 'integer', 'minimum': 0},
+                                                                   'ownerId': {'type': ['string', 'null'],
+                                                                               'description': 'The Partner whose '
+                                                                                              'personal budget this '
+                                                                                              'line is, or null for a '
+                                                                                              'shared line. Must be a '
+                                                                                              'Partner of this '
+                                                                                              'Workspace.'},
                                                                    'id': {'type': 'string',
                                                                           'readOnly': True,
                                                                           'description': 'Opaque server-generated id.'},
@@ -600,7 +607,60 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                                               'description': 'budget − spent; negative when over.'},
                                                      'contributed': {'type': 'integer',
                                                                      'minimum': 0,
-                                                                     'description': 'Integer rupees.'}}}}},
+                                                                     'description': 'Integer rupees.'}}},
+                           'targets': {'type': 'object',
+                                       'description': 'Planned amounts against the Targets (#35). Owned categories '
+                                                      'count in `combined` too.',
+                                       'required': ['combined', 'partners'],
+                                       'properties': {'combined': {'type': 'object',
+                                                                   'required': ['target', 'planned'],
+                                                                   'properties': {'target': {'type': ['integer',
+                                                                                                      'null'],
+                                                                                             'minimum': 0,
+                                                                                             'description': 'The '
+                                                                                                            "Workspace's "
+                                                                                                            'combined '
+                                                                                                            'Target; '
+                                                                                                            'null when '
+                                                                                                            'not set.'},
+                                                                                  'planned': {'type': 'integer',
+                                                                                              'minimum': 0,
+                                                                                              'description': 'Sum of '
+                                                                                                             'every '
+                                                                                                             "category's "
+                                                                                                             '`budget`.'}}},
+                                                      'partners': {'type': 'array',
+                                                                   'description': 'One entry per Partner, in joining '
+                                                                                  'order.',
+                                                                   'items': {'type': 'object',
+                                                                             'required': ['memberId',
+                                                                                          'target',
+                                                                                          'planned'],
+                                                                             'properties': {'memberId': {'type': 'string',
+                                                                                                         'readOnly': True,
+                                                                                                         'description': 'Opaque '
+                                                                                                                        'server-generated '
+                                                                                                                        'id.'},
+                                                                                            'target': {'type': ['integer',
+                                                                                                                'null'],
+                                                                                                       'minimum': 0,
+                                                                                                       'description': 'Their '
+                                                                                                                      'personal '
+                                                                                                                      'Target; '
+                                                                                                                      'null '
+                                                                                                                      'when '
+                                                                                                                      'not '
+                                                                                                                      'set.'},
+                                                                                            'planned': {'type': 'integer',
+                                                                                                        'minimum': 0,
+                                                                                                        'description': 'Sum '
+                                                                                                                       'of '
+                                                                                                                       '`budget` '
+                                                                                                                       'over '
+                                                                                                                       'the '
+                                                                                                                       'categories '
+                                                                                                                       'they '
+                                                                                                                       'own.'}}}}}}}},
  'Payment': {'type': 'object',
              'properties': {'spent': {'type': 'integer', 'minimum': 0, 'description': 'Integer rupees.'},
                             'date': {'type': ['string', 'null'], 'format': 'date'},
