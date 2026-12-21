@@ -1,5 +1,5 @@
 // Extra mock data for Variant A only (never edit shared/).
-import type { MemberId } from '@mock';
+import { budgetCategories, type MemberId } from '@mock';
 
 export const starterChecklist: { bucket: string; items: string[] }[] = [
   { bucket: '6+ months', items: ['Fix the date with both parishes', 'Book the church and the auditorium', 'Set the overall budget', 'Draft the first guest list'] },
@@ -13,6 +13,9 @@ export const starterChecklist: { bucket: string; items: string[] }[] = [
 export const functionPresets = ['Church wedding', 'Hindu wedding', 'Nikah', 'Registered marriage', 'Reception', 'Party', 'Engagement', 'Sangeet', 'Mehendi', 'Haldi'];
 /** Onboarding's personal prep (#39): the picks offered; each becomes a Visible goal in My space. */
 export const prepPresets = ['Fitness', 'Skin', 'Hair', 'Mindfulness'];
+/** Onboarding step 3 (#38): the Sheets template's budget lines (docs/PLAN.md), the same list that seeds the sample
+ * sheet, with its planned amounts as suggestions. A line the template gives a Partner is offered as the viewer's own. */
+export const templateCategories = budgetCategories.map(c => ({ name: c.name, budget: c.budget, personal: !!c.ownerId }));
 
 export const csvImport = {
   fileName: 'cousins-and-friends.csv',

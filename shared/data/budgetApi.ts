@@ -41,14 +41,19 @@ const columnIds = new Map<string, string>();
 let queue: Promise<unknown> = Promise.resolve();
 let waiting = 0;
 let started = 0;
+let failed = 0;
 /** Writes started so far: a load is current only if this hasn't moved while it ran. */
 export const writesStarted = () => started;
+/** Writes that have failed so far. */
+export const writesFailed = () => failed;
+/** Resolves once every write started so far has landed or failed (never rejects). */
+export const settled = (): Promise<unknown> => queue;
 
 /** Run `write` after every write before it. Resolves true when the queue is empty afterwards. */
 export function enqueue(write: () => Promise<unknown>): Promise<boolean> {
   waiting += 1; started += 1;
   const run = queue.then(write);
-  queue = run.catch(() => undefined);
+  queue = run.catch(() => { failed += 1; });
   return run.finally(() => { waiting -= 1; }).then(() => waiting === 0);
 }
 
@@ -168,4 +173,7 @@ export async function addContribution(local: string, sourceLocal: string, amount
 }
 export async function patchContribution(local: string, amount: number | null) {
   await must(api.PATCH('/budget/contributions/{contributionId}', { ...path('contributionId', local), body: { amount } }));
+}
+export async function deleteContribution(local: string) {
+  await must(api.DELETE('/budget/contributions/{contributionId}', path('contributionId', local)));
 }
