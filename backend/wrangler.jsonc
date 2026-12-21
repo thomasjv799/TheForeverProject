@@ -15,6 +15,16 @@
       // Wrangler appends the environment: forever-api-dev.
       "workers_dev": true,
       "preview_urls": false,
+      // Variant A, built in API mode by CI before deploying (ADR 0005, #29).
+      // Asset files are served without running the Worker; other navigations
+      // get index.html (the app's routes). Paths the Worker answers are listed
+      // in run_worker_first, so a browser opening them isn't handed the app
+      // (tests/test_static_assets.py checks the list against the app's routes).
+      "assets": {
+        "directory": "../apps/variant-a-editorial/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/oauth/*", "/upload/*", "/.well-known/*", "/privacy"]
+      },
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "5e356f5722dc479389d014df5fd34b14" }],
       "r2_buckets": [
         { "binding": "FILES", "bucket_name": "forever-dev-files" },
@@ -42,6 +52,11 @@
       // (Terraform's `domain` variable).
       "workers_dev": true,
       "preview_urls": false,
+      "assets": {
+        "directory": "../apps/variant-a-editorial/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/oauth/*", "/upload/*", "/.well-known/*", "/privacy"]
+      },
       // From `infra/cloudflare/tf.sh prod output hyperdrive_id` once prod has
       // a database; the prod deploy refuses to run while this is a placeholder.
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "e0a26f3229c64849806cefbba64cdeae" }],

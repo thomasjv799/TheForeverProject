@@ -50,7 +50,7 @@ The apps' API-mode smoke tests run against this app on your machine, not dev: `u
 
 ## Deploying
 
-GitHub Actions (`.github/workflows/backend.yml`) runs the tests and the Terraform plans on every push. On `main` it migrates the dev database, deploys with `pywrangler deploy --env dev`, and waits until `/api/v1/health` on dev reports the new commit. A `v*` tag of a commit on main does the same for prod (`--env prod`, `PROD_*` secrets). Setting prod up, and restoring a backup, are in [docs/prod-launch.md](../docs/prod-launch.md):
+GitHub Actions (`.github/workflows/backend.yml`) runs the tests and the Terraform plans on every push. On `main` it migrates the dev database, builds Variant A in API mode, deploys both with `pywrangler deploy --env dev`, and runs `scripts/check-deploy.sh` until `/api/v1/health` on dev reports the new commit and `/` serves the app. A `v*` tag of a commit on main does the same for prod (`--env prod`, `PROD_*` secrets). Variant A ships as the Worker's static assets (ADR 0005): `wrangler.jsonc`'s `assets` serves `apps/variant-a-editorial/dist` at `/`, falls back to its `index.html` for app routes, and sends only the API, MCP, OAuth, upload-link, well-known and `/privacy` paths to the Worker (`run_worker_first`; `tests/test_static_assets.py` keeps that list in step with the app's routes). Wrangler needs `dist/` to exist, so run `VITE_DATA_SOURCE=api npm run build` in `apps/variant-a-editorial` before `pywrangler dev` or a manual deploy. Setting prod up, and restoring a backup, are in [docs/prod-launch.md](../docs/prod-launch.md):
 
 ```bash
 DATABASE_URL=postgresql://... PYTHONPATH=src uv run python -m forever_api.backup restore forever-2026-12-16.json
