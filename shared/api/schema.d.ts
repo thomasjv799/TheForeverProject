@@ -2316,7 +2316,7 @@ export interface components {
             onboarding: "workspace" | "personal" | null;
             /**
              * Format: date-time
-             * @description When this Partner finished (or skipped) their personal steps of Onboarding (POST /me/onboarding); null while not yet, and always for Coordinators and Helpers.
+             * @description When this Partner finished their personal steps of Onboarding (POST /me/onboarding; the invited Partner's Skip sets it too); null while not yet, for a creating Partner who skipped the Workspace's Onboarding, and always for Coordinators and Helpers.
              */
             readonly personalOnboardedAt: string | null;
             /** @description Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md. */
