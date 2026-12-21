@@ -70,7 +70,7 @@ function Hero() {
 const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: { bride: 0, groom: 0, friends: 0 }, outOfTown: 0 };
 
 export default function Dashboard() {
-  const { events, tasks, categories, chal, activity, guests, functions, workspace } = useStore();
+  const { events, tasks, categories, chal, activity, guests, functions, workspace, budgetTargets, budgetTotals } = useStore();
   const set = useStore(s => s.set);
   const nav = useNavigate();
   const [selected, setSelected] = useState(workspace.today);
@@ -81,9 +81,12 @@ export default function Dashboard() {
   const mine = week.filter(t => t.owners.length === 1 && t.owners[0] === 'thomas');
   const hers = week.filter(t => t.owners.length === 1 && t.owners[0] === 'helena');
   const shared = week.filter(t => t.owners.includes('thomas') && t.owners.includes('helena'));
-  const budgetTotal = categories.reduce((s, c) => s + c.budget, 0);
+  // Api mode shows the server's figures; mock mode adds up the sheet.
   const tot = categories.map(catTotals);
-  const allotted = tot.reduce((s, c) => s + c.allotted, 0), spent = tot.reduce((s, c) => s + c.spent, 0);
+  const budgetTotal = budgetTotals?.planned.combined ?? categories.reduce((s, c) => s + c.budget, 0);
+  const allotted = budgetTotals?.sheet.committed ?? tot.reduce((s, c) => s + c.allotted, 0);
+  const spent = budgetTotals?.sheet.spent ?? tot.reduce((s, c) => s + c.spent, 0);
+  const target = budgetTargets.combined;
   const duePayments = useDuePayments();
   const due30 = duePayments.list.filter(p => !p.paid && daysUntil(p.due) <= 30).reduce((s, p) => s + p.amount, 0);
   const todayLog = chal.log.find(d => d.date === workspace.today);
@@ -154,7 +157,10 @@ export default function Dashboard() {
       <section className="grid3" style={{ gap: 0 }}>
         <div style={{ paddingRight: 32 }} className="stack">
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h3">Budget</h3><Link to="/budget" className="small mute">Open sheet →</Link></div>
-          <div className="stat"><b>{inr(budgetTotal)}</b><span>total budget</span></div>
+          <div className="stat" data-testid="dashboard-target"><b>{inr(budgetTotal)}</b><span>{target === null ? 'planned · no target set' : `planned of ${inr(target)} target`}</span></div>
+          {target !== null && (budgetTotal > target
+            ? <span className="small rose">{inr(budgetTotal - target)} over the Target</span>
+            : <span className="small mute">{inr(target - budgetTotal)} left to plan</span>)}
           <div className="bar-seg" aria-label="spent and allotted"><i style={{ width: `${(spent / budgetTotal) * 100}%`, background: 'var(--sage)' }} /><i style={{ width: `${((allotted - spent) / budgetTotal) * 100}%`, background: 'var(--kasavu)' }} /></div>
           <div className="hstack small mute" style={{ gap: 14 }}><span><span className="dotc" style={{ background: 'var(--sage)' }} /> Spent {inr(spent)}</span><span><span className="dotc" style={{ background: 'var(--kasavu)' }} /> Allotted {inr(allotted)}</span></div>
           <Chip tone="rose">{inr(due30)} due in the next 30 days</Chip>

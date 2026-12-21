@@ -125,13 +125,15 @@ export const budgetCategories: T.BudgetCategory[] = [
     { id: 'i7', name: 'Decoration', amount: 250000, payments: [] },
   ] },
   { id: 'c4', name: 'Photography', budget: 70000, items: [{ id: 'i8', name: 'Photographer', amount: 70000, payments: [] }] },
-  { id: 'c5', name: 'Body & Grooming', budget: 100000, items: [
+  { id: 'c5', name: 'Body & Grooming', budget: 100000, ownerId: 'thomas', items: [
     { id: 'i9', name: 'Gym PT', amount: 60000, payments: [pay(10200, 'September PT', 'Salary'), pay(10200, 'October PT', 'Salary'), pay(10200, 'November PT', 'Salary')] },
     { id: 'i10', name: 'Boxburn', amount: 16000, payments: [pay(16000, 'Valid till 11 January', 'Salary')] },
     { id: 'i11', name: 'GroomToBe', amount: 12000, payments: [pay(5000, '₹5K paid as of 1 Sept, on hold since 12 Sept', 'Salary')] },
     { id: 'i12', name: 'Haircut, colour, skincare', amount: 12000, payments: [pay(1688, 'Tata 1mg', 'Salary'), pay(1500, 'Till October', 'Salary'), pay(833, 'Tata 1mg', 'Salary')] },
   ] },
 ];
+/** Targets (#35): ₹12L for the wedding; Thomas plans his own grooming line against ₹1.2L. */
+export const budgetTargets: T.BudgetTargets = { combined: 1200000, personal: { thomas: 120000, helena: 250000 } };
 export const budgetColumns: T.BudgetColumn[] = [
   { key: 'amount', label: 'Amount', visible: true, custom: false },
   { key: 'spent', label: 'Amount spent', visible: true, custom: false },

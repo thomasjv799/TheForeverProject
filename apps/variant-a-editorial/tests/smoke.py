@@ -252,6 +252,59 @@ def calendar_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def targets_flow(browser):
+    """Api mode only (#35). The combined Target, a line made Thomas's own and his
+    personal Target are set on the budget page, saved, and totalled by the
+    server; the dashboard shows planned against the combined Target."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    line = f'Smoke attire {int(time.time())}'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    thomas = api('GET', '/me').json()['member']['id']
+    before = api('GET', '/budget').json()['targets']
+    made = api('POST', '/budget/categories', data={'name': line, 'budget': 40000}).json()
+    def targets():
+        return api('GET', '/budget').json()['targets']
+    def mine(t):
+        return next(p for p in t['partners'] if p['memberId'] == thomas)
+    def set_target(label, value):
+        page.get_by_role('button', name=re.compile(f'^{label}:')).click()
+        page.get_by_label(label, exact=True).fill(value); page.keyboard.press('Enter')
+    try:
+        def combined():
+            page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+            set_target('Combined Target', '2500000')
+            page.wait_for_timeout(2500)
+            t = targets()
+            assert t['combined']['target'] == 2500000, t
+            expect(page.get_by_test_id('target-combined')).to_contain_text('25,00,000')
+        check('targets: the combined Target is set on the budget page and saved', combined)
+        def owned():
+            planned_before = mine(targets())['planned']
+            page.get_by_label(f'Whose budget is {line}').select_option('thomas')
+            page.wait_for_timeout(2500)
+            got = [c for c in api('GET', '/budget').json()['categories'] if c['id'] == made['id']][0]
+            assert got['ownerId'] == thomas, got
+            assert mine(targets())['planned'] == planned_before + 40000, targets()
+            expect(page.get_by_test_id('budget-sheet').locator('[data-testid="owner-tag"]').first).to_be_visible()
+            set_target('My personal Target', '150000')
+            page.wait_for_timeout(2500)
+            assert mine(targets())['target'] == 150000, targets()
+            page.reload(); settle(page); page.wait_for_timeout(1000)
+            expect(page.get_by_test_id('target-thomas')).to_contain_text('1,50,000')
+            expect(page.get_by_test_id('target-thomas')).to_contain_text(line)
+        check('targets: a line made Thomas\'s own and his personal Target, totalled by the server', owned)
+        def dashboard():
+            page.goto(BASE + '/'); settle(page); page.wait_for_timeout(1000)
+            expect(page.get_by_test_id('dashboard-target')).to_contain_text('of ₹25,00,000 target')
+        check('targets: the dashboard shows planned against the combined Target', dashboard)
+    finally:
+        api('DELETE', f"/budget/categories/{made['id']}")
+        api('PATCH', '/budget/targets', data={'combined': before['combined']['target'], 'personal': mine(before)['target']})
+    assert not errors, errors
+    ctx.close()
+
 def budget_flow(browser):
     """Api mode only. A line, item, payment and custom column made through the
     grid are saved, totalled by the server, survive a reload, and are removed."""
@@ -922,6 +975,22 @@ def interactions(browser):
         page.keyboard.press('Escape')
         page.screenshot(path=str(SHOTS / 'desktop-budget.png'))
     check('budget: select cell, arrows, Enter-edit-commit, total updates, custom column', budget)
+    def targets():
+        page.goto(BASE + '/'); settle(page)
+        expect(page.get_by_test_id('dashboard-target')).to_contain_text('of ₹12,00,000 target')
+        page.goto(BASE + '/budget'); settle(page)
+        expect(page.get_by_test_id('target-combined')).to_contain_text('12,00,000')
+        expect(page.get_by_test_id('target-combined-planned')).to_contain_text('9,95,000 planned')
+        expect(page.get_by_test_id('target-thomas')).to_contain_text('Body & Grooming')
+        expect(page.get_by_test_id('target-thomas-planned')).to_contain_text('1,00,000 planned')
+        expect(page.get_by_test_id('owner-tag')).to_have_text("Thomas's ›")
+        page.get_by_label('Whose budget is Photography').select_option('helena')
+        expect(page.get_by_test_id('target-helena-planned')).to_contain_text('70,000 planned')
+        page.get_by_role('button', name=re.compile('^Combined Target:')).click()
+        page.get_by_label('Combined Target', exact=True).fill('900000'); page.keyboard.press('Enter')
+        expect(page.get_by_test_id('target-combined-planned')).to_contain_text('95,000 over')
+        page.screenshot(path=str(SHOTS / 'desktop-budget-targets.png'))
+    check('targets: owned lines, both Targets and planned against them, on the budget page and dashboard', targets)
     def shopping():
         page.goto(BASE + '/shopping'); settle(page)
         page.get_by_test_id('add-shop-item').click()
@@ -1232,6 +1301,7 @@ def main():
                 print('Calendar on the API'); calendar_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
+                print('Targets on the API'); targets_flow(browser)
                 print('Guests on the API'); guests_flow(browser)
                 print('Logistics on the API'); logistics_flow(browser)
                 print('Vendors on the API'); vendors_flow(browser)

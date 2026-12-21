@@ -63,7 +63,7 @@ Follows the couple's Sheets template: Budget line | Budget | Expense / Item | Am
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **budget_category** (budget line) | `id`, `name`, `budget`, `total`, `total_note`, `note`, `position` | Has items. `total`/`total_note` are the figures typed on the line's Total row ("63,000, Rounded"), kept as entered. Computed `totals`. |
+| **budget_category** (budget line) | `id`, `name`, `budget`, `total`, `total_note`, `note`, `position`, `owner_id` | Has items. `budget` is the line's planned amount. `owner_id` → member (a Partner; null for a shared line, set null if that member is removed): the line is that Partner's personal budget, still on the sheet and in every total. `total`/`total_note` are the figures typed on the line's Total row ("63,000, Rounded"), kept as entered. Computed `totals`. |
 | **budget_item** | `id`, `category_id`, `name`, `amount`, `total`, `position` | → budget_category. Has payments. Computed `spent`. |
 | **payment** | `id`, `item_id`, `spent`, `date`, `note`, `source` | → budget_item. Has custom values. |
 | **budget_column** | `id`, `key`, `label`, `visible`, `custom`, `position` | Five template columns (`amount`, `spent`, `total`, `note`, `source`) are seeded with every workspace. Any column can be hidden, renamed or removed; removing a template column keeps its values (totals depend on them) so it can be put back by key. |
@@ -71,6 +71,8 @@ Follows the couple's Sheets template: Budget line | Budget | Expense / Item | Am
 | **contribution** | `id`, `source` (`Couple`, `Bride's family`, `Groom's family`), `amount`, `note` | Coordinators see their side's source only: `bride` side ↔ `Bride's family`, `groom` side ↔ `Groom's family`; `friends` has no source. |
 
 Totals (budget, committed, spent, left, contributed) are computed by the server so every variant shows the same numbers.
+
+Targets (#35): `workspaces.target` is the combined **Target** and `members.target` a Partner's personal Target, both nullable integer rupees. They're returned only in `GET /budget` as `targets`: the combined Target against the planned total of every line, and each Partner's Target against the planned total of the lines they own.
 
 ## Guests and logistics
 

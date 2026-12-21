@@ -83,7 +83,10 @@ export interface Task {
 // Budget line | Budget | Expense / Item | Amount | Amount spent | Total | Notes | Source  (+ user-added columns)
 export interface Payment { id: ID; spent: number; note: string; source: string; custom: Record<string, string>; }
 export interface BudgetItem { id: ID; name: string; amount: number; payments: Payment[]; }
-export interface BudgetCategory { id: ID; name: string; budget: number; note?: string; items: BudgetItem[]; }
+/** `budget` is the line's planned amount. `ownerId` makes it that Partner's personal budget (#35); still on the sheet and in every total. */
+export interface BudgetCategory { id: ID; name: string; budget: number; note?: string; ownerId?: MemberId; items: BudgetItem[]; }
+/** The combined Target and each Partner's personal Target (#35); null when not set. Planned amounts are summed from the lines. */
+export interface BudgetTargets { combined: number | null; personal: Partial<Record<MemberId, number | null>>; }
 export interface BudgetColumn { key: 'amount' | 'spent' | 'total' | 'note' | 'source' | string; label: string; visible: boolean; custom: boolean; /** Set when the column comes from the API. */ id?: ID; }
 export interface Contribution { source: 'Couple' | "Bride's family" | "Groom's family"; amount: number; }
 export interface UpcomingPayment { id: ID; vendor: string; instalment: string; amount: number; due: ISODate; }

@@ -655,6 +655,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/budget/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set or clear the combined Target and the caller's personal Target (partner)
+         * @description `combined` is the Workspace's Target for the whole wedding; `personal`
+         *     is the calling Partner's own. Fields left out keep their values; `null`
+         *     clears one. Coordinators and helpers get 403.
+         */
+        patch: operations["updateBudgetTargets"];
+        trace?: never;
+    };
     "/budget/categories": {
         parameters: {
             query?: never;
@@ -2336,6 +2358,29 @@ export interface components {
             columns: components["schemas"]["BudgetColumn"][];
             contributions: components["schemas"]["Contribution"][];
             totals: components["schemas"]["BudgetTotals"];
+            targets: components["schemas"]["BudgetTargets"];
+        };
+        /** @description Planned amounts against the Targets (#35). Owned categories count in `combined` too. */
+        BudgetTargets: {
+            combined: {
+                /** @description The Workspace's combined Target; null when not set. */
+                target: number | null;
+                /** @description Sum of every category's `budget`. */
+                planned: components["schemas"]["Money"];
+            };
+            /** @description One entry per Partner, in joining order. */
+            partners: {
+                memberId: components["schemas"]["Id"];
+                /** @description Their personal Target; null when not set. */
+                target: number | null;
+                /** @description Sum of `budget` over the categories they own. */
+                planned: components["schemas"]["Money"];
+            }[];
+        };
+        BudgetTargetsInput: {
+            combined?: number | null;
+            /** @description The calling Partner's own Target. */
+            personal?: number | null;
         };
         BudgetTotals: {
             budget: components["schemas"]["Money"];
@@ -2358,6 +2403,8 @@ export interface components {
             totalNote?: string | null;
             note?: string | null;
             position?: number;
+            /** @description The Partner whose personal budget this line is, or null for a shared line. Must be a Partner of this Workspace. */
+            ownerId?: string | null;
         };
         BudgetItem: components["schemas"]["BudgetItemInput"] & {
             id: components["schemas"]["Id"];
@@ -4279,6 +4326,33 @@ export interface operations {
                     "application/json": components["schemas"]["Budget"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateBudgetTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetTargetsInput"];
+            };
+        };
+        responses: {
+            /** @description The Targets with their planned amounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetTargets"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };

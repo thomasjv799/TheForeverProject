@@ -287,6 +287,8 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 .xl .act { padding: 0 4px; text-align: center; }
 .xl .act button { border: 0; background: none; width: 36px; height: 36px; border-radius: 8px; color: var(--mute); display: inline-grid; place-items: center; }
 .xl .act button:hover { background: var(--soft); color: var(--ink); }
+.xl .act select.own { border: 0; background: none; height: 36px; width: 88px; color: var(--mute); font: inherit; font-size: 13px; border-radius: 8px; vertical-align: middle; }
+.xl .act select.own:hover, .xl .act select.own:focus-visible { background: var(--soft); color: var(--ink); }
 .xl .xl-link { border: 0; background: none; color: var(--mute); padding: 0; height: 40px; display: inline-flex; align-items: center; gap: 6px; font-size: 14.5px; }
 .xl .xl-link:hover { color: var(--accent); }
 .xl .chev { border: 0; background: none; width: 30px; height: 30px; display: inline-grid; place-items: center; margin-left: -6px; border-radius: 6px; vertical-align: middle; }
