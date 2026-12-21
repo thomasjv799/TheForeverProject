@@ -1,11 +1,11 @@
-"""Smoke test for Variant A. Builds, starts `vite preview` on 127.0.0.1:4171, visits every route at desktop
+"""Smoke test for Variant A. Builds, starts `vite preview` on a free 127.0.0.1 port (SMOKE_PORT to pick one), visits every route at desktop
 and mobile, fails on console/page errors, and runs key interactions. Run from the app folder:
 python3 tests/smoke.py
 
 SMOKE_DATA_SOURCE=api runs only the modules switched to the API (Tasks), against a local API it
 starts (shared/testing/local_api.py); with SMOKE_API=remote, against the API that FOREVER_API_URL names,
 signed in with FOREVER_SESSION (see README: "Mock or API")."""
-import os, re, struct, zlib, subprocess, sys, time, socket, signal
+import os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -15,7 +15,13 @@ from local_api import use_local_api  # API mode runs on a local API unless SMOKE
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / 'tests' / 'screenshots'
 SHOTS.mkdir(parents=True, exist_ok=True)
-BASE = 'http://127.0.0.1:4171'
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
+# A port and scratch folder of its own, so several runs (one per worktree) can go at once.
+PORT = int(os.environ.get('SMOKE_PORT') or free_port())
+BASE = f'http://127.0.0.1:{PORT}'
+SCRATCH = Path(tempfile.mkdtemp(prefix='tfp-smoke-'))
 DATA_SOURCE = os.environ.get('SMOKE_DATA_SOURCE', 'mock')
 ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
           '/vendors', '/vendors/v4', '/documents', '/vault', '/challenge', '/challenge/setup', '/grooming', '/goals', '/journal', '/shopping',
@@ -26,7 +32,7 @@ def tiny_png(path):
     def chunk(t, d): c = struct.pack('>I', len(d)) + t + d; return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
     raw = b''.join(b'\x00' + b'\xc9\xa1\x5b' * 8 for _ in range(8))
     open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
-PNG = '/tmp/tfp-test.png'; tiny_png(PNG)
+PNG = str(SCRATCH / 'test.png'); tiny_png(PNG)
 results = {'pass': 0, 'fail': 0}
 failures = []
 
@@ -39,12 +45,12 @@ def check(name, fn):
 def port_open():
     with socket.socket() as s:
         s.settimeout(0.3)
-        return s.connect_ex(('127.0.0.1', 4171)) == 0
+        return s.connect_ex(('127.0.0.1', PORT)) == 0
 
 def start_server():
     # Always build: the data source is fixed at build time.
     subprocess.check_call(['npm', 'run', 'build'], cwd=ROOT, env={**os.environ, 'VITE_DATA_SOURCE': DATA_SOURCE})
-    p = subprocess.Popen(['npx', 'vite', 'preview', '--host', '127.0.0.1', '--port', '4171', '--strictPort'], cwd=ROOT, stdin=subprocess.PIPE, stdout=open('/tmp/vite-preview.log', 'w'), stderr=subprocess.STDOUT, preexec_fn=os.setsid)
+    p = subprocess.Popen(['npx', 'vite', 'preview', '--host', '127.0.0.1', '--port', str(PORT), '--strictPort'], cwd=ROOT, stdin=subprocess.PIPE, stdout=open(SCRATCH / 'vite-preview.log', 'w'), stderr=subprocess.STDOUT, preexec_fn=os.setsid)
     for _ in range(60):
         if port_open(): return p
         time.sleep(0.5)
@@ -1057,7 +1063,7 @@ def main():
     for _ in range(20):
         if not port_open(): break
         time.sleep(0.5)
-    if port_open(): raise SystemExit('port 4171 is busy; stop the other server first')
+    if port_open(): raise SystemExit(f'port {PORT} is busy; stop the other server first')
     srv = start_server()
     try:
         with sync_playwright() as p:
