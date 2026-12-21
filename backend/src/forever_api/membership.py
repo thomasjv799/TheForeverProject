@@ -179,7 +179,13 @@ async def members(conn: asyncpg.Connection, workspace_id: str) -> list[dict[str,
 
 
 async def workspace(conn: asyncpg.Connection, workspace_id: str) -> dict[str, Any]:
-    row = await _one(conn, "SELECT * FROM workspaces WHERE id = $1", workspace_id)
+    row = await _one(
+        conn,
+        "SELECT w.*, f.id AS wedding_function_id,"
+        " (f.date + coalesce(f.time, '00:00')::time) AT TIME ZONE 'Asia/Kolkata' AS wedding_date_time"
+        " FROM workspaces w LEFT JOIN functions f ON f.workspace_id = w.id AND f.is_wedding WHERE w.id = $1",
+        workspace_id,
+    )
     partner_ids = await conn.fetch(
         "SELECT id FROM members WHERE workspace_id = $1 AND role = 'partner' ORDER BY joined_at, id",
         workspace_id,
@@ -187,10 +193,10 @@ async def workspace(conn: asyncpg.Connection, workspace_id: str) -> dict[str, An
     body: dict[str, Any] = {
         "id": row["id"],
         "partnerIds": [r["id"] for r in partner_ids],
+        "weddingFunctionId": row["wedding_function_id"],
         "weddingDateTime": ist(row["wedding_date_time"]),
     }
-    for column, field in (("church", "church"), ("reception_venue", "receptionVenue"), ("place", "place"),
-                          ("tradition", "tradition"), ("tagline", "tagline")):
+    for column, field in (("place", "place"), ("tradition", "tradition"), ("tagline", "tagline")):
         if row[column] is not None:
             body[field] = row[column]
     return body
@@ -283,9 +289,6 @@ async def revoke_invite(conn: asyncpg.Connection, by: Caller, invite_id: str) ->
 # ── Editing the workspace and its members ────────────────────────────────────
 
 _WORKSPACE_COLUMNS = {
-    "weddingDateTime": "wedding_date_time",
-    "church": "church",
-    "receptionVenue": "reception_venue",
     "place": "place",
     "tradition": "tradition",
     "tagline": "tagline",
@@ -294,6 +297,9 @@ _WORKSPACE_COLUMNS = {
 
 async def update_workspace(conn: asyncpg.Connection, workspace_id: str, changes: dict[str, Any]) -> dict[str, Any]:
     """Set the given WorkspaceInput fields; the ones left out keep their values."""
+    changes = dict(changes)
+    if "weddingFunctionId" in changes:
+        await mark_the_wedding(conn, workspace_id, changes.pop("weddingFunctionId"))
     if changes:
         columns = [_WORKSPACE_COLUMNS[field] for field in changes]
         assignments = ", ".join(f"{column} = ${i}" for i, column in enumerate(columns, start=2))
@@ -302,6 +308,23 @@ async def update_workspace(conn: asyncpg.Connection, workspace_id: str, changes:
             workspace_id, *changes.values(),
         )
     return await workspace(conn, workspace_id)
+
+
+async def mark_the_wedding(conn: asyncpg.Connection, workspace_id: str, function_id: str | None) -> None:
+    """Mark this function as The wedding (None: none is), unmarking the last."""
+    if function_id is not None:
+        await require_functions(conn, workspace_id, [function_id])
+    async with conn.transaction():
+        # Two steps: the one-wedding index is checked row by row.
+        await conn.execute(
+            "UPDATE functions SET is_wedding = false, updated_at = now() WHERE workspace_id = $1 AND is_wedding",
+            workspace_id,
+        )
+        if function_id is not None:
+            await conn.execute(
+                "UPDATE functions SET is_wedding = true, updated_at = now() WHERE workspace_id = $1 AND id = $2",
+                workspace_id, function_id,
+            )
 
 
 async def find_member(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> dict[str, Any] | None:

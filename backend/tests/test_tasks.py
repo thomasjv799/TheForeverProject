@@ -54,6 +54,14 @@ def member_id(browser):
     return browser.get("/api/v1/me").json()["member"]["id"]
 
 
+def mark_the_wedding(browser, date, time):
+    """A function on this date, marked as The wedding (#33)."""
+    made = browser.post("/api/v1/functions", json={"name": "Wedding", "date": date, "time": time})
+    assert made.status_code == 201, made.text
+    assert browser.patch("/api/v1/workspace", json={"weddingFunctionId": made.json()["id"]}).status_code == 200
+    return made.json()
+
+
 def add_task(browser, **fields):
     response = browser.post(TASKS, json={"title": "A task", **fields})
     assert response.status_code == 201, response.text
@@ -131,7 +139,7 @@ def test_ticking_done_records_when_and_reopening_clears_it(thomas):
 ])
 def test_the_bucket_counts_days_from_due_to_the_wedding(thomas, due, expected):
     # 00:30 in Kerala is still the 29th in UTC: the wedding date is Kerala's.
-    assert thomas.patch("/api/v1/workspace", json={"weddingDateTime": "2027-01-30T00:30:00+05:30"}).status_code == 200
+    mark_the_wedding(thomas, "2027-01-30", "00:30")
     assert add_task(thomas, due=due)["bucket"] == expected
 
 
@@ -140,7 +148,7 @@ def test_without_a_wedding_date_every_task_is_six_months_out(thomas):
 
 
 def test_a_set_bucket_wins_over_the_computed_one(thomas):
-    thomas.patch("/api/v1/workspace", json={"weddingDateTime": "2027-01-30T11:00:00+05:30"})
+    mark_the_wedding(thomas, "2027-01-30", "11:00")
     task = add_task(thomas, due="2027-01-29", bucket="Final month")
     assert task["bucket"] == "Final month"
 
@@ -372,7 +380,7 @@ def days_from_today(n):
 
 def test_smart_lists(thomas, helena):
     me, her = member_id(thomas), member_id(helena)
-    thomas.patch("/api/v1/workspace", json={"weddingDateTime": f"{days_from_today(5)}T11:00:00+05:30"})
+    mark_the_wedding(thomas, days_from_today(5), "11:00")
     due_today = add_task(thomas, title="Today", due=days_from_today(0), owners=[me])
     late = add_task(thomas, title="Late", due=days_from_today(-1), owners=[her])
     late_done = add_task(thomas, title="Late but done", due=days_from_today(-2), status="done", owners=[her])

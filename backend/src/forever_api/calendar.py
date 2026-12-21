@@ -88,7 +88,7 @@ def _full_function_json(row: asyncpg.Record) -> dict[str, Any]:
         "id": row["id"],
         "name": row["name"],
         "subtitle": row["subtitle"],
-        "date": row["date"].isoformat(),
+        "date": row["date"].isoformat() if row["date"] is not None else None,
         "time": row["time"],
         "timeNote": row["time_note"],
         "venue": row["venue"],
@@ -100,7 +100,7 @@ def _full_function_json(row: asyncpg.Record) -> dict[str, Any]:
         "invited": row["invited"],
         "confirmed": row["confirmed"],
         "readiness": (100 * row["done"]) // row["total"] if row["total"] else 0,
-        "status": "done" if row["date"] < today() else "upcoming",
+        "status": "done" if row["date"] is not None and row["date"] < today() else "upcoming",
     }
 
 
@@ -113,7 +113,7 @@ async def _visible_function(conn: asyncpg.Connection, caller: Caller, function_i
 
 async def list_functions(conn: asyncpg.Connection, caller: Caller) -> list[dict[str, Any]]:
     rows = await conn.fetch(
-        f"{_function_select(caller.role)} WHERE {functions_labelled(caller.role)} ORDER BY f.date, f.time NULLS LAST, f.id",
+        f"{_function_select(caller.role)} WHERE {functions_labelled(caller.role)} ORDER BY f.date NULLS LAST, f.time NULLS LAST, f.id",
         caller.workspace_id, caller.member_id,
     )
     return [_function_json(r) for r in rows]

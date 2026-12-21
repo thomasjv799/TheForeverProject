@@ -75,8 +75,8 @@ def thomas(api, google):
 
 
 def test_a_members_feed_holds_what_their_calendar_does(api, thomas):
-    thomas.patch("/api/v1/workspace", json={"weddingDateTime": f"{day(50)}T11:00:00+05:30"})
     function = thomas.post(FUNCTIONS, json={"name": "Holy Matrimony", "date": day(50), "time": "11:00"}).json()
+    thomas.patch("/api/v1/workspace", json={"weddingFunctionId": function["id"]})
     event = thomas.post(EVENTS, json={"title": "Cake tasting", "date": day(3)}).json()
     task = thomas.post(TASKS, json={"title": "Book the band", "due": day(10)}).json()
 
@@ -197,11 +197,12 @@ def titles(feed):
 
 
 def test_the_window_runs_from_60_days_ago_to_60_days_after_the_wedding(api, thomas):
-    thomas.patch("/api/v1/workspace", json={"weddingDateTime": f"{day(400)}T11:00:00+05:30"})
+    wedding = thomas.post(FUNCTIONS, json={"name": "Wedding", "date": day(400), "time": "11:00"}).json()
+    thomas.patch("/api/v1/workspace", json={"weddingFunctionId": wedding["id"]})
     for n in (-61, -60, 460, 461):
         thomas.post(EVENTS, json={"title": f"Day {n}", "date": day(n)})
 
-    assert titles(entries(fetch(api, make_link(thomas)["url"]))) == {"Day -60", "Day 460"}
+    assert titles(entries(fetch(api, make_link(thomas)["url"]))) == {"Day -60", "Wedding", "Day 460"}
 
 
 def test_without_a_wedding_date_the_window_runs_a_year_ahead(api, thomas):

@@ -49,9 +49,6 @@ def jerin(api, google, thomas):
 
 def test_a_partner_edits_the_workspace(thomas):
     response = thomas.patch("/api/v1/workspace", json={
-        "weddingDateTime": "2027-01-24T10:30:00+05:30",
-        "church": "St. Mary's Forane Church",
-        "receptionVenue": "Le Meridien",
         "place": "Kochi",
         "tradition": "Syro-Malabar",
         "tagline": "Forever starts here",
@@ -59,41 +56,28 @@ def test_a_partner_edits_the_workspace(thomas):
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["weddingDateTime"] == "2027-01-24T10:30:00+05:30"
-    assert body["church"] == "St. Mary's Forane Church"
-    assert body["receptionVenue"] == "Le Meridien"
+    assert body["place"] == "Kochi"
+    assert body["tradition"] == "Syro-Malabar"
     assert body["tagline"] == "Forever starts here"
     assert thomas.get("/api/v1/workspace").json() == body
 
 
 def test_editing_the_workspace_changes_only_the_fields_sent(thomas):
-    thomas.patch("/api/v1/workspace", json={"church": "St. Mary's", "place": "Kochi"})
+    thomas.patch("/api/v1/workspace", json={"tradition": "Latin Catholic", "place": "Kochi"})
 
     body = thomas.patch("/api/v1/workspace", json={"place": "Kottayam"}).json()
 
-    assert body["church"] == "St. Mary's"
+    assert body["tradition"] == "Latin Catholic"
     assert body["place"] == "Kottayam"
 
 
-def test_wedding_time_is_stored_as_an_instant_and_served_in_ist(thomas):
-    body = thomas.patch("/api/v1/workspace", json={"weddingDateTime": "2027-01-24T05:00:00Z"}).json()
-
-    assert body["weddingDateTime"] == "2027-01-24T10:30:00+05:30"
-
-
-def test_the_wedding_time_can_be_cleared(thomas):
-    thomas.patch("/api/v1/workspace", json={"weddingDateTime": "2027-01-24T10:30:00+05:30"})
-
-    body = thomas.patch("/api/v1/workspace", json={"weddingDateTime": None}).json()
-
-    assert body["weddingDateTime"] is None
+# The wedding, its date and its venue: test_the_wedding.py (#33).
 
 
 def test_workspace_edits_are_validated(thomas):
-    for body in [{"weddingDateTime": "2027-01-24T10:30:00"},  # no offset
-                 {"weddingDateTime": "someday"},
-                 {"church": None},
-                 {"church": 7}]:
+    for body in [{"place": None},
+                 {"place": 7},
+                 {"weddingFunctionId": 7}]:
         response = thomas.patch("/api/v1/workspace", json=body)
         assert response.status_code == 400, body
         assert response.json()["type"] == "/problems/validation"

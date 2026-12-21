@@ -117,14 +117,13 @@ def test_functions_come_by_date_and_past_ones_are_done(thomas):
 
 
 def test_functions_are_validated(thomas):
-    assert thomas.post(FUNCTIONS, json={"name": "No date"}).status_code == 400
-    assert thomas.post(FUNCTIONS, json={"date": day(1)}).status_code == 400
+    assert thomas.post(FUNCTIONS, json={"date": day(1)}).status_code == 400  # a name is needed; a date isn't (#33)
     assert thomas.post(FUNCTIONS, json={"name": "x", "date": day(1), "time": "25:00"}).status_code == 400
     assert thomas.post(FUNCTIONS, json={"name": "x", "date": day(1), "color": "gold"}).status_code == 400
     assert thomas.post(FUNCTIONS, json={"name": "x", "date": day(1), "swatches": ["#000000"] * 4}).status_code == 400
     made = add_function(thomas)
     assert thomas.patch(f"{FUNCTIONS}/{made['id']}", json={"name": None}).status_code == 400
-    assert thomas.patch(f"{FUNCTIONS}/{made['id']}", json={"date": None}).status_code == 400
+    assert thomas.patch(f"{FUNCTIONS}/{made['id']}", json={"date": "someday"}).status_code == 400
 
 
 def test_readiness_is_the_share_of_its_tasks_done_that_the_caller_may_see(thomas, helena, wedding):
