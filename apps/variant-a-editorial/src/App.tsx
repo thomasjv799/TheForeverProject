@@ -17,6 +17,8 @@ import MembersPage, { Assistant, LifeAfter } from './pages/Members';
 import Onboarding from './pages/Onboarding';
 import SignIn from './pages/SignIn';
 import { useSession } from './session';
+import ComingSoon from './pages/ComingSoon';
+import { usesApi } from './data/source';
 
 /** Signed out, any route shows the sign-in screen at its own address, so signing in returns there (#30). */
 export default function App() {
@@ -77,14 +79,14 @@ function SignedIn() {
         <Route path="goals" element={<Goals />} />
         <Route path="journal" element={<Journal />} />
         <Route path="shopping" element={<Shopping />} />
-        <Route path="inspiration" element={<Inspiration />} />
+        <Route path="inspiration" element={usesApi ? <ComingSoon /> : <Inspiration />} />
         <Route path="journey" element={<Journey />} />
         <Route path="honeymoon" element={<Honeymoon />} />
-        <Route path="decisions" element={<Decisions />} />
-        <Route path="assistant" element={<Assistant />} />
+        <Route path="decisions" element={usesApi ? <ComingSoon /> : <Decisions />} />
+        <Route path="assistant" element={usesApi ? <Navigate to="/" replace /> : <Assistant />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="settings" element={<MembersPage />} />
-        <Route path="after" element={<LifeAfter />} />
+        <Route path="after" element={usesApi ? <ComingSoon /> : <LifeAfter />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
