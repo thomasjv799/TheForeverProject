@@ -14,6 +14,9 @@ either source.
   activity feed, with `via` for changes made through MCP, #20), and
   `calendarFeedApi` (the caller's private `.ics` link for Google and Apple
   Calendar; its URL comes back only when it's made, #22).
+- `sessionApi.ts`: who is signed in (`currentSession` from `/me`, a 401 means
+  signed out), `signInHref(returnTo)`, `signOut`, and `onSignedOut`, called on
+  any 401 from the client, so an expired session can show the sign-in screen (#30).
 
 - `sync.ts`: for a variant whose screens edit a local store (written for B and C, which are now frozen on their own pinned copies of it, #28; no current app imports this one). Diff
   functions compare a slice before and after a change and send the difference
