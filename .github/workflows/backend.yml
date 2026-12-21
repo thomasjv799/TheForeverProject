@@ -9,7 +9,10 @@
 # R2_SECRET_ACCESS_KEY, DEV_POSTGRES_URL, PROD_POSTGRES_URL; for dev sign-in
 # GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET; for prod sign-in
 # PROD_GOOGLE_CLIENT_ID, PROD_GOOGLE_CLIENT_SECRET, PROD_SESSION_SECRET (named
-# apart, so prod never falls back to dev's). Variables: TF_STATE_BUCKET,
+# apart, so prod never falls back to dev's); WORKSPACE_CREATORS and
+# PROD_WORKSPACE_CREATORS, the comma-separated emails that may create a
+# Workspace (#31; optional: unset means nobody can, everyone joins by invite).
+# Variables: TF_STATE_BUCKET,
 # GOOGLE_REDIRECT_URI, PROD_GOOGLE_REDIRECT_URI. Setup: docs/prod-launch.md.
 #
 # Worker secrets ship with each deploy through --secrets-file (ADR 0002).
@@ -169,12 +172,16 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          WORKSPACE_CREATORS: ${{ secrets.WORKSPACE_CREATORS }}
           GOOGLE_REDIRECT_URI: ${{ vars.GOOGLE_REDIRECT_URI }}
         run: |
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
           trap 'rm -f "$secrets_file"' EXIT
+          # WORKSPACE_CREATORS is always sent, as a space when unset: left out, the
+          # Worker would keep an old list (ADR 0002); a space reads as an empty one.
           (umask 077; jq -n --arg a "$GOOGLE_CLIENT_SECRET" --arg b "$SESSION_SECRET" \
-            '{GOOGLE_CLIENT_SECRET: $a, SESSION_SECRET: $b}' > "$secrets_file")
+            --arg c "${WORKSPACE_CREATORS:- }" \
+            '{GOOGLE_CLIENT_SECRET: $a, SESSION_SECRET: $b, WORKSPACE_CREATORS: $c}' > "$secrets_file")
           uv run pywrangler deploy --env dev --secrets-file "$secrets_file" \
             --var "APP_VERSION:${{ github.sha }}" \
             --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID" \
@@ -250,12 +257,16 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.PROD_GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.PROD_GOOGLE_CLIENT_SECRET }}
           SESSION_SECRET: ${{ secrets.PROD_SESSION_SECRET }}
+          WORKSPACE_CREATORS: ${{ secrets.PROD_WORKSPACE_CREATORS }}
           GOOGLE_REDIRECT_URI: ${{ vars.PROD_GOOGLE_REDIRECT_URI }}
         run: |
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
           trap 'rm -f "$secrets_file"' EXIT
+          # WORKSPACE_CREATORS is always sent, as a space when unset: left out, the
+          # Worker would keep an old list (ADR 0002); a space reads as an empty one.
           (umask 077; jq -n --arg a "$GOOGLE_CLIENT_SECRET" --arg b "$SESSION_SECRET" \
-            '{GOOGLE_CLIENT_SECRET: $a, SESSION_SECRET: $b}' > "$secrets_file")
+            --arg c "${WORKSPACE_CREATORS:- }" \
+            '{GOOGLE_CLIENT_SECRET: $a, SESSION_SECRET: $b, WORKSPACE_CREATORS: $c}' > "$secrets_file")
           uv run pywrangler deploy --env prod --secrets-file "$secrets_file" \
             --var "APP_VERSION:${{ github.sha }}" \
             --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID" \

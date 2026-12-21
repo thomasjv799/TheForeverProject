@@ -38,7 +38,12 @@ Worker serves the privacy policy at `/privacy` (`forever_api/site_pages.py`).
 2. **GitHub secrets** (repo → Settings → Secrets and variables → Actions):
    - Secrets: `PROD_POSTGRES_URL`, `PROD_GOOGLE_CLIENT_ID`,
      `PROD_GOOGLE_CLIENT_SECRET`, `PROD_SESSION_SECRET` (a new random value,
-     e.g. `openssl rand -base64 32`; never dev's).
+     e.g. `openssl rand -base64 32`; never dev's), and
+     `PROD_WORKSPACE_CREATORS`: only your own Google email (#31). Only the
+     emails on it can create a Workspace; your partner joins by the invite you
+     send from the app, so they can't end up with a Workspace of their own by
+     signing in first (ADR 0003). Unset, nobody can create one. Dev has its own
+     list in the `WORKSPACE_CREATORS` secret.
    - Variable: `PROD_GOOGLE_REDIRECT_URI` =
      `https://forever-api-prod.thomasjvarghese49.workers.dev/api/v1/auth/google/callback`.
    - Optionally add a `prod` environment with required reviewers, so a tag
