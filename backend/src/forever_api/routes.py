@@ -716,11 +716,11 @@ class PaymentInput(BaseModel):
     spent: Money | None = None
     date: datetime.date | None = None
     note: str | None = Field(default=None, max_length=2000)
-    source: str | None = Field(default=None, max_length=200)
+    sourceId: str | None = Field(default=None, max_length=100)
     custom: dict[str, Annotated[str, Field(max_length=2000)]] | None = Field(default=None, max_length=50)
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"date", "note", "source"})
+        return _changes(self, {"date", "note", "sourceId"})
 
 
 @private.get("/budget")
@@ -844,18 +844,54 @@ async def delete_budget_column(columnId: str, caller: CurrentCaller, conn: Conn)
     return Response(status_code=204)
 
 
+class SourceInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    position: int | None = Field(default=None, ge=0)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
 class ContributionInput(BaseModel):
-    source: Literal["Couple", "Bride's family", "Groom's family"] | None = None
+    sourceId: str | None = Field(default=None, max_length=100)
     amount: Money | None = None
     note: str | None = Field(default=None, max_length=500)
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"note"})
+        return _changes(self, {"amount", "note"})
 
 
 def _contributions(caller: Caller) -> None:
-    """Partners and coordinators (scoped by side); helpers get 403."""
+    """Sources and contributions: partners and coordinators (scoped by side); helpers get 403."""
     _require(access.may_read(caller.role, "contributions"))
+
+
+@private.get("/budget/sources")
+async def list_sources(caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    return await budget.list_sources(conn, caller)
+
+
+@private.post("/budget/sources", status_code=201)
+async def create_source(body: SourceInput, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    fields = body.fields()
+    _require_fields(fields, "name")
+    return await budget.create_source(conn, caller, fields)
+
+
+@private.patch("/budget/sources/{sourceId}")
+async def update_source(sourceId: str, body: SourceInput, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    return _found(await budget.update_source(conn, caller, sourceId, body.fields()))
+
+
+@private.delete("/budget/sources/{sourceId}", status_code=204)
+async def delete_source(sourceId: str, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    if not await budget.delete_source(conn, caller, sourceId):
+        raise not_found()
+    return Response(status_code=204)
 
 
 @private.get("/budget/contributions")
@@ -868,7 +904,7 @@ async def list_contributions(caller: CurrentCaller, conn: Conn):
 async def create_contribution(body: ContributionInput, caller: CurrentCaller, conn: Conn):
     _contributions(caller)
     fields = body.fields()
-    _require_fields(fields, "source", "amount")
+    _require_fields(fields, "sourceId")
     return await budget.create_contribution(conn, caller, fields)
 
 

@@ -35,7 +35,7 @@ The contract is three documents:
 | Home | `/home`, `/activity` |
 | Functions, calendar, run-sheets | `/functions`, `/functions/{id}/run-sheet`, `/run-sheet-items/{id}`, `/calendar`, `/events`, `/me/calendar-feed` (the caller's private feed link) and `/calendar/feed/{token}.ics` (the feed itself, no session) |
 | Tasks | `/tasks` (filters `list=today\|overdue\|mine\|partner\|week`), subtasks, comments |
-| Budget | `/budget`, categories, items, payments, columns, contributions |
+| Budget | `/budget`, categories, items, payments, columns, `/budget/sources`, contributions |
 | Guests | `/households`, `/households/{id}/rsvp/{functionId}`, `/guests`, `/guests/{id}/rsvp/{functionId}`, `/guests/summary`, `/guests/import` |
 | Logistics | `/hotels`, `/pickups`, `/tables`, `/households/{id}/seat`, `/checkin/{functionId}` |
 | Vendors | `/vendors`, `/vendors/summary`, `/vendors/{id}/payments`, `/vendor-payments/{id}` |
@@ -71,7 +71,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `Transport { guestId, car, driver, status }` separate from `Guest.pickup` | `PickupAssignment` (`/pickups/{guestId}`) joins the guest's pickup with car, driver and status | One record per pickup. |
 | `Vendor.paid`, `Vendor.functions` | `paid` computed from `payments[]`; `functionIds` | Payments and balances per vendor (story 46). |
 | `UpcomingPayment` list | `VendorPayment`s with `paidOn: null`, on Home as `upcomingPayments` | Same data, one source. |
-| `Contribution { source, amount }` | Adds `id`, `note` | Edited one at a time. |
+| `Contribution { source, amount }`, `Payment.source` as free text | `Source { id, name, position, side, totals { pledged, paid } }` from `/budget/sources`; `Contribution { id, sourceId, amount \| null, note }`; `Payment.sourceId` | Sources are an editable list (#34). Removing one in use is 409 `/problems/source-in-use`. |
 | `time: '10:30 AM'`, `'Sunday Mass'` (functions, calendar, run-sheets, grooming, pickups) | `time: 'HH:MM' \| null` + `timeNote` | Times are data; "10:30 AM" is UI formatting. |
 | `Guest.accommodation.nights: '28–31 Jan'` | `checkIn`, `checkOut` dates | Dates are ISO (story 40). |
 | `Guest.side` editable | Read-only, from the household | A household has one side. |

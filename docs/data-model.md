@@ -65,12 +65,13 @@ Follows the couple's Sheets template: Budget line | Budget | Expense / Item | Am
 |---|---|---|
 | **budget_category** (budget line) | `id`, `name`, `budget`, `total`, `total_note`, `note`, `position`, `owner_id` | Has items. `budget` is the line's planned amount. `owner_id` → member (a Partner; null for a shared line, set null if that member is removed): the line is that Partner's personal budget, still on the sheet and in every total. `total`/`total_note` are the figures typed on the line's Total row ("63,000, Rounded"), kept as entered. Computed `totals`. |
 | **budget_item** | `id`, `category_id`, `name`, `amount`, `total`, `position` | → budget_category. Has payments. Computed `spent`. |
-| **payment** | `id`, `item_id`, `spent`, `date`, `note`, `source` | → budget_item. Has custom values. |
+| **payment** | `id`, `item_id`, `spent`, `date`, `note`, `source_id` | → budget_item, → source (optional). Has custom values. |
 | **budget_column** | `id`, `key`, `label`, `visible`, `custom`, `position` | Five template columns (`amount`, `spent`, `total`, `note`, `source`) are seeded with every workspace. Any column can be hidden, renamed or removed; removing a template column keeps its values (totals depend on them) so it can be put back by key. |
 | **payment_custom_value** | `payment_id`, `column_id`, `value` | → payment, → budget_column (custom only). Deleted with its column. |
-| **contribution** | `id`, `source` (`Couple`, `Bride's family`, `Groom's family`), `amount`, `note` | Coordinators see their side's source only: `bride` side ↔ `Bride's family`, `groom` side ↔ `Groom's family`; `friends` has no source. |
+| **source** | `id`, `name`, `side` (`bride`, `groom` or null), `position` | Where money comes from (#34). Every workspace is seeded with Couple, Bride's family (`side` `bride`) and Groom's family (`side` `groom`). Names are unique per workspace, ignoring case. `side` is kept through renames and links a coordinator to the source: `bride` side ↔ the `bride` source, `groom` ↔ `groom`; `friends` has none. A source used by a payment or contribution can't be deleted. Computed `totals { pledged, paid }`. |
+| **contribution** | `id`, `source_id`, `amount` (nullable), `note` | → source. What the source pledged; no amount while it isn't known. Coordinators see their side's source's contributions only. |
 
-Totals (budget, committed, spent, left, contributed) are computed by the server so every variant shows the same numbers.
+Totals (budget, committed, spent, left, contributed, and per source pledged and paid) are computed by the server so every variant shows the same numbers.
 
 Targets (#35): `workspaces.target` is the combined **Target** and `members.target` a Partner's personal Target, both nullable integer rupees. They're returned only in `GET /budget` as `targets`: the combined Target against the planned total of every line, and each Partner's Target against the planned total of the lines they own.
 

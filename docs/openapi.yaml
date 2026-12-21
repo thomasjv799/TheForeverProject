@@ -871,8 +871,8 @@ paths:
     get:
       tags: [Budget]
       operationId: getBudget
-      summary: The whole sheet with columns, contributions and server-computed totals (partner)
-      description: Coordinators and helpers get 403; a coordinator reads their side's contributions from `GET /budget/contributions`.
+      summary: The whole sheet with columns, sources, contributions and server-computed totals and Targets (partner)
+      description: Coordinators and helpers get 403; a coordinator reads their side's source from `GET /budget/sources` and its contributions from `GET /budget/contributions`.
       responses:
         '200':
           description: Budget sheet.
@@ -1126,6 +1126,86 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /budget/sources:
+    get:
+      tags: [Budget]
+      operationId: listSources
+      summary: Sources in order, each with what it pledged and has paid (partner; coordinator gets their side's source only)
+      responses:
+        '200':
+          description: Sources.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Source' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Budget]
+      operationId: createSource
+      summary: Add a source (partner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SourceInput'
+                - required: [name]
+      responses:
+        '201':
+          description: Created, last unless `position` is given.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Source' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Another source already has that name, ignoring case (`/problems/source-exists`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /budget/sources/{sourceId}:
+    parameters: [{ $ref: '#/components/parameters/sourceId' }]
+    patch:
+      tags: [Budget]
+      operationId: updateSource
+      summary: Rename or reorder a source (partner; coordinator for their side's source)
+      description: Renaming keeps a family source's `side`, so its coordinator keeps it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SourceInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Source' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Another source already has that name, ignoring case (`/problems/source-exists`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+    delete:
+      tags: [Budget]
+      operationId: deleteSource
+      summary: Remove a source no payment or contribution uses (partner)
+      responses:
+        '204': { description: 'Removed.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Payments or contributions use the source (`/problems/source-in-use`). The problem's `payments` and `contributions` say how many; move or clear them first.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/SourceInUseProblem' }
   /budget/contributions:
     get:
       tags: [Budget]
@@ -1150,7 +1230,7 @@ paths:
             schema:
               allOf:
                 - $ref: '#/components/schemas/ContributionInput'
-                - required: [source, amount]
+                - required: [sourceId]
       responses:
         '201':
           description: Created.
@@ -2994,6 +3074,7 @@ components:
     paymentId: { name: paymentId, in: path, required: true, schema: { type: string } }
     columnId: { name: columnId, in: path, required: true, schema: { type: string } }
     contributionId: { name: contributionId, in: path, required: true, schema: { type: string } }
+    sourceId: { name: sourceId, in: path, required: true, schema: { type: string } }
     householdId: { name: householdId, in: path, required: true, schema: { type: string } }
     guestId: { name: guestId, in: path, required: true, schema: { type: string } }
     jobId: { name: jobId, in: path, required: true, schema: { type: string } }
@@ -3409,10 +3490,11 @@ components:
     # ── budget ──
     Budget:
       type: object
-      required: [categories, columns, contributions, totals, targets]
+      required: [categories, columns, sources, contributions, totals, targets]
       properties:
         categories: { type: array, items: { $ref: '#/components/schemas/BudgetCategory' } }
         columns: { type: array, items: { $ref: '#/components/schemas/BudgetColumn' } }
+        sources: { type: array, items: { $ref: '#/components/schemas/Source' } }
         contributions: { type: array, items: { $ref: '#/components/schemas/Contribution' } }
         totals: { $ref: '#/components/schemas/BudgetTotals' }
         targets: { $ref: '#/components/schemas/BudgetTargets' }
@@ -3450,7 +3532,7 @@ components:
         committed: { $ref: '#/components/schemas/Money' }
         spent: { $ref: '#/components/schemas/Money' }
         left: { type: integer, description: 'budget − spent; negative when over.' }
-        contributed: { $ref: '#/components/schemas/Money' }
+        contributed: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'Sum of every contribution; one with no amount counts as 0. Per source in `Source.totals`.' }
     BudgetCategory:
       allOf:
         - $ref: '#/components/schemas/BudgetCategoryInput'
@@ -3506,7 +3588,7 @@ components:
         spent: { $ref: '#/components/schemas/Money' }
         date: { type: [string, 'null'], format: date }
         note: { type: [string, 'null'] }
-        source: { type: [string, 'null'], description: 'Who paid or which account.' }
+        sourceId: { type: [string, 'null'], description: 'The Source that paid, from `GET /budget/sources`; 400 if it is not one of this workspace''s.' }
         custom:
           type: object
           description: Values for custom columns, keyed by column key; any other key is 400. On PATCH the values merge, and an empty string clears one.
@@ -3531,15 +3613,48 @@ components:
       allOf:
         - $ref: '#/components/schemas/ContributionInput'
         - type: object
-          required: [id, source, amount]
+          required: [id, sourceId, amount]
           properties:
             id: { $ref: '#/components/schemas/Id' }
     ContributionInput:
       type: object
       properties:
-        source: { type: string, enum: [Couple, "Bride's family", "Groom's family"], description: 'A bride''s-side coordinator manages Bride''s family; groom''s side, Groom''s family.' }
-        amount: { $ref: '#/components/schemas/Money' }
-        note: { type: string }
+        sourceId: { type: string, description: 'The Source pledging. A coordinator may only use their side''s source.' }
+        amount: { type: [integer, 'null'], minimum: 0, description: 'What the source pledged, in rupees; null while not known.' }
+        note: { type: [string, 'null'] }
+    Source:
+      allOf:
+        - $ref: '#/components/schemas/SourceInput'
+        - type: object
+          required: [id, name, position, side, totals]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            side:
+              type: [string, 'null']
+              enum: [bride, groom, null]
+              readOnly: true
+              description: 'Set on the seeded Bride''s family (`bride`) and Groom''s family (`groom`) sources, and kept through renames: a coordinator with that side in `scope.sides` manages this source and its contributions. Null on every other source.'
+            totals: { $ref: '#/components/schemas/SourceTotals' }
+    SourceInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: 'Unique in the workspace, ignoring case.' }
+        position: { type: integer, minimum: 0 }
+    SourceTotals:
+      type: object
+      readOnly: true
+      required: [pledged, paid]
+      properties:
+        pledged: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'Sum of the source''s contributions; a contribution with no amount counts as 0.' }
+        paid: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'Sum of the budget sheet''s payments made by the source.' }
+    SourceInUseProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [payments, contributions]
+          properties:
+            payments: { type: integer, minimum: 0, description: 'Payments that name the source.' }
+            contributions: { type: integer, minimum: 0, description: 'Contributions of the source.' }
 
     # ── guests ──
     Household:
