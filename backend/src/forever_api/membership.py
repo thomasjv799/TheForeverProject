@@ -125,6 +125,16 @@ async def _add_member(
     )
 
 
+# A workspace's partners, earliest-joined first. The first is the one who
+# created the Workspace (whose Onboarding it is, #37). $1 is the workspace.
+PARTNERS_BY_JOINING = "FROM members WHERE workspace_id = $1 AND role = 'partner' ORDER BY joined_at, id"
+
+
+async def workspace_creator(conn: asyncpg.Connection, workspace_id: str) -> str | None:
+    """The member id of the Partner who created the workspace: its earliest-joined."""
+    return await conn.fetchval(f"SELECT id {PARTNERS_BY_JOINING} LIMIT 1", workspace_id)
+
+
 async def other_partner(conn: asyncpg.Connection, caller: Caller) -> str | None:
     """The workspace's other partner's member id, if there is one yet."""
     return await conn.fetchval(
@@ -189,10 +199,7 @@ async def workspace(conn: asyncpg.Connection, workspace_id: str) -> dict[str, An
         " FROM workspaces w LEFT JOIN functions f ON f.workspace_id = w.id AND f.is_wedding WHERE w.id = $1",
         workspace_id,
     )
-    partner_ids = await conn.fetch(
-        "SELECT id FROM members WHERE workspace_id = $1 AND role = 'partner' ORDER BY joined_at, id",
-        workspace_id,
-    )
+    partner_ids = await conn.fetch(f"SELECT id {PARTNERS_BY_JOINING}", workspace_id)
     body: dict[str, Any] = {
         "id": row["id"],
         "partnerIds": [r["id"] for r in partner_ids],
@@ -217,16 +224,13 @@ async def onboarding_due(conn: asyncpg.Connection, caller: Caller) -> str | None
     if caller.role != "partner":
         return None
     row = await conn.fetchrow(
-        "SELECT (SELECT m.id FROM members m WHERE m.workspace_id = w.id AND m.role = 'partner'"
-        "        ORDER BY m.joined_at, m.id LIMIT 1) AS creator,"
-        " w.onboarded_at,"
-        " (SELECT personal_onboarded_at FROM members WHERE id = $2) AS personal_onboarded_at"
+        "SELECT w.onboarded_at, (SELECT personal_onboarded_at FROM members WHERE id = $2) AS personal_onboarded_at"
         " FROM workspaces w WHERE w.id = $1",
         caller.workspace_id, caller.member_id,
     )
     if row is None:
         return None
-    if row["creator"] == caller.member_id:
+    if await workspace_creator(conn, caller.workspace_id) == caller.member_id:
         return "workspace" if row["onboarded_at"] is None else None
     return "personal" if row["personal_onboarded_at"] is None else None
 

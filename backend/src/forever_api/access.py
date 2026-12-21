@@ -92,6 +92,12 @@ OWN_OR_SHARED = "workspace_id = $1 AND ((NOT shared AND owner_id = $2) OR shared
 OWN = "workspace_id = $1 AND owner_id = $2"
 
 
+def may_onboard_personally(role: Role) -> bool:
+    """Personal steps of Onboarding (#39): a Partner's own Target and prep.
+    Coordinators and Helpers have none."""
+    return role == "partner"
+
+
 def may_see_partner_status(role: Role) -> bool:
     """The other partner's My space: status over every item, and their
     Visible goals, habits and grooming items read-only (ADR 0006). Only a

@@ -250,3 +250,10 @@ def test_the_migration_seeds_sources_and_moves_free_text_onto_them(fresh_databas
     assert paid_by == {"p1": "Salary", "p2": "Bride's family", "p3": "Salary", "p4": None, "p5": None, "p6": "Salary"}
     assert pledged == {"k1": "Groom's family", "k2": "Couple"}
     assert sides == {"Couple": None, "Bride's family": "bride", "Groom's family": "groom", "Salary": None}
+
+
+def test_a_source_refuses_fields_it_doesnt_have(thomas):
+    assert thomas.post(SOURCES, json={"name": "Savings", "amount": 50000}).status_code == 400
+    couple = source(thomas, "Couple")
+    assert thomas.patch(f"{SOURCES}/{couple['id']}", json={"label": "Us"}).status_code == 400
+    assert [s["name"] for s in sources(thomas)] == ["Couple", "Bride's family", "Groom's family"]

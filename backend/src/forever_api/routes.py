@@ -158,8 +158,7 @@ async def get_me(caller: CurrentCaller, conn: Conn):
 @private.post("/me/onboarding")
 async def finish_personal_onboarding(caller: CurrentCaller, conn: Conn):
     """Record that the caller finished their personal steps of Onboarding (#39); partners only."""
-    if caller.role != "partner":
-        raise forbidden()
+    _require(access.may_onboard_personally(caller.role))
     await membership.finish_personal_onboarding(conn, caller)
     return await get_me(caller, conn)
 
@@ -786,7 +785,10 @@ async def get_budget(caller: CurrentCaller, conn: Conn):
 
 
 class TargetsInput(BaseModel):
-    """docs/openapi.yaml BudgetTargetsInput: null clears a Target."""
+    """docs/openapi.yaml BudgetTargetsInput: null clears a Target. Unknown
+    fields are 400, so a misspelt Target isn't taken as no change."""
+
+    model_config = ConfigDict(extra="forbid")
 
     combined: Money | None = None
     personal: Money | None = None
@@ -901,6 +903,10 @@ async def delete_budget_column(columnId: str, caller: CurrentCaller, conn: Conn)
 
 
 class SourceInput(BaseModel):
+    """docs/openapi.yaml SourceInput. Unknown fields are 400 (a pledge is a Contribution)."""
+
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, min_length=1, max_length=100)
     position: int | None = Field(default=None, ge=0)
 

@@ -194,3 +194,11 @@ def test_a_partner_who_becomes_a_coordinator_leaves_their_lines_shared_and_no_pe
     promoted = thomas.patch(f"/api/v1/members/{helena_id}", json={"role": "partner"})
     assert promoted.status_code == 200, promoted.text
     assert sheet(thomas)["targets"]["partners"][1] == {"memberId": helena_id, "target": None, "planned": 0}
+
+
+def test_targets_refuse_fields_they_dont_have(thomas):
+    # A typo such as "personalTarget" must not pass as a change that did nothing.
+    for body in [{"personalTarget": 100000}, {"combined": 1200000, "owner": "someone"}]:
+        response = thomas.patch(TARGETS, json=body)
+        assert response.status_code == 400, body
+    assert sheet(thomas)["targets"]["combined"]["target"] is None
