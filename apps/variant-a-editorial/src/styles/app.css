@@ -402,3 +402,8 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 }
 .xl td.cell { scroll-margin-top: 80px; scroll-margin-left: 300px; scroll-margin-bottom: 50px; }
 .xl td.cell.fc { position: sticky; }
+
+/* ---------- coming-soon modules (API mode) ---------- */
+.soon-tag { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--gold-soft); color: #7A5E27; font-size: 12px; font-weight: 600; letter-spacing: .02em; line-height: 18px; }
+[data-theme='dark'] .soon-tag { color: var(--gold); }
+@media (max-width: 1023px) { .sidebar .soon-tag { display: none; } }
