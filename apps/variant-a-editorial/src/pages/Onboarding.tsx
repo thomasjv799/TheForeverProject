@@ -1,17 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Church, Plus } from 'lucide-react';
-import type { WeddingFunction } from '@mock';
-import { functionPresets } from '../data/extra';
+import { Church, Eye, Plus } from 'lucide-react';
+import type { Goal, WeddingFunction } from '@mock';
+import * as onboardingApi from '@data/onboardingApi';
+import { functionPresets, prepPresets } from '../data/extra';
 import { usesApi } from '../data/source';
 import { useSession } from '../session';
-import { useStore } from '../store';
+import { uid, useStore } from '../store';
 import { KasavuRule, Field, EASE } from '../components/ui';
 
 /**
  * Onboarding (#37): the Partner who created the Workspace sets up the wedding
- * the first time they sign in. Each step saves as it is completed, so leaving
+ * the first time they sign in. The invited Partner gets PERSONAL_STEPS instead
+ * (#39): their personal Target, then personal prep; Skip or Finish records
+ * their personal steps (POST /me/onboarding). Mock mode shows those with
+ * `?flow=personal`. Each step saves as it is completed, so leaving
  * halfway keeps what was entered; the step is in the address (`?step=2`), so a
  * reload or the browser's Back lands on it again. Skip, or finishing the last
  * step, ends Onboarding for the Workspace (POST /workspace/onboarding).
@@ -25,12 +29,21 @@ interface Step { id: string; title: string; Body: (p: StepProps) => ReactNode }
 const STEPS: Step[] = [
   { id: 'functions', title: 'Functions', Body: FunctionsStep },
   { id: 'dates', title: 'Dates and venues', Body: DatesStep },
+  { id: 'invite', title: 'Invite your partner', Body: InviteStep },
+  { id: 'prep', title: 'Personal prep', Body: PrepStep },
+];
+
+/** The invited Partner's own two steps (#39); never the couple's. */
+const PERSONAL_STEPS: Step[] = [
+  { id: 'target', title: 'Your budget', Body: TargetStep },
+  { id: 'prep', title: 'Personal prep', Body: PrepStep },
 ];
 
 export default function Onboarding() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const due = useSession(s => s.me?.onboarding === 'workspace');
+  const due = useSession(s => s.me?.onboarding);
+  const name = useSession(s => s.me?.member.short ?? s.me?.member.name?.split(' ')[0]);
   const endOnboarding = useSession(s => s.endOnboarding);
   const loadCalendar = useStore(s => s.loadCalendar);
   const set = useStore(s => s.set);
@@ -42,10 +55,12 @@ export default function Onboarding() {
 
   // Coordinators, Helpers, the invited Partner, and anyone once it's over: straight to the app.
   if (usesApi && !due) return <Navigate to="/" replace />;
+  const personal = usesApi ? due === 'personal' : params.get('flow') === 'personal';
+  const STEPS_NOW = personal ? PERSONAL_STEPS : STEPS;
 
   const asked = Number(params.get('step'));
-  const at = Number.isInteger(asked) && asked >= 1 && asked <= STEPS.length ? asked - 1 : -1;  // -1: the welcome
-  const go = (i: number) => setParams(i < 0 ? {} : { step: String(i + 1) });
+  const at = Number.isInteger(asked) && asked >= 1 && asked <= STEPS_NOW.length ? asked - 1 : -1;  // -1: the welcome
+  const go = (i: number) => setParams({ ...(i >= 0 && { step: String(i + 1) }), ...(!usesApi && personal && { flow: 'personal' }) });
   const end = async (skipped: boolean) => {
     setBusy(true);
     const ok = await endOnboarding(skipped);
@@ -56,7 +71,7 @@ export default function Onboarding() {
     nav('/', { replace: true });
   };
   const footer = (save: () => Promise<boolean>) => {
-    const last = at === STEPS.length - 1;
+    const last = at === STEPS_NOW.length - 1;
     const next = async () => {
       setBusy(true);
       const saved = await save().finally(() => setBusy(false));
@@ -70,7 +85,7 @@ export default function Onboarding() {
       </div>
     );
   };
-  const step = at >= 0 ? STEPS[at] : null;
+  const step = at >= 0 ? STEPS_NOW[at] : null;
 
   return (
     <div className="onb">
@@ -81,14 +96,19 @@ export default function Onboarding() {
           <button type="button" className="btn ghost sm" onClick={() => void end(true)} disabled={busy} data-testid="onb-skip">Skip setup</button>
         </div>
         {step && <div>
-          <div className="progress-dots" aria-hidden>{STEPS.map((s, i) => <i key={s.id} className={i <= at ? 'on' : ''} />)}</div>
-          <div className="eyebrow" style={{ marginTop: 10 }}>Step {at + 1} of {STEPS.length} · {step.title}</div>
+          <div className="progress-dots" aria-hidden>{STEPS_NOW.map((s, i) => <i key={s.id} className={i <= at ? 'on' : ''} />)}</div>
+          <div className="eyebrow" style={{ marginTop: 10 }}>Step {at + 1} of {STEPS_NOW.length} · {step.title}</div>
         </div>}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={step?.id ?? 'welcome'} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25, ease: EASE }} className="stack l" style={{ flex: 1 }}>
             {!step && <>
-              <h1 className="display" style={{ fontSize: 'clamp(34px, 4.4vw, 54px)' }}>Welcome. Let's set up your wedding.</h1>
-              <p className="mute" style={{ fontSize: 17, maxWidth: 520 }}>{STEPS.length} short steps. Everything is saved as you go, and anything you don't know yet can wait: you can change it all later.</p>
+              {personal ? <>
+                <h1 className="display" style={{ fontSize: 'clamp(34px, 4.4vw, 54px)' }}>Welcome{name ? `, ${name}` : ''}. Let's set up your side.</h1>
+                <p className="mute" style={{ fontSize: 17, maxWidth: 520 }}>Your partner has set up the wedding. Two short steps for you: your own budget, and what you'd like to work on before the day. You can change both later.</p>
+              </> : <>
+                <h1 className="display" style={{ fontSize: 'clamp(34px, 4.4vw, 54px)' }}>Welcome. Let's set up your wedding.</h1>
+                <p className="mute" style={{ fontSize: 17, maxWidth: 520 }}>{STEPS_NOW.length} short steps. Everything is saved as you go, and anything you don't know yet can wait: you can change it all later.</p>
+              </>}
               <div><button type="button" className="btn primary" onClick={() => go(0)} data-testid="onb-start">Begin</button></div>
             </>}
             {step && (ready ? <step.Body footer={footer} /> : <p className="mute">Loading…</p>)}
@@ -237,6 +257,173 @@ function DatesStep({ footer }: StepProps) {
         );
       })}
     </div>
+    {footer(save)}
+  </>;
+}
+
+/** "₹4,50,000", "450000" or "4.5L" as rupees; null for blank; NaN for anything else. */
+function rupees(text: string): number | null {
+  const t = text.replace(/[₹,\s]/g, '').toLowerCase();
+  if (!t) return null;
+  const m = /^(\d+(?:\.\d+)?)(l|lakh|lakhs|cr|crore)?$/.exec(t);
+  if (!m) return NaN;
+  const n = Number(m[1]) * (m[2]?.startsWith('c') ? 1e7 : m[2] ? 1e5 : 1);
+  return Math.round(n);
+}
+
+/** The invited Partner's step 1 (#39): their optional personal Target, compared with their own budget lines. */
+function TargetStep({ footer }: StepProps) {
+  const myId = useSession(s => s.me?.member.id);
+  const viewer = useStore(s => s.viewer);
+  const mockTarget = useStore(s => s.budgetTargets.personal[viewer] ?? null);
+  const setTargets = useStore(s => s.setTargets);
+  const [was, setWas] = useState<number | null | undefined>(usesApi ? undefined : mockTarget);
+  const [text, setText] = useState(usesApi ? '' : mockTarget == null ? '' : String(mockTarget));
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!usesApi || !myId) return;
+    onboardingApi.personalTarget(myId).then(t => { setWas(t); setText(t == null ? '' : String(t)); }, () => setWas(null));
+  }, [myId]);
+
+  const save = async () => {
+    const amount = rupees(text);
+    if (Number.isNaN(amount)) { setError('Enter an amount in rupees, like 450000 or 4.5L, or leave it empty.'); return false; }
+    if (amount === was) return true;
+    if (!usesApi) { setTargets({ personal: amount }); return true; }
+    try { await onboardingApi.setPersonalTarget(amount); setWas(amount); return true; }
+    catch { setError("Couldn't save your Target. Try again."); return false; }
+  };
+
+  return <>
+    <div className="stack s">
+      <h2 className="display" style={{ fontSize: 42 }}>Your own budget</h2>
+      <p className="mute">An optional Target for what you'll spend on yourself: your attire, your grooming. Your partner sees it too, and it counts towards the wedding's total.</p>
+    </div>
+    {was === undefined ? <p className="mute">Loading…</p> : <Field label="Your personal Target (₹)">
+      <input className="input" inputMode="decimal" aria-label="Your personal Target" placeholder="e.g. 4.5L, or leave empty" value={text} onChange={e => { setText(e.target.value); setError(''); }} data-testid="onb-personal-target" />
+    </Field>}
+    {error && <p role="alert" className="small rose">{error}</p>}
+    {footer(save)}
+  </>;
+}
+
+/** Step 5 (#39): invite the other Partner by email, or leave it empty to skip. A pending Invite is shown, not sent twice. */
+function InviteStep({ footer }: StepProps) {
+  const myId = useSession(s => s.me?.member.id);
+  const [state, setState] = useState<onboardingApi.PartnerState | null>(usesApi ? null : { kind: 'none' });
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!usesApi || !myId) return;
+    onboardingApi.partnerState(myId).then(setState, () => setState({ kind: 'none' }));
+  }, [myId]);
+
+  const change = async () => {
+    if (state?.kind !== 'invited') return;
+    if (usesApi) {
+      try { await onboardingApi.revokeInvite(state.invite.id); } catch { setError("Couldn't cancel that invite. Try again."); return; }
+    }
+    setEmail(state.invite.email);
+    setState({ kind: 'none' });
+  };
+  const save = async () => {
+    const to = email.trim();
+    if (state?.kind !== 'none' || !to) return true;  // joined, invited already, or skipped
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { setError('Enter a valid email address.'); return false; }
+    if (!usesApi) { setState({ kind: 'invited', invite: { id: uid('inv'), email: to } }); return true; }
+    try { setState({ kind: 'invited', invite: await onboardingApi.invitePartner(to) }); return true; }
+    catch (e) { setError((e as Error).message || "Couldn't send the invite. Try again."); return false; }
+  };
+
+  return <>
+    <div className="stack s">
+      <h2 className="display" style={{ fontSize: 42 }}>Invite your partner</h2>
+      <p className="mute">They join when they sign in with Google on this email, and set up their own side. Not ready? Leave it empty and invite them later from Members & settings.</p>
+    </div>
+    {!state && <p className="mute">Loading…</p>}
+    {state?.kind === 'joined' && <p className="banner sage" data-testid="onb-partner-joined">{state.name} has joined already.</p>}
+    {state?.kind === 'invited' && <div className="row" style={{ justifyContent: 'space-between' }} data-testid="onb-partner-invited">
+      <span>Invited <b>{state.invite.email}</b></span>
+      <button type="button" className="btn ghost sm" onClick={() => void change()}>Change</button>
+    </div>}
+    {state?.kind === 'none' && <Field label="Your partner's email">
+      <input className="input" type="email" autoComplete="off" aria-label="Your partner's email" placeholder="name@example.com" value={email} onChange={e => { setEmail(e.target.value); setError(''); }} data-testid="onb-partner-email" />
+    </Field>}
+    {error && <p role="alert" className="small rose">{error}</p>}
+    {footer(save)}
+  </>;
+}
+
+/** Personal prep (#39): each pick becomes a Visible goal in the Partner's My space, which they can edit or
+ * delete there. Picks start from their own goals so far, so Back and Continue add nothing twice. */
+function PrepStep({ footer }: StepProps) {
+  const creating = useSession(s => s.me?.onboarding !== 'personal');
+  const recordPersonalSteps = useSession(s => s.recordPersonalSteps);
+  const goals = useStore(s => s.goals);
+  const viewer = useStore(s => s.viewer);
+  const weddingDate = useStore(s => s.workspace.weddingDate);
+  const loadMySpace = useStore(s => s.loadMySpace);
+  const saveGoal = useStore(s => s.saveGoal);
+  const deleteGoal = useStore(s => s.deleteGoal);
+  const [ready, setReady] = useState(!usesApi);
+  useEffect(() => { if (usesApi) void loadMySpace().then(() => setReady(true)); }, [loadMySpace]);
+  return ready ? <PrepPicks {...{ footer, creating, recordPersonalSteps, goals: goals.filter(g => g.owner === viewer), weddingDate, saveGoal, deleteGoal }} /> : <><p className="mute">Loading…</p>{footer(async () => false)}</>;
+}
+
+function PrepPicks({ footer, creating, recordPersonalSteps, goals, weddingDate, saveGoal, deleteGoal }: StepProps & {
+  creating: boolean; recordPersonalSteps: () => Promise<boolean>; goals: Goal[]; weddingDate: string;
+  saveGoal: (g: Goal, isNew: boolean) => Promise<void>; deleteGoal: (id: string) => void;
+}) {
+  const say = useStore(s => s.say);
+  type Pick = { key: string; title: string; id?: string };
+  const [picks, setPicks] = useState<Pick[]>(() => goals.map(g => ({ key: g.id, title: g.title, id: g.id })));
+  const [custom, setCustom] = useState('');
+  const picked = (title: string) => picks.find(p => same(p.title, title));
+  const toggle = (title: string) => {
+    const found = picked(title);
+    setPicks(ps => found ? ps.filter(p => p.key !== found.key) : [...ps, { key: `new:${title}`, title }]);
+  };
+  const add = () => {
+    const title = custom.trim();
+    if (!title) return;
+    if (!picked(title)) setPicks(ps => [...ps, { key: `new:${title}`, title }]);
+    setCustom('');
+  };
+  const own = picks.filter(p => !prepPresets.some(n => same(n, p.title)));
+
+  const save = async () => {
+    for (const g of goals) if (!picks.some(p => p.id === g.id)) deleteGoal(g.id);
+    const today = new Date().toISOString().slice(0, 10);
+    const by = weddingDate && weddingDate > today ? weddingDate : new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
+    for (const p of picks.filter(x => !x.id)) {
+      const goal: Goal = { id: uid('gl'), owner: useStore.getState().viewer, title: p.title, current: 0, target: 10, unit: '', visibility: 'visible', startDate: today, targetDate: by, period: '', milestones: [] };
+      try { await saveGoal(goal, true); }
+      catch (e) { say(`Couldn't add ${p.title}: ${(e as Error).message}`); return false; }
+      // Saved now: a retry after a later failure mustn't add it twice.
+      const saved = useStore.getState().goals.find(g => g.title === p.title && g.owner === useStore.getState().viewer);
+      setPicks(ps => ps.map(x => x.key === p.key ? { ...x, id: saved?.id ?? goal.id } : x));
+    }
+    if (creating) return recordPersonalSteps();
+    return true;
+  };
+
+  const option = (title: string) => (
+    <button type="button" key={title} className={`opt ${picked(title) ? 'on' : ''}`} aria-pressed={!!picked(title)} onClick={() => toggle(title)}><b>{title}</b></button>
+  );
+  return <>
+    <div className="stack s">
+      <h2 className="display" style={{ fontSize: 42 }}>Your personal prep</h2>
+      <p className="mute">What would you like to work on before the day? Each one becomes a goal in My space, where you can set a target, edit it or delete it.</p>
+    </div>
+    <p className="banner" data-testid="onb-prep-visibility"><Eye size={16} aria-hidden style={{ flexShrink: 0 }} /><span>Visible to your partner: they see each goal's title and progress, read-only. You can make any goal Private in My space; then they see only that it counts in your progress.</span></p>
+    <div className="onb-options" role="group" aria-label="Personal prep">
+      {prepPresets.map(option)}
+      {own.map(p => option(p.title))}
+    </div>
+    <form className="hstack" onSubmit={e => { e.preventDefault(); add(); }}>
+      <input className="input" style={{ flex: 1, minWidth: 0 }} aria-label="Add your own" placeholder="Add your own, e.g. Learn to dance" value={custom} onChange={e => setCustom(e.target.value)} />
+      <button type="submit" className="btn" disabled={!custom.trim()}><Plus size={14} /> Add</button>
+    </form>
     {footer(save)}
   </>;
 }

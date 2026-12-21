@@ -19,6 +19,10 @@ use_local_api(fresh_workspace=True) starts it with --fresh-workspace: signed
 in as Thomas to a new, empty workspace (no Helena, no functions) whose
 Onboarding is still to do (#37). Use it with a throwaway database, as here.
 
+use_local_api(invited_partner=True) starts it with --invited-partner: the
+local couple set up as usual, but signed in as Helena, who has just joined by
+invite and whose personal steps of Onboarding are still to do (#39).
+
 SMOKE_API=remote keeps the old behaviour: the API that FOREVER_API_URL names
 (the environment or .env.local), signed in with FOREVER_SESSION. Use it
 sparingly, to check a deploy.
@@ -45,10 +49,10 @@ def _free_port() -> int:
 
 
 def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:4171', sign_in_as: str | None = None,
-                  fresh_workspace: bool = False) -> None:
+                  fresh_workspace: bool = False, invited_partner: bool = False) -> None:
     if os.environ.get('SMOKE_API') == 'remote':
-        if signed_out or fresh_workspace:
-            raise SystemExit('The signed-out and fresh-workspace smoke tests need the local API (unset SMOKE_API).')
+        if signed_out or fresh_workspace or invited_partner:
+            raise SystemExit('The signed-out, fresh-workspace and invited-partner smoke tests need the local API (unset SMOKE_API).')
         print('API: the remote one FOREVER_API_URL names (SMOKE_API=remote)')
         return
     port = _free_port()
@@ -57,6 +61,8 @@ def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:
         extra += ['--sign-in-as', sign_in_as]
     if fresh_workspace:
         extra.append('--fresh-workspace')
+    if invited_partner:
+        extra.append('--invited-partner')
     proc = subprocess.Popen(
         ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port), '--throwaway', *extra],
         stdout=subprocess.PIPE, text=True, start_new_session=True,

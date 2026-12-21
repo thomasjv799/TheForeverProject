@@ -15,7 +15,12 @@ create a workspace): signing in shows the invite-only screen, and its Sign out r
 
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=fresh starts the local API signed in as Thomas to a new, empty workspace and
 checks Onboarding (#37) end to end: sent there from any route, step 1 (Functions and The wedding), step 2 (dates,
-times and venues, "not fixed yet"), saving as it goes, Back, finishing, and never again; at mobile width first."""
+times and venues, "not fixed yet"), saving as it goes, Back, step 5 (inviting Helena, #39), step 6 (personal prep,
+each pick a Visible goal), finishing, and never again; at mobile width first.
+
+SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited starts the local API signed in as Helena, who has just joined by invite,
+and checks her own two steps of Onboarding (#39): her personal Target, then personal prep, never the couple's steps;
+at mobile width first, then end to end at desktop."""
 import os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,6 +43,7 @@ INVITE_ONLY = os.environ.get('SMOKE_AUTH') == 'invite-only'
 SIGNED_OUT = os.environ.get('SMOKE_AUTH') == 'signed-out' or INVITE_ONLY  # both start with nobody signed in
 STRANGER = 'stranger@forever.localhost'
 FRESH = os.environ.get('SMOKE_WORKSPACE') == 'fresh'
+INVITED = os.environ.get('SMOKE_WORKSPACE') == 'invited'
 ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
           '/vendors', '/vendors/v4', '/documents', '/vault', '/challenge', '/challenge/setup', '/grooming', '/goals', '/journal', '/shopping',
           '/inspiration', '/journey', '/honeymoon', '/decisions', '/assistant', '/members', '/settings', '/after']
@@ -1216,8 +1222,21 @@ def interactions(browser):
         expect(page.get_by_role('button', name='Holy Matrimony')).to_have_attribute('aria-pressed', 'true')
         page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
         expect(page.get_by_role('region', name='Holy Matrimony').get_by_label('Date')).to_have_value('2027-01-30')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('heading', name='Invite your partner')).to_be_visible()
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('heading', name='Your personal prep')).to_be_visible()
+        page.get_by_role('button', name='Skin', exact=True).click()
         page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
     check('onboarding flow', onboarding)
+    def onboarding_personal():
+        page.goto(BASE + '/onboarding?flow=personal'); settle(page)
+        expect(page.get_by_role('heading', name=re.compile("Let's set up your side"))).to_be_visible()
+        page.get_by_test_id('onb-start').click()
+        expect(page.get_by_text('Step 1 of 2 · Your budget')).to_be_visible()
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_text('Step 2 of 2 · Personal prep')).to_be_visible()
+    check("onboarding: the invited partner's two steps (?flow=personal)", onboarding_personal)
     def onboarding_skip():
         page.goto(BASE + '/onboarding?step=1'); settle(page)
         page.get_by_test_id('onb-skip').click(); page.wait_for_url(BASE + '/')
@@ -1432,8 +1451,8 @@ def onboarding_flow(browser):
         page.goto(BASE + '/tasks'); page.wait_for_url(BASE + '/onboarding')
         assert api('GET', '/me').json()['onboarding'] == 'workspace'
         page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
-        expect(page.get_by_text('Step 1 of 2')).to_be_visible()
-    check('onboarding: a fresh workspace opens it, step 1 of 2', due)
+        expect(page.get_by_text(re.compile(r'Step 1 of \d · Functions'))).to_be_visible()
+    check('onboarding: a fresh workspace opens it at step 1', due)
     def needs_a_choice():
         page.get_by_test_id('onb-next').click()
         expect(page.get_by_role('alert')).to_have_text('Choose at least one function.')
@@ -1466,7 +1485,7 @@ def onboarding_flow(browser):
             page.set_viewport_size(DESKTOP)
     check('mobile onboarding: step 2 fits the screen', step_two_mobile)
     def kept():
-        page.reload(); expect(page.get_by_text('Step 2 of 2')).to_be_visible()
+        page.reload(); expect(page.get_by_text(re.compile(r'Step 2 of \d · Dates and venues'))).to_be_visible()
         for name in ('Church wedding', 'Reception', 'Madhuram Vaikkal'):
             expect(page.get_by_role('region', name=name)).to_be_visible()
         page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=1')
@@ -1487,17 +1506,70 @@ def onboarding_flow(browser):
         expect(madhuram.get_by_label('Date')).to_have_value('')  # ticking it clears the date
         madhuram.get_by_label('Venue').fill("Bride's home")
         page.screenshot(path=str(SHOTS / 'onboarding-dates.png'), full_page=True)
-        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('heading', name='Invite your partner')).to_be_visible()
         made = functions()
         assert (made['Church wedding']['date'], made['Church wedding']['time'], made['Church wedding']['venue']) == ('2027-02-14', '10:30', "St. Mary's Church, Kottayam"), made['Church wedding']
         assert (made['Reception']['date'], made['Reception'].get('time'), made['Reception']['venue']) == ('2027-02-14', None, 'Lakeside Hall'), made['Reception']
         assert (made['Madhuram Vaikkal'].get('date'), made['Madhuram Vaikkal'].get('time'), made['Madhuram Vaikkal']['venue']) == (None, None, "Bride's home"), made['Madhuram Vaikkal']
         ws = api('GET', '/workspace').json()
         assert ws['weddingDateTime'] == '2027-02-14T10:30:00+05:30', ws
+    check('onboarding step 2: saves dates, times and venues, "not fixed yet" too', step_two)
+    def no_overflow_mobile(shot):
+        page.set_viewport_size(MOBILE)
+        try:
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+            assert h <= 2, f'horizontal overflow {h}px'
+            page.screenshot(path=str(SHOTS / shot), full_page=True)
+        finally:
+            page.set_viewport_size(DESKTOP)
+    def invite():
+        email = page.get_by_test_id('onb-partner-email')
+        email.fill('helena@')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('alert')).to_have_text('Enter a valid email address.')
+        email.fill('helena@forever.localhost')
+        page.screenshot(path=str(SHOTS / 'onboarding-invite.png'), full_page=True)
+        no_overflow_mobile('mobile-onboarding-invite.png')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('heading', name='Your personal prep')).to_be_visible()
+        invites = api('GET', '/invites').json()
+        assert [(i['email'], i['role']) for i in invites] == [('helena@forever.localhost', 'partner')], invites
+        # Back shows the pending Invite; Continue doesn't send it twice.
+        page.get_by_role('button', name='Back').click()
+        expect(page.get_by_test_id('onb-partner-invited')).to_contain_text('helena@forever.localhost')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('heading', name='Your personal prep')).to_be_visible()
+        assert len(api('GET', '/invites').json()) == 1
+    check('onboarding step 5: invites the partner once, and Back shows the pending invite', invite)
+    def prep():
+        expect(page.get_by_test_id('onb-prep-visibility')).to_contain_text('title and progress')
+        for name in ('Fitness', 'Skin', 'Hair'):
+            page.get_by_role('button', name=name, exact=True).click()
+        page.get_by_role('button', name='Hair', exact=True).click()  # changed their mind
+        page.get_by_label('Add your own').fill('Learn to dance'); page.get_by_label('Add your own').press('Enter')
+        expect(page.get_by_role('button', name='Learn to dance')).to_have_attribute('aria-pressed', 'true')
+        page.screenshot(path=str(SHOTS / 'onboarding-prep.png'), full_page=True)
+        no_overflow_mobile('mobile-onboarding-prep.png')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
+        goals = [g for g in api('GET', '/me/goals').json() if not g.get('shared')]
+        assert sorted((g['title'], g['visibility']) for g in goals) == [('Fitness', 'visible'), ('Learn to dance', 'visible'), ('Skin', 'visible')], goals
+        me = api('GET', '/me').json()
+        assert me['personalOnboardedAt'], me
+        ws = me['workspace']
         assert ws['onboardedAt'] and ws['onboardingSkipped'] is False, ws
-    check('onboarding step 2: saves dates, times and venues, "not fixed yet" too, then finishes', step_two)
+    check('onboarding step 6: each pick is a Visible goal, then Finish ends Onboarding', prep)
+    def goals_after():
+        page.goto(BASE + '/goals'); settle(page)
+        mine = page.get_by_test_id('personal-goals')
+        for title in ('Fitness', 'Skin', 'Learn to dance'):
+            expect(mine.get_by_text(title, exact=True)).to_be_visible()
+        page.get_by_role('button', name='Delete Learn to dance').click()
+        page.get_by_test_id('confirm-yes').click(); page.wait_for_timeout(800)
+        assert sorted(g['title'] for g in api('GET', '/me/goals').json()) == ['Fitness', 'Skin']
+    check('onboarding: the prep goals are in My space, and deletable', goals_after)
     def dashboard():
-        settle(page)
+        page.goto(BASE + '/'); settle(page)
         expect(page.get_by_test_id('countdown')).to_have_attribute('role', 'timer')
         expect(page.get_by_test_id('wedding-line')).to_contain_text("St. Mary's Church")
         page.goto(BASE + '/onboarding'); page.wait_for_url(BASE + '/')
@@ -1507,14 +1579,100 @@ def onboarding_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def invited_preview(browser):
+    """Helena, just joined by invite, mobile width: any route sends her to her own Onboarding; its welcome and both
+    steps fit the screen, and none of the couple's steps is shown. Saves nothing, so the desktop run starts afresh."""
+    errors = []
+    ctx, page = new_page(browser, MOBILE, errors)
+    def no_overflow():
+        h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+        assert h <= 2, f'horizontal overflow {h}px'
+    def sent_there():
+        page.goto(BASE + '/budget'); page.wait_for_url(BASE + '/onboarding')
+        expect(page.get_by_role('heading', name="Welcome, Helena. Let's set up your side.")).to_be_visible()
+        expect(page.get_by_role('navigation', name='Primary')).to_have_count(0)
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-invited-welcome.png'))
+    check('mobile invited partner: any route opens her Onboarding', sent_there)
+    def steps():
+        page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
+        expect(page.get_by_text('Step 1 of 2 · Your budget')).to_be_visible()
+        expect(page.get_by_test_id('onb-personal-target')).to_be_visible()
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-invited-target.png'), full_page=True)
+        page.goto(BASE + '/onboarding?step=2'); settle(page)
+        expect(page.get_by_text('Step 2 of 2 · Personal prep')).to_be_visible()
+        expect(page.get_by_role('button', name='Fitness', exact=True)).to_be_visible()
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-invited-prep.png'), full_page=True)
+        page.goto(BASE + '/onboarding?step=3'); settle(page)  # no third step: back to the welcome
+        expect(page.get_by_role('heading', name=re.compile("Let's set up your side"))).to_be_visible()
+    check("mobile invited partner: her two steps fit the screen, and the couple's aren't there", steps)
+    assert not errors, errors
+    ctx.close()
+
+def invited_flow(browser):
+    """Helena, just joined by invite, desktop: step 1 saves her personal Target, step 2 makes each pick a Visible goal
+    in her My space; Finish records her personal steps, lands on the dashboard, and Onboarding never shows again.
+    Thomas's Onboarding was over before she joined, and stays so."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def my_target():
+        me = api('GET', '/me').json()['member']['id']
+        return next(p['target'] for p in api('GET', '/budget').json()['targets']['partners'] if p['memberId'] == me)
+    def due():
+        me = api('GET', '/me').json()
+        assert (me['onboarding'], me['personalOnboardedAt'], me['member']['role']) == ('personal', None, 'partner'), me
+        page.goto(BASE + '/'); page.wait_for_url(BASE + '/onboarding')
+        page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
+        expect(page.get_by_role('heading', name='Your own budget')).to_be_visible()
+        expect(page.get_by_text(re.compile('Functions|Dates and venues|Invite your partner'))).to_have_count(0)
+    check('invited partner: sent to her two steps, never the couple\'s', due)
+    def target():
+        field = page.get_by_test_id('onb-personal-target')
+        field.fill('lots'); page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('alert')).to_contain_text('Enter an amount in rupees')
+        assert my_target() is None
+        field.fill('4.5L')
+        page.screenshot(path=str(SHOTS / 'onboarding-invited-target.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+        assert my_target() == 450000, my_target()
+        page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=1')
+        expect(page.get_by_test_id('onb-personal-target')).to_have_value('450000')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+    check('invited partner step 1: saves her personal Target, kept on Back', target)
+    def prep():
+        expect(page.get_by_test_id('onb-prep-visibility')).to_contain_text('Visible to your partner')
+        for name in ('Skin', 'Mindfulness'):
+            page.get_by_role('button', name=name, exact=True).click()
+        page.screenshot(path=str(SHOTS / 'onboarding-invited-prep.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
+        goals = [g for g in api('GET', '/me/goals').json() if not g.get('shared')]
+        assert sorted((g['title'], g['visibility']) for g in goals) == [('Mindfulness', 'visible'), ('Skin', 'visible')], goals
+        me = api('GET', '/me').json()
+        assert me['onboarding'] is None and me['personalOnboardedAt'], me
+    check('invited partner step 2: each pick is a Visible goal, then Finish records her personal steps', prep)
+    def after():
+        settle(page)
+        page.goto(BASE + '/onboarding'); page.wait_for_url(BASE + '/')
+        page.goto(BASE + '/goals'); settle(page)
+        mine = page.get_by_test_id('personal-goals')
+        for title in ('Skin', 'Mindfulness'):
+            expect(mine.get_by_text(title, exact=True)).to_be_visible()
+        page.get_by_role('button', name='Edit Skin').click()
+        page.get_by_label('Goal title').fill('Skin: weekly facial'); page.get_by_test_id('save-goal').click(); page.wait_for_timeout(800)
+        assert sorted(g['title'] for g in api('GET', '/me/goals').json() if not g.get('shared')) == ['Mindfulness', 'Skin: weekly facial']
+    check('invited partner: Onboarding never shows again, and her prep goals are hers to edit', after)
+    assert not errors, errors
+    ctx.close()
+
 def main():
-    if (SIGNED_OUT or FRESH) and DATA_SOURCE != 'api':
-        raise SystemExit('SMOKE_AUTH=signed-out/invite-only and SMOKE_WORKSPACE=fresh need SMOKE_DATA_SOURCE=api')
-    if SIGNED_OUT and FRESH:
-        raise SystemExit('Pick one of SMOKE_AUTH and SMOKE_WORKSPACE=fresh')
+    if (SIGNED_OUT or FRESH or INVITED) and DATA_SOURCE != 'api':
+        raise SystemExit('SMOKE_AUTH=signed-out/invite-only and SMOKE_WORKSPACE=fresh/invited need SMOKE_DATA_SOURCE=api')
+    if SIGNED_OUT and (FRESH or INVITED):
+        raise SystemExit('Pick one of SMOKE_AUTH and SMOKE_WORKSPACE')
     if DATA_SOURCE == 'api':
         use_local_api(signed_out=SIGNED_OUT, app_origin=BASE, sign_in_as=STRANGER if INVITE_ONLY else None,
-                      fresh_workspace=FRESH)
+                      fresh_workspace=FRESH, invited_partner=INVITED)
         # Vite reads them from the environment or .env.local; check both the same way.
         local = (ROOT / '.env.local').read_text() if (ROOT / '.env.local').exists() else ''
         for key in ['FOREVER_API_URL'] + ([] if SIGNED_OUT else ['FOREVER_SESSION']):
@@ -1536,6 +1694,9 @@ def main():
             elif FRESH:
                 print('Fresh workspace, mobile 390x844'); onboarding_preview(browser)
                 print('Fresh workspace, desktop 1440x900'); onboarding_flow(browser)
+            elif INVITED:
+                print('Invited partner, mobile 390x844'); invited_preview(browser)
+                print('Invited partner, desktop 1440x900'); invited_flow(browser)
             elif SIGNED_OUT:
                 print('Signed out, desktop 1440x900'); signed_out_flow(browser, 'desktop', DESKTOP)
                 print('Signed out, mobile 390x844'); signed_out_flow(browser, 'mobile', MOBILE)
