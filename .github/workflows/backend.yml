@@ -149,19 +149,19 @@ jobs:
             if [[ -z "${!name}" ]]; then echo "$name is not set in GitHub" >&2; exit 1; fi
           done
       - run: uv sync --locked
-      - name: Migrate the dev database
-        run: uv run python -m forever_api.migrate
-        env:
-          DATABASE_URL: ${{ secrets.DEV_POSTGRES_URL }}
-          PYTHONPATH: src
       - name: Build Variant A in API mode
-        # Shipped as the Worker's static assets (wrangler.jsonc's `assets`).
+        # Before migrating, so a failed build changes nothing. Shipped as the Worker's static assets (wrangler.jsonc's `assets`).
         working-directory: apps/variant-a-editorial
         env:
           VITE_DATA_SOURCE: api
         run: |
           npm ci
           npm run build
+      - name: Migrate the dev database
+        run: uv run python -m forever_api.migrate
+        env:
+          DATABASE_URL: ${{ secrets.DEV_POSTGRES_URL }}
+          PYTHONPATH: src
       - name: Deploy the Worker
         # Secrets go up with the version (ADR 0002); the client ID and
         # redirect URI aren't secret, so they're plain vars.
@@ -182,7 +182,7 @@ jobs:
       - name: Health reports this commit and / serves the app
         # Retries for about 3 minutes: right after a deploy a few requests can
         # fail or reach the old version.
-        run: ../scripts/check-deploy.sh "$DEV_URL" "$GITHUB_SHA"
+        run: bash ../scripts/check-deploy.sh "$DEV_URL" "$GITHUB_SHA"
 
   deploy-prod:
     name: Deploy to prod
@@ -232,19 +232,19 @@ jobs:
         with:
           node-version: 22
       - run: uv sync --locked
-      - name: Migrate the prod database
-        run: uv run python -m forever_api.migrate
-        env:
-          DATABASE_URL: ${{ secrets.PROD_POSTGRES_URL }}
-          PYTHONPATH: src
       - name: Build Variant A in API mode
-        # Shipped as the Worker's static assets (wrangler.jsonc's `assets`).
+        # Before migrating, so a failed build changes nothing. Shipped as the Worker's static assets (wrangler.jsonc's `assets`).
         working-directory: apps/variant-a-editorial
         env:
           VITE_DATA_SOURCE: api
         run: |
           npm ci
           npm run build
+      - name: Migrate the prod database
+        run: uv run python -m forever_api.migrate
+        env:
+          DATABASE_URL: ${{ secrets.PROD_POSTGRES_URL }}
+          PYTHONPATH: src
       - name: Deploy the Worker
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.PROD_GOOGLE_CLIENT_ID }}
@@ -261,4 +261,4 @@ jobs:
             --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID" \
             --var "GOOGLE_REDIRECT_URI:$GOOGLE_REDIRECT_URI"
       - name: Health reports this commit and / serves the app
-        run: ../scripts/check-deploy.sh "$PROD_URL" "$GITHUB_SHA"
+        run: bash ../scripts/check-deploy.sh "$PROD_URL" "$GITHUB_SHA"
