@@ -11,6 +11,11 @@ npm run build            # tsc + vite build, zero TS errors
 npm run preview          # http://127.0.0.1:4171
 python3 tests/smoke.py   # builds, starts and stops its own preview server; Playwright; screenshots in tests/screenshots/
 ```
+The smoke test picks a free port and, in API mode, a throwaway local database each run, so several runs (one per worktree) can go at once. Without Playwright in your `python3`, run it with the version that matches the browsers already installed:
+
+```bash
+uv run --no-project --with playwright==1.58.0 python tests/smoke.py
+```
 Persistence: localStorage key `tfp-variant-a-v2` (version 2; the old v1 key and its state are discarded on load). Photos are downscaled (max 1200px JPEG) and stored as data URLs when small enough; oversize ones stay for the session only. "Reset demo data" in Members & settings clears edits.
 
 ## Mock or API

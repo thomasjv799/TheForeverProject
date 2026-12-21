@@ -3,7 +3,7 @@
 Each smoke run is thousands of requests, and on the dev Worker those spend the
 account's daily Hyperdrive queries (100,000, shared by dev and prod). So in
 API mode the apps' tests/smoke.py call use_local_api() first: it starts
-backend/scripts/local_api.py on a free port (a local Postgres; Thomas and
+backend/scripts/local_api.py on a free port with --throwaway (a database of its own in the local Postgres, dropped afterwards; Thomas and
 Helena as partners, signed in as Thomas; the wedding and reception), points FOREVER_API_URL and FOREVER_SESSION at it for the
 build and the preview proxy (the environment wins over .env.local), and stops
 it when the test exits.
@@ -39,7 +39,7 @@ def use_local_api() -> None:
         return
     port = _free_port()
     proc = subprocess.Popen(
-        ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port)],
+        ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port), '--throwaway'],
         stdout=subprocess.PIPE, text=True, start_new_session=True,
         # The backend's own environment, even when this test runs under another one.
         env={k: v for k, v in os.environ.items() if k != 'VIRTUAL_ENV'},
