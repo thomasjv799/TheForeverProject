@@ -9,14 +9,8 @@ export const starterChecklist: { bucket: string; items: string[] }[] = [
   { bucket: 'Wedding week', items: ['Hand over envelopes for choir and altar servers', 'Rehearse the run-sheet', 'Rest: sleep, water, a quiet evening'] },
 ];
 
-export const onboardingFunctions = ['Engagement (Manasammatham)', 'Pre-marriage course', 'Marriage banns', 'Madhuram Vaikkal', 'Holy Matrimony (Wedding Mass)', 'Reception'];
-export const budgetRanges = ['Under ₹5L', '₹5–10L', '₹10–20L', '₹20L+'];
-export const regRoutes = [
-  { id: 'church-local', name: 'Church register, then the local body', line: 'Sign the parish marriage register on the day, then register with the municipality or panchayat.' },
-  { id: 'sma', name: 'Special Marriage Act', line: 'Any faith or inter-faith; a 30-day public notice period applies.' },
-  { id: 'other', name: 'Other', line: 'Another denomination or a community-specific route.' },
-  { id: 'unsure', name: 'Not sure', line: 'We will mark it as a to-decide task in your plan.' },
-];
+/** Onboarding step 1 (#37): the Functions offered as presets. The API stores only names, so this list lives in the UI. */
+export const functionPresets = ['Church wedding', 'Hindu wedding', 'Nikah', 'Registered marriage', 'Reception', 'Party', 'Engagement', 'Sangeet', 'Mehendi', 'Haldi'];
 export const focusAreas = ['Fitness', 'Skin', 'Hair', 'Mindfulness', 'Other'];
 
 export const csvImport = {

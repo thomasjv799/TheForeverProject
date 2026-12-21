@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand';
 import { currentSession, onSignedOut, signOut as endSession, type Me } from '@data/sessionApi';
+import { finishOnboarding } from '@data/onboardingApi';
 import { usesApi } from './data/source';
 
 type Status = 'checking' | 'signedIn' | 'signedOut' | 'unreachable';
@@ -19,6 +20,8 @@ interface SessionState {
   signOut: () => Promise<void>;
   /** Mock mode only: "Continue with Google" without Google. */
   mockSignIn: () => void;
+  /** End the Workspace's Onboarding, finished or skipped (#37); false if the API refused. */
+  endOnboarding: (skipped: boolean) => Promise<boolean>;
 }
 
 export const useSession = create<SessionState>(set => ({
@@ -38,6 +41,16 @@ export const useSession = create<SessionState>(set => ({
     set({ status: 'signedOut', me: null });
   },
   mockSignIn: () => set({ status: 'signedIn' }),
+  endOnboarding: async skipped => {
+    if (!usesApi) return true;
+    try {
+      const workspace = await finishOnboarding(skipped);
+      set(s => ({ me: s.me && { ...s.me, workspace, onboarding: null } }));
+      return true;
+    } catch {
+      return false;
+    }
+  },
 }));
 
 if (usesApi) onSignedOut(() => useSession.setState({ status: 'signedOut', me: null }));

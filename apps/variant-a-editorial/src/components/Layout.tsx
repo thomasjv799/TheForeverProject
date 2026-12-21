@@ -10,6 +10,7 @@ import type { NavItem } from './nav';
 import { Avatar, Avatars, Drawer, Modal, Field, EASE, Chip, Skel } from './ui';
 import { daysToWedding } from '../lib';
 import { useSession } from '../session';
+import { usesApi } from '../data/source';
 
 /** Ends the session and shows the sign-in screen at /. */
 function useSignOut() {
@@ -54,7 +55,7 @@ function Sidebar({ my }: { my: boolean }) {
             : <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'on' : '')} title={n.soon ? `${n.label} (coming soon)` : n.label} data-module={n.label}><NavBody n={n} /></NavLink>)}
         </nav>
         <div className="hstack txt" style={{ padding: '4px 8px' }}><Avatars ids={['thomas', 'helena', 'amma', 'jerin']} /><span className="small mute txt">4 members</span></div>
-        <button type="button" className="btn ghost sm txt" onClick={() => nav('/onboarding')} style={{ justifyContent: 'flex-start' }}>Replay onboarding</button>
+        {!usesApi && <button type="button" className="btn ghost sm txt" onClick={() => nav('/onboarding')} style={{ justifyContent: 'flex-start' }}>Replay onboarding</button>}
         <button type="button" className="btn ghost sm txt" onClick={() => void signOut()} style={{ justifyContent: 'flex-start' }}><LogOut size={15} />Sign out</button>
       </div>
     </aside>

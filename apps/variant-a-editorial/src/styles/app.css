@@ -319,6 +319,11 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 .onb-main { padding: 48px 64px; display: flex; flex-direction: column; gap: 28px; max-width: 800px; }
 .opt { border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: 16px; min-height: 56px; background: var(--surface); text-align: left; display: flex; flex-direction: column; gap: 4px; }
 .opt.on { border-color: var(--kasavu); background: var(--gold-soft); }
+.onb-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.onb-wedding { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.onb-fn { display: flex; flex-direction: column; gap: 12px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.onb-fn-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.onb-foot { justify-content: space-between; margin-top: auto; }
 .progress-dots { display: flex; gap: 6px; } .progress-dots i { height: 4px; flex: 1; border-radius: 2px; background: var(--line-strong); } .progress-dots i.on { background: var(--kasavu); }
 .mobile-only { display: none; }
 .stage-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 2px 12px; border-radius: 999px; background: var(--soft); color: var(--mute); }
