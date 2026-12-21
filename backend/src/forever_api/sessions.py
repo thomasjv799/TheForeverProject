@@ -19,6 +19,8 @@ from datetime import timedelta
 import asyncpg
 from starlette.responses import Response
 
+from forever_api import ids
+
 SESSION_COOKIE = "forever_session"
 SESSION_LIFETIME = timedelta(days=30)
 RENEW_AFTER = timedelta(days=1)
@@ -33,7 +35,7 @@ def _hash(token: str) -> str:
 
 
 async def start_session(conn: asyncpg.Connection, user_id: str, user_agent: str | None) -> str:
-    token = secrets.token_urlsafe(32)
+    token = ids.new_token()
     await conn.execute(
         "INSERT INTO sessions (id, user_id, expires_at, user_agent) VALUES ($1, $2, now() + $3, $4)",
         _hash(token), user_id, SESSION_LIFETIME, (user_agent or "")[:300] or None,
@@ -48,7 +50,10 @@ class SessionUser:
 
 
 async def session_user(conn: asyncpg.Connection, token: str) -> SessionUser | None:
-    """The user behind a live session, renewing it if it's a day old."""
+    """The user behind a live session, renewing it if it's a day old. A
+    token that can't be one is None without a query."""
+    if not ids.could_be_token(token):
+        return None
     row = await conn.fetchrow(
         "SELECT user_id, last_seen_at < now() - $2::interval AS stale"
         " FROM sessions WHERE id = $1 AND expires_at > now()",

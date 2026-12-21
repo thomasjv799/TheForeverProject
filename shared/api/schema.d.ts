@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Liveness check; no session needed */
+        /**
+         * Liveness check and deployed version; no session needed
+         * @description Doesn't query the database, so calling it costs no database quota. It checks file storage.
+         */
         get: operations["getHealth"];
         put?: never;
         post?: never;
@@ -3034,7 +3037,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The API is up and can reach its database. */
+            /** @description The API is up; version is the deployed commit. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3048,7 +3051,7 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
-            /** @description The database or storage is unreachable. */
+            /** @description File storage is unreachable. */
             503: {
                 headers: {
                     [name: string]: unknown;

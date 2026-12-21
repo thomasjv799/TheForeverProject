@@ -4,13 +4,12 @@ home server run it on CPython unchanged. The Workers entry point is worker.py.
 
 from collections.abc import Callable
 
-import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from forever_api import db, logs, mcp, oauth_routes, ratelimit, routes, sessions, upload_page
+from forever_api import logs, mcp, oauth_routes, ratelimit, routes, sessions, upload_page
 from forever_api.config import Settings
 from forever_api.problems import Problem, problem
 
@@ -108,12 +107,11 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
 
     @app.get(f"{API_PREFIX}/health")
     async def health(request: Request):
+        # No database query: health is public and unlimited, and every query
+        # spends the account's daily Hyperdrive quota (#19). So it no longer
+        # says whether the Worker can reach Postgres through Hyperdrive; CI's
+        # deploy poll only checks the version.
         settings = settings_for(request)
-        try:
-            async with db.connect(settings.database_url, timeout=5) as conn:
-                await conn.fetchval("SELECT 1")
-        except (OSError, asyncpg.PostgresError, TimeoutError):
-            return problem(503, "/problems/unavailable", "The database is unreachable")
         if settings.check_storage is not None:
             try:
                 await settings.check_storage()

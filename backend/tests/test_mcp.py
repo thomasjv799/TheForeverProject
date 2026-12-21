@@ -25,7 +25,7 @@ READ, WRITE, MYSPACE, FILES, DELETE = ALL_SCOPES
 @pytest.fixture
 def settings_overrides():
     # A fixed clock, so a minute boundary mid-test can't reset the counts.
-    return {"rate_limit": MemoryRateLimiter({"mcp": 60}, clock=lambda: 0.0)}
+    return {"rate_limit": MemoryRateLimiter({"mcp": 60, "mcp-ip": 120}, clock=lambda: 0.0)}
 
 
 def join(api, google, partner, email, name, role, **extra):

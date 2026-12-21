@@ -81,11 +81,14 @@ paths:
     get:
       tags: [Auth]
       operationId: getHealth
-      summary: Liveness check; no session needed
+      summary: Liveness check and deployed version; no session needed
+      description: >-
+        Doesn't query the database, so calling it costs no database quota. It
+        checks file storage.
       security: []
       responses:
         '200':
-          description: The API is up and can reach its database.
+          description: The API is up; version is the deployed commit.
           content:
             application/json:
               schema:
@@ -96,7 +99,7 @@ paths:
                   version: { type: string }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503':
-          description: The database or storage is unreachable.
+          description: File storage is unreachable.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }

@@ -17,7 +17,7 @@ from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from forever_api import access, activity, budget, calendar, challenge, db, documents, files, google, grooming, guests, habits, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
+from forever_api import access, activity, budget, calendar, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
@@ -37,9 +37,10 @@ Conn = Annotated[asyncpg.Connection, Depends(connection)]
 
 
 def session_token(request: Request) -> str:
-    """The session cookie, checked before any database connection is opened."""
+    """The session cookie, checked before any database connection is opened:
+    one that can't be a token is refused without a query."""
     token = request.cookies.get(sessions.SESSION_COOKIE)
-    if not token:
+    if not token or not ids.could_be_token(token):
         raise unauthenticated()
     return token
 
