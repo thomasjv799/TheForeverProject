@@ -154,7 +154,8 @@ export function Modal({ open, onClose, title, children, foot }: { open: boolean;
       {open && (
         <>
           <motion.div className="scrim no-print" key="s" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onClick={onClose} />
-          <motion.div className="modal no-print" key="m" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Dialog'} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.2, ease: EASE }}>
+          {/* Opacity only: an animated scale would replace the CSS transform that centres it (and the mobile sheet's). */}
+          <motion.div className="modal no-print" key="m" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Dialog'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: EASE }}>
             <div className="hstack" style={{ justifyContent: 'space-between', marginBottom: 16 }}><h2 className="h2">{title}</h2><button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
             <div className="stack l">{children}</div>
             {foot && <div className="hstack" style={{ justifyContent: 'flex-end', marginTop: 20 }}>{foot}</div>}

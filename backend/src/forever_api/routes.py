@@ -165,7 +165,9 @@ async def revoke_connection(connectionId: str, caller: CurrentCaller, conn: Conn
 
 @private.get("/me/calendar-feed")
 async def get_calendar_feed(caller: CurrentCaller, conn: Conn):
-    return _found(await calendar_feed.link(conn, caller))
+    found = await calendar_feed.link(conn, caller)
+    # No link is 204, not 404: an ordinary state, not a missing resource.
+    return found if found is not None else Response(status_code=204)
 
 
 @private.post("/me/calendar-feed", status_code=201)

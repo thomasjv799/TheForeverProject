@@ -131,6 +131,58 @@ def tasks_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def calendar_feed_flow(browser):
+    """Api mode only (#22). Subscribe to calendar makes the viewer's private link;
+    a calendar app's fetch (no cookies) gets iCalendar; after a reload only the
+    link's dates show; revoking it turns the link into a 404."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    app = browser.new_context()  # a calendar app: no session cookie
+    made = {}
+    # GET /me/calendar-feed answers 404 while there's no link, and the browser logs
+    # each one as a console error; those are expected, so only they are let through.
+    no_link = []
+    page.on('response', lambda r: no_link.append(r.url) if r.status == 404 and r.url.endswith('/me/calendar-feed') else None)
+    def unexpected():
+        rest, allowed = [], len(no_link)
+        for e in errors:
+            if allowed and 'status of 404' in e: allowed -= 1
+            else: rest.append(e)
+        return rest
+    def open_dialog():
+        page.goto(BASE + '/events'); settle(page)
+        page.get_by_role('button', name='Subscribe to calendar').click()
+        return page.get_by_role('dialog', name='Subscribe to calendar')
+    try:
+        def make():
+            dialog = open_dialog()
+            expect(dialog.get_by_text('Loading…')).to_have_count(0)  # wait for the link to load
+            if dialog.get_by_role('button', name='Revoke link').count():  # left over from an earlier run
+                dialog.get_by_role('button', name='Revoke link').click()
+            dialog.get_by_role('button', name='Make my link').click()
+            url = dialog.get_by_label('Calendar link').input_value()
+            assert url.endswith('.ics'), url
+            made['url'] = url
+            r = app.request.get(url)
+            assert r.status == 200, r.status
+            assert r.headers['content-type'].startswith('text/calendar'), r.headers['content-type']
+            assert r.text().startswith('BEGIN:VCALENDAR'), r.text()[:80]
+        check('calendar feed: Subscribe makes a link a calendar app can fetch', make)
+        def shown_once():
+            dialog = open_dialog()
+            expect(dialog.get_by_text('You have a link')).to_be_visible()
+            expect(dialog.get_by_label('Calendar link')).to_have_count(0)
+        check('calendar feed: after a reload the link itself is not shown again', shown_once)
+        def revoke():
+            dialog = open_dialog()
+            dialog.get_by_role('button', name='Revoke link').click()
+            expect(dialog.get_by_role('button', name='Make my link')).to_be_visible()
+            assert app.request.get(made['url']).status == 404
+            assert not unexpected(), unexpected()
+        check('calendar feed: a revoked link is a 404', revoke)
+    finally:
+        app.close(); ctx.close()
+
 def calendar_flow(browser):
     """Api mode only. A function and run-sheet item made through the API show on
     the Events page; an appointment is added, survives a reload, and is deleted
@@ -755,6 +807,17 @@ def interactions(browser):
         page.get_by_label('Delete Which choir sings?').click(); page.get_by_test_id('confirm-yes').click()
         expect(page.locator('[data-testid=decision-card]')).to_have_count(n)
     check('decisions: add, edit, delete', decisions)
+    def subscribe():
+        page.goto(BASE + '/events'); settle(page)
+        page.get_by_role('button', name='Subscribe to calendar').click()
+        dialog = page.get_by_role('dialog', name='Subscribe to calendar')
+        expect(dialog.get_by_text('Google Calendar', exact=True)).to_be_visible()
+        dialog.get_by_role('button', name='Make my link').click()
+        expect(dialog.get_by_label('Calendar link')).to_have_value(re.compile(r'\.ics$'))
+        dialog.get_by_role('button', name='Revoke link').click()
+        expect(dialog.get_by_role('button', name='Make my link')).to_be_visible()
+        page.keyboard.press('Escape')
+    check('events: subscribe to calendar makes, shows and revokes a link', subscribe)
     def connected_apps():
         page.goto(BASE + '/members'); settle(page)
         expect(page.get_by_text('Connected apps')).to_be_visible()
@@ -1013,6 +1076,7 @@ def main():
             if DATA_SOURCE == 'api':
                 print('Tasks on the API'); tasks_flow(browser)
                 print('Calendar on the API'); calendar_flow(browser)
+                print('Calendar feed on the API'); calendar_feed_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
                 print('Guests on the API'); guests_flow(browser)
                 print('Logistics on the API'); logistics_flow(browser)

@@ -11,7 +11,7 @@ import {
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Hotel, Transport, Connection,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Hotel, Transport, Connection, CalendarFeed,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -28,6 +28,7 @@ import * as shoppingApi from '@data/shoppingApi';
 import * as myspaceApi from '@data/myspaceApi';
 import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
+import * as calendarFeedApi from '@data/calendarFeedApi';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -115,6 +116,13 @@ export interface State {
   connections: Connection[];
   loadConnections: () => Promise<void>;
   revokeConnection: (id: string) => Promise<void>;
+  /** The viewer's private calendar feed link (#22); undefined until loaded. Its
+   * url is there only right after it's made, and is never saved in this browser. */
+  calendarFeed: CalendarFeed | null | undefined;
+  /** Resolves false if the link couldn't be loaded, so the dialog can offer a retry. */
+  loadCalendarFeed: () => Promise<boolean>;
+  makeCalendarFeed: () => Promise<void>;
+  revokeCalendarFeed: () => Promise<void>;
   permissions: Record<MemberId, Record<string, boolean>>;
   homeSetup: typeof homeSpace.setup;
   docs: Doc[];
@@ -256,6 +264,7 @@ const initial = () => ({
   notifs: seedNotifs,
   activity: usesApi ? [] : seedActivity,
   connections: usesApi ? [] : seedConnections,
+  calendarFeed: undefined,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
@@ -278,7 +287,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -764,6 +773,27 @@ export const useStore = create<State>()(
         if (!usesApi) { get().say(`Disconnected ${gone?.clientName ?? 'the app'}`); return; }
         try { await connectionsApi.revokeConnection(id); get().say(`Disconnected ${gone?.clientName ?? 'the app'}`); }
         catch (e) { if (gone) set(s => ({ connections: [gone, ...s.connections] })); get().say(`Couldn't disconnect: ${(e as Error).message}`); }
+      },
+      loadCalendarFeed: async () => {
+        if (!usesApi) { set(s => ({ calendarFeed: s.calendarFeed ?? null })); return true; }
+        try { set({ calendarFeed: await calendarFeedApi.loadCalendarFeed() }); return true; }
+        catch (e) { get().say(`Couldn't load your calendar link: ${(e as Error).message}`); return false; }
+      },
+      makeCalendarFeed: async () => {
+        if (!usesApi) {
+          set({ calendarFeed: { createdAt: new Date().toISOString(), lastFetchedAt: null, url: `https://<your API>/api/v1/calendar/feed/${uid('demo')}.ics` } });
+          return;
+        }
+        try { set({ calendarFeed: await calendarFeedApi.makeCalendarFeed() }); }
+        catch (e) { get().say(`Couldn't make a calendar link: ${(e as Error).message}`); }
+      },
+      revokeCalendarFeed: async () => {
+        if (usesApi) {
+          try { await calendarFeedApi.revokeCalendarFeed(); }
+          catch (e) { get().say(`Couldn't revoke the calendar link: ${(e as Error).message}`); return; }
+        }
+        set({ calendarFeed: null });
+        get().say('Calendar link revoked');
       },
       loadJourney: async () => {
         if (!usesApi) return;

@@ -222,8 +222,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CalendarFeed' }
+        '204': { description: 'The caller has no link (yet, or since revoking it).' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Functions]
       operationId: createCalendarFeed

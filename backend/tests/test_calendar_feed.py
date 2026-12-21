@@ -212,7 +212,7 @@ def test_without_a_wedding_date_the_window_runs_a_year_ahead(api, thomas):
 
 
 def test_a_member_sees_whether_they_have_a_link_and_when_it_was_last_fetched(api, thomas):
-    assert thomas.get(FEED).status_code == 404
+    assert thomas.get(FEED).status_code == 204  # no link yet
 
     made = make_link(thomas)
     assert made["url"].startswith("https://") and made["url"].endswith(".ics")
@@ -242,7 +242,7 @@ def test_a_revoked_link_is_a_404(api, thomas):
     assert thomas.delete(FEED).status_code == 204
 
     assert fetch(api, url).status_code == 404
-    assert thomas.get(FEED).status_code == 404
+    assert thomas.get(FEED).status_code == 204
     assert thomas.delete(FEED).status_code == 404
 
 

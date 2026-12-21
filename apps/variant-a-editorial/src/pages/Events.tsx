@@ -1,14 +1,61 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Printer, ArrowLeft, Plus } from 'lucide-react';
+import { Printer, ArrowLeft, Plus, CalendarPlus, Copy } from 'lucide-react';
 import { member, inr, fmtDate, daysUntil, insights } from '@mock';
 import { useStore } from '../store';
-import { Page, PageHead, Bar, Chip, Tabs, Avatar, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule } from '../components/ui';
+import { Page, PageHead, Bar, Chip, Tabs, Avatar, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule, Modal } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, useFunctions } from '../components/shared';
 
 const useSheet = (id?: string) => useStore(s => (id && s.runSheets[id]) || NO_ITEMS);
 const NO_ITEMS: never[] = [];
 const statusTone = { confirmed: 'sage', draft: 'gold', pending: '' } as const;
+
+/** "Subscribe to calendar" (#22): the viewer's private .ics link for Google
+ * and Apple Calendar. The server keeps only a hash, so the link shows once,
+ * when it's made; making a new one replaces (and stops) the old one. */
+function SubscribeToCalendar({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { calendarFeed: feed, loadCalendarFeed, makeCalendarFeed, revokeCalendarFeed, say } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const load = async () => { setLoadFailed(false); setLoadFailed(!(await loadCalendarFeed())); };
+  // Runs on each open while the link isn't known yet, so a failed load is retried too.
+  useEffect(() => { if (open && feed === undefined) void load(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = (act: () => Promise<void>) => async () => { setBusy(true); try { await act(); } finally { setBusy(false); } };
+  const copy = async (url: string) => {
+    try { await navigator.clipboard.writeText(url); say('Link copied'); }
+    catch { say('Couldn\'t copy: select the link and copy it'); }
+  };
+  const day = (iso: string) => fmtDate(iso.slice(0, 10));
+  return (
+    <Modal open={open} onClose={onClose} title="Subscribe to calendar"
+      foot={feed ? <button className="btn" disabled={busy} onClick={run(revokeCalendarFeed)}>Revoke link</button> : undefined}>
+      <p className="small mute" style={{ margin: 0 }}>Your private link puts the functions, appointments and task due dates you can see into Google Calendar or Apple Calendar. It only goes one way: changes made there don't come back here. Anyone with the link sees what you see, so keep it to yourself.</p>
+      {feed === undefined ? (loadFailed
+          ? <div className="hstack"><span className="small mute">Couldn't load your link.</span><button className="btn" onClick={() => void load()}>Try again</button></div>
+          : <div className="small mute">Loading…</div>)
+        : feed === null ? <div><button className="btn primary" disabled={busy} onClick={run(makeCalendarFeed)}><CalendarPlus size={14} /> Make my link</button></div>
+        : feed.url ? <div className="stack s" data-testid="calendar-feed-url">
+            <span className="eyebrow">Your link</span>
+            <div className="hstack">
+              <input className="input grow" readOnly aria-label="Calendar link" value={feed.url} onFocus={e => e.currentTarget.select()} />
+              <button className="btn" onClick={() => void copy(feed.url!)}><Copy size={14} /> Copy</button>
+            </div>
+            <span className="small mute">This is the only time it's shown. Copy it now; you can make a new one later.</span>
+          </div>
+        : <div className="stack s">
+            <div className="small">You have a link, made {day(feed.createdAt)}{feed.lastFetchedAt ? `, last fetched ${day(feed.lastFetchedAt)}` : ', not fetched yet'}.</div>
+            <span className="small mute">It's shown only when it's made. To see it again, make a new one: the old link stops working.</span>
+            <div><button className="btn" disabled={busy} onClick={run(makeCalendarFeed)}><CalendarPlus size={14} /> Make a new link</button></div>
+          </div>}
+      <div className="stack s">
+        <span className="eyebrow">Google Calendar</span>
+        <span className="small">On a computer, open Google Calendar. Next to “Other calendars”, choose <b>+</b> then <b>From URL</b>, paste the link and choose <b>Add calendar</b>. Google refreshes it on its own schedule, often every few hours, and that can't be sped up.</span>
+        <span className="eyebrow">Apple Calendar</span>
+        <span className="small">On a Mac, choose <b>File → New Calendar Subscription</b> and paste the link. On an iPhone, open <b>Settings</b>, find Calendar's accounts, then <b>Add Account → Other → Add Subscribed Calendar</b>. Apple lets you choose how often it refreshes, down to every 5 minutes.</span>
+      </div>
+    </Modal>
+  );
+}
 
 export function EventsPage() {
   const nav = useNavigate();
@@ -16,12 +63,15 @@ export function EventsPage() {
   const functions = useFunctions();
   const [sel, setSel] = useState<string>('2026-12-12');
   const [editing, setEditing] = useState<string | null>(null);
+  const [subscribing, setSubscribing] = useState(false);
   const dayEv = events.filter(e => e.date === sel);
   return (
     <Page>
       <PageHead title="Events & functions" sub="From the pre-marriage course in December to the Wedding Mass and reception on 30 January. Click a function for its run-sheet, guests, tasks and vendors.">
+        <button className="btn" onClick={() => setSubscribing(true)}><CalendarPlus size={14} /> Subscribe to calendar</button>
         <button className="btn primary" onClick={() => setEditing('new')}><Plus size={14} /> Add event</button>
       </PageHead>
+      <SubscribeToCalendar open={subscribing} onClose={() => setSubscribing(false)} />
       <section>
         <div className="timeline-h" data-testid="timeline">
           {functions.map(f => (
