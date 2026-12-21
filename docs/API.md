@@ -16,7 +16,7 @@ The contract is three documents:
 - **Access is data the server enforces.** The access-policy module decides, per member and item, full / scoped / read / status / none ([`access.md`](access.md)). A variant can never show more than the API returns.
 - **My space is private.** The other partner sees status only, through `GET /partner/status`, whose schema has no private fields at all.
 - **Money is integer rupees**; formatting (`₹9,95,000`, `₹9.95L`) is the UI's job.
-- **Dates are ISO** (`2027-01-30`); instants carry the Asia/Kolkata offset. "53 days to forever" is computed in the UI from `workspace.weddingDateTime`, which is null until the couple sets it (a workspace is created at first sign-in).
+- **Dates are ISO** (`2027-01-30`); instants carry the Asia/Kolkata offset. "53 days to forever" is computed in the UI from `workspace.weddingDateTime`, which the server derives from the Function marked as **The wedding** (`workspace.weddingFunctionId`): its date at its time, or at 00:00 when the time is not fixed yet. It is null while no Function is marked or The wedding has no date, and then the UI asks the couple to set their wedding date. A Function's date and time may both be null ("not fixed yet").
 - **Totals are computed by the server** (budget, vendor balances, headcounts, readiness, streaks), so every variant shows the same numbers.
 - **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database. Enum values also match the mock (`'Final month'`, `"Bride's family"`), so the apps change as little as possible.
 - **Times are `HH:MM`** (24-hour IST); `timeNote` covers "Sunday Mass".
@@ -58,6 +58,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `MemberId` is a fixed union (`'thomas' \| 'helena' \| …`) | Opaque string ids | Real members come from sign-in. |
 | `Member.scope` is a sentence | `scope { sides[], functionIds[], note }` | The server enforces scope, so it has to be structured. `note` keeps the sentence. |
 | `Workspace.couple`, `weddingDate`, `weddingTime`, `today` | `partnerIds`, `weddingDateTime` only | Date and time derive from `weddingDateTime`; `today` is the real clock. |
+| `Workspace.church`, `receptionVenue` (until #33) | Gone; `weddingFunctionId` marks The wedding, and venues live on Functions | A wedding is any set of Functions, not always a church and a reception (#33). |
 | `Guest.household` is a name; seating groups by that name (Variant C) | `Household` entity; `Guest.householdId`; `household` kept as a read-only display name | Seating and check-in work on households (spec stories 37, 42, 43). |
 | No seating type; Variant C keeps `tables` and `TABLE_CAP` in `src/data/extra` | `SeatingTable { number, label, capacity }`, capacity per table, 409 when full | Capacity is enforced by the server. |
 | `Transport { guestId, car, driver, status }` separate from `Guest.pickup` | `PickupAssignment` (`/pickups/{guestId}`) joins the guest's pickup with car, driver and status | One record per pickup. |

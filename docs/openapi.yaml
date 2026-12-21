@@ -266,7 +266,11 @@ paths:
     patch:
       tags: [Workspace]
       operationId: updateWorkspace
-      summary: Edit wedding date and time, church, venue, place, tradition (partner)
+      summary: Mark The wedding, edit place, tradition, tagline (partner)
+      description: >-
+        `weddingFunctionId` marks which Function is The wedding (null unmarks it); any id not of a function in
+        this workspace is 400. The fields that left the workspace in #33 (`church`, `receptionVenue`,
+        `weddingDateTime`) are 400 here: venues, dates and times are set on the Function.
       requestBody:
         required: true
         content:
@@ -452,7 +456,7 @@ paths:
             schema:
               allOf:
                 - $ref: '#/components/schemas/WeddingFunctionInput'
-                - required: [name, date]
+                - required: [name]
       responses:
         '201':
           description: Created.
@@ -3084,7 +3088,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/WorkspaceInput'
         - type: object
-          required: [id, partnerIds, weddingDateTime]
+          required: [id, partnerIds, weddingFunctionId, weddingDateTime]
           properties:
             id: { $ref: '#/components/schemas/Id' }
             partnerIds:
@@ -3093,12 +3097,11 @@ components:
               minItems: 1
               maxItems: 2
               items: { type: string }
+            weddingDateTime: { type: [string, 'null'], format: date-time, readOnly: true, description: 'When The wedding starts, with offset; drives the live countdown. Derived from the Function marked as The wedding: its date at its time (IST), or at 00:00 when its time is not fixed yet. Null while no Function is marked or The wedding has no date ("Set your wedding date").' }
     WorkspaceInput:
       type: object
       properties:
-        weddingDateTime: { type: [string, 'null'], format: date-time, description: 'Holy Matrimony start, with offset; drives the live countdown. Null until the couple sets it (a workspace is created at first sign-in).' }
-        church: { type: string }
-        receptionVenue: { type: string }
+        weddingFunctionId: { type: [string, 'null'], description: 'The Function that is The wedding; null until the couple marks one, and again if it is deleted.' }
         place: { type: string }
         tradition: { type: string }
         tagline: { type: string }
@@ -3243,13 +3246,13 @@ components:
             invited: { type: integer, readOnly: true, description: 'Heads invited, over the guests the caller may see (guest functions only).' }
             confirmed: { type: integer, readOnly: true, description: 'Heads with RSVP yes, over the guests the caller may see.' }
             readiness: { type: integer, minimum: 0, maximum: 100, readOnly: true, description: 'Share of this function''s tasks done, rounded down, over the tasks the caller may see; 0 when there are none.' }
-            status: { type: string, enum: [done, upcoming], readOnly: true, description: '`done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before.' }
+            status: { type: string, enum: [done, upcoming], readOnly: true, description: '`done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before, and while its date is not fixed yet.' }
     WeddingFunctionInput:
       type: object
       properties:
         name: { type: string }
         subtitle: { type: [string, 'null'] }
-        date: { type: string, format: date }
+        date: { type: [string, 'null'], format: date, description: 'Null while it is not fixed yet; such a function is not on the calendar.' }
         time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
         timeNote: { type: [string, 'null'], description: 'When there is no clock time, e.g. "Sunday Mass".' }
         venue: { type: [string, 'null'] }
