@@ -1,0 +1,43 @@
+/**
+ * Whether anyone is signed in (#30). In API mode the app asks `/me` at
+ * start-up and shows the sign-in screen on a 401, and any later 401 (an
+ * expired session, or one ended on another device) does the same without
+ * leaving the page, so signing in again lands back on it. Mock mode starts
+ * signed in; its sign-out and sign-in only flip this flag, for design work.
+ */
+import { create } from 'zustand';
+import { currentSession, onSignedOut, signOut as endSession, type Me } from '@data/sessionApi';
+import { usesApi } from './data/source';
+
+type Status = 'checking' | 'signedIn' | 'signedOut' | 'unreachable';
+
+interface SessionState {
+  status: Status;
+  me: Me | null;
+  /** Ask the API who is signed in (API mode); mock mode is signed in already. */
+  check: () => Promise<void>;
+  signOut: () => Promise<void>;
+  /** Mock mode only: "Continue with Google" without Google. */
+  mockSignIn: () => void;
+}
+
+export const useSession = create<SessionState>(set => ({
+  status: usesApi ? 'checking' : 'signedIn',
+  me: null,
+  check: async () => {
+    if (!usesApi) return;
+    try {
+      const found = await currentSession();
+      set(found.kind === 'signedIn' ? { status: 'signedIn', me: found.me } : { status: 'signedOut', me: null });
+    } catch {
+      set({ status: 'unreachable' });
+    }
+  },
+  signOut: async () => {
+    if (usesApi) await endSession();
+    set({ status: 'signedOut', me: null });
+  },
+  mockSignIn: () => set({ status: 'signedIn' }),
+}));
+
+if (usesApi) onSignedOut(() => useSession.setState({ status: 'signedOut', me: null }));

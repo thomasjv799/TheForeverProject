@@ -1,11 +1,15 @@
-"""Smoke test for Variant A. Builds, starts `vite preview` on 127.0.0.1:4171, visits every route at desktop
+"""Smoke test for Variant A. Builds, starts `vite preview` on a free 127.0.0.1 port (SMOKE_PORT to pick one), visits every route at desktop
 and mobile, fails on console/page errors, and runs key interactions. Run from the app folder:
 python3 tests/smoke.py
 
 SMOKE_DATA_SOURCE=api runs only the modules switched to the API (Tasks), against a local API it
 starts (shared/testing/local_api.py); with SMOKE_API=remote, against the API that FOREVER_API_URL names,
-signed in with FOREVER_SESSION (see README: "Mock or API")."""
-import os, re, struct, zlib, subprocess, sys, time, socket, signal
+signed in with FOREVER_SESSION (see README: "Mock or API").
+
+SMOKE_DATA_SOURCE=api SMOKE_AUTH=signed-out starts the local API with nobody signed in and checks sign-in
+(the sign-in screen, the privacy link, landing back on the asked-for page), sign-out and an expired session,
+at desktop and mobile width."""
+import os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -15,8 +19,15 @@ from local_api import use_local_api  # API mode runs on a local API unless SMOKE
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / 'tests' / 'screenshots'
 SHOTS.mkdir(parents=True, exist_ok=True)
-BASE = 'http://127.0.0.1:4171'
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
+# A port and scratch folder of its own, so several runs (one per worktree) can go at once.
+PORT = int(os.environ.get('SMOKE_PORT') or free_port())
+BASE = f'http://127.0.0.1:{PORT}'
+SCRATCH = Path(tempfile.mkdtemp(prefix='tfp-smoke-'))
 DATA_SOURCE = os.environ.get('SMOKE_DATA_SOURCE', 'mock')
+SIGNED_OUT = os.environ.get('SMOKE_AUTH') == 'signed-out'
 ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
           '/vendors', '/vendors/v4', '/documents', '/vault', '/challenge', '/challenge/setup', '/grooming', '/goals', '/journal', '/shopping',
           '/inspiration', '/journey', '/honeymoon', '/decisions', '/assistant', '/members', '/settings', '/after']
@@ -26,7 +37,7 @@ def tiny_png(path):
     def chunk(t, d): c = struct.pack('>I', len(d)) + t + d; return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
     raw = b''.join(b'\x00' + b'\xc9\xa1\x5b' * 8 for _ in range(8))
     open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
-PNG = '/tmp/tfp-test.png'; tiny_png(PNG)
+PNG = str(SCRATCH / 'tfp-test.png'); tiny_png(PNG)
 results = {'pass': 0, 'fail': 0}
 failures = []
 
@@ -39,12 +50,12 @@ def check(name, fn):
 def port_open():
     with socket.socket() as s:
         s.settimeout(0.3)
-        return s.connect_ex(('127.0.0.1', 4171)) == 0
+        return s.connect_ex(('127.0.0.1', PORT)) == 0
 
 def start_server():
     # Always build: the data source is fixed at build time.
     subprocess.check_call(['npm', 'run', 'build'], cwd=ROOT, env={**os.environ, 'VITE_DATA_SOURCE': DATA_SOURCE})
-    p = subprocess.Popen(['npx', 'vite', 'preview', '--host', '127.0.0.1', '--port', '4171', '--strictPort'], cwd=ROOT, stdin=subprocess.PIPE, stdout=open('/tmp/vite-preview.log', 'w'), stderr=subprocess.STDOUT, preexec_fn=os.setsid)
+    p = subprocess.Popen(['npx', 'vite', 'preview', '--host', '127.0.0.1', '--port', str(PORT), '--strictPort'], cwd=ROOT, stdin=subprocess.PIPE, stdout=open(SCRATCH / 'vite-preview.log', 'w'), stderr=subprocess.STDOUT, preexec_fn=os.setsid)
     for _ in range(60):
         if port_open(): return p
         time.sleep(0.5)
@@ -1144,25 +1155,88 @@ def mobile_checks(browser):
     assert not errors, errors
     ctx.close()
 
+def signed_out_flow(browser, label, viewport):
+    """Api mode, nobody signed in (SMOKE_AUTH=signed-out). Any route shows the sign-in screen; its privacy link
+    opens the privacy policy; Continue with Google (a local stand-in) lands back on the route asked for; signing
+    out shows the sign-in screen and ends the session; a session that ends on the server while the page is open
+    sends the next call that needs it to the sign-in screen."""
+    errors = []
+    ctx, page = new_page(browser, viewport, errors)
+    sign_in_screen = lambda: page.get_by_test_id('sign-in')
+    def signed_out_route():
+        page.goto(BASE + '/guests')
+        expect(sign_in_screen()).to_be_visible()
+        expect(page.get_by_role('heading', name='The Forever Project')).to_be_visible()
+        expect(page.get_by_role('link', name='Continue with Google')).to_be_visible()
+        expect(page.get_by_role('navigation', name='Primary')).to_have_count(0)
+        assert page.url == BASE + '/guests', page.url
+        page.screenshot(path=str(SHOTS / f'sign-in-{label}.png'))
+    check(f'{label} signed out: /guests shows the sign-in screen', signed_out_route)
+    def privacy():
+        page.get_by_role('link', name='Privacy policy').click()
+        page.wait_for_url(BASE + '/privacy')
+        expect(page.get_by_role('heading', name='Privacy policy')).to_be_visible()
+        page.go_back(); expect(sign_in_screen()).to_be_visible()
+    check(f'{label} signed out: privacy policy link works', privacy)
+    def sign_in():
+        page.get_by_role('link', name='Continue with Google').click()
+        page.wait_for_url(BASE + '/guests')
+        expect(page.get_by_role('heading', name='Guests', exact=True)).to_be_visible()
+        expect(sign_in_screen()).to_have_count(0)
+    check(f'{label} sign in returns to /guests', sign_in)
+    def sign_out():
+        if viewport is MOBILE:
+            page.get_by_role('button', name='More').click()
+            page.get_by_role('dialog', name='More').get_by_role('button', name='Sign out').click()
+        else:
+            page.get_by_role('button', name='Sign out').click()
+        expect(sign_in_screen()).to_be_visible()
+        page.wait_for_url(BASE + '/')
+        page.reload(); expect(sign_in_screen()).to_be_visible()  # the session is gone, not just hidden
+        assert not [c for c in ctx.cookies() if c['name'] == 'forever_session'], ctx.cookies()
+    check(f'{label} sign out lands on the sign-in screen', sign_out)
+    def expired():
+        page.goto(BASE + '/tasks'); page.get_by_role('link', name='Continue with Google').click()
+        page.wait_for_url(BASE + '/tasks'); expect(page.get_by_label('New task title')).to_be_visible()
+        # The session ends on the server (expired, or signed out elsewhere) while this page still holds its cookie.
+        kept = [c for c in ctx.cookies() if c['name'] == 'forever_session']
+        assert kept, 'no session cookie after signing in'
+        assert page.evaluate("fetch('/api/v1/auth/signout', {method: 'POST'}).then(r => r.status)") == 204
+        ctx.add_cookies(kept)
+        page.get_by_label('New task title').fill('After the session ended'); page.get_by_label('New task title').press('Enter')
+        expect(sign_in_screen()).to_be_visible()
+        assert page.url == BASE + '/tasks', page.url
+        page.reload(); expect(sign_in_screen()).to_be_visible()
+    check(f'{label} an expired session shows the sign-in screen', expired)
+    # Signed out, the API answers 401 by design; the browser logs those loads.
+    real = [e for e in errors if 'status of 401' not in e]
+    assert not real, real
+    ctx.close()
+
 def main():
+    if SIGNED_OUT and DATA_SOURCE != 'api':
+        raise SystemExit('SMOKE_AUTH=signed-out needs SMOKE_DATA_SOURCE=api')
     if DATA_SOURCE == 'api':
-        use_local_api()
+        use_local_api(signed_out=SIGNED_OUT, app_origin=BASE)
         # Vite reads them from the environment or .env.local; check both the same way.
         local = (ROOT / '.env.local').read_text() if (ROOT / '.env.local').exists() else ''
-        for key in ['FOREVER_API_URL', 'FOREVER_SESSION']:
+        for key in ['FOREVER_API_URL'] + ([] if SIGNED_OUT else ['FOREVER_SESSION']):
             if not (os.environ.get(key) or re.search(rf'^{key}=\S', local, re.M)):
                 raise SystemExit(f'SMOKE_DATA_SOURCE=api needs {key} (see README: "Mock or API")')
     srv = None
     for _ in range(20):
         if not port_open(): break
         time.sleep(0.5)
-    if port_open(): raise SystemExit('port 4171 is busy; stop the other server first')
+    if port_open(): raise SystemExit(f'port {PORT} is busy; stop the other server first')
     srv = start_server()
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             print(f'Data source: {DATA_SOURCE}')
-            if DATA_SOURCE == 'api':
+            if SIGNED_OUT:
+                print('Signed out, desktop 1440x900'); signed_out_flow(browser, 'desktop', DESKTOP)
+                print('Signed out, mobile 390x844'); signed_out_flow(browser, 'mobile', MOBILE)
+            elif DATA_SOURCE == 'api':
                 print('Tasks on the API'); tasks_flow(browser)
                 print('Calendar on the API'); calendar_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
