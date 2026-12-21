@@ -8,10 +8,12 @@ import type { DocX } from '@data/documentsApi';
 import { useStore } from '../store';
 import { Page, PageHead, Seg, Chip, ScrollHeading, CheckBox, Empty } from '../components/ui';
 import { Confirm } from '../components/forms';
+import { useCouple, Partner } from '../people';
 
 const folders: Doc['folder'][] = ['Contracts', 'Receipts', 'IDs', 'Church', 'Registration', 'Other'];
 
 export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
+  const couple = useCouple();
   const nav = useNavigate();
   const { docs, viewer, regSteps, regDocs, say, addDocument, updateDocument, deleteDocument } = useStore();
   // Only a document's owner renames, moves, shares or deletes it (docs/access.md).
@@ -36,7 +38,7 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
   const saveEdit = (d: Doc) => { updateDocument(d, { name: name.trim() || d.name, folder: fold }); setEditId(null); say('Document updated'); };
   return (
     <Page>
-      <PageHead title={vault ? 'Private vault' : 'Documents'} sub={vault ? 'Only you can see these. Helena sees nothing, not even the file names.' : 'Contracts, receipts, church records and the paperwork for registering your marriage.'}>
+      <PageHead title={vault ? 'Private vault' : 'Documents'} sub={vault ? `Only you can see these. ${Partner(couple)} sees nothing, not even the file names.` : 'Contracts, receipts, church records and the paperwork for registering your marriage.'}>
         <Seg value={vault ? 'vault' : 'shared'} onChange={v => nav(v === 'vault' ? '/vault' : '/documents')} label="Vault" options={[{ id: 'shared', label: 'Shared' }, { id: 'vault', label: <span><Lock size={13} style={{ verticalAlign: -1 }} /> My private vault</span> }]} />
         <label className="btn primary file-btn"><Upload size={15} /> Upload{folder !== 'all' ? ` to ${folder}` : ''}<input type="file" multiple aria-label="Upload a document" data-testid="doc-upload" onChange={e => { void uploadFiles(e.target.files); e.target.value = ''; }} /></label>
       </PageHead>
@@ -53,7 +55,7 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
           <div key={d.id} className="row" data-testid="doc-row"><FileText size={20} className="mute" /><div className="grow"><b>{d.name}</b><div className="tiny mute">{d.folder} · {d.size} · added {fmtDate(d.added)}</div></div>
             {d.url && <a className="icon-btn sm bare" href={d.url} target="_blank" rel="noreferrer" aria-label={`Open ${d.name}`}><ExternalLink size={16} /></a>}
             {!mine(d) && <span className="vis shared"><Users size={13} /> Shared</span>}
-            {mine(d) && <button type="button" className={`vis ${d.visibility}`} style={{ background: 'none', cursor: 'pointer', minHeight: 36 }} aria-label={`${d.name} is ${d.visibility === 'private' ? 'private' : 'shared'}. Switch to ${d.visibility === 'private' ? 'shared' : 'private'}`} onClick={() => { updateDocument(d, { visibility: d.visibility === 'private' ? 'shared' : 'private' }); say(d.visibility === 'private' ? 'Now shared with Helena' : 'Moved to your private vault'); }}>{d.visibility === 'private' ? <><Lock size={13} /> Private</> : <><Users size={13} /> Shared</>}</button>}
+            {mine(d) && <button type="button" className={`vis ${d.visibility}`} style={{ background: 'none', cursor: 'pointer', minHeight: 36 }} aria-label={`${d.name} is ${d.visibility === 'private' ? 'private' : 'shared'}. Switch to ${d.visibility === 'private' ? 'shared' : 'private'}`} onClick={() => { updateDocument(d, { visibility: d.visibility === 'private' ? 'shared' : 'private' }); say(d.visibility === 'private' ? `Now shared with ${couple.partnerName}` : 'Moved to your private vault'); }}>{d.visibility === 'private' ? <><Lock size={13} /> Private</> : <><Users size={13} /> Shared</>}</button>}
             {mine(d) && <button type="button" className="icon-btn sm bare" aria-label={`Rename ${d.name}`} onClick={() => startEdit(d)}><Pencil size={16} /></button>}
             {mine(d) && <button type="button" className="icon-btn sm bare" aria-label={`Delete ${d.name}`} onClick={() => setDel(d)}><Trash2 size={16} /></button>}
           </div>

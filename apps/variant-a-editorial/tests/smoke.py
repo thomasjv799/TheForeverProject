@@ -1694,6 +1694,15 @@ def onboarding_flow(browser):
         page.reload(); settle(page); assert page.url == BASE + '/', page.url
         assert api('GET', '/me').json()['onboarding'] is None
     check('onboarding: finished, the dashboard counts down and Onboarding never shows again', dashboard)
+    def header_countdown():
+        header = page.get_by_test_id('header-countdown')
+        days = (datetime(2027, 2, 14, 5, 0, tzinfo=timezone.utc) - datetime.now(timezone.utc)).days
+        expect(header).to_have_text(f'{days} days to go')
+        api('PATCH', '/workspace', data={'weddingFunctionId': None})
+        page.reload(); settle(page)
+        expect(page.get_by_test_id('header-countdown')).to_have_text('Set your wedding date')
+        expect(page.get_by_text(re.compile(r'\d+ days to go'))).to_have_count(0)
+    check('onboarding: the header counts down to The wedding, and asks for a date once it is unmarked', header_countdown)
     assert not errors, errors
     ctx.close()
 
@@ -1780,6 +1789,43 @@ def invited_flow(browser):
         page.get_by_label('Goal title').fill('Skin: weekly facial'); page.get_by_test_id('save-goal').click(); page.wait_for_timeout(800)
         assert sorted(g['title'] for g in api('GET', '/me/goals').json() if not g.get('shared')) == ['Mindfulness', 'Skin: weekly facial']
     check('invited partner: Onboarding never shows again, and her prep goals are hers to edit', after)
+    # Now a full Partner: every screen is hers, and names Thomas as the other partner (#27).
+    def targets():
+        return api('GET', '/budget').json()['targets']['partners']
+    def myspace_names_thomas():
+        page.goto(BASE + '/goals'); settle(page)
+        expect(page.get_by_text('My space · you choose what Thomas sees')).to_be_visible()
+        expect(page.get_by_role('heading', name="Thomas's goals & habits")).to_be_visible()
+        expect(page.get_by_label('Skin: weekly facial is visible to Thomas. Make it private')).to_be_visible()
+        page.goto(BASE + '/grooming'); settle(page)
+        expect(page.get_by_role('heading', name="Thomas's plan")).to_be_visible()
+        assert 'Helena' not in page.locator('main, .main').first.inner_text().replace("Helena's", ''), 'My space names Helena to herself'
+    check('invited partner: My space names Thomas as the other partner, never herself', myspace_names_thomas)
+    def her_budget_row():
+        me = api('GET', '/me').json()['member']['id']
+        before = {p['memberId']: p['target'] for p in targets()}
+        page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+        expect(page.get_by_test_id('target-helena')).to_contain_text("Helena's personal budget")
+        expect(page.get_by_test_id('target-thomas').get_by_role('button', name=re.compile('^My personal Target'))).to_have_count(0)
+        page.get_by_test_id('target-helena').get_by_role('button', name=re.compile('^My personal Target:')).click()
+        page.get_by_label('My personal Target', exact=True).fill('1.5L'); page.keyboard.press('Enter')
+        page.wait_for_timeout(2500)
+        after = {p['memberId']: p['target'] for p in targets()}
+        assert after[me] == 150000, after
+        assert all(after[k] == v for k, v in before.items() if k != me), (before, after)
+        page.reload(); settle(page); page.wait_for_timeout(1000)
+        expect(page.get_by_test_id('target-helena')).to_contain_text('1,50,000')
+    check('invited partner: her personal Target is the editable row, and "1.5L" saves to hers alone', her_budget_row)
+    def shared_screens():
+        page.goto(BASE + '/'); settle(page)
+        expect(page.get_by_text('Mine · Helena')).to_be_visible()
+        expect(page.get_by_text("Thomas's", exact=True)).to_be_visible()
+        expect(page.locator('.sidebar')).to_contain_text('2 members')
+        page.goto(BASE + '/members'); settle(page)
+        expect(page.get_by_text('Viewing as (demo)')).to_have_count(0)
+        expect(page.get_by_text('Amma')).to_have_count(0)
+        expect(page.locator('main, .main').first).to_contain_text('Thomas')
+    check('invited partner: the dashboard and members page use the API\'s couple, not the demo', shared_screens)
     assert not errors, errors
     ctx.close()
 

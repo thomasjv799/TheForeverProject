@@ -8,35 +8,38 @@ import { usesApi } from '../data/source';
 import { Page, PageHead, Chip, Bar, Vis, ScrollHeading, Empty, Modal, Field, CheckBox } from '../components/ui';
 import { Confirm, RowActions } from '../components/forms';
 import { parseISO, iso, dayMonth } from '../lib';
+import { useCouple, possessive, Partner } from '../people';
 
-const ME: MemberId = 'thomas';
-const PARTNER: MemberId = 'helena';
 const STAGES: OutfitPlan['status'][] = ['idea', 'ordered', 'trial', 'alteration', 'ready'];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /* ---------------- Visible or Private (ADR 0006) ---------------- */
 
-/** The owner flips one of their items between Visible (Helena reads it) and Private (it only counts in her view of your progress). */
+/** The owner flips one of their items between Visible (the other partner reads it) and Private (it only counts in their view of your progress). */
 function VisToggle({ v, name, onChange }: { v: MySpaceVisibility; name: string; onChange: (v: MySpaceVisibility) => void }) {
+  const c = useCouple();
   const next: MySpaceVisibility = v === 'visible' ? 'private' : 'visible';
-  const say = (x: MySpaceVisibility) => x === 'visible' ? 'visible to Helena' : 'private';
+  const say = (x: MySpaceVisibility) => x === 'visible' ? `visible to ${c.partnerName}` : 'private';
   return <button type="button" className={`vis ${v}`} data-testid="vis-toggle" style={{ background: 'none', cursor: 'pointer', minHeight: 36 }}
-    aria-label={`${name} is ${say(v)}. Make it ${say(next)}`} title={v === 'visible' ? 'Helena sees this, read-only' : 'Helena sees only that it counts towards your progress'}
+    aria-label={`${name} is ${say(v)}. Make it ${say(next)}`} title={v === 'visible' ? `${Partner(c)} sees this, read-only` : `${Partner(c)} sees only that it counts towards your progress`}
     onClick={() => onChange(next)}>{v === 'visible' ? <><Eye size={12} /> Visible</> : <><Lock size={12} /> Private</>}</button>;
 }
 
-/** The Visible/Private choice in an add or edit form. */
-function VisField({ v, onChange }: { v: MySpaceVisibility; onChange: (v: MySpaceVisibility) => void }) {
-  return <Field label="Helena sees"><select className="select" style={{ width: '100%' }} aria-label="Visibility" value={v} onChange={e => onChange(e.target.value as MySpaceVisibility)}>
-    <option value="visible">Visible: she sees it, read-only</option><option value="private">Private: only that it counts</option></select></Field>;
+/** The Visible/Private choice in an add or edit form; a goal's form also offers making it a couple goal. */
+function VisField<V extends MySpaceVisibility | 'shared'>({ v, onChange, shared }: { v: V; onChange: (v: V) => void; shared?: boolean }) {
+  const c = useCouple();
+  return <Field label={`${Partner(c)} sees`}><select className="select" style={{ width: '100%' }} aria-label="Visibility" value={v} onChange={e => onChange(e.target.value as V)}>
+    <option value="visible">Visible: {c.partner?.short ?? 'they'} can read it</option><option value="private">Private: only that it counts</option>
+    {shared && <option value="shared">A couple goal we both edit</option>}</select></Field>;
 }
 
-const toast = (v: MySpaceVisibility) => v === 'visible' ? 'Now visible to Helena' : 'Now private';
+const toast = (v: MySpaceVisibility, to: string) => v === 'visible' ? `Now visible to ${to}` : 'Now private';
 
 /** What the viewer may see of the other partner's My space: their Visible items, and how many they keep Private.
  * In api mode the server sends exactly that; in mock mode it's filtered from the mock couple's data. */
 function usePartner() {
   const { goals, habits, grooming, partnerItems, partnerStatus } = useStore();
+  const { partner } = useCouple();
   if (usesApi) {
     const it = partnerItems ?? { goals: [], habits: [], routines: [], appointments: [] };
     const s = partnerStatus;
@@ -47,9 +50,9 @@ function usePartner() {
       privateGrooming: Math.max(0, (s?.grooming?.total ?? 0) - it.routines.length - it.appointments.length),
     };
   }
-  const hers = <T extends { owner: string; visibility: string }>(xs: T[], v: MySpaceVisibility) => xs.filter(x => x.owner === PARTNER && x.visibility === v);
+  const hers = <T extends { owner: string; visibility: string }>(xs: T[], v: MySpaceVisibility) => xs.filter(x => x.owner === partner?.id && x.visibility === v);
   return {
-    present: true,
+    present: !!partner,
     goals: hers(goals, 'visible'), habits: hers(habits, 'visible'), routines: hers(grooming.routines, 'visible'), appointments: hers(grooming.appointments, 'visible'),
     privateGoals: hers(goals, 'private').length, privateHabits: hers(habits, 'private').length,
     privateGrooming: hers(grooming.routines, 'private').length + hers(grooming.appointments, 'private').length,
@@ -57,8 +60,9 @@ function usePartner() {
 }
 
 function KeptPrivate({ n, what }: { n: number; what: string }) {
+  const c = useCouple();
   if (n <= 0) return null;
-  return <p className="small mute" style={{ marginTop: 12 }} data-testid="partner-private-count"><Lock size={12} style={{ verticalAlign: -1 }} /> Helena keeps {n} more {what} private. You see only that {n === 1 ? 'it counts' : 'they count'} towards her progress.</p>;
+  return <p className="small mute" style={{ marginTop: 12 }} data-testid="partner-private-count"><Lock size={12} style={{ verticalAlign: -1 }} /> {Partner(c)} keeps {n} more {what} private. You see only that {n === 1 ? 'it counts' : 'they count'} towards {possessive(c).replace("Your", 'your')} progress.</p>;
 }
 
 const ReadOnly = () => <span className="small mute hstack" style={{ gap: 4 }}><Eye size={13} /> Read-only</span>;
@@ -67,6 +71,7 @@ const ReadOnly = () => <span className="small mute hstack" style={{ gap: 4 }}><E
 export function Grooming() {
   const { grooming, upsertGrooming, removeGrooming, say } = useStore();
   const partner = usePartner();
+  const c = useCouple(); const ME = c.viewer;
   const [r, setR] = useState<GroomingRoutine | null>(null);
   const [a, setA] = useState<Appointment | null>(null);
   const [o, setO] = useState<OutfitPlan | null>(null);
@@ -76,17 +81,17 @@ export function Grooming() {
   const outfits = grooming.outfits.filter(x => x.owner === ME);
   return (
     <Page>
-      <PageHead eyebrow="My space · you choose what Helena sees" title="Grooming & prep" sub="Routines counted back from the wedding, appointments, and what you are wearing to Madhuram Vaikkal, the Mass and the reception." />
+      <PageHead eyebrow={`My space · you choose what ${c.partnerName} sees`} title="Grooming & prep" sub="Routines counted back from the wedding, appointments, and what you are wearing to Madhuram Vaikkal, the Mass and the reception." />
       <section data-testid="routines"><ScrollHeading title="Routines" aside={<button className="btn sm" data-testid="add-routine" onClick={() => setR({ id: uid('gr'), title: '', when: '', owner: ME, visibility: 'visible' })}><Plus size={15} /> Add routine</button>} />
-        <div className="rows">{mine.map(x => <div key={x.id} className="row"><CheckBox on={!!x.done} label={`${x.title} done`} onChange={() => upsertGrooming('routines', { ...x, done: !x.done })} /><div className="grow"><b style={{ textDecoration: x.done ? 'line-through' : 'none' }}>{x.title}</b><div className="small mute">{x.when}</div></div><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('routines', { ...x, visibility: v }); say(toast(v)); }} /><RowActions name={x.title} onEdit={() => setR(x)} onDelete={() => setDel({ k: 'routines', id: x.id, name: x.title })} /></div>)}
+        <div className="rows">{mine.map(x => <div key={x.id} className="row"><CheckBox on={!!x.done} label={`${x.title} done`} onChange={() => upsertGrooming('routines', { ...x, done: !x.done })} /><div className="grow"><b style={{ textDecoration: x.done ? 'line-through' : 'none' }}>{x.title}</b><div className="small mute">{x.when}</div></div><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('routines', { ...x, visibility: v }); say(toast(v, c.partnerName)); }} /><RowActions name={x.title} onEdit={() => setR(x)} onDelete={() => setDel({ k: 'routines', id: x.id, name: x.title })} /></div>)}
           {mine.length === 0 && <Empty title="No routines yet" text="Add the first one: a facial, a trim, a hair spa." />}</div></section>
       <section data-testid="appointments"><ScrollHeading title="Appointments" aside={<button className="btn sm" data-testid="add-appointment" onClick={() => setA({ id: uid('ap'), title: '', date: workspace.today, time: '', place: '', owner: ME, visibility: 'visible' })}><Plus size={15} /> Add appointment</button>} />
-        <div className="rows">{ap.map(x => <div key={x.id} className="row"><div className="grow"><b>{x.title}</b><div className="small mute">{x.place}</div></div><span className="small">{fmtShort(x.date)} · {x.time}</span><Chip tone={daysUntil(x.date) <= 7 ? 'rose' : daysUntil(x.date) <= 14 ? 'gold' : 'sage'}>in {daysUntil(x.date)}d</Chip><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('appointments', { ...x, visibility: v }); say(toast(v)); }} /><RowActions name={x.title} onEdit={() => setA(x)} onDelete={() => setDel({ k: 'appointments', id: x.id, name: x.title })} /></div>)}
+        <div className="rows">{ap.map(x => <div key={x.id} className="row"><div className="grow"><b>{x.title}</b><div className="small mute">{x.place}</div></div><span className="small">{fmtShort(x.date)} · {x.time}</span><Chip tone={daysUntil(x.date) <= 7 ? 'rose' : daysUntil(x.date) <= 14 ? 'gold' : 'sage'}>in {daysUntil(x.date)}d</Chip><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('appointments', { ...x, visibility: v }); say(toast(v, c.partnerName)); }} /><RowActions name={x.title} onEdit={() => setA(x)} onDelete={() => setDel({ k: 'appointments', id: x.id, name: x.title })} /></div>)}
           {ap.length === 0 && <Empty title="Nothing booked" text="Add a dermatologist, salon or tailor visit." />}</div></section>
-      {partner.present && <section data-testid="partner-grooming"><ScrollHeading title="Helena's plan" aside={<ReadOnly />} />
+      {partner.present && <section data-testid="partner-grooming"><ScrollHeading title={`${possessive(c)} plan`} aside={<ReadOnly />} />
         <div className="rows">{partner.routines.map(x => <div key={x.id} className="row" data-testid="partner-item"><div className="grow"><b style={{ textDecoration: x.done ? 'line-through' : 'none' }}>{x.title}</b><div className="small mute">{x.when}</div></div>{x.done && <Chip tone="sage">Done</Chip>}</div>)}
           {partner.appointments.map(x => <div key={x.id} className="row" data-testid="partner-item"><div className="grow"><b>{x.title}</b><div className="small mute">{x.place}</div></div><span className="small">{x.date ? fmtShort(x.date) : 'No date yet'}{x.time ? ` · ${x.time}` : ''}</span></div>)}
-          {partner.routines.length + partner.appointments.length === 0 && <Empty title="Nothing shared yet" text="When Helena makes a routine or appointment Visible, it shows here." />}</div>
+          {partner.routines.length + partner.appointments.length === 0 && <Empty title="Nothing shared yet" text={`When ${c.partnerName} makes a routine or appointment Visible, it shows here.`} />}</div>
         <KeptPrivate n={partner.privateGrooming} what={partner.privateGrooming === 1 ? 'item' : 'items'} /></section>}
       {/* Outfit plans have no API yet (shopping items cover outfits), so they show in mock mode only. */}
       {!usesApi && <section data-testid="outfits"><ScrollHeading title="Outfit plan" aside={<button className="btn sm" data-testid="add-outfit" onClick={() => setO({ id: uid('of'), functionId: 'wedding', owner: ME, outfit: '', accessories: '', status: 'idea' })}><Plus size={15} /> Add outfit</button>} />
@@ -126,8 +131,8 @@ function periods(h: Habit): { key: string; top: string; bottom: string; date: st
   if (h.cadence === 'weekly') return Array.from({ length: 8 }, (_, i) => { const d = addDaysISO(sundayOf(today), (i - 7) * 7); return { key: d, date: d, top: 'Week of', bottom: dayMonth(d) }; });
   return Array.from({ length: 6 }, (_, i) => { const d = monthStart(today, 5 - i); return { key: d, date: d, top: String(parseISO(d).getFullYear()), bottom: parseISO(d).toLocaleDateString('en-GB', { month: 'short' }) }; });
 }
-const blankHabit = (): Habit => ({ id: uid('h'), owner: ME, title: '', cadence: 'daily', startDate: workspace.today, visibility: 'visible', streak: 0, history: [] });
-const blankGoal = (): Goal => ({ id: uid('gl'), owner: ME, title: '', current: 0, target: 10, unit: '', visibility: 'visible', startDate: workspace.today, targetDate: '2027-01-25', period: '', milestones: [] });
+const blankHabit = (owner: MemberId): Habit => ({ id: uid('h'), owner, title: '', cadence: 'daily', startDate: workspace.today, visibility: 'visible', streak: 0, history: [] });
+const blankGoal = (owner: MemberId): Goal => ({ id: uid('gl'), owner, title: '', current: 0, target: 10, unit: '', visibility: 'visible', startDate: workspace.today, targetDate: '2027-01-25', period: '', milestones: [] });
 const periodText = (g: Goal) => g.period || `${dayMonth(g.startDate)} – ${dayMonth(g.targetDate)}`;
 
 export function Goals() {
@@ -135,8 +140,9 @@ export function Goals() {
   const saved = (p: Promise<void>, done: string) => p.then(() => say(done), e => say((e as Error).message));
   const [h, setH] = useState<Habit | null>(null); const [g, setG] = useState<Goal | null>(null);
   const [del, setDel] = useState<{ k: 'habits' | 'goals'; id: string; name: string } | null>(null);
-  const mine = habits.filter(x => x.owner === ME);
   const partner = usePartner();
+  const c = useCouple(); const ME = c.viewer;
+  const mine = habits.filter(x => x.owner === ME);
   const toggle = (hb: Habit, date: string) => tickHabit(hb, date, !hb.history.find(x => x.date === date)?.done);
   const progress = (x: Goal) => x.unit === 'kg' ? ((challenge.weightKg[0].kg - x.current) / (challenge.weightKg[0].kg - x.target)) * 100 : (x.current / (x.target || 1)) * 100;
   const fmtN = (x: Goal, n: number) => x.unit === '₹' ? inr(n) : `${n} ${x.unit}`.trim();
@@ -145,7 +151,7 @@ export function Goals() {
     return (
       <div key={x.id} className="row" style={{ alignItems: 'flex-start' }} data-testid="goal-row">
         <div className="grow stack s">
-          <div className="hstack" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 17 }}>{x.title}</b><span className="hstack">{x.visibility === 'shared' ? <Vis v="shared" /> : <VisToggle v={x.visibility} name={x.title} onChange={v => void saved(saveGoal({ ...x, visibility: v }, false), toast(v))} />}<RowActions name={x.title} onEdit={() => setG(x)} onDelete={() => setDel({ k: 'goals', id: x.id, name: x.title })} /></span></div>
+          <div className="hstack" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 17 }}>{x.title}</b><span className="hstack">{x.visibility === 'shared' ? <Vis v="shared" /> : <VisToggle v={x.visibility} name={x.title} onChange={v => void saved(saveGoal({ ...x, visibility: v }, false), toast(v, c.partnerName))} />}<RowActions name={x.title} onEdit={() => setG(x)} onDelete={() => setDel({ k: 'goals', id: x.id, name: x.title })} /></span></div>
           <div className="small mute" data-testid="goal-dates">{periodText(x)} · {dayMonth(x.startDate)} → {dayMonth(x.targetDate)} · <b style={{ color: left < 0 ? 'var(--rose)' : 'var(--ink)' }}>{left < 0 ? `${-left} days overdue` : left === 0 ? 'due today' : `${left} days left`}</b></div>
           <Bar pct={progress(x)} tone="sage" />
           <div className="small mute">{fmtN(x, x.current)} of {fmtN(x, x.target)}</div>
@@ -156,25 +162,25 @@ export function Goals() {
   };
   return (
     <Page>
-      <PageHead eyebrow="My space · you choose what Helena sees" title="Goals & habits" sub="Small things done on a rhythm, each with a start date and a clear period. Helena reads what you make Visible; Private ones only count towards your progress. Couple goals live in Our space."><Link to="/journal" className="btn">Private journal</Link></PageHead>
-      <section data-testid="habits"><ScrollHeading title="Habits" aside={<button className="btn sm" data-testid="add-habit" onClick={() => setH(blankHabit())}><Plus size={15} /> Add habit</button>} />
+      <PageHead eyebrow={`My space · you choose what ${c.partnerName} sees`} title="Goals & habits" sub={`Small things done on a rhythm, each with a start date and a clear period. ${Partner(c)} reads what you make Visible; Private ones only count towards your progress. Couple goals live in Our space.`}><Link to="/journal" className="btn">Private journal</Link></PageHead>
+      <section data-testid="habits"><ScrollHeading title="Habits" aside={<button className="btn sm" data-testid="add-habit" onClick={() => setH(blankHabit(ME))}><Plus size={15} /> Add habit</button>} />
         <div className="rows">{mine.map(x => { const ps = periods(x); const hist = new Map(x.history.map(y => [y.date, y.done])); return (
           <div key={x.id} className="row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }} data-testid="habit-row">
             <div className="grow stack s" style={{ minWidth: 220 }}><b style={{ fontSize: 17 }}>{x.title}</b><div className="hstack small mute" style={{ gap: 8 }}><Chip tone="plum">{cadenceLabel[x.cadence]}</Chip><span>since {fmtDate(x.startDate)}</span></div></div>
             <div className="strip" role="group" aria-label={`${x.title} history`} data-testid="habit-strip">{ps.map(p => <button key={p.key} type="button" className={`cell-d ${hist.get(p.date) ? 'done' : ''}`} aria-pressed={!!hist.get(p.date)} aria-label={`${x.title} ${p.top} ${p.bottom}`} onClick={() => toggle(x, p.date)}>{p.top}<b>{p.bottom}</b></button>)}</div>
-            <div className="hstack" style={{ flexWrap: 'nowrap' }}><Chip tone="gold">{x.streak} {x.cadence === 'daily' ? 'day' : x.cadence === 'weekly' ? 'week' : 'month'} streak</Chip><VisToggle v={x.visibility} name={x.title} onChange={v => void saved(saveHabit({ ...x, visibility: v }, false), toast(v))} /><RowActions name={x.title} onEdit={() => setH(x)} onDelete={() => setDel({ k: 'habits', id: x.id, name: x.title })} /></div>
+            <div className="hstack" style={{ flexWrap: 'nowrap' }}><Chip tone="gold">{x.streak} {x.cadence === 'daily' ? 'day' : x.cadence === 'weekly' ? 'week' : 'month'} streak</Chip><VisToggle v={x.visibility} name={x.title} onChange={v => void saved(saveHabit({ ...x, visibility: v }, false), toast(v, c.partnerName))} /><RowActions name={x.title} onEdit={() => setH(x)} onDelete={() => setDel({ k: 'habits', id: x.id, name: x.title })} /></div>
           </div>); })}
           {mine.length === 0 && <Empty title="No habits yet" text="Start with something small, daily." />}</div></section>
       <section className="grid2" style={{ gap: 56 }}>
-        <div data-testid="personal-goals"><ScrollHeading title="Personal goals" aside={<button className="btn sm" data-testid="add-goal" onClick={() => setG(blankGoal())}><Plus size={15} /> Add goal</button>} /><div className="rows">{gs.filter(x => x.owner === ME).map(goalRow)}</div></div>
-        <div><ScrollHeading title="Couple goals · Our space" aside={<button className="btn sm" onClick={() => setG({ ...blankGoal(), owner: 'both', visibility: 'shared' })}><Plus size={15} /> Add</button>} /><div className="rows">{gs.filter(x => x.owner === 'both').map(goalRow)}</div></div>
+        <div data-testid="personal-goals"><ScrollHeading title="Personal goals" aside={<button className="btn sm" data-testid="add-goal" onClick={() => setG(blankGoal(ME))}><Plus size={15} /> Add goal</button>} /><div className="rows">{gs.filter(x => x.owner === ME).map(goalRow)}</div></div>
+        <div><ScrollHeading title="Couple goals · Our space" aside={<button className="btn sm" onClick={() => setG({ ...blankGoal(ME), owner: 'both', visibility: 'shared' })}><Plus size={15} /> Add</button>} /><div className="rows">{gs.filter(x => x.owner === 'both').map(goalRow)}</div></div>
       </section>
-      {partner.present && <section data-testid="partner-goals"><ScrollHeading title="Helena's goals & habits" aside={<ReadOnly />} />
+      {partner.present && <section data-testid="partner-goals"><ScrollHeading title={`${possessive(c)} goals & habits`} aside={<ReadOnly />} />
         <div className="rows">{partner.goals.map(x => <div key={x.id} className="row" style={{ alignItems: 'flex-start' }} data-testid="partner-item"><div className="grow stack s"><b style={{ fontSize: 17 }}>{x.title}</b>
             {x.targetDate && <div className="small mute">{dayMonth(x.startDate || x.targetDate)} → {dayMonth(x.targetDate)}</div>}
             <Bar pct={(x.current / (x.target || 1)) * 100} tone="sage" /><div className="small mute">{fmtN(x, x.current)} of {fmtN(x, x.target)}</div></div></div>)}
           {partner.habits.map(x => <div key={x.id} className="row" data-testid="partner-item"><div className="grow"><b style={{ fontSize: 17 }}>{x.title}</b><div className="hstack small mute" style={{ gap: 8 }}><Chip tone="plum">{cadenceLabel[x.cadence]}</Chip>{x.startDate && <span>since {fmtDate(x.startDate)}</span>}</div></div><Chip tone="gold">{x.streak} {x.cadence === 'daily' ? 'day' : x.cadence === 'weekly' ? 'week' : 'month'} streak</Chip></div>)}
-          {partner.goals.length + partner.habits.length === 0 && <Empty title="Nothing shared yet" text="When Helena makes a goal or habit Visible, it shows here." />}</div>
+          {partner.goals.length + partner.habits.length === 0 && <Empty title="Nothing shared yet" text={`When ${c.partnerName} makes a goal or habit Visible, it shows here.`} />}</div>
         <KeptPrivate n={partner.privateGoals + partner.privateHabits} what={partner.privateGoals + partner.privateHabits === 1 ? 'goal or habit' : 'goals and habits'} /></section>}
 
       <Modal open={!!h} onClose={() => setH(null)} title={h && habits.some(x => x.id === h.id) ? 'Edit habit' : 'Add a habit'} foot={<><button className="btn" onClick={() => setH(null)}>Cancel</button><button className="btn primary" data-testid="save-habit" onClick={() => { if (h) { void saved(saveHabit({ ...h, title: h.title.trim() || 'New habit' }, !habits.some(x => x.id === h.id)), 'Habit saved'); setH(null); } }}>Save</button></>}>
@@ -185,7 +191,7 @@ export function Goals() {
         {g && <><Field label="Goal"><input className="input" aria-label="Goal title" value={g.title} onChange={e => setG({ ...g, title: e.target.value })} autoFocus /></Field>
           <div className="grid3" style={{ gap: 12 }}><Field label="Current"><input className="input" type="number" step="any" aria-label="Current" value={g.current} onChange={e => setG({ ...g, current: Number(e.target.value) })} /></Field><Field label="Target"><input className="input" type="number" step="any" aria-label="Target" value={g.target} onChange={e => setG({ ...g, target: Number(e.target.value) })} /></Field><Field label="Unit"><input className="input" aria-label="Unit" placeholder="kg, sessions, ₹" value={g.unit} onChange={e => setG({ ...g, unit: e.target.value })} /></Field></div>
           <div className="grid2" style={{ gap: 12 }}><Field label="Start date"><input className="input" type="date" aria-label="Goal start date" value={g.startDate} onChange={e => setG({ ...g, startDate: e.target.value })} /></Field><Field label="Target date"><input className="input" type="date" aria-label="Goal target date" value={g.targetDate} onChange={e => setG({ ...g, targetDate: e.target.value })} /></Field></div>
-          <div className="grid2" style={{ gap: 12 }}><Field label="Period label"><input className="input" aria-label="Period" placeholder="e.g. Dec 2026 – Jan 2027" value={g.period} onChange={e => setG({ ...g, period: e.target.value })} /></Field><Field label="Helena sees"><select className="select" style={{ width: '100%' }} aria-label="Visibility" value={g.visibility} onChange={e => setG({ ...g, visibility: e.target.value as Goal['visibility'] })}><option value="visible">Visible: she sees it, read-only</option><option value="private">Private: only that it counts</option><option value="shared">A couple goal we both edit</option></select></Field></div>
+          <div className="grid2" style={{ gap: 12 }}><Field label="Period label"><input className="input" aria-label="Period" placeholder="e.g. Dec 2026 – Jan 2027" value={g.period} onChange={e => setG({ ...g, period: e.target.value })} /></Field><VisField shared v={g.visibility} onChange={v => setG({ ...g, visibility: v })} /></div>
           <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Milestones</span>
             {g.milestones.map((m, i) => <div key={i} className="hstack" style={{ flexWrap: 'nowrap' }}><input className="input" aria-label={`Milestone ${i + 1} label`} value={m.label} onChange={e => setG({ ...g, milestones: g.milestones.map((y, j) => j === i ? { ...y, label: e.target.value } : y) })} /><input className="input" type="date" aria-label={`Milestone ${i + 1} date`} value={m.date} onChange={e => setG({ ...g, milestones: g.milestones.map((y, j) => j === i ? { ...y, date: e.target.value } : y) })} style={{ width: 170 }} /><button type="button" className="icon-btn sm bare" aria-label={`Remove milestone ${i + 1}`} onClick={() => setG({ ...g, milestones: g.milestones.filter((_, j) => j !== i) })}><X size={16} /></button></div>)}
             <div><button type="button" className="btn sm" onClick={() => setG({ ...g, milestones: [...g.milestones, { label: '', date: g.targetDate, done: false }] })}><Plus size={15} /> Add milestone</button></div></div></>}
@@ -198,12 +204,13 @@ export function Goals() {
 /* ---------------- Private journal ---------------- */
 export function Journal() {
   const { journal, say, addEntry, saveEntry, deleteEntry } = useStore();
+  const c = useCouple();
   const [text, setText] = useState('');
   const [edit, setEdit] = useState<JournalEntry | null>(null);
   const [del, setDel] = useState<JournalEntry | null>(null);
   return (
     <Page>
-      <PageHead eyebrow="My space · private to you" title="Private journal" sub="Never shown to Helena and never sent to the AI assistant."><Vis v="private" /></PageHead>
+      <PageHead eyebrow="My space · private to you" title="Private journal" sub={`Never shown to ${c.partnerName} and never sent to the AI assistant.`}><Vis v="private" /></PageHead>
       <div className="split">
         <section><ScrollHeading title="New entry" />
           <textarea className="textarea" style={{ minHeight: 240, fontFamily: 'var(--font-display)', fontSize: 20, lineHeight: 1.6, marginTop: 12 }} aria-label="Journal entry" placeholder="What is on your mind today?" value={text} onChange={e => setText(e.target.value)} />
