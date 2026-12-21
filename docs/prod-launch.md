@@ -26,8 +26,12 @@ infra/cloudflare/tf.sh dev apply
 
 ## Steps for prod (once)
 
+`scripts/setup-prod.sh` walks through steps 1–4 (it reuses the dev OAuth
+client, publishes the consent screen and writes the Hyperdrive ID); the rest
+wait on a nightly backup.
+
 1. **Neon prod database.** Create a project (Singapore, as dev), database
-   `forever`. In Settings → Storage, set history retention (point-in-time
+   `neondb`, unpooled. In Settings → Storage, set history retention (point-in-time
    restore) to the longest the plan allows. Copy its connection string.
 2. **GitHub secrets** (repo → Settings → Secrets and variables → Actions):
    - Secrets: `PROD_POSTGRES_URL`, `PROD_GOOGLE_CLIENT_ID`,
