@@ -11,7 +11,11 @@ SMOKE_DATA_SOURCE=api SMOKE_AUTH=signed-out starts the local API with nobody sig
 at desktop and mobile width.
 
 SMOKE_DATA_SOURCE=api SMOKE_AUTH=invite-only does the same with a stranger (no invite, not allowed to
-create a workspace): signing in shows the invite-only screen, and its Sign out returns to the sign-in screen."""
+create a workspace): signing in shows the invite-only screen, and its Sign out returns to the sign-in screen.
+
+SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=fresh starts the local API signed in as Thomas to a new, empty workspace and
+checks Onboarding (#37) end to end: sent there from any route, step 1 (Functions and The wedding), step 2 (dates,
+times and venues, "not fixed yet"), saving as it goes, Back, finishing, and never again; at mobile width first."""
 import os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +37,7 @@ DATA_SOURCE = os.environ.get('SMOKE_DATA_SOURCE', 'mock')
 INVITE_ONLY = os.environ.get('SMOKE_AUTH') == 'invite-only'
 SIGNED_OUT = os.environ.get('SMOKE_AUTH') == 'signed-out' or INVITE_ONLY  # both start with nobody signed in
 STRANGER = 'stranger@forever.localhost'
+FRESH = os.environ.get('SMOKE_WORKSPACE') == 'fresh'
 ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
           '/vendors', '/vendors/v4', '/documents', '/vault', '/challenge', '/challenge/setup', '/grooming', '/goals', '/journal', '/shopping',
           '/inspiration', '/journey', '/honeymoon', '/decisions', '/assistant', '/members', '/settings', '/after']
@@ -1208,10 +1213,15 @@ def interactions(browser):
         page.goto(BASE + '/onboarding'); settle(page)
         expect(page.get_by_test_id('verse')).to_have_count(0)
         page.get_by_test_id('onb-start').click()
-        for _ in range(6):
-            page.get_by_test_id('onb-next').click(); page.wait_for_timeout(350)
-        page.get_by_test_id('onb-finish').click(); page.wait_for_url(BASE + '/')
+        expect(page.get_by_role('button', name='Holy Matrimony')).to_have_attribute('aria-pressed', 'true')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+        expect(page.get_by_role('region', name='Holy Matrimony').get_by_label('Date')).to_have_value('2027-01-30')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
     check('onboarding flow', onboarding)
+    def onboarding_skip():
+        page.goto(BASE + '/onboarding?step=1'); settle(page)
+        page.get_by_test_id('onb-skip').click(); page.wait_for_url(BASE + '/')
+    check('onboarding: Skip goes to the dashboard', onboarding_skip)
     assert not errors, errors
     ctx.close()
 
@@ -1384,11 +1394,127 @@ def invite_only_flow(browser, label, viewport):
     assert not real, real
     ctx.close()
 
+def onboarding_preview(browser):
+    """Fresh workspace, mobile width: any route sends Thomas to Onboarding; its welcome and step 1 fit the screen.
+    Saves nothing, so the desktop run starts from an empty workspace."""
+    errors = []
+    ctx, page = new_page(browser, MOBILE, errors)
+    def no_overflow():
+        h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+        assert h <= 2, f'horizontal overflow {h}px'
+    def sent_there():
+        page.goto(BASE + '/guests'); page.wait_for_url(BASE + '/onboarding')
+        expect(page.get_by_role('heading', name="Welcome. Let's set up your wedding.")).to_be_visible()
+        expect(page.get_by_role('navigation', name='Primary')).to_have_count(0)
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-welcome.png'))
+    check('mobile fresh workspace: any route opens Onboarding', sent_there)
+    def step_one():
+        page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
+        page.get_by_role('button', name='Hindu wedding').click()
+        page.get_by_role('button', name='Reception').click()
+        expect(page.get_by_role('radio', name='Hindu wedding')).to_be_visible()
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-functions.png'), full_page=True)
+    check('mobile onboarding: step 1 fits the screen', step_one)
+    assert not errors, errors
+    ctx.close()
+
+def onboarding_flow(browser):
+    """Fresh workspace, desktop: step 1 creates the chosen Functions and marks The wedding, step 2 saves dates,
+    times and venues ("not fixed yet" too); a reload and Back keep what was saved without adding it twice;
+    Finish lands on the dashboard and Onboarding never shows again."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def functions():
+        return {f['name']: f for f in api('GET', '/functions').json()}
+    def due():
+        page.goto(BASE + '/tasks'); page.wait_for_url(BASE + '/onboarding')
+        assert api('GET', '/me').json()['onboarding'] == 'workspace'
+        page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
+        expect(page.get_by_text('Step 1 of 2')).to_be_visible()
+    check('onboarding: a fresh workspace opens it, step 1 of 2', due)
+    def needs_a_choice():
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('alert')).to_have_text('Choose at least one function.')
+        assert '?step=1' in page.url and functions() == {}
+    check('onboarding step 1: Continue needs a function', needs_a_choice)
+    def step_one():
+        for name in ('Church wedding', 'Reception', 'Party'):
+            page.get_by_role('button', name=name, exact=True).click()
+        page.get_by_role('button', name='Party', exact=True).click()  # changed their mind
+        expect(page.get_by_role('button', name='Party', exact=True)).to_have_attribute('aria-pressed', 'false')
+        page.get_by_label('Add your own function').fill('Madhuram Vaikkal'); page.get_by_label('Add your own function').press('Enter')
+        expect(page.get_by_role('button', name='Madhuram Vaikkal')).to_have_attribute('aria-pressed', 'true')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('alert')).to_have_text('Choose which function is The wedding.')
+        page.get_by_role('radio', name='Church wedding').check()
+        page.screenshot(path=str(SHOTS / 'onboarding-functions.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+        made = functions()
+        assert sorted(made) == ['Church wedding', 'Madhuram Vaikkal', 'Reception'], sorted(made)
+        assert api('GET', '/workspace').json()['weddingFunctionId'] == made['Church wedding']['id']
+    check('onboarding step 1: creates the chosen functions and marks The wedding', step_one)
+    def step_two_mobile():
+        page.set_viewport_size(MOBILE)
+        try:
+            expect(page.get_by_role('region', name='Church wedding')).to_be_visible()
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+            assert h <= 2, f'horizontal overflow {h}px'
+            page.screenshot(path=str(SHOTS / 'mobile-onboarding-dates.png'), full_page=True)
+        finally:
+            page.set_viewport_size(DESKTOP)
+    check('mobile onboarding: step 2 fits the screen', step_two_mobile)
+    def kept():
+        page.reload(); expect(page.get_by_text('Step 2 of 2')).to_be_visible()
+        for name in ('Church wedding', 'Reception', 'Madhuram Vaikkal'):
+            expect(page.get_by_role('region', name=name)).to_be_visible()
+        page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=1')
+        for name in ('Church wedding', 'Reception', 'Madhuram Vaikkal'):
+            expect(page.get_by_role('button', name=name, exact=True)).to_have_attribute('aria-pressed', 'true')
+        expect(page.get_by_role('radio', name='Church wedding')).to_be_checked()
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+        assert len(api('GET', '/functions').json()) == 3
+    check('onboarding: a reload and Back keep what was saved, with nothing added twice', kept)
+    def step_two():
+        church, reception, madhuram = (page.get_by_role('region', name=n) for n in ('Church wedding', 'Reception', 'Madhuram Vaikkal'))
+        expect(church.get_by_text('The wedding')).to_be_visible()
+        church.get_by_label('Date').fill('2027-02-14'); church.get_by_label('Time').fill('10:30')
+        church.get_by_label('Venue').fill("St. Mary's Church, Kottayam")
+        reception.get_by_label('Date').fill('2027-02-14'); reception.get_by_label('Venue').fill('Lakeside Hall')
+        expect(church.get_by_label('Not fixed yet')).not_to_be_checked()  # a date unticks it
+        madhuram.get_by_label('Date').fill('2027-02-13'); madhuram.get_by_label('Not fixed yet').check()
+        expect(madhuram.get_by_label('Date')).to_have_value('')  # ticking it clears the date
+        madhuram.get_by_label('Venue').fill("Bride's home")
+        page.screenshot(path=str(SHOTS / 'onboarding-dates.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
+        made = functions()
+        assert (made['Church wedding']['date'], made['Church wedding']['time'], made['Church wedding']['venue']) == ('2027-02-14', '10:30', "St. Mary's Church, Kottayam"), made['Church wedding']
+        assert (made['Reception']['date'], made['Reception'].get('time'), made['Reception']['venue']) == ('2027-02-14', None, 'Lakeside Hall'), made['Reception']
+        assert (made['Madhuram Vaikkal'].get('date'), made['Madhuram Vaikkal'].get('time'), made['Madhuram Vaikkal']['venue']) == (None, None, "Bride's home"), made['Madhuram Vaikkal']
+        ws = api('GET', '/workspace').json()
+        assert ws['weddingDateTime'] == '2027-02-14T10:30:00+05:30', ws
+        assert ws['onboardedAt'] and ws['onboardingSkipped'] is False, ws
+    check('onboarding step 2: saves dates, times and venues, "not fixed yet" too, then finishes', step_two)
+    def dashboard():
+        settle(page)
+        expect(page.get_by_test_id('countdown')).to_have_attribute('role', 'timer')
+        expect(page.get_by_test_id('wedding-line')).to_contain_text("St. Mary's Church")
+        page.goto(BASE + '/onboarding'); page.wait_for_url(BASE + '/')
+        page.reload(); settle(page); assert page.url == BASE + '/', page.url
+        assert api('GET', '/me').json()['onboarding'] is None
+    check('onboarding: finished, the dashboard counts down and Onboarding never shows again', dashboard)
+    assert not errors, errors
+    ctx.close()
+
 def main():
-    if SIGNED_OUT and DATA_SOURCE != 'api':
-        raise SystemExit('SMOKE_AUTH=signed-out and invite-only need SMOKE_DATA_SOURCE=api')
+    if (SIGNED_OUT or FRESH) and DATA_SOURCE != 'api':
+        raise SystemExit('SMOKE_AUTH=signed-out/invite-only and SMOKE_WORKSPACE=fresh need SMOKE_DATA_SOURCE=api')
+    if SIGNED_OUT and FRESH:
+        raise SystemExit('Pick one of SMOKE_AUTH and SMOKE_WORKSPACE=fresh')
     if DATA_SOURCE == 'api':
-        use_local_api(signed_out=SIGNED_OUT, app_origin=BASE, sign_in_as=STRANGER if INVITE_ONLY else None)
+        use_local_api(signed_out=SIGNED_OUT, app_origin=BASE, sign_in_as=STRANGER if INVITE_ONLY else None,
+                      fresh_workspace=FRESH)
         # Vite reads them from the environment or .env.local; check both the same way.
         local = (ROOT / '.env.local').read_text() if (ROOT / '.env.local').exists() else ''
         for key in ['FOREVER_API_URL'] + ([] if SIGNED_OUT else ['FOREVER_SESSION']):
@@ -1407,6 +1533,9 @@ def main():
             if INVITE_ONLY:
                 print('Invite-only, desktop 1440x900'); invite_only_flow(browser, 'desktop', DESKTOP)
                 print('Invite-only, mobile 390x844'); invite_only_flow(browser, 'mobile', MOBILE)
+            elif FRESH:
+                print('Fresh workspace, mobile 390x844'); onboarding_preview(browser)
+                print('Fresh workspace, desktop 1440x900'); onboarding_flow(browser)
             elif SIGNED_OUT:
                 print('Signed out, desktop 1440x900'); signed_out_flow(browser, 'desktop', DESKTOP)
                 print('Signed out, mobile 390x844'); signed_out_flow(browser, 'mobile', MOBILE)

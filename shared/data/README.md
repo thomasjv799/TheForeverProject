@@ -17,6 +17,9 @@ either source.
 - `sessionApi.ts`: who is signed in (`currentSession` from `/me`, a 401 means
   signed out), `signInHref(returnTo)`, `signOut`, and `onSignedOut`, called on
   any 401 from the client, so an expired session can show the sign-in screen (#30).
+- `onboardingApi.ts`: `finishOnboarding(skipped)`, which ends the Workspace's
+  Onboarding; whether the caller is due it is `Me.onboarding` (#37). Its steps
+  save through the other modules (`calendarApi.createFunction`, ...).
 
 - `sync.ts`: for a variant whose screens edit a local store (written for B and C, which are now frozen on their own pinned copies of it, #28; no current app imports this one). Diff
   functions compare a slice before and after a change and send the difference

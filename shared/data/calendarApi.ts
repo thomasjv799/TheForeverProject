@@ -101,3 +101,18 @@ export async function updateEvent(e: CalendarEvent): Promise<CalendarEvent> {
 export async function deleteEvent(id: string): Promise<void> {
   await must(api.DELETE('/events/{eventId}', { params: { path: { eventId: id } } }));
 }
+
+/** What Onboarding (#37) sets on a Function. Null date and time: "not fixed yet". */
+export interface FunctionFields { name?: string; date?: string | null; time?: string | null; venue?: string | null }
+
+export async function createFunction(name: string): Promise<WeddingFunction> {
+  return functionFromApi(await must(api.POST('/functions', { body: { name } })));
+}
+
+export async function updateFunction(id: string, fields: FunctionFields): Promise<WeddingFunction> {
+  return functionFromApi(await must(api.PATCH('/functions/{functionId}', { params: { path: { functionId: id } }, body: fields })));
+}
+
+export async function deleteFunction(id: string): Promise<void> {
+  await must(api.DELETE('/functions/{functionId}', { params: { path: { functionId: id } } }));
+}

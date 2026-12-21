@@ -14,6 +14,9 @@ local couple's first partner, then prints two lines and serves until stopped:
     FOREVER_API_URL=http://127.0.0.1:8788
     FOREVER_SESSION=<a session token>
 
+With --fresh-workspace the first partner signs in to a new, empty workspace
+instead: no other partner, no functions, Onboarding still to do (#37).
+
 With --signed-out it prints FOREVER_SESSION= (empty) instead, so the app
 starts signed out, and "Continue with Google" works without Google: the
 consent page is a local stand-in that signs in the local couple's first
@@ -92,7 +95,7 @@ async def _drop_database(url: str) -> None:
         await conn.close()
 
 
-async def _prepare(url: str) -> str:
+async def _prepare(url: str, fresh_workspace: bool = False) -> str:
     """The database ready, the local partner signed in; their session token."""
     await _ensure_database(url)
     await migrate(url)
@@ -102,6 +105,8 @@ async def _prepare(url: str) -> str:
         user_id = await membership.sign_in(conn, me, CREATORS)
         caller = await membership.caller_for(conn, user_id)
         assert caller is not None
+        if fresh_workspace:
+            return await sessions.start_session(conn, user_id, "local smoke tests")
         if await membership.other_partner(conn, caller) is None:
             await membership.create_invite(conn, caller, other.email, "partner", [], [], None)
             await membership.sign_in(conn, other, CREATORS)
@@ -120,6 +125,8 @@ async def _prepare(url: str) -> str:
             ceremony = next((f for f in listed if f["name"] == FUNCTIONS[0]["name"]), None)
             if ceremony is not None:
                 await membership.mark_the_wedding(conn, caller.workspace_id, ceremony["id"])
+        # The local couple is set up already: no Onboarding (#37).
+        await membership.finish_onboarding(conn, caller.workspace_id, False)
         return await sessions.start_session(conn, user_id, "local smoke tests")
     finally:
         await conn.close()
@@ -182,6 +189,8 @@ def main() -> None:
                         help="print no session; sign in through a local stand-in for Google")
     parser.add_argument("--sign-in-as", default=PARTNERS[0].email, metavar="EMAIL",
                         help="who the stand-in for Google signs in (with --signed-out); default the first partner")
+    parser.add_argument("--fresh-workspace", action="store_true",
+                        help="sign in to a new, empty workspace whose Onboarding is still to do")
     parser.add_argument("--app-origin", default="http://127.0.0.1:4171",
                         help="where the app runs, for the sign-in callback (with --signed-out)")
     args = parser.parse_args()
@@ -190,7 +199,7 @@ def main() -> None:
         args.database_url = urlunsplit(parts._replace(path=f"/forever_local_{secrets.token_hex(4)}"))
         args.files_dir = tempfile.mkdtemp(prefix="forever-local-files-")
 
-    token = asyncio.run(_prepare(args.database_url))
+    token = asyncio.run(_prepare(args.database_url, args.fresh_workspace))
     os.environ.update(DATABASE_URL=args.database_url, APP_VERSION="local", FILES_DIR=args.files_dir,
                       WORKSPACE_CREATORS=",".join(CREATORS))
     Path(args.files_dir).mkdir(exist_ok=True)

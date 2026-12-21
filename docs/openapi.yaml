@@ -295,6 +295,29 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /workspace/onboarding:
+    post:
+      tags: [Workspace]
+      operationId: finishOnboarding
+      summary: Finish or skip the workspace's Onboarding (partner)
+      description: >-
+        Records that the Workspace's Onboarding is over, finished or skipped, so `/me` stops sending anyone to it.
+        Each step of Onboarding has already saved through the ordinary endpoints (functions, workspace, ...), so
+        this writes only the marker. Once set it stays: a second call changes nothing and answers the same.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OnboardingInput' }
+      responses:
+        '200':
+          description: The workspace, with `onboardedAt` set.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /members:
     get:
       tags: [Workspace]
@@ -3277,9 +3300,11 @@ components:
       allOf:
         - $ref: '#/components/schemas/WorkspaceInput'
         - type: object
-          required: [id, partnerIds, weddingFunctionId, weddingDateTime]
+          required: [id, partnerIds, weddingFunctionId, weddingDateTime, onboardedAt, onboardingSkipped]
           properties:
             id: { $ref: '#/components/schemas/Id' }
+            onboardedAt: { type: [string, 'null'], format: date-time, readOnly: true, description: 'When the Workspace''s Onboarding was finished or skipped (POST /workspace/onboarding); null while it is still to do.' }
+            onboardingSkipped: { type: boolean, readOnly: true, description: 'True if Onboarding was skipped rather than finished; false while it is still to do.' }
             partnerIds:
               type: array
               readOnly: true
@@ -3294,6 +3319,12 @@ components:
         place: { type: string }
         tradition: { type: string }
         tagline: { type: string }
+    OnboardingInput:
+      type: object
+      required: [skipped]
+      additionalProperties: false
+      properties:
+        skipped: { type: boolean, description: 'True when the partner chose Skip; false when they finished the last step.' }
     MemberScope:
       type: object
       description: What a coordinator is responsible for. Ignored for partners; helpers are scoped by task assignment instead.
@@ -3337,10 +3368,18 @@ components:
         scope: { $ref: '#/components/schemas/MemberScope' }
     Me:
       type: object
-      required: [member, workspace, can]
+      required: [member, workspace, can, onboarding]
       properties:
         member: { $ref: '#/components/schemas/Member' }
         workspace: { $ref: '#/components/schemas/Workspace' }
+        onboarding:
+          type: [string, 'null']
+          enum: [workspace, null]
+          description: >-
+            Which Onboarding the app should show this member now, or null for none. `workspace`: the Workspace's
+            own steps (Functions, dates and venues, ...), for the Partner who created the Workspace (its
+            earliest-joined Partner) until it is finished or skipped. Coordinators, Helpers and the invited
+            Partner never get `workspace`.
         can:
           type: object
           description: Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md.

@@ -152,6 +152,10 @@ export interface State {
   loadCalendar: () => Promise<void>;
   /** Mark a function as The wedding (null: none is); the countdown follows it (#33). */
   markTheWedding: (functionId: string | null) => Promise<void>;
+  /** Functions, as Onboarding sets them up (#37). Each resolves once saved (api mode: on the server), or to null/false after saying why not. */
+  createFunction: (name: string) => Promise<WeddingFunction | null>;
+  updateFunction: (id: string, fields: calendarApi.FunctionFields) => Promise<boolean>;
+  deleteFunction: (id: string) => Promise<boolean>;
   toggleTask: (id: string) => void;
   patchTask: (id: string, p: Partial<Task>) => void;
   addTask: (t: Partial<Task> & { title: string }) => void;
@@ -312,7 +316,8 @@ const EMPTY_TRIP: journeyApi.TripX = {
 /** Slices that, in api mode, live on the server and never in this browser. */
 const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. (The
- * workspace is edited: marking The wedding.) */
+ * workspace is edited: marking The wedding. Onboarding edits functions, which
+ * in mock mode last until a reload.) */
 const READ_ONLY = ['functions', 'runSheets'];
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
@@ -330,6 +335,12 @@ function weddingFrom(f: WeddingFunction | undefined): Pick<Workspace, 'weddingFu
   const clock = m ? `${String(h).padStart(2, '0')}:${m[2]}` : '00:00';
   return { weddingFunctionId: f.id, weddingDateTime: `${f.date}T${clock}:00+05:30`, weddingDate: f.date, weddingTime: clock };
 }
+
+/** Mock mode: a new Function as the API makes one, with only its name. */
+const blankFunction: Omit<WeddingFunction, 'id' | 'name'> = {
+  subtitle: '', date: '', time: '', venue: '', color: 'var(--gold)', dressCode: '—', swatches: [] as unknown as WeddingFunction['swatches'],
+  invited: 0, confirmed: 0, readiness: 0, status: 'upcoming', guestEvent: false,
+};
 
 const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
@@ -463,6 +474,41 @@ export const useStore = create<State>()(
         }
         const f = get().functions.find(x => x.id === functionId);
         set(s => ({ workspace: { ...s.workspace, ...weddingFrom(f) } }));
+      },
+      createFunction: async name => {
+        try {
+          const f = usesApi ? await calendarApi.createFunction(name)
+            : { ...blankFunction, id: `fn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name };
+          set(s => ({ functions: [...s.functions, f] }));
+          return f;
+        } catch (e) { get().say(`Couldn't add ${name}: ${(e as Error).message}`); return null; }
+      },
+      updateFunction: async (id, fields) => {
+        try {
+          const old = get().functions.find(f => f.id === id);
+          if (!old) return false;
+          const f = usesApi ? await calendarApi.updateFunction(id, fields) : {
+            ...old, ...(fields.name !== undefined && { name: fields.name }),
+            ...(fields.date !== undefined && { date: fields.date ?? '' }), ...(fields.time !== undefined && { time: fields.time ?? '' }),
+            ...(fields.venue !== undefined && { venue: fields.venue ?? '' }),
+          };
+          set(s => ({ functions: s.functions.map(x => x.id === id ? f : x) }));
+          if (get().workspace.weddingFunctionId === id) {
+            if (usesApi) set({ workspace: await calendarApi.loadWorkspace() });
+            else set(s => ({ workspace: { ...s.workspace, ...weddingFrom(f) } }));
+          }
+          return true;
+        } catch (e) { get().say(`Couldn't save the function: ${(e as Error).message}`); return false; }
+      },
+      deleteFunction: async id => {
+        try {
+          if (usesApi) await calendarApi.deleteFunction(id);
+          set(s => ({
+            functions: s.functions.filter(f => f.id !== id),
+            ...(s.workspace.weddingFunctionId === id && { workspace: { ...s.workspace, ...weddingFrom(undefined) } }),
+          }));
+          return true;
+        } catch (e) { get().say(`Couldn't remove the function: ${(e as Error).message}`); return false; }
       },
       toggleTask: id => {
         const t = get().tasks.find(x => x.id === id);

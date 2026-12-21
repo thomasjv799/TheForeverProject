@@ -150,6 +150,7 @@ async def get_me(caller: CurrentCaller, conn: Conn):
         "member": await membership.member(conn, caller.workspace_id, caller.member_id),
         "workspace": await membership.workspace(conn, caller.workspace_id),
         "can": access.can(caller.role),
+        "onboarding": await membership.onboarding_due(conn, caller),
     }
 
 
@@ -250,6 +251,20 @@ class WorkspaceInput(BaseModel):
 async def update_workspace(body: WorkspaceInput, caller: CurrentCaller, conn: Conn):
     _require(access.may_edit(caller.role, "workspace"))
     return await membership.update_workspace(conn, caller.workspace_id, body.model_dump(exclude_unset=True))
+
+
+class OnboardingInput(BaseModel):
+    """docs/openapi.yaml OnboardingInput."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    skipped: bool
+
+
+@private.post("/workspace/onboarding")
+async def finish_onboarding(body: OnboardingInput, caller: CurrentCaller, conn: Conn):
+    _require(access.may_edit(caller.role, "workspace"))
+    return await membership.finish_onboarding(conn, caller.workspace_id, body.skipped)
 
 
 class MemberInput(BaseModel):

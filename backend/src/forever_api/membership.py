@@ -198,11 +198,40 @@ async def workspace(conn: asyncpg.Connection, workspace_id: str) -> dict[str, An
         "partnerIds": [r["id"] for r in partner_ids],
         "weddingFunctionId": row["wedding_function_id"],
         "weddingDateTime": ist(row["wedding_date_time"]),
+        "onboardedAt": ist(row["onboarded_at"]),
+        "onboardingSkipped": row["onboarding_skipped"],
     }
     for column, field in (("place", "place"), ("tradition", "tradition"), ("tagline", "tagline")):
         if row[column] is not None:
             body[field] = row[column]
     return body
+
+
+# ── Onboarding (#37) ─────────────────────────────────────────────────────────
+
+
+async def onboarding_due(conn: asyncpg.Connection, caller: Caller) -> str | None:
+    """Which Onboarding the caller should see now (Me.onboarding): the
+    workspace's own, for its earliest-joined partner while it isn't over."""
+    if caller.role != "partner":
+        return None
+    creator = await conn.fetchval(
+        "SELECT m.id FROM members m JOIN workspaces w ON w.id = m.workspace_id"
+        " WHERE m.workspace_id = $1 AND m.role = 'partner' AND w.onboarded_at IS NULL"
+        " ORDER BY m.joined_at, m.id LIMIT 1",
+        caller.workspace_id,
+    )
+    return "workspace" if creator == caller.member_id else None
+
+
+async def finish_onboarding(conn: asyncpg.Connection, workspace_id: str, skipped: bool) -> dict[str, Any]:
+    """End the workspace's Onboarding; the first answer stays."""
+    await conn.execute(
+        "UPDATE workspaces SET onboarded_at = now(), onboarding_skipped = $2, updated_at = now()"
+        " WHERE id = $1 AND onboarded_at IS NULL",
+        workspace_id, skipped,
+    )
+    return await workspace(conn, workspace_id)
 
 
 # ── Invites ──────────────────────────────────────────────────────────────────

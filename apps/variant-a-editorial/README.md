@@ -50,6 +50,14 @@ That mode starts the local API with `--signed-out`: no session, and a local stan
 
 Invite-only (#31): only emails on the API's `WORKSPACE_CREATORS` list can create a workspace; everyone else joins by invite. Someone signed in with neither gets 403 `/problems/invite-only` from `/me`, and the app shows the invite-only screen (`InviteOnly` in `src/pages/SignIn.tsx`) with a Sign out button instead of the app.
 
+Onboarding (#37): in API mode, when `/me` says `onboarding: "workspace"` (the Partner who created the Workspace, until it is finished or skipped), every route sends them to `/onboarding` (`src/pages/Onboarding.tsx`). Its steps are a list (`STEPS`) that later tickets append to; today they are 1, Functions and The wedding (presets in `src/data/extra.ts`, or your own), and 2, each Function's date, time and venue, with "Not fixed yet". Each step saves through the store as it completes, and the step is in the address (`?step=2`), so a reload or Back keeps what was entered. Finishing the last step or "Skip setup" calls `POST /workspace/onboarding`; after that, and for everyone else, `/onboarding` goes to the dashboard. Mock mode isn't gated: `/onboarding` and "Replay onboarding" in the sidebar keep the design reachable.
+
+```
+SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=fresh python3 tests/smoke.py   # Onboarding steps 1-2 in a new, empty workspace; mobile then desktop
+```
+
+That mode starts the local API with `--fresh-workspace`: Thomas signed in to a new workspace with no partner, no functions and Onboarding still to do. The other API modes' local workspace counts as onboarded.
+
 In API mode, members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars still show; tasks aren't saved in localStorage.
 
 ## Routes
@@ -70,4 +78,4 @@ My space (tinted, private): `/challenge`, `/challenge/setup`, `/grooming`, `/goa
 - Print programme is the Wedding Mass, from `runSheets.wedding`.
 
 ## Tests
-`tests/smoke.py`: 82 checks. Every route at 1440x900 and 390x844 with zero console or page errors, plus interaction checks (countdown tick, decisions CRUD, challenge rules/day log/weekly photo, guest edit reflected in list and logistics, vendor drag, budget keyboard editing, shopping flow with photo and rental, journey photo, honeymoon vote and decide, documents upload, no legacy names).
+`tests/smoke.py`: 93 checks in mock mode. Every route at 1440x900 and 390x844 with zero console or page errors, plus interaction checks (countdown tick, decisions CRUD, challenge rules/day log/weekly photo, guest edit reflected in list and logistics, vendor drag, budget keyboard editing, shopping flow with photo and rental, journey photo, honeymoon vote and decide, documents upload, no legacy names).
