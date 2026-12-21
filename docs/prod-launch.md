@@ -59,7 +59,7 @@ the Worker serves both at `/` and `/privacy` (`forever_api/site_pages.py`).
    wrote a backup and logged it:
 
    ```bash
-   npx wrangler r2 object list forever-dev-backups --remote
+   npx wrangler r2 bucket info forever-dev-backups   # object_count goes up by one a night
    npx wrangler tail forever-api-dev   # or dashboard → Workers → forever-api-dev → Logs: backup_written
    ```
 

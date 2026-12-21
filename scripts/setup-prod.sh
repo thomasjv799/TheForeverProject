@@ -368,7 +368,7 @@ finish
 say "Next (docs/prod-launch.md steps 5-7):"
 step "Commit and push the $WRANGLER change to main."
 step "Tomorrow morning, check dev wrote a backup:"
-note "    npx wrangler r2 object list forever-dev-backups --remote"
+note "    npx wrangler r2 bucket info forever-dev-backups  (object_count grows nightly)"
 step "Then tag a release:  git tag v1.0.0 origin/main && git push origin v1.0.0"
 step "The morning after, do the restore drill."
 printf '\n'
