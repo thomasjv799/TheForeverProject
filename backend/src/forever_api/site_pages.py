@@ -32,7 +32,8 @@ _PRIVACY = (
     "<li>A record of changes (who changed what, and when), shown to the workspace.</li>"
     "<li>One sign-in cookie, which keeps you signed in for up to 30 days. No advertising or analytics cookies.</li>"
     "</ul>"
-    "<p>What's in one partner's My space is never shown to the other; they see only progress.</p>"
+    "<p>In My space each partner decides, item by item, whether the other partner can see a goal, habit or grooming item. "
+    "Private items show the other partner only as progress, a journal is never shown to anyone but its writer, and nobody but the couple sees any of My space.</p>"
 
     "<h2>Who handles it</h2>"
     "<ul>"

@@ -2,7 +2,8 @@
 what counts: a daily habit is kept on a day with a tick, a weekly one in a
 (Monday-first) week with one, a monthly one in a month with one. The streak
 is the run of kept periods up to the last one, plus the current period once
-it's kept. `summary` habits count, as numbers, in the other partner's status.
+it's kept. Every habit counts, as numbers, in the other partner's status;
+they read the Visible ones in full (ADR 0006).
 """
 
 from datetime import date, timedelta
@@ -10,7 +11,7 @@ from typing import Any, Literal
 
 import asyncpg
 
-from forever_api.access import OWN
+from forever_api.access import OWN, PARTNER_VISIBLE
 from forever_api.db import ist_today as _today
 from forever_api.ids import new_id
 from forever_api.membership import Caller
@@ -64,6 +65,12 @@ async def list_habits(conn: asyncpg.Connection, caller: Caller) -> list[dict[str
     return await _shape(conn, list(rows))
 
 
+async def partner_habits(conn: asyncpg.Connection, workspace_id: str, partner_id: str) -> list[dict[str, Any]]:
+    """The other partner's Visible habits with history, to read only."""
+    rows = await conn.fetch(f"SELECT * FROM habits WHERE {PARTNER_VISIBLE} ORDER BY created_at, id", workspace_id, partner_id)
+    return await _shape(conn, list(rows))
+
+
 async def _habit(conn: asyncpg.Connection, caller: Caller, habit_id: str, lock: bool = False) -> asyncpg.Record | None:
     return await conn.fetchrow(f"SELECT * FROM habits WHERE {OWN} AND id = $3" + (" FOR UPDATE" if lock else ""),
                                caller.workspace_id, caller.member_id, habit_id)
@@ -105,8 +112,8 @@ async def log_habit(conn: asyncpg.Connection, caller: Caller, habit_id: str, d: 
 
 
 async def status(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> dict[str, int] | None:
-    """Summary habits kept in their current period / total; null when there are none."""
-    rows = await conn.fetch(f"SELECT * FROM habits WHERE {OWN} AND visibility = 'summary'", workspace_id, member_id)
+    """Habits (Visible and Private) kept in their current period / total; null when there are none."""
+    rows = await conn.fetch(f"SELECT * FROM habits WHERE {OWN}", workspace_id, member_id)
     if not rows:
         return None
     today = await _today(conn)

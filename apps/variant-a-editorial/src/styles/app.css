@@ -148,7 +148,7 @@ label.f { display: flex; flex-direction: column; gap: 6px; font-size: 14px; colo
 [data-theme='dark'] .rsvp.maybe { color: var(--gold); }
 .rsvp.pending { background: var(--soft); color: var(--mute); }
 .vis { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--mute); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
-.vis.private { color: var(--helena); } .vis.summary { color: var(--kasavu); } .vis.shared { color: var(--sage); }
+.vis.private { color: var(--helena); } .vis.visible { color: var(--kasavu); } .vis.shared { color: var(--sage); }
 .banner { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: var(--r-md); background: var(--gold-soft); color: var(--ink); border: 1px solid var(--line); }
 .banner.rose { background: var(--rose-soft); }
 .banner.sage { background: var(--sage-soft); }

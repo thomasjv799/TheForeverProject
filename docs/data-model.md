@@ -113,7 +113,7 @@ The category summary is computed from booked vendors and their payments.
 |---|---|---|
 | **shopping_item** | `id`, `title`, `list`, `for_member`, `function_id`, `price`, `stage` (`idea`, `ordered`, `trial`, `alteration`, `ready`), `store`, `tint`, `photo_file_id`, `receipt_file_id`, `receipt_amount`, `hidden_from`, `hidden_until`, `pickup_date`, `trial_date`, `rental_pickup`, `rental_return`, `rental_deposit`, `created_by` | → function, → file (photo, receipt), → member (`hidden_from`, `created_by`). Items at `ready` are shown as Bought. |
 
-## My space (private per partner)
+## My space (per partner)
 
 Every row here has `owner_id` → member (a partner). See the My space rule in [`access.md`](access.md).
 
@@ -123,9 +123,9 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 | **challenge_rule** | `id`, `challenge_id`, `label`, `detail`, `kind` (`check`, `water`), `mandatory`, `position` | → challenge. Three mandatory rules (30-min walk, sleep by 11 pm, 2.5 L water) are seeded and locked. |
 | **day_log** | `challenge_id`, `date`, `done` (JSON rule id → bool), `water_ml`, `weight_kg`, `note` | → challenge. Computed `status`. |
 | **weekly_photo** | `challenge_id`, `week`, `file_id` | → challenge, → file. |
-| **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done`, `visibility` (`private`, `summary`) | → member. |
-| **goal** | `id`, `owner_id`, `shared`, `visibility` (`private`, `summary`), `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
-| **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date`, `visibility` (`private`, `summary`) | → member. Has history. Computed `streak`. |
+| **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done`, `visibility` (`visible`, `private`; default `visible`) | → member. |
+| **goal** | `id`, `owner_id`, `shared`, `visibility` (`visible`, `private`; default `visible`), `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
+| **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date`, `visibility` (`visible`, `private`; default `visible`) | → member. Has history. Computed `streak`. |
 | **habit_log** | `habit_id`, `date`, `done` | → habit. |
 | **nudge** | `id`, `workspace_id`, `from_member_id`, `to_member_id`, `at` | → member (both partners). One a day per sender. Not built until notifications exist. |
 | **journal_entry** | `id`, `owner_id`, `date`, `text` | → member. Never leaves its owner: no status, no AI. |

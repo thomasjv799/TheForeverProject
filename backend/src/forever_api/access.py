@@ -83,8 +83,8 @@ def may_use_my_space(role: Role) -> bool:
 
 # Which My space rows a member reaches through /me/*: their own, plus the
 # couple's shared ones, in their workspace. Never the other partner's own,
-# whatever their visibility (the partner gets those only as numbers, through
-# /partner/status). SQL over a table with workspace_id, owner_id and shared;
+# whatever their visibility (the partner reads those through /partner/*, never
+# to change). SQL over a table with workspace_id, owner_id and shared;
 # $1 is the caller's workspace, $2 their member id.
 OWN_OR_SHARED = "workspace_id = $1 AND ((NOT shared AND owner_id = $2) OR shared)"
 # The rest of My space (#15: challenge, grooming, habits, journal) has no
@@ -93,8 +93,16 @@ OWN = "workspace_id = $1 AND owner_id = $2"
 
 
 def may_see_partner_status(role: Role) -> bool:
-    """The other partner's My space, as status only."""
+    """The other partner's My space: status over every item, and their
+    Visible goals, habits and grooming items read-only (ADR 0006). Only a
+    partner has one to see."""
     return _CAN[role]["partnerStatus"] == "status"
+
+
+# The other partner's Visible items (ADR 0006), for reading only. $1 is the
+# workspace, $2 the *other partner's* member id (never one the caller chose).
+# Shared goals are excluded where the table has them: /me/goals has those.
+PARTNER_VISIBLE = "workspace_id = $1 AND owner_id = $2 AND visibility = 'visible'"
 
 
 # What a member may change on themselves, whatever their role.

@@ -2,7 +2,7 @@
 
 - Date: 2026-12-09
 - Issue: #7 (spec #1, stories 13, 14, 57, 59)
-- Status: approved by Thomas, 2026-12-09
+- Status: approved by Thomas, 2026-12-09; partly superseded by ADR 0006 (2026-12-21): items are `visible` or `private` instead of `summary` or `private`, the partner reads Visible items in full, and status counts every item, Private ones included.
 
 ## Problem
 

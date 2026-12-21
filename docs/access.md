@@ -52,34 +52,35 @@ What each role may see and change, area by area. The server enforces every line 
 
 ## The My space rule
 
-My space (`mySpace` for your own, `partnerStatus` for the other partner's) is Forever Challenge, grooming, goals, habits and journal. For every item there:
+My space (`mySpace` for your own, `partnerStatus` for the other partner's) is Forever Challenge, grooming, goals, habits and journal. The owner decides, per item, what the other partner sees (ADR 0006, superseding the status-only rule of #7). Goals, habits and grooming items have `visibility`:
+
+- `visible` (the default for new items): the other partner reads it in full, read-only, through `GET /partner/goals`, `/partner/habits` or `/partner/grooming`.
+- `private`: the other partner never sees its title or details. It still counts in their `GET /partner/status`.
 
 | Who | Level |
 |---|---|
 | Owner | full |
-| The other partner | **status**, only through `GET /partner/status` |
-| Coordinator, helper | none |
+| The other partner | **read** for `visible` goals, habits and grooming items; **status** over all of them, `private` included, through `GET /partner/status`; nothing of the Journal |
+| Coordinator, helper | none (403), whatever the visibility |
 
 What `status` shows per area:
 
-| Area | Partner sees | Never shown |
+| Area | Partner sees | Never shown in status |
 |---|---|---|
 | Forever Challenge | day, length, rules done today / total today, streak, joint streak | rule names, day logs, water, weight, notes, weekly photos, mode |
-| Goals | `summary` goals done / total, and average progress (one ring) | titles, each goal's progress values, milestones, dates, `private` goals |
-| Habits | `summary` habits kept in their current period (today, this week or this month, by cadence) / total | titles, history, `private` habits |
-| Grooming | `summary` items done / total | titles, dates, places, `private` items |
+| Goals | goals done / total, and average progress (one ring), over all their own goals | titles, each goal's progress values, milestones, dates |
+| Habits | habits kept in their current period (today, this week or this month, by cadence) / total, over all their habits | titles, history |
+| Grooming | items done / total, over all their items | titles, dates, places |
 | Journal | nothing | everything |
 
-`/me/*` routes always act on the caller's own My space; there's no route that takes another member's id for My space. Shared couple goals (`shared: true`) are the one exception: both partners see and edit them in full, because they belong to both.
+- An area with nothing in it is `null`.
+- The challenge always shows as status only.
+- The Journal has no visibility setting. It is never returned to anyone but its owner.
+- Nothing the other partner can read is editable by them: `PATCH` and `DELETE` on another partner's item answer 404.
 
-**The owner decides, per item** (#7). Goals, habits and grooming items have `visibility`, either `summary` (the default) or `private`:
+`/me/*` routes always act on the caller's own My space; there's no route that takes another member's id for My space, and `/partner/*` routes always mean the one other partner. Shared goals (`shared: true`) are the exception: both partners see and edit them in full, because they belong to both. They never count in status and aren't repeated in `/partner/goals`.
 
-- `summary` items count in the partner's status.
-- `private` items count for nobody but their owner.
-- The challenge always shows as status.
-- An area with nothing to show is `null`.
-
-Full rules are in [the partner-status design](superpowers/specs/2026-12-09-partner-status-design.md).
+The status rules are in [the partner-status design](superpowers/specs/2026-12-09-partner-status-design.md), amended by ADR 0006: status now counts every item, and `visible` items are readable in full.
 
 ## Enforcement notes
 
@@ -91,6 +92,6 @@ Full rules are in [the partner-status design](superpowers/specs/2026-12-09-partn
 - **Private tasks are their creator's.** A `private` task is seen only by the member who created it, whatever their role; it can have no other owner (#8).
 - **Comments are their author's.** Anyone who can see a task may comment; only the author may delete a comment, partners included.
 - **Files inherit.** Downloading a file runs the same check as reading its owning item.
-- **AI scope (future).** When the assistant exists it reads Our space only; My space and `private` items are never sent to it.
+- **AI scope (future).** When the assistant exists it reads Our space only; My space (Visible items included) and `private` items are never sent to it.
 - **A calendar feed is the member, read-only.** The `.ics` link needs no session: its token is the credential. Each fetch runs as the member the link belongs to, looked up again every time, so it shows exactly their Calendar row as it is now and never another member's private items. Each member makes, sees and revokes only their own link; removing a member revokes it.
 - **MCP is the member, narrowed.** A call through `/mcp` runs as the member who connected the client, with these same rules, and the member and role are looked up again on every call. The OAuth scopes they granted can only take away (`workspace:delete` is off by default), and members, roles, invites and workspace settings are never reachable there. Each member sees and revokes only their own connections (`/me/connections`). See [`api/mcp.md`](api/mcp.md).

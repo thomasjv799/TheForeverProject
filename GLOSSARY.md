@@ -39,7 +39,7 @@ The part of the **Workspace** every **Member** works in, within their role.
 _Avoid_: Shared space, team space
 
 **My space**:
-The part of the **Workspace** private to one **Partner**. The other **Partner** sees only progress, never details.
+The part of the **Workspace** that belongs to one **Partner**. The other **Partner** sees the items its owner made **Visible**, and only progress for the rest. **Coordinators** and **Helpers** see none of it.
 _Avoid_: Private space, personal space
 
 **Onboarding**:
