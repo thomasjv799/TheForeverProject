@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { ChevronDown, ChevronRight, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
 import { inr, fmtShort, daysUntil, insights } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
-import type { BudgetCategory, BudgetItem, Payment } from '@mock';
+import type { BudgetCategory, BudgetItem, Payment, Source } from '@mock';
 import { useStore, useDuePayments } from '../store';
 import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty } from '../components/ui';
 import { Confirm } from '../components/forms';
@@ -26,7 +26,7 @@ const sumSpent = (it: BudgetItem) => it.payments.reduce((a, p) => a + p.spent, 0
 export default function BudgetPage() {
   const s = useStore();
   const duePayments = useDuePayments();
-  const { categories, columns, contributions, budgetTotals, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, say } = s;
+  const { categories, columns, sources, contributions, budgetTotals, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, say } = s;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState(false);
   const [newCol, setNewCol] = useState('');
@@ -55,10 +55,13 @@ export default function BudgetPage() {
   const budget = sheetTotals?.budget ?? categories.reduce((a, c) => a + c.budget, 0);
   const allotted = sheetTotals?.committed ?? totals.reduce((a, c) => a + c.allotted, 0);
   const spent = sheetTotals?.spent ?? totals.reduce((a, c) => a + c.spent, 0);
-  // One bar per source, however many contributions it has.
-  const bySource = Object.entries(contributions.reduce<Record<string, number>>((a, c) => ({ ...a, [c.source]: (a[c.source] ?? 0) + c.amount }), {}))
-    .map(([source, amount]) => ({ source, amount }));
-  const contribTotal = sheetTotals?.contributed ?? contributions.reduce((a, c) => a + c.amount, 0);
+  // Per source, what it pledged against what it has paid: the server's figures in api mode, added up here in mock mode.
+  const allPayments = categories.flatMap(c => c.items.flatMap(i => i.payments));
+  const sourceTotals = (src: Source) => budgetTotals?.sources[src.id] ?? {
+    pledged: contributions.filter(c => c.sourceId === src.id).reduce((a, c) => a + (c.amount ?? 0), 0),
+    paid: allPayments.filter(p => p.sourceId === src.id).reduce((a, p) => a + p.spent, 0),
+  };
+  const sourceName = (id: string | null | undefined) => sources.find(x => x.id === id)?.name ?? '';
 
   const rows: Row[] = useMemo(() => {
     const r: Row[] = [];
@@ -100,7 +103,7 @@ export default function BudgetPage() {
         if (row.kind === 'grand') return { text: `Budget ${inr(budget)} · left ${inr(budget - spent)}`, raw: '', edit: false, muted: true };
         return row.kind === 'item' || row.kind === 'pay' ? textCell(firstPay?.note ?? '') : textCell('', false);
       case 'source':
-        return row.kind === 'item' || row.kind === 'pay' ? textCell(firstPay?.source ?? '') : textCell('', false);
+        return row.kind === 'item' || row.kind === 'pay' ? { text: sourceName(firstPay?.sourceId), raw: firstPay?.sourceId ?? '', edit: true } : textCell('', false);
       default:
         return row.kind === 'item' || row.kind === 'pay' ? textCell(firstPay?.custom[key] ?? '') : textCell('', false);
     }
@@ -108,7 +111,7 @@ export default function BudgetPage() {
 
   const commit = (row: Row, key: string, raw: string) => {
     const money = parseMoney(raw);
-    const onPay = (patch: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => {
+    const onPay = (patch: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => {
       if (row.kind === 'pay') patchPayment(row.cat.id, row.item.id, row.pay.id, patch);
       else if (row.kind === 'item') { const p0 = row.item.payments[0]; if (p0) patchPayment(row.cat.id, row.item.id, p0.id, patch); else addPayment(row.cat.id, row.item.id, patch); }
     };
@@ -116,7 +119,7 @@ export default function BudgetPage() {
     else if (key === 'amount') { if (row.kind === 'cat') patchCategory(row.cat.id, { budget: money }); else if (row.kind === 'item') patchItem(row.cat.id, row.item.id, { amount: money }); }
     else if (key === 'spent') onPay({ spent: money });
     else if (key === 'note') { if (row.kind === 'cat') patchCategory(row.cat.id, { note: raw }); else onPay({ note: raw }); }
-    else if (key === 'source') onPay({ source: raw });
+    else if (key === 'source') onPay({ sourceId: raw || null });
     else onPay({ custom: { [key]: raw } });
   };
 
@@ -134,7 +137,7 @@ export default function BudgetPage() {
   };
   const startEdit = (initial?: string) => {
     if (!selCell.edit) return;
-    editRef.current = true; setDraft(initial ?? selCell.raw); setEditing(true);
+    editRef.current = true; setDraft(selKey === 'source' ? selCell.raw : initial ?? selCell.raw); setEditing(true);
   };
   const finishEdit = (save: boolean, dr = 0, dc = 0) => {
     if (!editRef.current) return;
@@ -172,7 +175,15 @@ export default function BudgetPage() {
         {ci === 0 && row.kind === 'cat' && (
           <button type="button" className="chev" aria-label={`${collapsed[row.cat.id] ? 'Expand' : 'Collapse'} ${row.cat.name}`} aria-expanded={!collapsed[row.cat.id]} onClick={e => { e.stopPropagation(); setCollapsed(x => ({ ...x, [row.cat.id]: !x[row.cat.id] })); }}>{collapsed[row.cat.id] ? <ChevronRight size={16} /> : <ChevronDown size={16} />}</button>
         )}
-        {isEd ? (
+        {isEd && c.key === 'source' ? (
+          <select autoFocus aria-label={`Edit ${c.label}`} value={draft}
+            onChange={e => { const v = e.target.value; editRef.current = false; commit(row, c.key, v); setEditing(false); focusCell(row.id, ci); }}
+            onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); finishEdit(false); } }}
+            onBlur={() => finishEdit(false)}>
+            <option value="">No source</option>
+            {sources.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        ) : isEd ? (
           <input className={c.num ? 'r' : ''} autoFocus aria-label={`Edit ${c.label}`} inputMode={c.num ? 'numeric' : 'text'} value={draft} onChange={e => setDraft(e.target.value)}
             onFocus={e => e.target.select()}
             onKeyDown={e => {
@@ -204,8 +215,8 @@ export default function BudgetPage() {
 
       <section className="split">
         <div>
-          <ScrollHeading title="Contributions by source" />
-          <div className="stack">{bySource.map(c => <div key={c.source} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><span>{c.source}</span><span className="num">{inr(c.amount)} · {Math.round((c.amount / contribTotal) * 100)}%</span></div><Bar pct={(c.amount / contribTotal) * 100} tone={c.source === 'Couple' ? '' : c.source.startsWith('Bride') ? 'gold' : 'sage'} /></div>)}</div>
+          <ScrollHeading title="Sources" />
+          <Sources sources={sources} pledgeOf={id => contributions.find(c => c.sourceId === id)?.amount ?? null} totalsOf={sourceTotals} />
         </div>
         <div>
           <ScrollHeading title="Upcoming payments" />
@@ -290,7 +301,6 @@ export default function BudgetPage() {
               })}
             </tbody>
           </table>
-          <datalist id="sources"><option>Salary</option><option>Savings</option><option>Bride's family</option><option>Groom's family</option><option>Gift</option></datalist>
         </div>
         {categories.length === 0 && <Empty title="No categories yet" text="Add your first budget line." />}
       </section>
@@ -300,5 +310,59 @@ export default function BudgetPage() {
       </section>}
       <Confirm open={!!delCat} title={`Delete “${delCat?.name}”?`} text="The category, its items and their payments will be removed." onYes={() => { if (delCat) { deleteCategory(delCat.id); say('Category deleted'); } }} onClose={() => setDelCat(null)} />
     </Page>
+  );
+}
+
+/** Where money comes from: each source's pledge (editable, blank while not
+ * known) against what it has paid, with add, rename, reorder and remove. */
+function Sources({ sources, pledgeOf, totalsOf }: { sources: Source[]; pledgeOf: (id: string) => number | null; totalsOf: (s: Source) => { pledged: number; paid: number } }) {
+  const { addSource, renameSource, moveSource, removeSource, setPledge, say } = useStore();
+  const [name, setName] = useState('');
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [pledges, setPledges] = useState<Record<string, string>>({});
+  const savePledge = (src: Source) => {
+    const draft = pledges[src.id];
+    if (draft === undefined) return;
+    const amount = draft.trim() ? parseMoney(draft) : null;
+    if (amount !== pledgeOf(src.id)) setPledge(src.id, amount);
+    setPledges(p => { const { [src.id]: _, ...rest } = p; return rest; });
+  };
+  return (
+    <div className="stack" data-testid="sources">
+      <div className="rows">
+        {sources.map((src, i) => {
+          const t = totalsOf(src);
+          const pledge = pledgeOf(src.id);
+          return (
+            <div key={src.id} className="row" data-testid="source-row" style={{ alignItems: 'flex-start' }}>
+              <div className="grow stack s">
+                {renaming?.id === src.id ? (
+                  <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); const n = renaming.name.trim(); if (n && n !== src.name) renameSource(src.id, n); setRenaming(null); }}>
+                    <input className="input" autoFocus aria-label={`New name for ${src.name}`} value={renaming.name} onChange={e => setRenaming({ id: src.id, name: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }} />
+                    <button className="btn sm" type="submit">Save</button>
+                  </form>
+                ) : <b>{src.name}</b>}
+                <div className="small mute"><span data-testid="source-paid">{inr(t.paid)}</span> paid of <span data-testid="source-pledged">{inr(t.pledged)}</span> pledged</div>
+                <Bar pct={t.pledged ? Math.min(100, (t.paid / t.pledged) * 100) : 0} tone={src.side === 'bride' ? 'gold' : src.side === 'groom' ? 'sage' : ''} />
+              </div>
+              <input className="input num" style={{ width: 120 }} inputMode="numeric" placeholder="Not known" aria-label={`Pledged by ${src.name}`}
+                value={pledges[src.id] ?? (pledge === null ? '' : String(pledge))}
+                onChange={e => setPledges(p => ({ ...p, [src.id]: e.target.value }))}
+                onBlur={() => savePledge(src)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+              <div className="hstack" style={{ gap: 0, flexWrap: 'nowrap' }}>
+                <button className="icon-btn sm bare" aria-label={`Move ${src.name} up`} disabled={i === 0} onClick={() => moveSource(src.id, -1)}><ChevronUp size={15} /></button>
+                <button className="icon-btn sm bare" aria-label={`Move ${src.name} down`} disabled={i === sources.length - 1} onClick={() => moveSource(src.id, 1)}><ChevronDown size={15} /></button>
+                <button className="icon-btn sm bare" aria-label={`Rename source ${src.name}`} onClick={() => setRenaming({ id: src.id, name: src.name })}><Pencil size={15} /></button>
+                <button className="icon-btn sm bare" aria-label={`Remove source ${src.name}`} onClick={() => removeSource(src.id)}><X size={16} /></button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (name.trim() && addSource(name)) { setName(''); say('Source added'); } }}>
+        <input className="input" aria-label="New source name" placeholder="Add a source, e.g. Savings" value={name} onChange={e => setName(e.target.value)} />
+        <button type="submit" className="btn sm primary">Add source</button>
+      </form>
+    </div>
   );
 }

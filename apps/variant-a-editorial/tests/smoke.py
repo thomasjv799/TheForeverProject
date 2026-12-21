@@ -242,7 +242,7 @@ def budget_flow(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
     stamp = int(time.time())
-    line, item, col = f'Smoke line {stamp}', f'Smoke item {stamp}', f'Smoke col {stamp}'
+    line, item, col, src = f'Smoke line {stamp}', f'Smoke item {stamp}', f'Smoke col {stamp}', f'Smoke source {stamp}'
     def api(method, path, **kw):
         return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
     def sheet():
@@ -292,12 +292,33 @@ def budget_flow(browser):
             settled()
             assert [c for c in api('GET', '/budget').json()['columns'] if c['label'] == col + ' x'], 'rename not saved'
         check('budget: add, fill and rename a custom column', custom_column)
+        def sources():
+            page.get_by_label('New source name').fill(src)
+            page.get_by_role('button', name='Add source').click()
+            row = page.get_by_test_id('source-row').filter(has_text=src)
+            expect(row).to_be_visible()
+            cell_of(item, 'source').click(); page.keyboard.press('Enter')
+            page.get_by_label('Edit Source').select_option(label=src)
+            expect(cell_of(item, 'source')).to_have_text(src)
+            page.get_by_label(f'Pledged by {src}').fill('10000'); page.keyboard.press('Enter')
+            settled()
+            saved = [x for x in api('GET', '/budget/sources').json() if x['name'] == src]
+            assert saved and saved[0]['totals'] == {'pledged': 10000, 'paid': 2000}, saved
+            expect(row).to_contain_text('2,000 paid of ₹10,000 pledged')
+            page.get_by_label(f'Remove source {src}').click()
+            expect(page.get_by_role('status')).to_contain_text('still used by 1 payment and 1 contribution')
+            expect(row).to_be_visible()
+            page.get_by_label(f'Move {src} up').click(); settled()
+            names = [x['name'] for x in api('GET', '/budget/sources').json()]
+            assert names.index(src) == len(names) - 2, names
+        check('budget: add a source, pay and pledge from it, totals per source, removal refused while in use', sources)
         def survives():
             open_budget()
             expect(cell_of(line, 'amount')).to_contain_text('75,000')
             expect(cell_of(item, 'spent')).to_contain_text('2,000')
             expect(sheet().locator('th', has_text=col + ' x')).to_be_visible()
             expect(sheet()).to_contain_text('Paid by Thomas')
+            expect(cell_of(item, 'source')).to_have_text(src)
             payment = server_line()['items'][0]['payments'][0]
             assert list(payment['custom'].values()) == ['Paid by Thomas'], payment
         check('budget: it all survives a reload', survives)
@@ -316,6 +337,11 @@ def budget_flow(browser):
         if left: api('DELETE', f"/budget/categories/{left['id']}")
         for c in api('GET', '/budget').json()['columns']:
             if c['label'].startswith(col): api('DELETE', f"/budget/columns/{c['id']}")
+        for x in api('GET', '/budget/sources').json():
+            if x['name'].startswith(src):
+                for k in api('GET', '/budget/contributions').json():
+                    if k['sourceId'] == x['id']: api('DELETE', f"/budget/contributions/{k['id']}")
+                api('DELETE', f"/budget/sources/{x['id']}")
     assert not errors, errors
     ctx.close()
 
@@ -906,6 +932,27 @@ def interactions(browser):
         page.keyboard.press('Escape')
         page.screenshot(path=str(SHOTS / 'desktop-budget.png'))
     check('budget: select cell, arrows, Enter-edit-commit, total updates, custom column', budget)
+    def budget_sources():
+        page.goto(BASE + '/budget'); settle(page)
+        rows = page.get_by_test_id('source-row')
+        expect(rows.filter(has_text='Salary')).to_contain_text('57,621 paid of ₹0 pledged')
+        page.get_by_label('Remove source Salary').click()
+        expect(page.get_by_role('status')).to_contain_text('Salary is still used by 9 payments')
+        page.get_by_label('New source name').fill('Savings'); page.get_by_role('button', name='Add source').click()
+        page.get_by_label('Pledged by Savings').fill('50000'); page.keyboard.press('Enter')
+        expect(rows.filter(has_text='Savings')).to_contain_text('₹0 paid of ₹50,000 pledged')
+        page.get_by_label('Move Savings up').click()
+        expect(rows.nth(3)).to_contain_text('Savings')
+        page.get_by_label('Rename source Savings').click(); page.get_by_label('New name for Savings').fill('Our savings')
+        page.get_by_role('button', name='Save').click()
+        expect(rows.nth(3)).to_contain_text('Our savings')
+        page.get_by_label('Remove source Our savings').click()
+        expect(page.get_by_role('status')).to_contain_text('still used by 0 payments and 1 contribution')
+        page.get_by_label('Pledged by Our savings').fill(''); page.keyboard.press('Enter')
+        page.get_by_label('New source name').fill('Gift'); page.get_by_role('button', name='Add source').click()
+        page.get_by_label('Remove source Gift').click()
+        expect(rows.filter(has_text='Gift')).to_have_count(0)
+    check('budget: sources with pledged against paid, add, pledge, reorder, rename, removal refused in use', budget_sources)
     def shopping():
         page.goto(BASE + '/shopping'); settle(page)
         page.get_by_test_id('add-shop-item').click()

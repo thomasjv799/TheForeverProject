@@ -5,13 +5,13 @@ import {
   vendors as seedVendors, shopping as seedShopping, boards, challenge, habits as seedHabits, journal as seedJournal,
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
-  functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions,
+  functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions, sources as seedSources,
   hotels as seedHotels, transport as seedTransport, connections as seedConnections,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Hotel, Transport, Connection, CalendarFeed,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -60,6 +60,8 @@ export interface State {
   workspace: Workspace;
   categories: BudgetCategory[];
   columns: BudgetColumn[];
+  /** Where money comes from (#34); payments and contributions name one. */
+  sources: Source[];
   contributions: Contribution[];
   /** In api mode, the server's totals from the last load (null in mock mode, where the page adds up). */
   budgetTotals: budgetApi.Sheet['totals'] | null;
@@ -156,16 +158,25 @@ export interface State {
   patchCategory: (id: string, p: Partial<BudgetCategory>) => void;
   deleteCategory: (id: string) => void;
   patchItem: (cid: string, iid: string, p: { name?: string; amount?: number }) => void;
-  patchPayment: (cid: string, iid: string, pid: string, p: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => void;
+  patchPayment: (cid: string, iid: string, pid: string, p: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => void;
   addItem: (cid: string, p?: { name?: string; amount?: number }) => string;
   deleteItem: (cid: string, iid: string) => void;
-  addPayment: (cid: string, iid: string, p?: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => string;
+  addPayment: (cid: string, iid: string, p?: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => string;
   addCategory: () => void;
   deletePayment: (cid: string, iid: string, pid: string) => void;
   addColumn: (label: string) => void;
   patchColumn: (key: string, p: { label?: string; visible?: boolean }) => void;
   removeColumn: (key: string) => void;
   loadBudget: () => Promise<void>;
+  /** Adds a source and returns its id, or null (after saying why) if the name is taken. */
+  addSource: (name: string) => string | null;
+  renameSource: (id: string, name: string) => void;
+  /** Moves a source up (-1) or down (+1) the list. */
+  moveSource: (id: string, by: -1 | 1) => void;
+  /** Removes a source; refused, saying why, while payments or contributions use it. */
+  removeSource: (id: string) => void;
+  /** What a source pledged (its contribution); null while not known. */
+  setPledge: (sourceId: string, amount: number | null) => void;
   setRsvp: (gid: string, fid: string, v: RSVP) => void;
   /** In api mode, the server's guest summary (null in mock mode, where the page uses the mock's). */
   guestSummary: guestsApi.GuestSummary | null;
@@ -237,6 +248,7 @@ const initial = () => ({
   workspace: usesApi ? calendarApi.workspaceFromApi({ name: '', weddingDateTime: null } as never) : seedWorkspace,
   categories: usesApi ? [] : budgetCategories,
   columns: usesApi ? [] : budgetColumns,
+  sources: usesApi ? [] : seedSources,
   contributions: usesApi ? [] : seedContributions,
   budgetTotals: null as budgetApi.Sheet['totals'] | null,
   paidPayments: {} as Record<string, boolean>,
@@ -287,7 +299,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -517,7 +529,7 @@ export const useStore = create<State>()(
       deleteItem: (cid, iid) => { set(s => mapCat(s, cid, c => ({ ...c, items: c.items.filter(i => i.id !== iid) }))); budgetWrite(() => budgetApi.deleteItem(iid)); },
       addPayment: (cid, iid, p = {}) => {
         const id = uid('p');
-        set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: [...i.payments, { id, spent: 0, note: '', source: '', custom: {}, ...p }] }) })));
+        set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: [...i.payments, { id, spent: 0, note: '', sourceId: null, custom: {}, ...p }] }) })));
         budgetWrite(() => budgetApi.addPayment(iid, id, p));
         return id;
       },
@@ -545,6 +557,51 @@ export const useStore = create<State>()(
         set(s => ({ columns: s.columns.filter(c => c.key !== key) }));
         if (column) budgetWrite(() => budgetApi.deleteColumn(column));
       },
+      addSource: name => {
+        const taken = get().sources.find(x => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+        if (taken) { get().say(`There is already a source called ${taken.name}`); return null; }
+        const id = uid('s');
+        set(s => ({ sources: [...s.sources, { id, name: name.trim(), side: null }] }));
+        budgetWrite(() => budgetApi.addSource(id, name.trim()));
+        return id;
+      },
+      renameSource: (id, name) => {
+        const taken = get().sources.find(x => x.id !== id && x.name.trim().toLowerCase() === name.trim().toLowerCase());
+        if (taken) { get().say(`There is already a source called ${taken.name}`); return; }
+        set(s => ({ sources: s.sources.map(x => x.id === id ? { ...x, name: name.trim() } : x) }));
+        budgetWrite(() => budgetApi.patchSource(id, { name: name.trim() }));
+      },
+      moveSource: (id, by) => {
+        const list = [...get().sources]; const from = list.findIndex(x => x.id === id); const to = from + by;
+        if (from < 0 || to < 0 || to >= list.length) return;
+        list.splice(to, 0, ...list.splice(from, 1));
+        set({ sources: list });
+        budgetWrite(() => budgetApi.patchSource(id, { position: to }));
+      },
+      removeSource: id => {
+        const s = get(); const source = s.sources.find(x => x.id === id);
+        if (!source) return;
+        const payments = s.categories.flatMap(c => c.items.flatMap(i => i.payments)).filter(p => p.sourceId === id).length;
+        const contributions = s.contributions.filter(c => c.sourceId === id).length;
+        if (payments || contributions) {
+          const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
+          s.say(`${source.name} is still used by ${n(payments, 'payment')} and ${n(contributions, 'contribution')}. Move or clear them first.`);
+          return;
+        }
+        set(st => ({ sources: st.sources.filter(x => x.id !== id) }));
+        budgetWrite(() => budgetApi.deleteSource(id));
+      },
+      setPledge: (sourceId, amount) => {
+        const existing = get().contributions.find(c => c.sourceId === sourceId);
+        if (existing) {
+          set(s => ({ contributions: s.contributions.map(c => c === existing ? { ...c, amount } : c) }));
+          budgetWrite(() => budgetApi.patchContribution(existing.id, amount));
+        } else {
+          const id = uid('k');
+          set(s => ({ contributions: [...s.contributions, { id, sourceId, amount }] }));
+          budgetWrite(() => budgetApi.addContribution(id, sourceId, amount));
+        }
+      },
       loadBudget: async () => {
         if (!usesApi) return;
         try {
@@ -552,7 +609,7 @@ export const useStore = create<State>()(
           const b = await budgetApi.loadBudget();
           // An edit made while this was loading wins: its own write reloads when it lands.
           if (budgetApi.writesStarted() !== before) return;
-          set({ categories: b.categories, columns: b.columns, contributions: b.contributions, budgetTotals: b.totals });
+          set({ categories: b.categories, columns: b.columns, sources: b.sources, contributions: b.contributions, budgetTotals: b.totals });
         } catch (e) { get().say(`Couldn't load the budget: ${(e as Error).message}`); }
       },
       setRsvp: (gid, fid, v) => {
@@ -885,7 +942,7 @@ export const useStore = create<State>()(
     }),
     {
       name: PERSIST_KEY,
-      version: 2,
+      version: 3, // 3: payments and contributions name a Source (#34)
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
       // In api mode, never bring back server data a mock-mode session saved here;
