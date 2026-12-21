@@ -5,11 +5,11 @@ import {
   vendors as seedVendors, shopping as seedShopping, boards, challenge, habits as seedHabits, journal as seedJournal,
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
-  functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions,
+  functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions, budgetTargets as seedTargets,
   hotels as seedHotels, transport as seedTransport, connections as seedConnections,
 } from '@mock';
 import type {
-  Task, CalendarEvent, BudgetCategory, BudgetColumn, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
+  Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
   WeddingFunction, RunSheetItem, Workspace, Contribution, Hotel, Transport, Connection, CalendarFeed,
 } from '@mock';
@@ -61,6 +61,8 @@ export interface State {
   categories: BudgetCategory[];
   columns: BudgetColumn[];
   contributions: Contribution[];
+  /** The combined Target and each Partner's personal Target (#35). */
+  budgetTargets: BudgetTargets;
   /** In api mode, the server's totals from the last load (null in mock mode, where the page adds up). */
   budgetTotals: budgetApi.Sheet['totals'] | null;
   paidPayments: Record<string, boolean>;
@@ -153,7 +155,10 @@ export interface State {
   addComment: (id: string, text: string) => void;
   saveEvent: (e: CalendarEvent) => void;
   deleteEvent: (id: string) => void;
-  patchCategory: (id: string, p: Partial<BudgetCategory>) => void;
+  /** `ownerId: null` makes the line shared again. */
+  patchCategory: (id: string, p: Partial<Omit<BudgetCategory, 'ownerId'>> & { ownerId?: MemberId | null }) => void;
+  /** The combined Target, and the viewer's own personal Target; null clears one. */
+  setTargets: (p: { combined?: number | null; personal?: number | null }) => void;
   deleteCategory: (id: string) => void;
   patchItem: (cid: string, iid: string, p: { name?: string; amount?: number }) => void;
   patchPayment: (cid: string, iid: string, pid: string, p: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => void;
@@ -238,6 +243,7 @@ const initial = () => ({
   categories: usesApi ? [] : budgetCategories,
   columns: usesApi ? [] : budgetColumns,
   contributions: usesApi ? [] : seedContributions,
+  budgetTargets: usesApi ? { combined: null, personal: {} } : seedTargets,
   budgetTotals: null as budgetApi.Sheet['totals'] | null,
   paidPayments: {} as Record<string, boolean>,
   guests: usesApi ? [] : seedGuests,
@@ -287,7 +293,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
+const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['functions', 'runSheets', 'workspace'];
 
@@ -495,9 +501,16 @@ export const useStore = create<State>()(
         (created ? created.then(c => calendarApi.deleteEvent(c.id)) : calendarApi.deleteEvent(id)).catch(calendarFailed);
       },
       patchCategory: (id, p) => {
-        set(s => mapCat(s, id, c => ({ ...c, ...p })));
-        const { name, budget, note } = p;
-        budgetWrite(() => budgetApi.patchCategory(id, Object.fromEntries(Object.entries({ name, budget, note }).filter(([, v]) => v !== undefined))));
+        set(s => mapCat(s, id, c => ({ ...c, ...p, ownerId: p.ownerId === undefined ? c.ownerId : p.ownerId ?? undefined })));
+        const { name, budget, note, ownerId } = p;
+        budgetWrite(() => budgetApi.patchCategory(id, Object.fromEntries(Object.entries({ name, budget, note, ownerId }).filter(([, v]) => v !== undefined))));
+      },
+      setTargets: p => {
+        set(s => ({ budgetTargets: {
+          combined: p.combined === undefined ? s.budgetTargets.combined : p.combined,
+          personal: p.personal === undefined ? s.budgetTargets.personal : { ...s.budgetTargets.personal, [s.viewer]: p.personal },
+        } }));
+        budgetWrite(() => budgetApi.setTargets(p));
       },
       deleteCategory: id => { set(s => ({ categories: s.categories.filter(c => c.id !== id) })); budgetWrite(() => budgetApi.deleteCategory(id)); },
       patchItem: (cid, iid, p) => {
@@ -552,7 +565,7 @@ export const useStore = create<State>()(
           const b = await budgetApi.loadBudget();
           // An edit made while this was loading wins: its own write reloads when it lands.
           if (budgetApi.writesStarted() !== before) return;
-          set({ categories: b.categories, columns: b.columns, contributions: b.contributions, budgetTotals: b.totals });
+          set({ categories: b.categories, columns: b.columns, contributions: b.contributions, budgetTargets: b.targets, budgetTotals: b.totals });
         } catch (e) { get().say(`Couldn't load the budget: ${(e as Error).message}`); }
       },
       setRsvp: (gid, fid, v) => {
