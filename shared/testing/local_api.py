@@ -3,10 +3,15 @@
 Each smoke run is thousands of requests, and on the dev Worker those spend the
 account's daily Hyperdrive queries (100,000, shared by dev and prod). So in
 API mode the apps' tests/smoke.py call use_local_api() first: it starts
-backend/scripts/local_api.py on a free port (a local Postgres; Thomas and
+backend/scripts/local_api.py on a free port with --throwaway (a database of its own in the local Postgres, dropped afterwards; Thomas and
 Helena as partners, signed in as Thomas; the wedding and reception), points FOREVER_API_URL and FOREVER_SESSION at it for the
 build and the preview proxy (the environment wins over .env.local), and stops
 it when the test exits.
+
+use_local_api(signed_out=True, app_origin=...) starts it with --signed-out:
+FOREVER_SESSION is empty, so the preview proxy adds no session and passes the
+browser's own cookies; "Continue with Google" signs in as Thomas through a
+local stand-in for Google and returns to app_origin.
 
 SMOKE_API=remote keeps the old behaviour: the API that FOREVER_API_URL names
 (the environment or .env.local), signed in with FOREVER_SESSION. Use it
@@ -33,13 +38,16 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def use_local_api() -> None:
+def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:4171') -> None:
     if os.environ.get('SMOKE_API') == 'remote':
+        if signed_out:
+            raise SystemExit('The signed-out smoke tests need the local API (unset SMOKE_API).')
         print('API: the remote one FOREVER_API_URL names (SMOKE_API=remote)')
         return
     port = _free_port()
+    extra = ['--signed-out', '--app-origin', app_origin] if signed_out else []
     proc = subprocess.Popen(
-        ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port)],
+        ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port), '--throwaway', *extra],
         stdout=subprocess.PIPE, text=True, start_new_session=True,
         # The backend's own environment, even when this test runs under another one.
         env={k: v for k, v in os.environ.items() if k != 'VIRTUAL_ENV'},
