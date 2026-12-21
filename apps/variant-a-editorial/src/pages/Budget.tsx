@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
 import { inr, fmtShort, daysUntil, insights } from '@mock';
+import { showMockOnlyTools } from '../components/nav';
 import type { BudgetCategory, BudgetItem, Payment } from '@mock';
 import { useStore, useDuePayments } from '../store';
 import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty } from '../components/ui';
@@ -293,10 +294,10 @@ export default function BudgetPage() {
         </div>
         {categories.length === 0 && <Empty title="No categories yet" text="Add your first budget line." />}
       </section>
-      <section>
+      {showMockOnlyTools && <section>
         <ScrollHeading title="Needs attention" />
         {insights.filter(i => i.scope === 'budget').map((i, k) => <div key={k} className="insight"><Chip tone={i.severity === 'warn' ? 'rose' : 'sage'}>{i.severity === 'warn' ? 'Attention' : 'Info'}</Chip><span>{i.text}</span></div>)}
-      </section>
+      </section>}
       <Confirm open={!!delCat} title={`Delete “${delCat?.name}”?`} text="The category, its items and their payments will be removed." onYes={() => { if (delCat) { deleteCategory(delCat.id); say('Category deleted'); } }} onClose={() => setDelCat(null)} />
     </Page>
   );

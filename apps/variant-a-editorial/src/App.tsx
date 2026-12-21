@@ -15,6 +15,8 @@ import { Grooming, Goals, Journal } from './pages/MySpace';
 import { Shopping, Inspiration, Journey, Honeymoon, Decisions } from './pages/OurSpace';
 import MembersPage, { Assistant, LifeAfter } from './pages/Members';
 import Onboarding from './pages/Onboarding';
+import ComingSoon from './pages/ComingSoon';
+import { usesApi } from './data/source';
 
 export default function App() {
   // Mock mode keeps its seeded, saved tasks; api mode fetches them once here.
@@ -54,14 +56,14 @@ export default function App() {
         <Route path="goals" element={<Goals />} />
         <Route path="journal" element={<Journal />} />
         <Route path="shopping" element={<Shopping />} />
-        <Route path="inspiration" element={<Inspiration />} />
+        <Route path="inspiration" element={usesApi ? <ComingSoon /> : <Inspiration />} />
         <Route path="journey" element={<Journey />} />
         <Route path="honeymoon" element={<Honeymoon />} />
-        <Route path="decisions" element={<Decisions />} />
-        <Route path="assistant" element={<Assistant />} />
+        <Route path="decisions" element={usesApi ? <ComingSoon /> : <Decisions />} />
+        <Route path="assistant" element={usesApi ? <Navigate to="/" replace /> : <Assistant />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="settings" element={<MembersPage />} />
-        <Route path="after" element={<LifeAfter />} />
+        <Route path="after" element={usesApi ? <ComingSoon /> : <LifeAfter />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

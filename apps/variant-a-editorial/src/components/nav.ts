@@ -1,8 +1,22 @@
 import { Home, CalendarDays, ListChecks, Wallet, Users, Bus, Store, FolderOpen, ShoppingBag, Scale, Sparkles, Heart, Plane, Flame, Scissors, Target, BookOpen, Vault, Settings, Sunrise, Wand2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { usesApi } from '../data/source';
 
-export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean }
-export const ourNav: NavItem[] = [
+export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; soon?: boolean }
+
+/**
+ * Coming-soon modules: in API mode these modules have no API behind them yet, so they show a "Soon" tag and a
+ * placeholder page (ComingSoon) instead of the mock couple's data. Mock mode keeps their full designs.
+ */
+export const comingSoon: Record<string, string> = {
+  '/inspiration': 'Mood boards for each function: save images, caption them and react to each other\'s picks, so you can agree on a look.',
+  '/decisions': 'A record of the big choices you make together: the options, what you chose, who decided and why.',
+  '/after': 'A home space for after the wedding: household bills, savings goals, dates to remember and setting up your home.',
+};
+const soon = (n: NavItem): NavItem => (usesApi && n.to in comingSoon ? { ...n, soon: true } : n);
+/** The AI assistant, notifications and search have no API yet: in API mode they aren't offered at all. */
+export const showMockOnlyTools = !usesApi;
+export const ourNav: NavItem[] = ([
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/events', label: 'Events', icon: CalendarDays },
   { to: '/tasks', label: 'Tasks', icon: ListChecks },
@@ -16,7 +30,7 @@ export const ourNav: NavItem[] = [
   { to: '/decisions', label: 'Decisions', icon: Scale },
   { to: '/journey', label: 'Our Journey', icon: Heart },
   { to: '/honeymoon', label: 'Honeymoon', icon: Plane },
-];
+] as NavItem[]).map(soon);
 export const myNav: NavItem[] = [
   { to: '/challenge', label: 'Forever Challenge', icon: Flame },
   { to: '/grooming', label: 'Grooming', icon: Scissors },
@@ -24,11 +38,11 @@ export const myNav: NavItem[] = [
   { to: '/journal', label: 'Private journal', icon: BookOpen },
   { to: '/vault', label: 'Private vault', icon: Vault },
 ];
-export const footNav: NavItem[] = [
+export const footNav: NavItem[] = ([
   { to: '/members', label: 'Members & settings', icon: Settings },
   { to: '/after', label: 'Life after the wedding', icon: Sunrise },
   { to: '/assistant', label: 'AI assistant', icon: Wand2 },
-];
+] as NavItem[]).filter(n => showMockOnlyTools || n.to !== '/assistant').map(soon);
 export const mySpacePrefixes = ['/challenge', '/grooming', '/goals', '/journal', '/vault'];
 export const isMySpace = (path: string) => mySpacePrefixes.some(p => path.startsWith(p));
 export const titleFor = (path: string) => {

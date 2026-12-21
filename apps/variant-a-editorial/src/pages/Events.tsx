@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Printer, ArrowLeft, Plus, CalendarPlus, Copy } from 'lucide-react';
 import { member, inr, fmtDate, daysUntil, insights } from '@mock';
+import { showMockOnlyTools } from '../components/nav';
 import { useStore } from '../store';
 import { Page, PageHead, Bar, Chip, Tabs, Avatar, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule, Modal } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, useFunctions } from '../components/shared';
@@ -102,10 +103,10 @@ export function EventsPage() {
           </div>
         </div>
       </section>
-      <section>
+      {showMockOnlyTools && <section>
         <ScrollHeading title="Needs attention" />
         {insights.filter(i => i.scope === 'events').map((i, k) => <div key={k} className="insight"><Chip tone={i.severity === 'warn' ? 'rose' : 'sage'}>{i.severity === 'warn' ? 'Attention' : 'Info'}</Chip><span>{i.text}</span></div>)}
-      </section>
+      </section>}
     </Page>
   );
 }

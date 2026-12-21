@@ -5,9 +5,15 @@ import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, Calendar
 import { workspace, members, notifications, guests as _g, ai, member, inr } from '@mock';
 import type { MemberId } from '@mock';
 import { useStore, uid } from '../store';
-import { ourNav, myNav, footNav, isMySpace, titleFor } from './nav';
+import { ourNav, myNav, footNav, isMySpace, titleFor, showMockOnlyTools } from './nav';
+import type { NavItem } from './nav';
 import { Avatar, Avatars, Drawer, Modal, Field, EASE, Chip, Skel } from './ui';
 import { daysToWedding } from '../lib';
+
+/** A nav entry's icon and label, with a "Soon" tag on Coming-soon modules. */
+function NavBody({ n }: { n: NavItem }) {
+  return <><n.icon size={17} /><span className="nav-label">{n.label}</span>{n.soon && <span className="soon-tag" data-testid="soon-tag">Soon</span>}</>;
+}
 
 function Sidebar({ my }: { my: boolean }) {
   const items = my ? myNav : ourNav;
@@ -26,8 +32,8 @@ function Sidebar({ my }: { my: boolean }) {
       <nav className="nav" aria-label={my ? 'My space' : 'Our space'}>
         <div className="eyebrow nav-group">{my ? 'My space · private to you' : 'Our space · shared'}</div>
         {items.map(n => (
-          <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'on' : '')} title={n.label}>
-            <n.icon size={17} /><span className="nav-label">{n.label}</span>
+          <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'on' : '')} title={n.soon ? `${n.label} (coming soon)` : n.label} data-module={n.label}>
+            <NavBody n={n} />
           </NavLink>
         ))}
       </nav>
@@ -35,7 +41,7 @@ function Sidebar({ my }: { my: boolean }) {
         <nav className="nav" aria-label="More">
           {footNav.map(n => n.to === '/assistant'
             ? <a key={n.to} href="#assistant" onClick={e => { e.preventDefault(); openAI({ aiOpen: true }); }} title={n.label}><n.icon size={17} /><span className="nav-label">{n.label}</span></a>
-            : <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'on' : '')} title={n.label}><n.icon size={17} /><span className="nav-label">{n.label}</span></NavLink>)}
+            : <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'on' : '')} title={n.soon ? `${n.label} (coming soon)` : n.label} data-module={n.label}><NavBody n={n} /></NavLink>)}
         </nav>
         <div className="hstack txt" style={{ padding: '4px 8px' }}><Avatars ids={['thomas', 'helena', 'amma', 'jerin']} /><span className="small mute txt">4 members</span></div>
         <button type="button" className="btn ghost sm txt" onClick={() => nav('/onboarding')} style={{ justifyContent: 'flex-start' }}>Replay onboarding</button>
@@ -181,8 +187,8 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const all = [...ourNav, ...myNav, ...footNav.filter(f => f.to !== '/assistant')];
   return (
     <Drawer open={open} onClose={onClose} title="More">
-      <div className="rows">{all.map(n => <button key={n.to} className="menu-item" onClick={() => { onClose(); nav(n.to); }}><n.icon size={17} />{n.label}</button>)}
-        <button className="menu-item" onClick={() => { onClose(); useStore.setState({ aiOpen: true }); }}><Wand2 size={17} />AI assistant</button></div>
+      <div className="rows">{all.map(n => <button key={n.to} className="menu-item" data-module={n.label} onClick={() => { onClose(); nav(n.to); }}><n.icon size={17} />{n.label}{n.soon && <span className="soon-tag" data-testid="soon-tag">Soon</span>}</button>)}
+        {showMockOnlyTools && <button className="menu-item" onClick={() => { onClose(); useStore.setState({ aiOpen: true }); }}><Wand2 size={17} />AI assistant</button>}</div>
     </Drawer>
   );
 }
@@ -198,7 +204,7 @@ export default function Layout() {
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => { document.body.dataset.space = my ? 'my' : 'our'; }, [my]);
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
-  useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setS({ searchOpen: true }); } }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [setS]);
+  useEffect(() => { if (!showMockOnlyTools) return; const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setS({ searchOpen: true }); } }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [setS]);
   return (
     <div className="app">
       <Sidebar my={my} />
@@ -206,13 +212,13 @@ export default function Layout() {
         <header className="topbar" role="banner">
           <span className="crumb">{titleFor(loc.pathname)}</span>
           {my && <Chip tone="plum">My space · private</Chip>}
-          <button type="button" className="search" onClick={() => setS({ searchOpen: true })} aria-label="Open search" style={{ cursor: 'text', textAlign: 'left' }}><Search size={15} /><span className="grow">Search</span><span className="kbd"><Command size={10} style={{ verticalAlign: -1 }} /> K</span></button>
+          {showMockOnlyTools && <button type="button" className="search" onClick={() => setS({ searchOpen: true })} aria-label="Open search" style={{ cursor: 'text', textAlign: 'left' }}><Search size={15} /><span className="grow">Search</span><span className="kbd"><Command size={10} style={{ verticalAlign: -1 }} /> K</span></button>}
           <span className="spacer" />
           <span className="small mute hide-m" title="Wedding countdown">{daysToWedding()} days to go</span>
           <QuickAdd />
-          <button type="button" className="icon-btn hide-m" aria-label="Open AI assistant" onClick={() => setS({ aiOpen: true })}><Wand2 size={18} /></button>
+          {showMockOnlyTools && <button type="button" className="icon-btn hide-m" aria-label="Open AI assistant" onClick={() => setS({ aiOpen: true })}><Wand2 size={18} /></button>}
           <button type="button" className="icon-btn" aria-label="Toggle theme" onClick={() => setS({ theme: theme === 'dark' ? 'light' : 'dark' })}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-          <Notifications />
+          {showMockOnlyTools && <Notifications />}
           <span className="hide-m"><Avatars ids={['thomas', 'helena']} /></span>
         </header>
         <AnimatePresence mode="wait" initial={false}>
@@ -230,8 +236,7 @@ export default function Layout() {
       </nav>
       <button type="button" className="fab" aria-label="Floating quick add" onClick={() => { sessionStorage.setItem('quickKind', 'Task'); window.dispatchEvent(new Event('quickkind')); setS({ quickOpen: true }); }}><Plus size={22} /></button>
       <MoreSheet open={more} onClose={() => setMore(false)} />
-      <AIPanel />
-      <SearchPalette />
+      {showMockOnlyTools && <><AIPanel /><SearchPalette /></>}
       <QuickModal open={quickOpen} onClose={() => setS({ quickOpen: false })} />
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>

@@ -1016,6 +1016,57 @@ def interactions(browser):
     assert not errors, errors
     ctx.close()
 
+def coming_soon_flow(browser):
+    """Api mode only (#32). Inspiration, Decisions and Life after the wedding are Coming-soon modules: a "Soon"
+    tag in the navigation and a placeholder page, never the mock couple's data. The AI assistant, notifications
+    and search buttons aren't rendered, and Cmd/Ctrl+K does nothing."""
+    errors = []
+    modules = [('/inspiration', 'Inspiration', 'Church decor'), ('/decisions', 'Decisions', 'Which caterer?'),
+               ('/after', 'Life after the wedding', 'Electricity')]
+    for label, viewport in [('desktop', DESKTOP), ('mobile', MOBILE)]:
+        ctx, page = new_page(browser, viewport, errors)
+        def tags(page=page, label=label):
+            page.goto(BASE + '/'); settle(page)
+            if label == 'mobile':
+                page.get_by_role('button', name='More').click()
+                nav = page.get_by_role('dialog', name='More')
+            else:
+                nav = page.get_by_role('complementary', name='Sidebar')
+            for _, name, _ in modules:
+                expect(nav.locator(f'[data-module="{name}"]').get_by_test_id('soon-tag')).to_have_text('Soon')
+            expect(nav.get_by_test_id('soon-tag')).to_have_count(3)
+            expect(nav.get_by_text('AI assistant')).to_have_count(0)
+            if label == 'mobile': page.keyboard.press('Escape')
+        check(f'coming soon: {label} nav tags the three modules "Soon" and drops the assistant', tags)
+        def pages(page=page, label=label):
+            for path, name, mock_text in modules:
+                errors.clear()
+                page.goto(BASE + path); settle(page)
+                expect(page.get_by_test_id('coming-soon')).to_be_visible()
+                expect(page.get_by_role('heading', level=1)).to_have_text(name)
+                expect(page.locator('body')).not_to_contain_text(mock_text)
+                assert not errors, errors
+            page.screenshot(path=str(SHOTS / f'{label}-coming-soon.png'))
+        check(f'coming soon: {label} placeholder pages show no mock data', pages)
+        def header(page=page):
+            page.goto(BASE + '/'); settle(page)
+            for name in ['Open search', 'Open AI assistant', 'Notifications']:
+                expect(page.get_by_role('button', name=name, exact=True)).to_have_count(0)
+            page.keyboard.press('Control+k'); page.keyboard.press('Meta+k'); page.wait_for_timeout(300)
+            expect(page.get_by_role('dialog', name='Search')).to_have_count(0)
+            page.goto(BASE + '/assistant'); settle(page)
+            expect(page.get_by_role('dialog', name='AI planning assistant')).to_have_count(0)
+            expect(page.get_by_role('dialog', name='AI assistant')).to_have_count(0)
+        check(f'coming soon: {label} header has no search, assistant or notifications; Cmd+K is inert', header)
+        def insights(page=page):
+            for path, mock_text in [('/events', 'The reception has no cake vendor booked yet.'), ('/budget', 'Body & Grooming is fully allotted')]:
+                page.goto(BASE + path); settle(page)
+                expect(page.get_by_text('Needs attention')).to_have_count(0)
+                expect(page.locator('body')).not_to_contain_text(mock_text)
+        check(f'coming soon: {label} events and budget show none of the assistant\'s mock insights', insights)
+        assert not errors, errors
+        ctx.close()
+
 def mobile_checks(browser):
     errors = []
     ctx, page = new_page(browser, MOBILE, errors)
@@ -1074,6 +1125,7 @@ def main():
                 print('Files, documents and shopping on the API'); files_flow(browser)
                 print('My space on the API'); myspace_flow(browser)
                 print('Our Journey and the honeymoon on the API'); journey_flow(browser)
+                print('Coming-soon modules'); coming_soon_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)
