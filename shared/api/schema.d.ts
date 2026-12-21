@@ -186,7 +186,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Edit wedding date and time, church, venue, place, tradition (partner) */
+        /**
+         * Mark The wedding, edit place, tradition, tagline (partner)
+         * @description `weddingFunctionId` marks which Function is The wedding (null unmarks it); any id not of a function in this workspace is 400. The fields that left the workspace in #33 (`church`, `receptionVenue`, `weddingDateTime`) are 400 here: venues, dates and times are set on the Function.
+         */
         patch: operations["updateWorkspace"];
         trace?: never;
     };
@@ -2079,15 +2082,15 @@ export interface components {
         Workspace: components["schemas"]["WorkspaceInput"] & {
             id: components["schemas"]["Id"];
             readonly partnerIds: string[];
-        };
-        WorkspaceInput: {
             /**
              * Format: date-time
-             * @description Holy Matrimony start, with offset; drives the live countdown. Null until the couple sets it (a workspace is created at first sign-in).
+             * @description When The wedding starts, with offset; drives the live countdown. Derived from the Function marked as The wedding: its date at its time (IST), or at 00:00 when its time is not fixed yet. Null while no Function is marked or The wedding has no date ("Set your wedding date").
              */
-            weddingDateTime?: string | null;
-            church?: string;
-            receptionVenue?: string;
+            readonly weddingDateTime: string | null;
+        };
+        WorkspaceInput: {
+            /** @description The Function that is The wedding; null until the couple marks one, and again if it is deleted. */
+            weddingFunctionId?: string | null;
             place?: string;
             tradition?: string;
             tagline?: string;
@@ -2213,7 +2216,7 @@ export interface components {
             /** @description Share of this function's tasks done, rounded down, over the tasks the caller may see; 0 when there are none. */
             readonly readiness: number;
             /**
-             * @description `done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before.
+             * @description `done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before, and while its date is not fixed yet.
              * @enum {string}
              */
             readonly status: "done" | "upcoming";
@@ -2221,8 +2224,11 @@ export interface components {
         WeddingFunctionInput: {
             name?: string;
             subtitle?: string | null;
-            /** Format: date */
-            date?: string;
+            /**
+             * Format: date
+             * @description Null while it is not fixed yet; such a function is not on the calendar.
+             */
+            date?: string | null;
             time?: components["schemas"]["Time"] | null;
             /** @description When there is no clock time, e.g. "Sunday Mass". */
             timeNote?: string | null;

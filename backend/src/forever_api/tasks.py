@@ -66,8 +66,7 @@ def bucket(due: date | None, wedding: date | None) -> Bucket:
 
 _SELECT = """
 SELECT t.*,
-       (SELECT (w.wedding_date_time AT TIME ZONE 'Asia/Kolkata')::date
-          FROM workspaces w WHERE w.id = t.workspace_id) AS wedding,
+       (SELECT w.date FROM functions w WHERE w.workspace_id = t.workspace_id AND w.is_wedding) AS wedding,
        ARRAY(SELECT o.member_id FROM task_owners o WHERE o.task_id = t.id ORDER BY o.member_id) AS owners
   FROM tasks t
 """

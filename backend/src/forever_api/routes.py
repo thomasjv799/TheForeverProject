@@ -15,7 +15,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from forever_api import access, activity, budget, calendar, calendar_feed, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
@@ -229,11 +229,12 @@ class ScopeInput(BaseModel):
 
 class WorkspaceInput(BaseModel):
     """docs/openapi.yaml WorkspaceInput. Fields left out keep their values;
-    only the wedding time can be cleared, with null."""
+    only The wedding can be unmarked, with null. Unknown fields are 400, so a
+    caller still sending church or weddingDateTime (gone in #33) hears so."""
 
-    weddingDateTime: AwareDatetime | None = None
-    church: str = Field(default="", max_length=200)
-    receptionVenue: str = Field(default="", max_length=200)
+    model_config = ConfigDict(extra="forbid")
+
+    weddingFunctionId: str | None = None
     place: str = Field(default="", max_length=200)
     tradition: str = Field(default="", max_length=200)
     tagline: str = Field(default="", max_length=300)
@@ -543,7 +544,7 @@ def _require_fields(fields: dict[str, object], *names: str) -> None:
 
 class FunctionInput(BaseModel):
     """docs/openapi.yaml WeddingFunctionInput. PATCH takes any subset; POST
-    also needs name and date."""
+    also needs a name. A date left out or null is not fixed yet."""
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
     subtitle: str | None = Field(default=None, max_length=200)
@@ -558,7 +559,7 @@ class FunctionInput(BaseModel):
     guestEvent: bool | None = None
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"subtitle", "time", "timeNote", "venue", "notes", "color", "dressCode"})
+        return _changes(self, {"subtitle", "date", "time", "timeNote", "venue", "notes", "color", "dressCode"})
 
 
 @private.get("/functions")
@@ -569,7 +570,7 @@ async def list_functions(caller: CurrentCaller, conn: Conn):
 @private.post("/functions", status_code=201)
 async def create_function(body: FunctionInput, caller: CurrentCaller, conn: Conn):
     fields = body.fields()
-    _require_fields(fields, "name", "date")
+    _require_fields(fields, "name")
     return await calendar.create_function(conn, caller, fields)
 
 

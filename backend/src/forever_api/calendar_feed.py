@@ -14,7 +14,7 @@ from typing import Any
 import asyncpg
 
 from forever_api.calendar import calendar_entries
-from forever_api.ids import IST, ist, new_token
+from forever_api.ids import ist, new_token
 from forever_api.membership import Caller
 from forever_api.oauth import hash_secret
 from forever_api.tasks import today
@@ -84,10 +84,10 @@ async def feed(conn: asyncpg.Connection, token: str) -> str | None:
     link. (The route refuses a token that can't be one before connecting.)"""
     row = await conn.fetchrow(
         """
-        SELECT m.id, m.user_id, m.workspace_id, m.role, w.wedding_date_time, f.last_fetched_at
+        SELECT m.id, m.user_id, m.workspace_id, m.role, f.last_fetched_at,
+               (SELECT w.date FROM functions w WHERE w.workspace_id = m.workspace_id AND w.is_wedding) AS wedding
         FROM calendar_feeds f
         JOIN members m ON m.id = f.member_id
-        JOIN workspaces w ON w.id = m.workspace_id
         WHERE f.token_hash = $1
         """,
         hash_secret(token),
@@ -95,8 +95,7 @@ async def feed(conn: asyncpg.Connection, token: str) -> str | None:
     if row is None:
         return None
     caller = Caller(row["user_id"], row["id"], row["workspace_id"], row["role"])
-    wedding = row["wedding_date_time"].astimezone(IST).date() if row["wedding_date_time"] else None
-    start, end = window(wedding, today())
+    start, end = window(row["wedding"], today())
     entries = await calendar_entries(conn, caller, start, end)
     now = datetime.now(timezone.utc)
     if row["last_fetched_at"] is None or now - row["last_fetched_at"] >= FETCH_RECORDED_EVERY:

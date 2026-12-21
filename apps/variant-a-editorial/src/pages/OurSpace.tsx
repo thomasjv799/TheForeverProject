@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, useScroll, useSpring, useReducedMotion } from 'motion/react';
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, useDraggable, useDroppable, DragOverlay, closestCorners } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -234,7 +235,7 @@ export function Journey() {
           {memories.length === 0 && <Empty title="No memories yet" text="Add the first one: where you met, your first trip." />}
         </div>
         <InView><div className="panel" style={{ maxWidth: 600, margin: '0 auto', textAlign: 'center' }}><div className="eyebrow">On this day · {onThisDay.year}</div><p className="display" style={{ fontSize: 26, marginTop: 8 }}>{onThisDay.text}</p></div></InView>
-        <InView><div className="stack" style={{ alignItems: 'center', textAlign: 'center', padding: '24px 0' }}><Arch size={44} /><div className="eyebrow">Next chapter</div><h2 className="display" style={{ fontSize: 48 }}>30 January 2027</h2><div className="mute" style={{ fontSize: 17 }}>Holy Matrimony · {workspace.church}, Poonthoppu</div></div></InView>
+        <InView><div className="stack" style={{ alignItems: 'center', textAlign: 'center', padding: '24px 0' }}><Arch size={44} /><div className="eyebrow">Next chapter</div><NextChapter /></div></InView>
       </div>
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit?.isNew ? 'Add a memory' : 'Edit memory'} label="Memory form"
         foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-memory" onClick={async () => { try { await saveMemory(usesApi ? { ...edit.m, title: edit.m.title.trim() } : { ...edit.m, title: edit.m.title.trim() || 'A new memory', place: edit.m.place || 'Alappuzha', date: edit.m.date || 'Dec 2026' }, edit.isNew); say(edit.isNew ? 'Memory added' : 'Memory saved'); setEdit(null); } catch (e) { say((e as Error).message); } }}>Save memory</button></>}>
@@ -383,6 +384,16 @@ export function Honeymoon() {
 type Trip = import('@mock').Trip;
 
 /* ================= Decisions ================= */
+/** Journey's last line: The wedding's date and venue (#33), or a prompt to set the date. */
+function NextChapter() {
+  const workspace = useStore(s => s.workspace);
+  const wedding = useStore(s => s.functions.find(f => f.id === s.workspace.weddingFunctionId));
+  return <>
+    <h2 className="display" style={{ fontSize: 48 }} data-testid="next-chapter">{workspace.weddingDate ? fmtDate(workspace.weddingDate) : <Link to="/events">Set your wedding date</Link>}</h2>
+    {wedding && <div className="mute" style={{ fontSize: 17 }}>{[wedding.name, wedding.venue].filter(Boolean).join(' · ')}</div>}
+  </>;
+}
+
 const blankDecision = (): Decision => ({ id: uid('dc'), question: '', options: ['', ''], chosen: 0, decidedBy: ['thomas', 'helena'], date: workspace.today, reason: '', linked: '' });
 export function Decisions() {
   const { decisions, say, upsert, remove } = useStore();

@@ -102,6 +102,12 @@ async def _prepare(url: str) -> str:
         if not await calendar.list_functions(conn, caller):
             for fields in FUNCTIONS:
                 await calendar.create_function(conn, caller, fields)
+        # The countdown counts down to The wedding (#33): the first function.
+        if (await membership.workspace(conn, caller.workspace_id))["weddingFunctionId"] is None:
+            listed = await calendar.list_functions(conn, caller)
+            ceremony = next((f for f in listed if f["name"] == FUNCTIONS[0]["name"]), None)
+            if ceremony is not None:
+                await membership.mark_the_wedding(conn, caller.workspace_id, ceremony["id"])
         return await sessions.start_session(conn, user_id, "local smoke tests")
     finally:
         await conn.close()

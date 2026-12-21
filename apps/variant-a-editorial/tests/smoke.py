@@ -220,13 +220,34 @@ def calendar_flow(browser):
             cd = page.get_by_test_id('countdown')
             at = ws.get('weddingDateTime')
             if not at:
-                expect(cd).to_contain_text('Set the wedding date'); return
+                expect(cd).to_contain_text('Set your wedding date'); return
             left = datetime.fromisoformat(at) - datetime.now(timezone.utc)
             if left.total_seconds() <= 0:
                 expect(cd).to_contain_text('Married'); return
             shown = int(cd.locator('[data-unit=days]').inner_text())
             assert abs(shown - left.days) <= 1, (shown, left.days, at)
         check('dashboard: the countdown follows the workspace', countdown)
+        made['wedding'] = api('GET', '/workspace').json().get('weddingFunctionId')
+        def mark_the_wedding():
+            page.goto(BASE + f"/events/{made['fn']}"); settle(page)
+            page.get_by_role('button', name='Mark as The wedding').click()
+            expect(page.get_by_test_id('the-wedding')).to_be_visible()
+            page.wait_for_timeout(800)
+            assert api('GET', '/workspace').json()['weddingFunctionId'] == made['fn']
+            page.goto(BASE + '/'); settle(page)
+            expect(page.get_by_test_id('wedding-line')).to_contain_text('Smoke Hall')
+            expect(page.get_by_test_id('wedding-line')).to_contain_text('28 December')
+            page.goto(BASE + '/events'); settle(page)
+            expect(page.get_by_test_id('timeline').get_by_test_id('the-wedding')).to_have_count(1)
+        check('events: a partner marks The wedding; the dashboard shows its date and venue', mark_the_wedding)
+        def undated_wedding():
+            r = api('PATCH', f"/functions/{made['fn']}", data={'date': None, 'time': None})
+            assert r.status == 200, r.text()
+            page.goto(BASE + '/'); settle(page); page.wait_for_timeout(800)
+            expect(page.get_by_test_id('countdown')).to_contain_text('Set your wedding date')
+            page.goto(BASE + '/events'); settle(page)
+            expect(page.get_by_test_id('timeline').locator('.tl-item', has_text=name)).to_contain_text('Date not fixed yet')
+        check('dashboard: an undated wedding shows "Set your wedding date"', undated_wedding)
         def appointment():
             day_view()
             page.get_by_role('button', name='Add event').first.click()
@@ -244,6 +265,7 @@ def calendar_flow(browser):
         check('calendar: add, reload, delete an appointment', appointment)
     finally:
         if 'fn' in made: api('DELETE', f"/functions/{made['fn']}")
+        if made.get('wedding'): api('PATCH', '/workspace', data={'weddingFunctionId': made['wedding']})
     assert not errors, errors
     ctx.close()
 
@@ -834,6 +856,17 @@ def interactions(browser):
         assert a != b, f'seconds did not change {a} {b}'
         assert page.locator('[data-testid=countdown] [data-unit=days]').inner_text().strip().isdigit()
     check('countdown seconds tick', tick_cd)
+    def mark_reception():
+        page.goto(BASE + '/events/reception'); settle(page)
+        page.get_by_role('button', name='Mark as The wedding').click()
+        expect(page.get_by_test_id('the-wedding')).to_be_visible()
+        page.goto(BASE + '/'); settle(page)
+        expect(page.get_by_test_id('wedding-line')).to_contain_text('Assisi Auditorium')
+        page.goto(BASE + '/events/wedding'); settle(page)
+        page.get_by_role('button', name='Mark as The wedding').click()
+        page.goto(BASE + '/'); settle(page)
+        expect(page.get_by_test_id('wedding-line')).to_contain_text('St. Francis Assisi')
+    check('events: marking The wedding moves the dashboard to it', mark_reception)
     def cal():
         page.goto(BASE + '/'); settle(page)
         page.locator('[data-date="2026-12-19"]').click()
