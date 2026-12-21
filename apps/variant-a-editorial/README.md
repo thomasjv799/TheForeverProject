@@ -11,6 +11,11 @@ npm run build            # tsc + vite build, zero TS errors
 npm run preview          # http://127.0.0.1:4171
 python3 tests/smoke.py   # builds, starts and stops its own preview server; Playwright; screenshots in tests/screenshots/
 ```
+The smoke test picks a free port and, in API mode, a throwaway local database each run, so several runs (one per worktree) can go at once. Without Playwright in your `python3`, run it with the version that matches the browsers already installed:
+
+```bash
+uv run --no-project --with playwright==1.58.0 python tests/smoke.py
+```
 Persistence: localStorage key `tfp-variant-a-v2` (version 2; the old v1 key and its state are discarded on load). Photos are downscaled (max 1200px JPEG) and stored as data URLs when small enough; oversize ones stay for the session only. "Reset demo data" in Members & settings clears edits.
 
 ## Mock or API
@@ -33,6 +38,14 @@ SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # the API checks, module by mod
 ```
 
 The API-mode smoke test doesn't use `.env.local`: it starts the API on this machine (`backend/scripts/local_api.py`, through `shared/testing/local_api.py`) over a local Postgres (`docker start forever-test-pg`), signed in as Thomas (with Helena as the other partner, and the wedding and reception as functions), and stops it afterwards. A smoke run is thousands of requests, and against the dev Worker they spend the account's daily Hyperdrive queries (100,000, shared with prod). To check a deploy, `SMOKE_API=remote` runs it against `FOREVER_API_URL` as before; use it sparingly.
+
+Signing in (#30): in API mode the app asks `/me` at start-up. Signed out (a 401), every route shows the sign-in screen (`src/pages/SignIn.tsx`) at its own address, and "Continue with Google" goes to `/api/v1/auth/google/start?returnTo=<that address>`, so signing in lands back there. Any later 401 (an expired session, or one ended elsewhere) shows the sign-in screen the same way. "Sign out" is at the foot of the sidebar and in the mobile More sheet. The state lives in `src/session.ts` on top of `shared/data/sessionApi.ts`. The proxy also forwards `/privacy`, the API's page, and with `FOREVER_SESSION` empty it passes the browser's own cookies, so sign-in works through it. Mock mode starts signed in; its sign-out and sign-in only flip that state.
+
+```
+SMOKE_DATA_SOURCE=api SMOKE_AUTH=signed-out python3 tests/smoke.py   # sign-in, sign-out, expired session; desktop and mobile
+```
+
+That mode starts the local API with `--signed-out`: no session, and a local stand-in for Google's consent page that signs in as Thomas.
 
 In API mode, members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars still show; tasks aren't saved in localStorage.
 
