@@ -1420,6 +1420,16 @@ def onboarding_flow(browser):
         assert sorted(made) == ['Church wedding', 'Madhuram Vaikkal', 'Reception'], sorted(made)
         assert api('GET', '/workspace').json()['weddingFunctionId'] == made['Church wedding']['id']
     check('onboarding step 1: creates the chosen functions and marks The wedding', step_one)
+    def step_two_mobile():
+        page.set_viewport_size(MOBILE)
+        try:
+            expect(page.get_by_role('region', name='Church wedding')).to_be_visible()
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+            assert h <= 2, f'horizontal overflow {h}px'
+            page.screenshot(path=str(SHOTS / 'mobile-onboarding-dates.png'), full_page=True)
+        finally:
+            page.set_viewport_size(DESKTOP)
+    check('mobile onboarding: step 2 fits the screen', step_two_mobile)
     def kept():
         page.reload(); expect(page.get_by_text('Step 2 of 2')).to_be_visible()
         for name in ('Church wedding', 'Reception', 'Madhuram Vaikkal'):

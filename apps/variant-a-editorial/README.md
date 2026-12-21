@@ -75,4 +75,4 @@ My space (tinted, private): `/challenge`, `/challenge/setup`, `/grooming`, `/goa
 - Print programme is the Wedding Mass, from `runSheets.wedding`.
 
 ## Tests
-`tests/smoke.py`: 91 checks in mock mode. Every route at 1440x900 and 390x844 with zero console or page errors, plus interaction checks (countdown tick, decisions CRUD, challenge rules/day log/weekly photo, guest edit reflected in list and logistics, vendor drag, budget keyboard editing, shopping flow with photo and rental, journey photo, honeymoon vote and decide, documents upload, no legacy names).
+`tests/smoke.py`: 93 checks in mock mode. Every route at 1440x900 and 390x844 with zero console or page errors, plus interaction checks (countdown tick, decisions CRUD, challenge rules/day log/weekly photo, guest edit reflected in list and logistics, vendor drag, budget keyboard editing, shopping flow with photo and rental, journey photo, honeymoon vote and decide, documents upload, no legacy names).
