@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Church, LogOut } from 'lucide-react';
-import { ai, member } from '@mock';
+import { ai, member, daysUntil } from '@mock';
 import { useStore, uid } from '../store';
 import { ourNav, myNav, footNav, isMySpace, titleFor, showMockOnlyTools } from './nav';
 import type { NavItem } from './nav';
@@ -207,12 +207,14 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-/** Days to The wedding, as the dashboard's countdown counts them; a prompt while it is unmarked or undated. */
+/** Days to The wedding; a prompt while it is unmarked or undated. In API mode it counts on the real clock, as the
+ * dashboard's countdown does; mock mode counts from the mock's fixed today, so its screenshots stay the same. */
 function HeaderCountdown() {
   const at = useStore(s => s.workspace.weddingDateTime);
+  const date = useStore(s => s.workspace.weddingDate);
   if (!at) return <Link to="/events" className="small mute hide-m" data-testid="header-countdown">Set your wedding date</Link>;
-  const diff = Date.parse(at) - Date.now();
-  const days = Math.floor(Math.abs(diff) / 864e5);
+  const diff = usesApi ? Date.parse(at) - Date.now() : daysUntil(date);
+  const days = usesApi ? Math.floor(Math.abs(diff) / 864e5) : Math.abs(diff);
   return <span className="small mute hide-m" title="Wedding countdown" data-testid="header-countdown">{diff > 0 ? `${days} days to go` : `Married · ${days} ${days === 1 ? 'day' : 'days'} ago`}</span>;
 }
 

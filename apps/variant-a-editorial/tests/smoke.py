@@ -50,6 +50,7 @@ ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/pro
           '/inspiration', '/journey', '/honeymoon', '/decisions', '/assistant', '/members', '/settings', '/after']
 DESKTOP = {'width': 1440, 'height': 900}
 MOBILE = {'width': 390, 'height': 844}
+TABLET = {'width': 900, 'height': 1000}
 def tiny_png(path):
     def chunk(t, d): c = struct.pack('>I', len(d)) + t + d; return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
     raw = b''.join(b'\x00' + b'\xc9\xa1\x5b' * 8 for _ in range(8))
@@ -908,6 +909,11 @@ def interactions(browser):
         assert page.locator('[data-testid=verse]').count() == 0 and "beloved" not in page.inner_text('body')
         page.screenshot(path=str(SHOTS / 'desktop-dashboard.png'))
     check('dashboard: hero, wedding line, no verse', dash)
+    def header_days():
+        page.goto(BASE + '/'); settle(page)
+        # The mock's fixed today (2026-12-08) to its wedding (2027-01-30), so screenshots don't change from day to day.
+        expect(page.get_by_test_id('header-countdown')).to_have_text('53 days to go')
+    check('header: counts down from the mock\'s fixed today', header_days)
     def tick_cd():
         page.goto(BASE + '/'); settle(page)
         sec = page.locator('[data-testid=countdown] [data-unit=seconds]')
@@ -1259,6 +1265,16 @@ def coming_soon_flow(browser):
     errors = []
     modules = [('/inspiration', 'Inspiration', 'Church decor'), ('/decisions', 'Decisions', 'Which caterer?'),
                ('/after', 'Life after the wedding', 'Electricity')]
+    ctx, page = new_page(browser, TABLET, errors)
+    def tablet_tags():
+        page.goto(BASE + '/'); settle(page)
+        nav = page.get_by_role('complementary', name='Sidebar')
+        for _, name, _ in modules:
+            expect(nav.locator(f'[data-module="{name}"]').get_by_test_id('soon-tag')).to_be_visible()
+        expect(nav.get_by_test_id('soon-tag')).to_have_count(3)
+        nav.screenshot(path=str(SHOTS / 'tablet-coming-soon-nav.png'))
+    check('coming soon: tablet\'s collapsed sidebar still shows the three "Soon" tags', tablet_tags)
+    ctx.close()
     for label, viewport in [('desktop', DESKTOP), ('mobile', MOBILE)]:
         ctx, page = new_page(browser, viewport, errors)
         def tags(page=page, label=label):
@@ -1272,6 +1288,14 @@ def coming_soon_flow(browser):
                 expect(nav.locator(f'[data-module="{name}"]').get_by_test_id('soon-tag')).to_have_text('Soon')
             expect(nav.get_by_test_id('soon-tag')).to_have_count(3)
             expect(nav.get_by_text('AI assistant')).to_have_count(0)
+            if label == 'desktop':
+                link = nav.locator('[data-module="Life after the wedding"]')
+                lines = link.locator('.nav-label').evaluate("e => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map(c => Math.round(c.top))).size; }")
+                assert lines == 1, f'"Life after the wedding" wraps onto {lines} lines'
+                tag, box = link.get_by_test_id('soon-tag').bounding_box(), link.bounding_box()
+                assert tag['x'] + tag['width'] <= box['x'] + box['width'] + 0.5, f'the tag overflows its row {tag} {box}'
+                text = link.locator('.nav-label').bounding_box()
+                assert tag['x'] >= text['x'] + text['width'] + 4, f'the tag covers the label {tag} {text}'
             if label == 'mobile': page.keyboard.press('Escape')
         check(f'coming soon: {label} nav tags the three modules "Soon" and drops the assistant', tags)
         def pages(page=page, label=label):
