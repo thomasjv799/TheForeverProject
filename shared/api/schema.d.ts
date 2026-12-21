@@ -193,6 +193,26 @@ export interface paths {
         patch: operations["updateWorkspace"];
         trace?: never;
     };
+    "/workspace/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish or skip the workspace's Onboarding (partner)
+         * @description Records that the Workspace's Onboarding is over, finished or skipped, so `/me` stops sending anyone to it. Each step of Onboarding has already saved through the ordinary endpoints (functions, workspace, ...), so this writes only the marker. Once set it stays: a second call changes nothing and answers the same.
+         */
+        post: operations["finishOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/members": {
         parameters: {
             query?: never;
@@ -2081,6 +2101,13 @@ export interface components {
         Role: "partner" | "coordinator" | "helper";
         Workspace: components["schemas"]["WorkspaceInput"] & {
             id: components["schemas"]["Id"];
+            /**
+             * Format: date-time
+             * @description When the Workspace's Onboarding was finished or skipped (POST /workspace/onboarding); null while it is still to do.
+             */
+            readonly onboardedAt: string | null;
+            /** @description True if Onboarding was skipped rather than finished; false while it is still to do. */
+            readonly onboardingSkipped: boolean;
             readonly partnerIds: string[];
             /**
              * Format: date-time
@@ -2094,6 +2121,10 @@ export interface components {
             place?: string;
             tradition?: string;
             tagline?: string;
+        };
+        OnboardingInput: {
+            /** @description True when the partner chose Skip; false when they finished the last step. */
+            skipped: boolean;
         };
         /** @description What a coordinator is responsible for. Ignored for partners; helpers are scoped by task assignment instead. */
         MemberScope: {
@@ -2136,6 +2167,11 @@ export interface components {
         Me: {
             member: components["schemas"]["Member"];
             workspace: components["schemas"]["Workspace"];
+            /**
+             * @description Which Onboarding the app should show this member now, or null for none. `workspace`: the Workspace's own steps (Functions, dates and venues, ...), for the Partner who created the Workspace (its earliest-joined Partner) until it is finished or skipped. Coordinators, Helpers and the invited Partner never get `workspace`.
+             * @enum {string|null}
+             */
+            onboarding: "workspace" | null;
             /** @description Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md. */
             can: {
                 [key: string]: "full" | "scoped" | "read" | "status" | "none";
@@ -3449,6 +3485,33 @@ export interface operations {
         };
         responses: {
             /** @description Updated workspace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    finishOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingInput"];
+            };
+        };
+        responses: {
+            /** @description The workspace, with `onboardedAt` set. */
             200: {
                 headers: {
                     [name: string]: unknown;

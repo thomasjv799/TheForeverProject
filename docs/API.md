@@ -55,6 +55,13 @@ The Google OAuth redirect URI is `{origin}/api/v1/auth/google/callback`; the cre
 - A budget category's planned amount is its `budget`. A category may have an `ownerId`, a Partner: that Partner's personal budget. Owned categories are on the sheet like any other, so both Partners see them and they count in every total.
 - `targets.combined` compares the combined Target with what's planned across the whole sheet (owned categories included). `targets.partners[]` compares each Partner's personal Target with the planned amounts of the categories they own.
 
+## Onboarding (#37)
+
+- The **Partner** who created the **Workspace** (its earliest-joined Partner) goes through **Onboarding** the first time they sign in. `GET /me` says so: `onboarding` is `workspace` for them until it is over, and null for everyone else (the invited Partner, Coordinators and Helpers). The app sends whoever gets `workspace` to its Onboarding screen.
+- Each step saves through the ordinary endpoints as it is completed (step 1 creates Functions and marks The wedding with `PATCH /workspace`; step 2 sets their dates, times and venues with `PATCH /functions/{id}`, null date and time for "not fixed yet"), so leaving halfway keeps what was entered.
+- `POST /workspace/onboarding` with `{"skipped": false}` at the end, or `{"skipped": true}` on Skip, ends it for the Workspace: `Workspace.onboardedAt` and `onboardingSkipped` record when and how. Partners only; once set it stays, and a second call changes nothing.
+- Workspaces that already had Functions before #37 count as onboarded.
+
 ## Differences from `shared/mock`
 
 The apps still run on `shared/mock`. These are the places the contract differs from it. Each is resolved when an app's data layer switches to the API (#8 for Variant A, #17 and #18 for B and C), not by editing the mock now, so the wireframes keep working.
