@@ -14,7 +14,7 @@ import asyncpg
 from forever_api import activity
 from forever_api.access import contributions_visible, may_add_or_remove_sources, may_change_contributions, sources_visible
 from forever_api.ids import new_id
-from forever_api.membership import Caller
+from forever_api.membership import PARTNERS_BY_JOINING, Caller
 from forever_api.problems import Problem, forbidden
 from forever_api.rows import insert_row, update_row
 
@@ -128,9 +128,7 @@ async def _targets(conn: asyncpg.Connection, caller: Caller, categories: list[di
     """The combined Target against every line's planned amount, and each
     partner's personal Target against the lines they own."""
     combined = await conn.fetchval("SELECT target FROM workspaces WHERE id = $1", caller.workspace_id)
-    partners = await conn.fetch(
-        "SELECT id, target FROM members WHERE workspace_id = $1 AND role = 'partner' ORDER BY joined_at, id", caller.workspace_id
-    )
+    partners = await conn.fetch(f"SELECT id, target {PARTNERS_BY_JOINING}", caller.workspace_id)
     return {
         "combined": {"target": combined, "planned": sum(c["budget"] for c in categories)},
         "partners": [

@@ -1,0 +1,41 @@
+/**
+ * Who "me" and "the other partner" are (#27). In api mode the viewer is the signed-in Partner (from /me) and
+ * the members are the API's; in mock mode, the demo's pick of the mock couple. Screens never name a Partner
+ * themselves: they take both from here, so whichever Partner signs in reads the other's name.
+ */
+import type { Member, MemberId } from '@mock';
+import { useStore } from './store';
+
+export interface Couple {
+  viewer: MemberId;
+  me: Member | undefined;
+  /** The other Partner; undefined until they join. */
+  partner: Member | undefined;
+  /** The other Partner's short name, or "your partner" before they join (lower case: mid-sentence). */
+  partnerName: string;
+  /** The Partners' short names in joining order, e.g. "Thomas & Helena"; '' before anyone is known. */
+  names: string;
+  members: Member[];
+}
+
+export function couple(members: Member[], viewer: MemberId): Couple {
+  const partners = members.filter(m => m.role === 'owner');
+  const partner = partners.find(m => m.id !== viewer);
+  return {
+    viewer, members, partner,
+    me: members.find(m => m.id === viewer),
+    partnerName: partner?.short ?? 'your partner',
+    names: partners.map(m => m.short).join(' & '),
+  };
+}
+
+export function useCouple(): Couple {
+  const members = useStore(s => s.members);
+  const viewer = useStore(s => s.viewer);
+  return couple(members, viewer);
+}
+
+/** "Helena's" for the other Partner; "Your partner's" before they join. */
+export const possessive = (c: Couple) => c.partner ? `${c.partner.short}'s` : "Your partner's";
+/** A sentence that starts with the partner's name: "Helena" or "Your partner". */
+export const Partner = (c: Couple) => c.partner?.short ?? 'Your partner';

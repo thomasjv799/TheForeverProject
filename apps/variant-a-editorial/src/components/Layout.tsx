@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Church, LogOut } from 'lucide-react';
-import { workspace, members, notifications, guests as _g, ai, member, inr } from '@mock';
-import type { MemberId } from '@mock';
+import { ai, member } from '@mock';
 import { useStore, uid } from '../store';
 import { ourNav, myNav, footNav, isMySpace, titleFor, showMockOnlyTools } from './nav';
 import type { NavItem } from './nav';
 import { Avatar, Avatars, Drawer, Modal, Field, EASE, Chip, Skel } from './ui';
-import { daysToWedding } from '../lib';
+import { useCouple } from '../people';
 import { useSession } from '../session';
 import { usesApi } from '../data/source';
 
@@ -30,11 +29,12 @@ function Sidebar({ my }: { my: boolean }) {
   const nav = useNavigate();
   const openAI = useStore(s => s.set);
   const signOut = useSignOut();
+  const { names, members } = useCouple();
   return (
     <aside className="sidebar" aria-label="Sidebar">
       <Link to="/" className="brand" aria-label="The Forever Project">
         <span className="brand-mark"><Church size={18} /></span>
-        <span className="brand-text"><div className="brand-name">The Forever Project</div><div className="brand-tag">Thomas &amp; Helena</div></span>
+        <span className="brand-text"><div className="brand-name">The Forever Project</div>{names && <div className="brand-tag">{names}</div>}</span>
       </Link>
       <div className="switcher" role="tablist" aria-label="Space">
         <NavLink to="/" role="tab" aria-selected={!my} className={!my ? 'on' : ''} data-testid="space-our"><span className="lbl">Our space</span></NavLink>
@@ -54,7 +54,7 @@ function Sidebar({ my }: { my: boolean }) {
             ? <a key={n.to} href="#assistant" onClick={e => { e.preventDefault(); openAI({ aiOpen: true }); }} title={n.label}><n.icon size={17} /><span className="nav-label">{n.label}</span></a>
             : <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'on' : '')} title={n.soon ? `${n.label} (coming soon)` : n.label} data-module={n.label}><NavBody n={n} /></NavLink>)}
         </nav>
-        <div className="hstack txt" style={{ padding: '4px 8px' }}><Avatars ids={['thomas', 'helena', 'amma', 'jerin']} /><span className="small mute txt">4 members</span></div>
+        {members.length > 0 && <div className="hstack txt" style={{ padding: '4px 8px' }} data-testid="member-count"><Avatars ids={members.map(m => m.id)} /><span className="small mute txt">{members.length} {members.length === 1 ? 'member' : 'members'}</span></div>}
         {!usesApi && <button type="button" className="btn ghost sm txt" onClick={() => nav('/onboarding')} style={{ justifyContent: 'flex-start' }}>Replay onboarding</button>}
         <button type="button" className="btn ghost sm txt" onClick={() => void signOut()} style={{ justifyContent: 'flex-start' }}><LogOut size={15} />Sign out</button>
       </div>
@@ -100,7 +100,7 @@ function QuickAdd({ children }: { children?: never }) {
 }
 
 export function QuickModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { addTask, addItem, saveGuest, categories, functions, say } = useStore();
+  const { addTask, addItem, saveGuest, addEntry, categories, functions, say } = useStore();
   const [kind, setKind] = useState(sessionStorage.getItem('quickKind') ?? 'Task');
   useEffect(() => { const f = () => setKind(sessionStorage.getItem('quickKind') ?? 'Task'); window.addEventListener('quickkind', f); return () => window.removeEventListener('quickkind', f); }, []);
   const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState('2026-12-20');
@@ -113,7 +113,7 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
       void saveGuest({ id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp, accommodation: { needed: false }, pickup: { needed: false } }, true)
         .catch(e => say(`Couldn't add the guest: ${(e as Error).message}`));
     } else if (kind === 'Note') {
-      useStore.setState(s => ({ journal: [{ id: uid('j'), owner: 'thomas', date: '2026-12-08', text: title || 'A note' }, ...s.journal] }));
+      void addEntry(title || 'A note');
     } else if (kind === 'Memory') {
       useStore.setState(s => ({ memories: [...s.memories, { id: uid('mm'), date: 'Dec 2026', place: 'Alappuzha', title: title || 'A new memory', story: '', tint: '#EFE4D8' }] }));
     }
@@ -207,6 +207,21 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
+/** Days to The wedding, as the dashboard's countdown counts them; a prompt while it is unmarked or undated. */
+function HeaderCountdown() {
+  const at = useStore(s => s.workspace.weddingDateTime);
+  if (!at) return <Link to="/events" className="small mute hide-m" data-testid="header-countdown">Set your wedding date</Link>;
+  const diff = Date.parse(at) - Date.now();
+  const days = Math.floor(Math.abs(diff) / 864e5);
+  return <span className="small mute hide-m" title="Wedding countdown" data-testid="header-countdown">{diff > 0 ? `${days} days to go` : `Married · ${days} ${days === 1 ? 'day' : 'days'} ago`}</span>;
+}
+
+function CoupleAvatars() {
+  const { me, partner } = useCouple();
+  const ids = [me, partner].flatMap(m => m ? [m.id] : []);
+  return ids.length ? <span className="hide-m"><Avatars ids={ids} /></span> : null;
+}
+
 export default function Layout() {
   const loc = useLocation();
   const my = isMySpace(loc.pathname);
@@ -228,12 +243,12 @@ export default function Layout() {
           {my && <Chip tone="plum">My space · private</Chip>}
           {showMockOnlyTools && <button type="button" className="search" onClick={() => setS({ searchOpen: true })} aria-label="Open search" style={{ cursor: 'text', textAlign: 'left' }}><Search size={15} /><span className="grow">Search</span><span className="kbd"><Command size={10} style={{ verticalAlign: -1 }} /> K</span></button>}
           <span className="spacer" />
-          <span className="small mute hide-m" title="Wedding countdown">{daysToWedding()} days to go</span>
+          <HeaderCountdown />
           <QuickAdd />
           {showMockOnlyTools && <button type="button" className="icon-btn hide-m" aria-label="Open AI assistant" onClick={() => setS({ aiOpen: true })}><Wand2 size={18} /></button>}
           <button type="button" className="icon-btn" aria-label="Toggle theme" onClick={() => setS({ theme: theme === 'dark' ? 'light' : 'dark' })}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
           {showMockOnlyTools && <Notifications />}
-          <span className="hide-m"><Avatars ids={['thomas', 'helena']} /></span>
+          <CoupleAvatars />
         </header>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={loc.pathname} initial={{ opacity: 0, x: reduce ? 0 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduce ? 0 : -14 }} transition={{ duration: reduce ? 0 : 0.2, ease: EASE }}>

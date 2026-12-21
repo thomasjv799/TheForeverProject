@@ -21,8 +21,11 @@ function learnMembers(list: Schemas['Member'][]) {
   }
 }
 
-export async function loadMembers(): Promise<void> {
-  learnMembers(await must(api.GET('/members')));
+/** The workspace's members, learning their slugs on the way. */
+export async function loadMembers(): Promise<Schemas['Member'][]> {
+  const list = await must(api.GET('/members'));
+  learnMembers(list);
+  return list;
 }
 
 /** API member id -> what the screens call that member. */

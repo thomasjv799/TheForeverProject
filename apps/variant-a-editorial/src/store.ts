@@ -6,12 +6,12 @@ import {
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
   functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions, budgetTargets as seedTargets, sources as seedSources,
-  hotels as seedHotels, transport as seedTransport, connections as seedConnections,
+  hotels as seedHotels, transport as seedTransport, connections as seedConnections, members as seedMembers,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Member,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -29,6 +29,10 @@ import * as myspaceApi from '@data/myspaceApi';
 import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
+import * as onboardingApi from '@data/onboardingApi';
+import { loadMembers as fetchMembers, slug } from '@data/apiBase';
+import type { Schemas } from '@api/client';
+import { useSession } from './session';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -50,7 +54,18 @@ type ListItem<K extends ListKey> = State[K] extends (infer U)[] ? U : never;
 
 export interface State {
   theme: 'light' | 'dark';
+  /** Who is looking: in api mode the signed-in member (from /me, set by loadMembers); in mock mode the demo's pick. */
   viewer: MemberId;
+  /** The workspace's members: in api mode from /members (loadMembers), in mock mode the mock couple and family. */
+  members: Member[];
+  /** Api mode: learns the members and sets the viewer from the session. App runs it before any other load,
+   * so every slice keys members (and own items) by the right slug. */
+  loadMembers: () => Promise<void>;
+  /** Step 5 of Onboarding (#39): where the other Partner is; inviting them by email, or cancelling that invite.
+   * invitePartner throws a sentence the screen can show. */
+  loadPartnerState: () => Promise<onboardingApi.PartnerState>;
+  invitePartner: (email: string) => Promise<onboardingApi.PartnerInvite>;
+  revokeInvite: (id: string) => Promise<void>;
   onboarded: boolean;
   tasks: Task[];
   events: CalendarEvent[];
@@ -257,6 +272,7 @@ const challengeFromApi = (c: myspaceApi.ApiChallenge): ChallengeState => ({
 const initial = () => ({
   theme: 'light' as const,
   viewer: 'thomas' as MemberId,
+  members: usesApi ? [] : seedMembers,
   onboarded: false,
   // In api mode, tasks come only from the API (App loads them), never the seed.
   tasks: usesApi ? [] : seedTasks,
@@ -320,11 +336,11 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. (The
  * workspace is edited: marking The wedding. Onboarding edits functions, which
  * in mock mode last until a reload.) */
-const READ_ONLY = ['functions', 'runSheets'];
+const READ_ONLY = ['functions', 'runSheets', 'members'];
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
@@ -380,6 +396,17 @@ function budgetWrite(write: () => Promise<unknown>) {
 
 async function refreshSummary() {
   try { useStore.setState({ guestSummary: await guestsApi.loadSummary() }); } catch { /* the next load will try again */ }
+}
+
+const ROLE: Record<Schemas['Role'], Member['role']> = { partner: 'owner', coordinator: 'family_coordinator', helper: 'helper' };
+/** An API member as the screens show one: their slug, names, colour and role (a Partner is an owner). */
+function memberFromApi(m: Schemas['Member']): Member {
+  const name = m.name ?? m.email;
+  const short = m.short ?? name.split(' ')[0];
+  return {
+    id: slug(m.id), name, short, initials: m.initials ?? short[0]?.toUpperCase() ?? '?', color: m.color ?? 'var(--faint)',
+    role: ROLE[m.role ?? 'helper'], scope: m.role === 'partner' ? 'Everything in Our space' : m.scope?.note ?? '',
+  };
 }
 
 /** The /me routes return only the caller's own items (and shared goals), so in
@@ -465,6 +492,24 @@ export const useStore = create<State>()(
         return { [k]: list.some(x => x.id === it.id) ? list.map(x => x.id === it.id ? it : x) : [...list, it] } as Partial<State>;
       }),
       remove: (k, id) => set(s => ({ [k]: (s[k] as unknown as { id: string }[]).filter(x => x.id !== id) }) as Partial<State>),
+      loadMembers: async () => {
+        if (!usesApi) return;
+        try {
+          const list = await fetchMembers();
+          const me = useSession.getState().me?.member.id;
+          set({ members: list.map(memberFromApi), ...(me ? { viewer: slug(me) } : {}) });
+        } catch (e) { get().say(`Couldn't load the members: ${(e as Error).message}`); }
+      },
+      loadPartnerState: async () => {
+        const me = useSession.getState().me?.member.id;
+        if (!usesApi || !me) return { kind: 'none' };
+        try { return await onboardingApi.partnerState(me); } catch { return { kind: 'none' }; }
+      },
+      invitePartner: async email => usesApi ? onboardingApi.invitePartner(email) : { id: uid('inv'), email },
+      revokeInvite: async id => {
+        if (!usesApi) return;
+        try { await onboardingApi.revokeInvite(id); } catch { throw new Error("Couldn't cancel that invite. Try again."); }
+      },
       loadTasks: async () => {
         if (!usesApi) return;
         try { set({ tasks: await tasksApi.loadTasks() }); } catch (e) { get().say(`Couldn't load tasks: ${(e as Error).message}`); }
@@ -542,7 +587,7 @@ export const useStore = create<State>()(
           return;
         }
         set(s => ({
-          tasks: [{ id: uid('t'), owners: ['thomas'], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...t }, ...s.tasks],
+          tasks: [{ id: uid('t'), owners: [s.viewer], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...t }, ...s.tasks],
         }));
       },
       deleteTask: id => {

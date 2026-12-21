@@ -9,6 +9,7 @@ import { useStore, useDuePayments } from '../store';
 import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames, useFunctions, ActivityRow } from '../components/shared';
 import { nextFunction, eventTone, toneColor, catTotals } from '../lib';
+import { useCouple, possessive } from '../people';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -55,9 +56,10 @@ function Hero() {
   const functions = useFunctions();
   const n = nextFunction(functions);
   const wedding = functions.find(f => f.id === workspace.weddingFunctionId);
+  const { names } = useCouple();
   return (
     <div ref={ref} className="hero">
-      <div className="eyebrow">Thomas &amp; Helena{workspace.place && ` · ${workspace.place}`}</div>
+      <div className="eyebrow">{[names, workspace.place].filter(Boolean).join(' · ')}</div>
       <motion.div style={{ scale, y, opacity: op }}><Countdown /></motion.div>
       <div className="mute" style={{ fontSize: 18 }} data-testid="wedding-line">{[workspace.weddingDate ? dateHuman(workspace.weddingDate) : wedding && `${wedding.name}: date not fixed yet`, wedding?.venue].filter(Boolean).join(' · ') || 'Mark one of your functions as The wedding in Events'}</div>
       <KasavuRule style={{ width: 'min(360px, 70%)' }} />
@@ -80,9 +82,16 @@ export default function Dashboard() {
   const dayEvents = events.filter(e => e.date === selected);
   const upcoming = useMemo(() => events.filter(e => daysUntil(e.date) >= 0).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3), [events]);
   const week = tasks.filter(t => (t.status !== 'done' && daysUntil(t.due) <= 7) || (t.status === 'done' && daysUntil(t.due) >= -7 && daysUntil(t.due) <= 7)).sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'));
-  const mine = week.filter(t => t.owners.length === 1 && t.owners[0] === 'thomas');
-  const hers = week.filter(t => t.owners.length === 1 && t.owners[0] === 'helena');
-  const shared = week.filter(t => t.owners.includes('thomas') && t.owners.includes('helena'));
+  const c = useCouple();
+  const me = c.viewer, other = c.partner?.id;
+  const mine = week.filter(t => t.owners.length === 1 && t.owners[0] === me);
+  const hers = week.filter(t => t.owners.length === 1 && !!other && t.owners[0] === other);
+  const shared = week.filter(t => t.owners.includes(me) && !!other && t.owners.includes(other));
+  const partnerStatus = useStore(s => s.partnerStatus);
+  // The other partner's challenge as status only: the server's numbers in api mode, the mock's otherwise.
+  const theirs = usesApi ? partnerStatus?.challenge : challenge.partnerSummary;
+  const theirDone = usesApi ? partnerStatus?.challenge?.doneToday ?? 0 : challenge.partnerSummary.done;
+  const theirTotal = usesApi ? partnerStatus?.challenge?.totalToday ?? 0 : challenge.partnerSummary.total;
   // Api mode shows the server's figures; mock mode adds up the sheet.
   const tot = categories.map(catTotals);
   const budgetTotal = budgetTotals?.planned.combined ?? categories.reduce((s, c) => s + c.budget, 0);
@@ -136,7 +145,7 @@ export default function Dashboard() {
 
       <section>
         <ScrollHeading title="This week" aside={<Link to="/tasks" className="small mute">All tasks →</Link>} />
-        <div className="cols c3">{col('Mine · Thomas', mine, 'mine')}{col("Helena's", hers, 'hers')}{col('Shared', shared, 'shared')}</div>
+        <div className="cols c3">{col(`Mine · ${c.me?.short ?? 'You'}`, mine, 'mine')}{col(possessive(c), hers, 'hers')}{col('Shared', shared, 'shared')}</div>
       </section>
 
       <section>
@@ -176,10 +185,10 @@ export default function Dashboard() {
         <div className="stack divider-v" style={{ paddingLeft: 32 }}>
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h3">Forever Challenge</h3><Link to="/challenge" className="small mute">Check in →</Link></div>
           <div className="hstack" style={{ gap: 28, flexWrap: 'nowrap' }}>
-            <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(doneToday / Math.max(1, chal.rules.length)) * 100} size={88} stroke={8} color="var(--thomas)" label={`${doneToday}/${chal.rules.length}`} /><span className="small"><Avatar id="thomas" size="sm" /> Thomas</span></div>
-            <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(challenge.partnerSummary.done / challenge.partnerSummary.total) * 100} size={88} stroke={8} color="var(--helena)" label={`${challenge.partnerSummary.done}/${challenge.partnerSummary.total}`} /><span className="small"><Avatar id="helena" size="sm" /> Helena</span></div>
+            <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(doneToday / Math.max(1, chal.rules.length)) * 100} size={88} stroke={8} color="var(--thomas)" label={`${doneToday}/${chal.rules.length}`} /><span className="small"><Avatar id={me} size="sm" /> {c.me?.short ?? 'You'}</span></div>
+            {c.partner && <div className="stack s" style={{ alignItems: 'center' }} data-testid="partner-ring"><Ring pct={theirTotal ? (theirDone / theirTotal) * 100 : 0} size={88} stroke={8} color="var(--helena)" label={theirs ? `${theirDone}/${theirTotal}` : '–'} /><span className="small"><Avatar id={c.partner.id} size="sm" /> {c.partner.short}</span></div>}
           </div>
-          <div className="small mute">Day {challenge.day} of {challenge.length} · {chal.mode} · <Flame size={14} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> streak {challenge.streak}. Helena's details stay private; you see status only.</div>
+          <div className="small mute">{chal.length ? <>Day {chal.day} of {chal.length} · {chal.mode} · </> : 'Not started · '}<Flame size={14} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> streak {chal.streak}.{c.partner && ` ${possessive(c)} details stay private; you see status only.`}</div>
         </div>
       </section>
 

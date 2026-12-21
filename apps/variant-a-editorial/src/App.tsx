@@ -55,11 +55,18 @@ function SignedIn() {
   const loadJourney = useStore(s => s.loadJourney);
   const loadTrip = useStore(s => s.loadTrip);
   const loadConnections = useStore(s => s.loadConnections);
+  const loadMembers = useStore(s => s.loadMembers);
   // Tasks first: it learns the members the calendar's `who` lists, the trip's votes and the activity feed name.
   // Onboarding (#37, #39): whoever /me says is due it goes there first, whatever they opened.
   const onboardingDue = useSession(s => !!s.me?.onboarding);
   const { pathname } = useLocation();
-  useEffect(() => { void loadTasks().then(() => { void loadCalendar(); void loadTrip(); void loadConnections(); }); void loadBudget(); void loadGuests(); void loadVendors(); void loadDocuments(); void loadShopping(); void loadMySpace(); void loadJourney(); }, [loadTasks, loadCalendar, loadBudget, loadGuests, loadVendors, loadDocuments, loadShopping, loadMySpace, loadJourney, loadTrip, loadConnections]);
+  // Members before anything else: they name the viewer, and every slice keys members by their slug (#27).
+  useEffect(() => {
+    void loadMembers().then(() => {
+      void loadTasks().then(() => { void loadCalendar(); void loadTrip(); void loadConnections(); });
+      void loadBudget(); void loadGuests(); void loadVendors(); void loadDocuments(); void loadShopping(); void loadMySpace(); void loadJourney();
+    });
+  }, [loadMembers, loadTasks, loadCalendar, loadBudget, loadGuests, loadVendors, loadDocuments, loadShopping, loadMySpace, loadJourney, loadTrip, loadConnections]);
   if (usesApi && onboardingDue && pathname !== '/onboarding') return <Navigate to="/onboarding" replace />;
   return (
     <Routes>

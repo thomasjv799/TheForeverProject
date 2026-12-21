@@ -3669,6 +3669,7 @@ components:
               planned: { $ref: '#/components/schemas/Money', description: 'Sum of `budget` over the categories they own.' }
     BudgetTargetsInput:
       type: object
+      additionalProperties: false
       properties:
         combined: { type: [integer, 'null'], minimum: 0 }
         personal: { type: [integer, 'null'], minimum: 0, description: 'The calling Partner''s own Target.' }
@@ -3785,6 +3786,7 @@ components:
             totals: { $ref: '#/components/schemas/SourceTotals' }
     SourceInput:
       type: object
+      additionalProperties: false
       properties:
         name: { type: string, minLength: 1, maxLength: 100, description: 'Unique in the workspace, ignoring case.' }
         position: { type: integer, minimum: 0 }

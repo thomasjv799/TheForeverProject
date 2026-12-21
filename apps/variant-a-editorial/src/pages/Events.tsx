@@ -6,6 +6,7 @@ import { showMockOnlyTools } from '../components/nav';
 import { useStore } from '../store';
 import { Page, PageHead, Bar, Chip, Tabs, Avatar, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule, Modal } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, useFunctions } from '../components/shared';
+import { useCouple } from '../people';
 
 const useSheet = (id?: string) => useStore(s => (id && s.runSheets[id]) || NO_ITEMS);
 const NO_ITEMS: never[] = [];
@@ -177,6 +178,7 @@ export function EventDetail() {
 }
 
 export function Programme() {
+  const couple = useCouple();
   const { id = 'wedding' } = useParams();
   const f = useFunctions().find(x => x.id === id); const nav = useNavigate();
   const sheet = useSheet(f?.id);
@@ -190,17 +192,17 @@ export function Programme() {
       <article className="programme" data-testid="programme" aria-label={`${f.name} programme`}>
         <div style={{ display: 'grid', placeItems: 'center' }}><Arch size={64} /></div>
         <div style={{ letterSpacing: '.3em', fontSize: 13, textTransform: 'uppercase', color: '#8A6A2E', marginTop: 14 }}>{f.id === 'wedding' ? 'The Wedding Mass of' : 'The wedding of'}</div>
-        <h1 style={{ fontWeight: 400, fontSize: 56, lineHeight: 1.05, margin: '14px 0 0' }}>Thomas &amp; Helena</h1>
+        <h1 style={{ fontWeight: 400, fontSize: 56, lineHeight: 1.05, margin: '14px 0 0' }}>{couple.names}</h1>
         <div style={{ fontSize: 30, marginTop: 24, color: '#8A6A2E' }}>{f.name}</div>
-        <div style={{ fontFamily: 'var(--font-ui)', fontSize: 14.5, color: '#6E675F', marginTop: 8 }}>{f.subtitle}<br />{f.date ? [dateHuman(f.date), f.time].filter(Boolean).join(' · ') : 'Date not fixed yet'}<br />{f.venue}</div>
+        <div style={{ fontFamily: 'var(--font-ui)', fontSize: 14.5, color: 'var(--mute)', marginTop: 8 }}>{f.subtitle}<br />{f.date ? [dateHuman(f.date), f.time].filter(Boolean).join(' · ') : 'Date not fixed yet'}<br />{f.venue}</div>
         <div className="cross-rule" style={{ margin: '34px 0 14px', fontFamily: 'var(--font-ui)', letterSpacing: '.25em', textTransform: 'uppercase', fontSize: 12.5 }}>Order of service</div>
         <div style={{ textAlign: 'left' }}>
-          {sheet.map(r => <div key={r.time + r.segment} className="p-row"><span style={{ fontWeight: 600, fontSize: 14.5 }}>{r.time}</span><div><b>{r.segment}</b><div style={{ fontSize: 14, color: '#6E675F' }}>{r.note}</div></div></div>)}
+          {sheet.map(r => <div key={r.time + r.segment} className="p-row"><span style={{ fontWeight: 600, fontSize: 14.5 }}>{r.time}</span><div><b>{r.segment}</b><div style={{ fontSize: 14, color: 'var(--mute)' }}>{r.note}</div></div></div>)}
         </div>
         <div style={{ marginTop: 36, fontSize: 15 }}>Dress code · {f.dressCode}</div>
         <div className="swatches" style={{ justifyContent: 'center', marginTop: 10 }}>{f.swatches.map(s => <i key={s} style={{ background: s, width: 24, height: 24 }} />)}</div>
         <div className="kasavu-rule" style={{ margin: '30px auto 12px', width: 220 }} />
-        <div style={{ fontSize: 14, color: '#6E675F', fontFamily: 'var(--font-ui)' }}>With love and gratitude · Everything before forever.</div>
+        <div style={{ fontSize: 14, color: 'var(--mute)', fontFamily: 'var(--font-ui)' }}>With love and gratitude · Everything before forever.</div>
       </article>
     </div>
   );

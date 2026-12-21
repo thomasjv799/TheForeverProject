@@ -2,6 +2,7 @@ import { Children, useEffect, useRef, useState, type ReactNode, type CSSProperti
 import { motion, AnimatePresence, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { Check, Lock, Eye, Users, X } from 'lucide-react';
 import { member } from '@mock';
+import { useStore } from '../store';
 import type { MemberId, MySpaceVisibility, Visibility } from '@mock';
 
 export const EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -58,7 +59,8 @@ export function Parallax({ children, speed = 40, className, style }: { children:
 
 /* ---- atoms ---- */
 export const Avatar = ({ id, size = '' }: { id: MemberId | string; size?: '' | 'sm' | 'lg' }) => {
-  const m = member(id);
+  const known = useStore(s => s.members.find(x => x.id === id));
+  const m = known ?? member(id);
   return <span className={`avatar ${size}`} style={{ background: m?.color ?? 'var(--faint)' }} title={m?.name ?? String(id)}>{m?.initials ?? String(id)[0]?.toUpperCase()}</span>;
 };
 export const Avatars = ({ ids }: { ids: (MemberId | string)[] }) => <span className="avatars">{ids.map(i => <Avatar key={i} id={i} size="sm" />)}</span>;

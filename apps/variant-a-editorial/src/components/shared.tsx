@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Trash2, MessageSquare } from 'lucide-react';
-import { member, members, urgency, daysUntil, fmtShort, workspace } from '@mock';
+import { member, urgency, daysUntil, fmtShort, workspace } from '@mock';
 import type { Activity, CalendarEvent, Task, MemberId } from '@mock';
 import { Avatar, Avatars, Chip, CheckBox, Field } from './ui';
 import { iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
@@ -76,6 +76,7 @@ export function MonthCalendar({ selected, onSelect, events, compact, min = '2026
 }
 
 export function EventEditor({ event, onClose }: { event: CalendarEvent; onClose: () => void }) {
+  const members = useStore(s => s.members);
   const { saveEvent, deleteEvent, say, events } = useStore();
   const isNew = !events.some(e => e.id === event.id);
   const [e, setE] = useState<CalendarEvent>(event);
@@ -97,7 +98,8 @@ export function EventEditor({ event, onClose }: { event: CalendarEvent; onClose:
     </form>
   );
 }
-export const newEvent = (date: string): CalendarEvent => ({ id: uid('e'), title: '', date, who: ['thomas'] });
+/** A new appointment on `date`, for the viewer. */
+export const newEvent = (date: string): CalendarEvent => ({ id: uid('e'), title: '', date, who: [useStore.getState().viewer] });
 export const dateHuman = (d: string) => parseISO(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 export const whoNames = (ids: MemberId[]) => ids.map(i => member(i)?.short).join(' & ');
 
