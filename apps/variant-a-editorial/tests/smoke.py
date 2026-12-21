@@ -1059,11 +1059,12 @@ def coming_soon_flow(browser):
             expect(page.get_by_role('dialog', name='AI assistant')).to_have_count(0)
         check(f'coming soon: {label} header has no search, assistant or notifications; Cmd+K is inert', header)
         def insights(page=page):
-            for path, mock_text in [('/events', 'The reception has no cake vendor booked yet.'), ('/budget', 'Body & Grooming is fully allotted')]:
+            for path, mock_text in [('/', 'Church decor'), ('/', 'Which caterer?'), ('/', 'Electricity'),
+                                    ('/events', 'The reception has no cake vendor booked yet.'), ('/budget', 'Body & Grooming is fully allotted')]:
                 page.goto(BASE + path); settle(page)
-                expect(page.get_by_text('Needs attention')).to_have_count(0)
+                if path != '/': expect(page.get_by_text('Needs attention')).to_have_count(0)
                 expect(page.locator('body')).not_to_contain_text(mock_text)
-        check(f'coming soon: {label} events and budget show none of the assistant\'s mock insights', insights)
+        check(f'coming soon: {label} dashboard, events and budget show no inspiration, decisions, home space or insights', insights)
         assert not errors, errors
         ctx.close()
 
