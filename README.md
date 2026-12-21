@@ -16,6 +16,8 @@ Three clickable front-end wireframes for Thomas & Helena's Kerala Christian wedd
 | `apps/variant-b-fluid` | Apple-style: springs, draggable sheets with momentum, swipe actions, long-press menus, split view, translucent materials | `cd apps/variant-b-fluid && npm install && npm run dev` |
 | `apps/variant-c-studio` | Power-user studio: ⌘K palette, keyboard shortcuts, presence, toasts with Undo, 3 dashboard layouts, drag and drop, 3D rings and 3D reception-hall seating at Assisi Auditorium (React Three Fiber) | `cd apps/variant-c-studio && npm install && npm run dev` |
 
+Variant A is the production UI: in production the API's Worker serves it (ADR 0005). Variants B and C are frozen on mock data (#28). Each builds from its own pinned copy of the mock and data layer in `src/pinned/`, and [`docs/frozen-variants.md`](docs/frozen-variants.md) lists what bringing either back would take.
+
 Each app covers all 20 screens in the spec on desktop and mobile, in light and dark, and has a Playwright smoke test (`python3 tests/smoke.py` after `npm run build`) that visits every route at 1440×900 and 390×844 and exercises the key interactions. Edits are kept in the browser (localStorage). Each app's README lists its routes and unique features.
 
 ## Set up credentials (backend)
@@ -37,12 +39,12 @@ Design phase. High-fidelity UI mockups exist for most core screens; several modu
 
 ## How the repo is organised
 
-One product, one shared API, several UI variants. Every variant reads and writes the same data through the API in [`docs/API.md`](docs/API.md); only the presentation differs. A variant can be picked per user or device, or one can be chosen as the final design.
+One product, one shared API, several UI variants. A variant reads and writes data only through the API in [`docs/API.md`](docs/API.md); only the presentation differs. Variant A was chosen as the final design (21 Dec 2026). B and C are frozen on mock data and no longer follow the API.
 
 ```
 README.md
 CLAUDE.md                     context for continuing in Claude Code
-shared/mock/                  mock data, types and formatters every app imports (same shapes as docs/API.md)
+shared/mock/                  mock data, types and formatters Variant A imports (same shapes as docs/API.md; B and C use pinned copies)
 apps/                         the three clickable wireframes (React + Vite + TypeScript)
 docs/
   API.md                      shared data model and endpoints (draft), the contract every UI uses
@@ -50,7 +52,7 @@ docs/
   original-spec.md            the master prompt + per-screen spec
 design/
   variant-a-editorial/        Variant A: Playfair + Inter, editorial look, all screens
-  variant-b-fluid/            Variant B: Apple-style fluid UI, springs and materials, in progress
+  variant-b-fluid/            Variant B: Apple-style fluid UI, springs and materials (frozen)
   variant-c-claude-design/    Variant C: a full clickable prototype (open The_Forever_Project.html)
 ```
 
