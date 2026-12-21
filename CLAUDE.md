@@ -8,7 +8,7 @@ Context for continuing The Forever Project in Claude Code.
 - Variant A is the production UI (#27). Variants B and C are frozen on mock data (#28): each builds from its own pinned copy of the mock and data layer in `src/pinned/`, so API and `shared/` changes are made for Variant A only. Don't update B or C to follow the API, and don't run their API-mode smoke tests (retired). `docs/frozen-variants.md` lists what bringing either back would take.
 - When designing new screens in Variant A, match what's there: Playfair Display for display text (no italics), Inter for UI, palette and urgency colours from `docs/PLAN.md`, flat rows with hairline dividers over boxed cards, INR lakh formatting.
 - Variant B follows Apple's fluid-interface rules: system font, translucent materials, grouped lists, springs, interruptible gestures, reduced-motion and reduced-transparency fallbacks.
-- Never show one partner's private details to the other; show status only (rings, "4/5 done").
+- Never show what a partner keeps Private in My space to the other partner: Private items show as status only (rings, "4/5 done"), Visible items read-only, the Journal never (ADR 0006). Coordinators and helpers see none of My space.
 - The budget must follow the user's Sheets template (see `docs/PLAN.md`), with user-editable columns.
 - Next up: design the empty modules listed in the backlog, then the gaps in existing screens.
 

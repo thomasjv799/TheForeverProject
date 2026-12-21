@@ -2357,7 +2357,7 @@ paths:
     get:
       tags: [My space]
       operationId: listMyGoals
-      summary: Your private goals plus the couple's shared goals
+      summary: Your own goals plus the couple's shared goals
       responses:
         '200':
           description: Goals.
@@ -2578,15 +2578,83 @@ paths:
       operationId: getPartnerStatus
       summary: The other partner's My space as status only (partner)
       description: |
-        The only way to see anything of the other partner's My space. Returns
-        counts, rings and streaks; never titles, logs, notes, photos or journal
-        text. Coordinators and helpers get 403.
+        Counts, rings and streaks over all of the other partner's My space,
+        Private items included; never titles, logs, notes, photos or journal
+        text. Their Visible items are read in full through `/partner/goals`,
+        `/partner/habits` and `/partner/grooming`. Coordinators and helpers
+        get 403.
       responses:
         '200':
           description: Partner status.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PartnerStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: There is no other partner yet (`/problems/no-partner`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /partner/goals:
+    get:
+      tags: [My space]
+      operationId: listPartnerGoals
+      summary: The other partner's Visible goals, read-only (partner)
+      description: |
+        Only the items the other partner marked `visible` (ADR 0006); their
+        Private items never appear here and count only in `/partner/status`. Shared couple goals are not repeated here; they come from `/me/goals`.
+        Coordinators and helpers get 403.
+      responses:
+        '200':
+          description: Visible goals.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Goal' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: There is no other partner yet (`/problems/no-partner`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /partner/habits:
+    get:
+      tags: [My space]
+      operationId: listPartnerHabits
+      summary: The other partner's Visible habits, with history, read-only (partner)
+      description: |
+        Only the items the other partner marked `visible` (ADR 0006); their
+        Private items never appear here and count only in `/partner/status`.
+        Coordinators and helpers get 403.
+      responses:
+        '200':
+          description: Visible habits, with history.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Habit' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: There is no other partner yet (`/problems/no-partner`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /partner/grooming:
+    get:
+      tags: [My space]
+      operationId: listPartnerGrooming
+      summary: The other partner's Visible grooming and prep items, read-only (partner)
+      description: |
+        Only the items the other partner marked `visible` (ADR 0006); their
+        Private items never appear here and count only in `/partner/status`.
+        Coordinators and helpers get 403.
+      responses:
+        '200':
+          description: Visible grooming and prep items.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/GroomingItem' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
@@ -3065,12 +3133,14 @@ components:
     RSVP: { type: string, enum: [yes, no, maybe, pending] }
     MySpaceVisibility:
       type: string
-      enum: [private, summary]
-      default: summary
+      enum: [visible, private]
+      default: visible
       description: |
-        What the other partner gets of a My space item. `summary`: it counts in
-        their `/partner/status` (numbers only, never its text). `private`: it
-        counts for nobody but its owner, indistinguishable from not existing.
+        What the other partner gets of a My space item (ADR 0006). `visible`:
+        they read it in full, read-only, through `/partner/goals`,
+        `/partner/habits` or `/partner/grooming`. `private`: they never see its
+        title or details; it only counts in their `/partner/status`. Either
+        way it counts in status, and coordinators and helpers see nothing.
     Visibility:
       type: string
       enum: [shared, private]
@@ -3990,7 +4060,7 @@ components:
         current: { type: number, default: 0 }
         target: { type: [number, 'null'], description: 'Null for goals tracked by milestones only.' }
         unit: { type: [string, 'null'] }
-        shared: { type: boolean, description: 'A couple goal both partners see and edit in full. Ignores `visibility` and never counts in status. Setting it to false makes the goal the caller''s own.' }
+        shared: { type: boolean, description: 'A Shared goal both partners see and edit in full. Ignores `visibility`, never counts in status and never appears in `/partner/goals`. Setting it to false makes the goal the caller''s own.' }
         visibility: { $ref: '#/components/schemas/MySpaceVisibility' }
         milestones:
           type: array
@@ -4043,10 +4113,11 @@ components:
       type: object
       description: |
         Status only. This schema deliberately has no titles, notes, logs, photos
-        or text. Counts include only the partner's own items with
-        `visibility: summary`; shared couple goals never count. An area is null
-        when there's nothing to show (not built, not started, or all private).
-        Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.
+        or text. Counts include every one of the partner's own items, Visible
+        and Private alike (ADR 0006); shared couple goals never count. An area
+        is null when there's nothing to show (not built, not started, or no
+        items). Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md,
+        as amended by ADR 0006.
       required: [memberId, challenge, goals, habits, grooming]
       properties:
         memberId: { type: string }

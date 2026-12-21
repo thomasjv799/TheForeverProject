@@ -14,7 +14,7 @@ The contract is three documents:
 
 - **One workspace per couple.** Every row belongs to a workspace, and the workspace comes from the session; no route takes a workspace id.
 - **Access is data the server enforces.** The access-policy module decides, per member and item, full / scoped / read / status / none ([`access.md`](access.md)). A variant can never show more than the API returns.
-- **My space is private.** The other partner sees status only, through `GET /partner/status`, whose schema has no private fields at all.
+- **My space is the owner's to share (ADR 0006).** Each goal, habit and grooming item is `visible` (the other partner reads it in full, read-only, through `GET /partner/goals`, `/partner/habits` and `/partner/grooming`) or `private` (it only counts in `GET /partner/status`, whose schema has no text fields at all). New items are `visible`. The Journal goes to nobody but its owner, and coordinators and helpers get nothing of My space.
 - **Money is integer rupees**; formatting (`₹9,95,000`, `₹9.95L`) is the UI's job.
 - **Dates are ISO** (`2027-01-30`); instants carry the Asia/Kolkata offset. "53 days to forever" is computed in the UI from `workspace.weddingDateTime`, which is null until the couple sets it (a workspace is created at first sign-in).
 - **Totals are computed by the server** (budget, vendor balances, headcounts, readiness, streaks), so every variant shows the same numbers.
@@ -42,7 +42,7 @@ The contract is three documents:
 | Files | `/files` (upload: JPEG, PNG, HEIC, WebP, PDF, up to 15 MB), `/files/{id}` (download, authorised by the owning item) |
 | Documents | `/documents`, `/registration` |
 | Shopping | `/shopping` |
-| My space | `/me/challenge` (rules, days, weekly photos), `/me/grooming`, `/me/goals`, `/me/habits`, `/me/journal`, `/partner/status` |
+| My space | `/me/challenge` (rules, days, weekly photos), `/me/grooming`, `/me/goals`, `/me/habits`, `/me/journal`, `/partner/status`, `/partner/goals`, `/partner/habits`, `/partner/grooming` (the other partner's Visible items) |
 | Journey | `/memories` |
 | Honeymoon | `/trip`, `/trip/research` (+ votes), `/trip/days`, `/trip/packing`, `/trip/documents` |
 
@@ -79,12 +79,12 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `Challenge.modeHelp` | Not in the API | UI copy. |
 | `Challenge.partnerSummary` | `GET /partner/status` → `PartnerStatus` | Partner data never rides inside your own challenge. |
 | `Challenge.weightKg[]` | `DayLog.weightKg` | Logged per day. |
-| `Goal.owner: MemberId \| 'both'`, `Goal.visibility` | `Goal.shared: boolean`; `owner` null for shared goals; `period: date \| week \| month` | My space items are private by rule; only couple goals are shared. |
+| `Goal.owner: MemberId \| 'both'`, `Goal.visibility: 'shared'` | `Goal.shared: boolean`; `owner` null for shared goals; `period: date \| week \| month`; `visibility: visible \| private` for the rest | Shared goals belong to both; the owner picks Visible or Private for everything else. |
 | `Doc.size: string`, no file | `Document.file: FileRef` (`size` in bytes) | Real uploads. |
 | `ShoppingItem.photo`, `receipt.url` (URLs or data URLs) | `photo`, `receipt.file` as `FileRef`; written via `photoFileId`, `receiptFileId` | Upload first, then attach (story 18). |
 | `ShoppingItem.hiddenFrom: MemberId` | `hiddenFrom` + `hiddenUntil` | Surprise until a reveal date. |
 | `Trip.packing { mine, partner, shared }` with full partner items | `packing { shared, mine, partner: { packed, total } }` | The other partner's personal list is status only. |
-| `Visibility: private \| summary \| shared` | `shared \| private` on items; status-only is a separate schema, not a value | Status-only must not be a flag a client could ignore. |
+| `Visibility: private \| summary \| shared` | `shared \| private` on Our space items; `visible \| private` (`MySpaceVisibility`) on My space items; status is a separate schema, not a value | Status-only must not be a flag a client could ignore. |
 | `RunSheetItem.owner: MemberId \| string` | `ownerMemberId` or `ownerLabel` | Separates members from free text. |
 
 ### Carried over from the mock
