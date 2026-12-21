@@ -8,7 +8,10 @@ signed in with FOREVER_SESSION (see README: "Mock or API").
 
 SMOKE_DATA_SOURCE=api SMOKE_AUTH=signed-out starts the local API with nobody signed in and checks sign-in
 (the sign-in screen, the privacy link, landing back on the asked-for page), sign-out and an expired session,
-at desktop and mobile width."""
+at desktop and mobile width.
+
+SMOKE_DATA_SOURCE=api SMOKE_AUTH=invite-only does the same with a stranger (no invite, not allowed to
+create a workspace): signing in shows the invite-only screen, and its Sign out returns to the sign-in screen."""
 import os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,7 +30,9 @@ PORT = int(os.environ.get('SMOKE_PORT') or free_port())
 BASE = f'http://127.0.0.1:{PORT}'
 SCRATCH = Path(tempfile.mkdtemp(prefix='tfp-smoke-'))
 DATA_SOURCE = os.environ.get('SMOKE_DATA_SOURCE', 'mock')
-SIGNED_OUT = os.environ.get('SMOKE_AUTH') == 'signed-out'
+INVITE_ONLY = os.environ.get('SMOKE_AUTH') == 'invite-only'
+SIGNED_OUT = os.environ.get('SMOKE_AUTH') == 'signed-out' or INVITE_ONLY  # both start with nobody signed in
+STRANGER = 'stranger@forever.localhost'
 ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
           '/vendors', '/vendors/v4', '/documents', '/vault', '/challenge', '/challenge/setup', '/grooming', '/goals', '/journal', '/shopping',
           '/inspiration', '/journey', '/honeymoon', '/decisions', '/assistant', '/members', '/settings', '/after']
@@ -1349,11 +1354,41 @@ def signed_out_flow(browser, label, viewport):
     assert not real, real
     ctx.close()
 
+def invite_only_flow(browser, label, viewport):
+    """Api mode, SMOKE_AUTH=invite-only: the stand-in for Google signs in a stranger, who has no invite and isn't
+    allowed to create a workspace (#31). They see the invite-only screen, not the app, at the address they asked
+    for; Sign out ends the session and shows the sign-in screen."""
+    errors = []
+    ctx, page = new_page(browser, viewport, errors)
+    screen = lambda: page.get_by_test_id('invite-only')
+    def refused():
+        page.goto(BASE + '/guests')
+        page.get_by_role('link', name='Continue with Google').click()
+        page.wait_for_url(BASE + '/guests')
+        expect(screen()).to_be_visible()
+        expect(page.get_by_role('heading', name='This is invite-only')).to_be_visible()
+        expect(screen()).to_contain_text('Ask your partner to invite you.')
+        expect(page.get_by_role('navigation', name='Primary')).to_have_count(0)
+        page.reload(); expect(screen()).to_be_visible()  # still signed in, still no workspace
+        page.screenshot(path=str(SHOTS / f'invite-only-{label}.png'))
+    check(f'{label} a stranger sees the invite-only screen', refused)
+    def sign_out():
+        page.get_by_role('button', name='Sign out').click()
+        expect(page.get_by_test_id('sign-in')).to_be_visible()
+        page.wait_for_url(BASE + '/')
+        page.reload(); expect(page.get_by_test_id('sign-in')).to_be_visible()
+        assert not [c for c in ctx.cookies() if c['name'] == 'forever_session'], ctx.cookies()
+    check(f'{label} invite-only: sign out lands on the sign-in screen', sign_out)
+    # Signed out the API answers 401, and invite-only 403, by design; the browser logs those loads.
+    real = [e for e in errors if 'status of 401' not in e and 'status of 403' not in e]
+    assert not real, real
+    ctx.close()
+
 def main():
     if SIGNED_OUT and DATA_SOURCE != 'api':
-        raise SystemExit('SMOKE_AUTH=signed-out needs SMOKE_DATA_SOURCE=api')
+        raise SystemExit('SMOKE_AUTH=signed-out and invite-only need SMOKE_DATA_SOURCE=api')
     if DATA_SOURCE == 'api':
-        use_local_api(signed_out=SIGNED_OUT, app_origin=BASE)
+        use_local_api(signed_out=SIGNED_OUT, app_origin=BASE, sign_in_as=STRANGER if INVITE_ONLY else None)
         # Vite reads them from the environment or .env.local; check both the same way.
         local = (ROOT / '.env.local').read_text() if (ROOT / '.env.local').exists() else ''
         for key in ['FOREVER_API_URL'] + ([] if SIGNED_OUT else ['FOREVER_SESSION']):
@@ -1369,7 +1404,10 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch()
             print(f'Data source: {DATA_SOURCE}')
-            if SIGNED_OUT:
+            if INVITE_ONLY:
+                print('Invite-only, desktop 1440x900'); invite_only_flow(browser, 'desktop', DESKTOP)
+                print('Invite-only, mobile 390x844'); invite_only_flow(browser, 'mobile', MOBILE)
+            elif SIGNED_OUT:
                 print('Signed out, desktop 1440x900'); signed_out_flow(browser, 'desktop', DESKTOP)
                 print('Signed out, mobile 390x844'); signed_out_flow(browser, 'mobile', MOBILE)
             elif DATA_SOURCE == 'api':

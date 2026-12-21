@@ -77,7 +77,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** End this device's session */
+        /**
+         * End this device's session
+         * @description Needs a live session, not a workspace: someone signed in without one
+         *     (`/problems/invite-only`) can sign out too.
+         */
         post: operations["signOut"];
         delete?: never;
         options?: never;
@@ -92,7 +96,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The signed-in member, their workspace and what they may do */
+        /**
+         * The signed-in member, their workspace and what they may do
+         * @description 403 `/problems/invite-only` means signed in but in no workspace: the
+         *     caller had no invite and isn't allowed to create a workspace
+         *     (`WORKSPACE_CREATORS`, #31). Every other member route answers the same
+         *     way. The app shows "This is invite-only. Ask your partner to invite
+         *     you." with a way to sign out; once invited, signing in again joins.
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
@@ -3211,6 +3222,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Signed in, but in no workspace (`/problems/invite-only`, */
+        InviteOnly: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The caller may see this but not change it, or their role has no access to this area. */
         Forbidden: {
             headers: {
@@ -3437,6 +3457,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["InviteOnly"];
         };
     };
     listConnections: {

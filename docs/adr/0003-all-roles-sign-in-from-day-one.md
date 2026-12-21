@@ -20,6 +20,7 @@ From #6 onwards, a partner can invite someone as `partner`, `coordinator` or `he
 - **One workspace per person.** You can't invite an email that already belongs to a workspace: the API returns 409 `/problems/already-a-member`.
   - This covers a partner who signed in early and got an empty workspace of their own.
   - Clearing that empty workspace is a manual job for now.
+  - Since #31 this no longer happens: only emails on `WORKSPACE_CREATORS` can create a workspace, and prod's list holds only the creating partner. A partner who signs in before their invite is told it's invite-only, gets no workspace, and joins once invited.
 - **At most two partners.** A workspace can't have more than two partners, counting pending partner invites (409 `/problems/partner-limit`). Revoking a pending invite frees its slot.
 - **Joining needs a verified email.** You join by the email Google verifies, compared without case. A revoked invite can't be used to join.
 

@@ -43,9 +43,12 @@ Signing in (#30): in API mode the app asks `/me` at start-up. Signed out (a 401)
 
 ```
 SMOKE_DATA_SOURCE=api SMOKE_AUTH=signed-out python3 tests/smoke.py   # sign-in, sign-out, expired session; desktop and mobile
+SMOKE_DATA_SOURCE=api SMOKE_AUTH=invite-only python3 tests/smoke.py  # a stranger signs in: the invite-only screen and its sign-out
 ```
 
-That mode starts the local API with `--signed-out`: no session, and a local stand-in for Google's consent page that signs in as Thomas.
+That mode starts the local API with `--signed-out`: no session, and a local stand-in for Google's consent page that signs in as Thomas. The invite-only mode adds `--sign-in-as stranger@forever.localhost`, someone with no invite who isn't on the local API's `WORKSPACE_CREATORS` (only Thomas is).
+
+Invite-only (#31): only emails on the API's `WORKSPACE_CREATORS` list can create a workspace; everyone else joins by invite. Someone signed in with neither gets 403 `/problems/invite-only` from `/me`, and the app shows the invite-only screen (`InviteOnly` in `src/pages/SignIn.tsx`) with a Sign out button instead of the app.
 
 In API mode, members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars still show; tasks aren't saved in localStorage.
 

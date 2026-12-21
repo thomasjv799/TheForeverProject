@@ -16,6 +16,7 @@ Configuration comes only from the environment, either as variables for a plain p
 | `GOOGLE_REDIRECT_URI` | `{origin}/api/v1/auth/google/callback`, exactly as registered with Google | Var, from CI |
 | `GOOGLE_CLIENT_SECRET` | OAuth client secret | Secret, from CI ([ADR 0002](../docs/adr/0002-worker-secrets-ship-with-each-deploy.md)) |
 | `SESSION_SECRET` | Signs the ten-minute OAuth state cookie. Use any long random string, e.g. `openssl rand -base64 32`. | Secret, from CI |
+| `WORKSPACE_CREATORS` | Comma-separated emails (matched without case) that may create a Workspace at their first sign-in (#31). Anyone else joins by invite or is told it's invite-only. Empty or unset: nobody can create one. In prod, only the creating partner's email. | Secret, from CI (`WORKSPACE_CREATORS` for dev, `PROD_WORKSPACE_CREATORS` for prod); always sent, so clearing the GitHub secret clears the Worker's list |
 | `ALLOWED_ORIGINS` | Comma-separated list of other origins allowed to send POST, PATCH or DELETE. Optional; the API's own origin is always allowed. | Var, once the app needs one |
 | `FILES_DIR` | Local runs only: a directory to keep uploaded files in. Without it, file routes answer 503. The Worker uses the `FILES` R2 binding instead. | Not on Workers |
 | `BACKUPS` | Where the nightly cron writes `forever-YYYY-MM-DD.json` (`forever_api.backup`) | R2 binding only |

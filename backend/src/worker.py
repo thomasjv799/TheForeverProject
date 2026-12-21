@@ -15,7 +15,7 @@ from workers import WorkerEntrypoint
 
 from forever_api import backup, logs, ratelimit
 from forever_api.app import create_app
-from forever_api.config import Settings, google_from, hyperdrive_url, origins_from
+from forever_api.config import Settings, creators_from, google_from, hyperdrive_url, origins_from
 from forever_api.storage import StoredFile
 
 
@@ -132,6 +132,7 @@ def settings_for(request: Request) -> Settings:
         allowed_origins=origins_from(_var(env, "ALLOWED_ORIGINS")),
         files=R2FileStore(env.FILES),
         rate_limit=WorkersRateLimiter(env),
+        workspace_creators=creators_from(_var(env, "WORKSPACE_CREATORS")),
     )
 
 

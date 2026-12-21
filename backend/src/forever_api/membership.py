@@ -50,12 +50,14 @@ def initials_of(name: str) -> str:
     return (first + last).upper()
 
 
-async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity) -> str:
+async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity, creators: frozenset[str]) -> str:
     """Record the Google account and settle its membership; return the user id.
 
     A member signs straight in. Otherwise a pending invite for the verified
-    email joins its workspace in the invited role, and anyone else gets a new
-    workspace as its first partner.
+    email joins its workspace in the invited role. Without one, an email on
+    `creators` (lower-cased, Settings.workspace_creators) gets a new workspace
+    as its first partner, and anyone else gets none (#31): they're signed in,
+    but every member route answers invite_only().
     """
     try:
         async with conn.transaction():
@@ -83,7 +85,7 @@ async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity) -> str:
                 await conn.execute(
                     "UPDATE invites SET accepted_at = now(), updated_at = now() WHERE id = $1", invite["id"]
                 )
-            else:
+            elif who.email.lower() in creators:
                 workspace_id = new_id()
                 await conn.execute("INSERT INTO workspaces (id) VALUES ($1)", workspace_id)
                 await _add_member(conn, workspace_id, user_id, who.name, "partner", [], [], None)

@@ -308,9 +308,20 @@ pause "Done? Press Enter"
 stage "GitHub: prod secrets"
 say "deploy-prod reads these when a v* tag is pushed:"
 note "  secrets:  PROD_POSTGRES_URL, PROD_GOOGLE_CLIENT_ID, PROD_GOOGLE_CLIENT_SECRET,"
-note "            PROD_SESSION_SECRET"
+note "            PROD_SESSION_SECRET, PROD_WORKSPACE_CREATORS"
 note "  variable: PROD_GOOGLE_REDIRECT_URI"
 note "  The Google client ID and secret are dev's, from .env."
+say "Prod is invite-only (#31): only the emails in PROD_WORKSPACE_CREATORS can"
+say "create a workspace at their first sign-in. Put only your own Google email"
+say "there; your partner joins by the invite you send from the app, so they"
+say "can't end up with a workspace of their own by signing in first."
+note "  Comma-separate several. Left empty, nobody can create one."
+while true; do
+  ask PROD_WORKSPACE_CREATORS "Your Google email:"
+  [[ -z "$PROD_WORKSPACE_CREATORS" || "$PROD_WORKSPACE_CREATORS" == *@* ]] && break
+  warn "That doesn't look like an email; try again."
+done
+write_env PROD_WORKSPACE_CREATORS "$PROD_WORKSPACE_CREATORS"
 local make_session=1
 if gh secret list 2>/dev/null | awk '$1=="PROD_SESSION_SECRET"{f=1} END{exit !f}'; then
   if ! confirm "PROD_SESSION_SECRET is already set. Replace it? (Signs everyone out of prod.)"; then
@@ -325,6 +336,9 @@ if confirm "Save them to this repository's GitHub settings now (overwrites exist
   set_secret PROD_GOOGLE_CLIENT_SECRET "$(_existing GOOGLE_CLIENT_SECRET)"
   if (( make_session )); then
     set_secret PROD_SESSION_SECRET "$(openssl rand -base64 32)"
+  fi
+  if [[ -n "$PROD_WORKSPACE_CREATORS" ]]; then
+    set_secret PROD_WORKSPACE_CREATORS "$PROD_WORKSPACE_CREATORS"
   fi
   set_var PROD_GOOGLE_REDIRECT_URI "$PROD_GOOGLE_REDIRECT_URI"
 else
