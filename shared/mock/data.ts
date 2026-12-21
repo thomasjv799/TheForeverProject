@@ -110,10 +110,10 @@ export const tasks: T.Task[] = [
 
 // Budget: the user's Sheets template and sample values.
 let pid = 0;
-const pay = (spent: number, note = '', source = ''): T.Payment => ({ id: 'p' + (++pid), spent, note, source, custom: {} });
+const pay = (spent: number, note = '', sourceId: string | null = null): T.Payment => ({ id: 'p' + (++pid), spent, note, sourceId, custom: {} });
 export const budgetCategories: T.BudgetCategory[] = [
   { id: 'c1', name: 'Fixation', budget: 75000, note: 'Rounded to ₹63,000', items: [
-    { id: 'i1', name: 'Hotel advance', amount: 2000, payments: [pay(2000, 'Per plate ₹750 agreed', 'Salary')] },
+    { id: 'i1', name: 'Hotel advance', amount: 2000, payments: [pay(2000, 'Per plate ₹750 agreed', 's-salary')] },
     { id: 'i2', name: 'Approx food total', amount: 52000, payments: [pay(0, 'For 75 people')] },
     { id: 'i3', name: 'Dress', amount: 4498, payments: [pay(0, 'Shirt and pants')] },
     { id: 'i4', name: 'Family visit food', amount: 2000, payments: [] },
@@ -126,10 +126,10 @@ export const budgetCategories: T.BudgetCategory[] = [
   ] },
   { id: 'c4', name: 'Photography', budget: 70000, items: [{ id: 'i8', name: 'Photographer', amount: 70000, payments: [] }] },
   { id: 'c5', name: 'Body & Grooming', budget: 100000, items: [
-    { id: 'i9', name: 'Gym PT', amount: 60000, payments: [pay(10200, 'September PT', 'Salary'), pay(10200, 'October PT', 'Salary'), pay(10200, 'November PT', 'Salary')] },
-    { id: 'i10', name: 'Boxburn', amount: 16000, payments: [pay(16000, 'Valid till 11 January', 'Salary')] },
-    { id: 'i11', name: 'GroomToBe', amount: 12000, payments: [pay(5000, '₹5K paid as of 1 Sept, on hold since 12 Sept', 'Salary')] },
-    { id: 'i12', name: 'Haircut, colour, skincare', amount: 12000, payments: [pay(1688, 'Tata 1mg', 'Salary'), pay(1500, 'Till October', 'Salary'), pay(833, 'Tata 1mg', 'Salary')] },
+    { id: 'i9', name: 'Gym PT', amount: 60000, payments: [pay(10200, 'September PT', 's-salary'), pay(10200, 'October PT', 's-salary'), pay(10200, 'November PT', 's-salary')] },
+    { id: 'i10', name: 'Boxburn', amount: 16000, payments: [pay(16000, 'Valid till 11 January', 's-salary')] },
+    { id: 'i11', name: 'GroomToBe', amount: 12000, payments: [pay(5000, '₹5K paid as of 1 Sept, on hold since 12 Sept', 's-salary')] },
+    { id: 'i12', name: 'Haircut, colour, skincare', amount: 12000, payments: [pay(1688, 'Tata 1mg', 's-salary'), pay(1500, 'Till October', 's-salary'), pay(833, 'Tata 1mg', 's-salary')] },
   ] },
 ];
 export const budgetColumns: T.BudgetColumn[] = [
@@ -139,8 +139,12 @@ export const budgetColumns: T.BudgetColumn[] = [
   { key: 'note', label: 'Notes', visible: true, custom: false },
   { key: 'source', label: 'Source', visible: true, custom: false },
 ];
+export const sources: T.Source[] = [
+  { id: 's-couple', name: 'Couple', side: null }, { id: 's-bride', name: "Bride's family", side: 'bride' },
+  { id: 's-groom', name: "Groom's family", side: 'groom' }, { id: 's-salary', name: 'Salary', side: null },
+];
 export const contributions: T.Contribution[] = [
-  { source: 'Couple', amount: 600000 }, { source: "Bride's family", amount: 250000 }, { source: "Groom's family", amount: 145000 },
+  { id: 'k1', sourceId: 's-couple', amount: 600000 }, { id: 'k2', sourceId: 's-bride', amount: 250000 }, { id: 'k3', sourceId: 's-groom', amount: 145000 },
 ];
 export const upcomingPayments: T.UpcomingPayment[] = [
   { id: 'u1', vendor: 'Lily & Lace Church Decor', instalment: 'Advance', amount: 50000, due: '2026-12-07' },

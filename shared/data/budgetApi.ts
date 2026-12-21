@@ -7,17 +7,20 @@
  * in order through one queue: a write can name a row made a moment ago, since
  * that row's POST has landed by the time the write goes out.
  */
-import { must, type Schemas } from '@api/client';
-import type { BudgetCategory, BudgetColumn, Contribution, Payment } from '@mock';
+import { ApiProblem, must, type Schemas } from '@api/client';
+import type { BudgetCategory, BudgetColumn, Contribution, Payment, Source } from '@mock';
 import { api } from './apiBase';
 
 export interface ServerTotals { committed: number; spent: number; left: number; budget: number; contributed?: number }
+/** What a Source pledged and has paid, as the server totals them. */
+export interface SourceTotals { pledged: number; paid: number }
 export interface Sheet {
   categories: BudgetCategory[];
   columns: BudgetColumn[];
+  sources: Source[];
   contributions: Contribution[];
-  /** The server's figures, per line (by the id the grid uses) and for the sheet. */
-  totals: { lines: Record<string, ServerTotals>; sheet: ServerTotals };
+  /** The server's figures, per line and per source (by the ids the screen uses) and for the sheet. */
+  totals: { lines: Record<string, ServerTotals>; sources: Record<string, SourceTotals>; sheet: ServerTotals };
 }
 
 /** Local id or key -> the API's, once its POST lands; and back. */
@@ -47,10 +50,12 @@ const custom = (values: Record<string, string>) => Object.fromEntries(Object.ent
 
 function paymentFromApi(p: Schemas['Payment']): Payment {
   return {
-    id: localOf(p.id), spent: p.spent ?? 0, note: p.note ?? '', source: p.source ?? '',
+    id: localOf(p.id), spent: p.spent ?? 0, note: p.note ?? '', sourceId: p.sourceId ? localOf(p.sourceId) : null,
     custom: Object.fromEntries(Object.entries(p.custom ?? {}).map(([k, v]) => [localOf(k), v])),
   };
 }
+
+const sourceFromApi = (x: Schemas['Source']): Source => ({ id: localOf(x.id), name: x.name ?? '', side: x.side ?? null });
 
 export async function loadBudget(): Promise<Sheet> {
   const b = await must(api.GET('/budget'));
@@ -60,17 +65,24 @@ export async function loadBudget(): Promise<Sheet> {
       items: (c.items ?? []).map(i => ({ id: localOf(i.id), name: i.name ?? '', amount: i.amount ?? 0, payments: (i.payments ?? []).map(paymentFromApi) })),
     })),
     columns: b.columns.map(c => ({ id: c.id, key: localOf(c.key ?? ''), label: c.label ?? '', visible: c.visible ?? true, custom: c.custom ?? false })),
-    contributions: b.contributions.map(c => ({ source: c.source ?? 'Couple', amount: c.amount ?? 0 })),
-    totals: { lines: Object.fromEntries(b.categories.map(c => [localOf(c.id), c.totals])), sheet: b.totals },
+    sources: b.sources.map(sourceFromApi),
+    contributions: b.contributions.map(c => ({ id: localOf(c.id), sourceId: localOf(c.sourceId ?? ''), amount: c.amount ?? null })),
+    totals: {
+      lines: Object.fromEntries(b.categories.map(c => [localOf(c.id), c.totals])),
+      sources: Object.fromEntries(b.sources.map(x => [localOf(x.id), x.totals])),
+      sheet: b.totals,
+    },
   };
 }
 
 type CategoryPatch = Partial<Pick<BudgetCategory, 'name' | 'budget' | 'note'>>;
 type ItemPatch = { name?: string; amount?: number };
-type PaymentPatch = Partial<Pick<Payment, 'spent' | 'note' | 'source' | 'custom'>>;
+type PaymentPatch = Partial<Pick<Payment, 'spent' | 'note' | 'sourceId' | 'custom'>>;
 
 const path = <K extends string>(key: K, local: string) => ({ params: { path: { [key]: apiOf(local) } as Record<K, string> } });
-const paymentBody = (p: PaymentPatch) => ({ ...p, ...(p.custom ? { custom: custom(p.custom) } : {}) });
+const paymentBody = (p: PaymentPatch) => ({
+  ...p, ...(p.custom ? { custom: custom(p.custom) } : {}), ...(p.sourceId !== undefined ? { sourceId: p.sourceId && apiOf(p.sourceId) } : {}),
+});
 
 export async function addCategory(local: string, p: CategoryPatch & { name: string }) {
   remember(local, (await must(api.POST('/budget/categories', { body: p }))).id);
@@ -112,4 +124,29 @@ export async function patchColumn(c: BudgetColumn, p: { label?: string; visible?
 }
 export async function deleteColumn(c: BudgetColumn) {
   await must(api.DELETE('/budget/columns/{columnId}', { params: { path: { columnId: columnId(c) } } }));
+}
+
+/* ---------- Sources and Contributions (#34) ---------- */
+
+export async function addSource(local: string, name: string) {
+  remember(local, (await must(api.POST('/budget/sources', { body: { name } }))).id);
+}
+/** Rename, or move to `position` in the list (the server renumbers the rest). */
+export async function patchSource(local: string, p: { name?: string; position?: number }) {
+  await must(api.PATCH('/budget/sources/{sourceId}', { ...path('sourceId', local), body: p }));
+}
+/** A source in use is refused (409): the error says how many payments and contributions use it. */
+export async function deleteSource(local: string) {
+  try {
+    await must(api.DELETE('/budget/sources/{sourceId}', path('sourceId', local)));
+  } catch (e) {
+    if (e instanceof ApiProblem && e.problem?.type === '/problems/source-in-use') throw new Error(`${e.message}. Move or clear them first.`);
+    throw e;
+  }
+}
+export async function addContribution(local: string, sourceLocal: string, amount: number | null) {
+  remember(local, (await must(api.POST('/budget/contributions', { body: { sourceId: apiOf(sourceLocal), amount } }))).id);
+}
+export async function patchContribution(local: string, amount: number | null) {
+  await must(api.PATCH('/budget/contributions/{contributionId}', { ...path('contributionId', local), body: { amount } }));
 }
