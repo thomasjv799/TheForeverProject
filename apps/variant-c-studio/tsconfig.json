@@ -14,7 +14,7 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": false,
     "noEmit": true,
-    "paths": { "@mock": ["../../shared/mock/index.ts"], "@mock/*": ["../../shared/mock/*"], "@api/*": ["../../shared/api/*"], "@data/*": ["../../shared/data/*"] }
+    "paths": { "@mock": ["./src/pinned/mock/index.ts"], "@mock/*": ["./src/pinned/mock/*"], "@api/*": ["./src/pinned/api/*"], "@data/*": ["./src/pinned/data/*"] }
   },
-  "include": ["src", "vite.config.ts", "../../shared/mock", "../../shared/api/client.ts", "../../shared/api/schema.d.ts", "../../shared/data"]
+  "include": ["src", "vite.config.ts"]
 }

@@ -7,12 +7,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4172 --strictPort",
-    "test": "python3 tests/smoke.py",
-    "postinstall": "npm ci --prefix ../../shared/api"
+    "test": "python3 tests/smoke.py"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",
     "motion": "^11.15.0",
+    "openapi-fetch": "0.17.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0",
