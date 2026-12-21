@@ -151,7 +151,17 @@ async def get_me(caller: CurrentCaller, conn: Conn):
         "workspace": await membership.workspace(conn, caller.workspace_id),
         "can": access.can(caller.role),
         "onboarding": await membership.onboarding_due(conn, caller),
+        "personalOnboardedAt": await membership.personal_onboarded_at(conn, caller),
     }
+
+
+@private.post("/me/onboarding")
+async def finish_personal_onboarding(caller: CurrentCaller, conn: Conn):
+    """Record that the caller finished their personal steps of Onboarding (#39); partners only."""
+    if caller.role != "partner":
+        raise forbidden()
+    await membership.finish_personal_onboarding(conn, caller)
+    return await get_me(caller, conn)
 
 
 # ── Connected MCP clients (#20) ──────────────────────────────────────────────

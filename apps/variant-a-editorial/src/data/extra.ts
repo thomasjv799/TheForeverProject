@@ -11,7 +11,8 @@ export const starterChecklist: { bucket: string; items: string[] }[] = [
 
 /** Onboarding step 1 (#37): the Functions offered as presets. The API stores only names, so this list lives in the UI. */
 export const functionPresets = ['Church wedding', 'Hindu wedding', 'Nikah', 'Registered marriage', 'Reception', 'Party', 'Engagement', 'Sangeet', 'Mehendi', 'Haldi'];
-export const focusAreas = ['Fitness', 'Skin', 'Hair', 'Mindfulness', 'Other'];
+/** Onboarding's personal prep (#39): the picks offered; each becomes a Visible goal in My space. */
+export const prepPresets = ['Fitness', 'Skin', 'Hair', 'Mindfulness'];
 
 export const csvImport = {
   fileName: 'cousins-and-friends.csv',

@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand';
 import { currentSession, onSignedOut, signOut as endSession, type Me } from '@data/sessionApi';
-import { finishOnboarding } from '@data/onboardingApi';
+import { finishOnboarding, finishPersonalOnboarding } from '@data/onboardingApi';
 import { usesApi } from './data/source';
 
 type Status = 'checking' | 'signedIn' | 'signedOut' | 'inviteOnly' | 'unreachable';
@@ -21,11 +21,15 @@ interface SessionState {
   signOut: () => Promise<void>;
   /** Mock mode only: "Continue with Google" without Google. */
   mockSignIn: () => void;
-  /** End the Workspace's Onboarding, finished or skipped (#37); false if the API refused. */
+  /** End the Onboarding the caller is due, finished or skipped: the Workspace's (#37), or the invited
+   * Partner's personal steps (#39); false if the API refused. */
   endOnboarding: (skipped: boolean) => Promise<boolean>;
+  /** Record that the caller finished their personal steps without ending the Workspace's Onboarding
+   * (the creating Partner's step 6, #39); false if the API refused. */
+  recordPersonalSteps: () => Promise<boolean>;
 }
 
-export const useSession = create<SessionState>(set => ({
+export const useSession = create<SessionState>((set, get) => ({
   status: usesApi ? 'checking' : 'signedIn',
   me: null,
   check: async () => {
@@ -45,8 +49,22 @@ export const useSession = create<SessionState>(set => ({
   endOnboarding: async skipped => {
     if (!usesApi) return true;
     try {
+      if (get().me?.onboarding === 'personal') {
+        set({ me: await finishPersonalOnboarding() });
+        return true;
+      }
       const workspace = await finishOnboarding(skipped);
       set(s => ({ me: s.me && { ...s.me, workspace, onboarding: null } }));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  recordPersonalSteps: async () => {
+    if (!usesApi) return true;
+    try {
+      const me = await finishPersonalOnboarding();
+      set(s => ({ me: s.me && { ...s.me, personalOnboardedAt: me.personalOnboardedAt } }));
       return true;
     } catch {
       return false;

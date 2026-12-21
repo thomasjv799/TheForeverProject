@@ -19,7 +19,11 @@ either source.
   any 401 from the client, so an expired session can show the sign-in screen (#30).
 - `onboardingApi.ts`: `finishOnboarding(skipped)`, which ends the Workspace's
   Onboarding; whether the caller is due it is `Me.onboarding` (#37). Its steps
-  save through the other modules (`calendarApi.createFunction`, ...).
+  save through the other modules (`calendarApi.createFunction`, ...). #39 adds
+  `finishPersonalOnboarding()` (`POST /me/onboarding`: the caller's personal
+  steps, `Me.personalOnboardedAt`), step 5's `partnerState`, `invitePartner`
+  and `revokeInvite`, and `personalTarget`/`setPersonalTarget` for the
+  invited Partner's first step.
 
 - `sync.ts`: for a variant whose screens edit a local store (written for B and C, which are now frozen on their own pinned copies of it, #28; no current app imports this one). Diff
   functions compare a slice before and after a change and send the difference

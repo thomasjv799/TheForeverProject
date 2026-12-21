@@ -17,6 +17,10 @@ local couple's first partner, then prints two lines and serves until stopped:
 With --fresh-workspace the first partner signs in to a new, empty workspace
 instead: no other partner, no functions, Onboarding still to do (#37).
 
+With --invited-partner the local couple is set up as usual, except that the
+second partner has only just joined by invite: the session is hers, and her
+personal steps of Onboarding are still to do (#39).
+
 With --signed-out it prints FOREVER_SESSION= (empty) instead, so the app
 starts signed out, and "Continue with Google" works without Google: the
 consent page is a local stand-in that signs in the local couple's first
@@ -95,7 +99,7 @@ async def _drop_database(url: str) -> None:
         await conn.close()
 
 
-async def _prepare(url: str, fresh_workspace: bool = False) -> str:
+async def _prepare(url: str, fresh_workspace: bool = False, invited_partner: bool = False) -> str:
     """The database ready, the local partner signed in; their session token."""
     await _ensure_database(url)
     await migrate(url)
@@ -110,10 +114,14 @@ async def _prepare(url: str, fresh_workspace: bool = False) -> str:
         if await membership.other_partner(conn, caller) is None:
             await membership.create_invite(conn, caller, other.email, "partner", [], [], None)
             await membership.sign_in(conn, other, CREATORS)
-        # The other partner's My space (#36): one goal she shows, one she keeps Private.
-        helena = await membership.caller_for(conn, await membership.sign_in(conn, other, CREATORS))
+        helena_user = await membership.sign_in(conn, other, CREATORS)
+        helena = await membership.caller_for(conn, helena_user)
         assert helena is not None
-        if not await myspace.list_goals(conn, helena):
+        if not invited_partner:
+            # She has been planning too: her personal steps are done (#39).
+            await membership.finish_personal_onboarding(conn, helena)
+        # The other partner's My space (#36): one goal she shows, one she keeps Private.
+        if not invited_partner and not await myspace.list_goals(conn, helena):
             await myspace.create_goal(conn, helena, {"title": "Swim twice a week", "period": "month", "current": 3, "target": 8, "unit": "sessions"})
             await myspace.create_goal(conn, helena, {"title": "Write my vows", "period": "month", "visibility": "private"})
         if not await calendar.list_functions(conn, caller):
@@ -127,7 +135,7 @@ async def _prepare(url: str, fresh_workspace: bool = False) -> str:
                 await membership.mark_the_wedding(conn, caller.workspace_id, ceremony["id"])
         # The local couple is set up already: no Onboarding (#37).
         await membership.finish_onboarding(conn, caller.workspace_id, False)
-        return await sessions.start_session(conn, user_id, "local smoke tests")
+        return await sessions.start_session(conn, helena_user if invited_partner else user_id, "local smoke tests")
     finally:
         await conn.close()
 
@@ -191,6 +199,8 @@ def main() -> None:
                         help="who the stand-in for Google signs in (with --signed-out); default the first partner")
     parser.add_argument("--fresh-workspace", action="store_true",
                         help="sign in to a new, empty workspace whose Onboarding is still to do")
+    parser.add_argument("--invited-partner", action="store_true",
+                        help="sign in as the second partner, just joined, whose personal steps are still to do")
     parser.add_argument("--app-origin", default="http://127.0.0.1:4171",
                         help="where the app runs, for the sign-in callback (with --signed-out)")
     args = parser.parse_args()
@@ -199,7 +209,7 @@ def main() -> None:
         args.database_url = urlunsplit(parts._replace(path=f"/forever_local_{secrets.token_hex(4)}"))
         args.files_dir = tempfile.mkdtemp(prefix="forever-local-files-")
 
-    token = asyncio.run(_prepare(args.database_url, args.fresh_workspace))
+    token = asyncio.run(_prepare(args.database_url, args.fresh_workspace, args.invited_partner))
     os.environ.update(DATABASE_URL=args.database_url, APP_VERSION="local", FILES_DIR=args.files_dir,
                       WORKSPACE_CREATORS=",".join(CREATORS))
     Path(args.files_dir).mkdir(exist_ok=True)

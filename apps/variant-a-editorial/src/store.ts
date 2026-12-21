@@ -376,6 +376,13 @@ async function refreshSummary() {
   try { useStore.setState({ guestSummary: await guestsApi.loadSummary() }); } catch { /* the next load will try again */ }
 }
 
+/** The /me routes return only the caller's own items (and shared goals), so in
+ * api mode they belong to the viewer, as grooming does: whichever Partner is
+ * signed in sees theirs as their own (#39, the invited Partner's prep goals). */
+function own<T extends { owner: string }>(x: T): T {
+  return x.owner === 'both' ? x : { ...x, owner: useStore.getState().viewer };
+}
+
 /** A My space write in api mode: afterwards (or on failure, after saying so),
  * everything is read back, since the server computes statuses and streaks. */
 function mySpaceWrite(write: () => Promise<unknown>) {
@@ -845,7 +852,7 @@ export const useStore = create<State>()(
           const [c, grooming, goals, habits, journal] = await Promise.all([
             myspaceApi.loadChallenge(), myspaceApi.loadGrooming(get().viewer), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
           ]);
-          set(s => ({ chal: challengeFromApi(c), grooming: { ...grooming, outfits: s.grooming.outfits }, goals, habits, journal }));
+          set(s => ({ chal: challengeFromApi(c), grooming: { ...grooming, outfits: s.grooming.outfits }, goals: goals.map(own), habits: habits.map(own), journal }));
         } catch (e) { get().say(`Couldn't load My space: ${(e as Error).message}`); }
         myspaceApi.loadPartner().then(
           p => set({ partnerStatus: p?.status ?? null, partnerItems: p?.items ?? null }),
@@ -853,7 +860,7 @@ export const useStore = create<State>()(
       },
       saveHabit: async (h, isNew) => {
         if (!usesApi) { get().upsert('habits', h); return; }
-        const saved = isNew ? await myspaceApi.createHabit(h) : await myspaceApi.updateHabit(h);
+        const saved = own(isNew ? await myspaceApi.createHabit(h) : await myspaceApi.updateHabit(h));
         set(s => ({ habits: isNew ? [...s.habits, saved] : s.habits.map(x => x.id === h.id ? saved : x) }));
       },
       tickHabit: (h, date, done) => {
@@ -868,7 +875,7 @@ export const useStore = create<State>()(
       },
       saveGoal: async (g, isNew) => {
         if (!usesApi) { get().upsert('goals', g); return; }
-        const saved = isNew ? await myspaceApi.createGoal(g) : await myspaceApi.updateGoal(g);
+        const saved = own(isNew ? await myspaceApi.createGoal(g) : await myspaceApi.updateGoal(g));
         set(s => ({ goals: isNew ? [...s.goals, saved] : s.goals.map(x => x.id === g.id ? saved : x) }));
       },
       deleteGoal: id => {

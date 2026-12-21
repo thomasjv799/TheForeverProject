@@ -36,12 +36,14 @@ def test_the_partner_who_created_the_workspace_is_due_onboarding(thomas):
     assert me["workspace"]["onboardedAt"] is None
 
 
-def test_nobody_else_in_the_workspace_is_sent_to_onboarding(api, google, thomas):
+def test_nobody_else_in_the_workspace_is_sent_to_the_workspace_onboarding(api, google, thomas):
     helena = join(api, google, thomas, "helena@example.com", "Helena Mathew", "partner")
     amma = join(api, google, thomas, "amma@example.com", "Amma", "coordinator", scope={"sides": ["bride"]})
     jerin = join(api, google, thomas, "jerin@example.com", "Jerin", "helper")
 
-    for browser in (helena, amma, jerin):
+    # The invited Partner gets her own two steps instead (#39).
+    assert ok(helena.get(ME))["onboarding"] == "personal"
+    for browser in (amma, jerin):
         assert ok(browser.get(ME))["onboarding"] is None
     assert ok(thomas.get(ME))["onboarding"] == "workspace"
 
