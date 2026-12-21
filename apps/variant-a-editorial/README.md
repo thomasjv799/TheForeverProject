@@ -57,9 +57,9 @@ SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=fresh python3 tests/smoke.py   # Onboardin
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited python3 tests/smoke.py # the invited Partner's two steps, signed in as Helena; mobile then desktop
 ```
 
-That mode starts the local API with `--fresh-workspace`: Thomas signed in to a new workspace with no partner, no functions and Onboarding still to do. `invited` starts it with `--invited-partner`: the usual local couple, but signed in as Helena, just joined, with her personal steps still to do. The other API modes' local workspace counts as onboarded, both partners included.
+That mode starts the local API with `--fresh-workspace`: Thomas signed in to a new workspace with no partner, no functions and Onboarding still to do. `invited` starts it with `--invited-partner`: the usual local couple, but signed in as Helena, just joined, with her personal steps still to do; after them it opens My space, Budget, the dashboard and Members as her, checking they name Thomas as the other Partner and that her personal Target saves to her own row. The other API modes' local workspace counts as onboarded, both partners included.
 
-In API mode, members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars still show; tasks aren't saved in localStorage.
+In API mode the app loads `/members` before anything else and takes the viewer from `/me`, so whichever Partner signs in sees their own My space, budget row and tasks, and every screen names the other Partner from their Member record (`src/people.ts`); mock mode keeps the mock couple and the "Viewing as (demo)" switch. Members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars keep their colours; tasks aren't saved in localStorage.
 
 ## Routes
 `/onboarding`, `/` (dashboard), `/events`, `/events/:id`, `/events/:id/programme` (print), `/tasks`, `/budget`, `/guests`, `/logistics`, `/checkin`, `/vendors`, `/vendors/:id`, `/documents`, `/inspiration`, `/shopping`, `/journey`, `/honeymoon`, `/decisions`, `/assistant`, `/members`, `/settings`, `/after`.
