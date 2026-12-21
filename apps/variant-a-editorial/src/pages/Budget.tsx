@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
-import { inr, fmtShort, daysUntil, insights, member } from '@mock';
+import { inr, fmtShort, daysUntil, insights } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
 import type { BudgetCategory, BudgetItem, MemberId, Payment, Source } from '@mock';
 import { useStore, useDuePayments } from '../store';
 import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty } from '../components/ui';
 import { Confirm } from '../components/forms';
-import { catTotals, parseMoney } from '../lib';
+import { catTotals, rupees, NOT_RUPEES } from '../lib';
 
 /* ---------- grid model ---------- */
 type Row =
@@ -22,12 +22,16 @@ interface Cell { text: string; raw: string; edit: boolean; muted?: boolean }
 const letter = (i: number) => String.fromCharCode(65 + i);
 const WIDTHS: Record<string, number> = { amount: 120, spent: 124, total: 112, note: 220, source: 110 };
 const sumSpent = (it: BudgetItem) => it.payments.reduce((a, p) => a + p.spent, 0);
-const shortName = (id: MemberId) => member(id)?.short ?? 'Partner';
 
 /** A Target shown as a figure; click to type a new one. Empty clears it. */
 function TargetField({ label, value, onSave }: { label: string; value: number | null; onSave: (v: number | null) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const save = () => { if (draft === null) return; const t = draft.trim(); setDraft(null); const v = t ? parseMoney(t) : null; if (v !== value) onSave(v); };
+  const say = useStore(s => s.say);
+  const save = () => {
+    if (draft === null) return;
+    const v = rupees(draft); setDraft(null);
+    if (Number.isNaN(v)) say(NOT_RUPEES); else if (v !== value) onSave(v);
+  };
   if (draft !== null) return (
     <input className="input" style={{ width: 150 }} autoFocus inputMode="numeric" aria-label={label} value={draft} onChange={e => setDraft(e.target.value)}
       onFocus={e => e.target.select()} onBlur={save}
@@ -97,6 +101,9 @@ export default function BudgetPage() {
   const sourceName = (id: string | null | undefined) => sources.find(x => x.id === id)?.name ?? '';
   // Targets (#35): the server's planned figures in api mode; added up here in mock mode.
   const partners = Object.keys(budgetTargets.personal) as MemberId[];
+  const members = useStore(x => x.members);
+  const person = (id: MemberId) => members.find(m => m.id === id);
+  const shortName = (id: MemberId) => person(id)?.short ?? 'Partner';
   const plannedAll = budgetTotals?.planned.combined ?? budget;
   const plannedBy = (id: MemberId) => budgetTotals?.planned.partners[id] ?? categories.filter(c => c.ownerId === id).reduce((a, c) => a + c.budget, 0);
 
@@ -147,7 +154,9 @@ export default function BudgetPage() {
   };
 
   const commit = (row: Row, key: string, raw: string) => {
-    const money = parseMoney(raw);
+    const typed = rupees(raw);
+    if ((key === 'amount' || key === 'spent') && Number.isNaN(typed)) { say(NOT_RUPEES); return; }
+    const money = typed ?? 0;
     const onPay = (patch: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => {
       if (row.kind === 'pay') patchPayment(row.cat.id, row.item.id, row.pay.id, patch);
       else if (row.kind === 'item') { const p0 = row.item.payments[0]; if (p0) patchPayment(row.cat.id, row.item.id, p0.id, patch); else addPayment(row.cat.id, row.item.id, patch); }
@@ -232,7 +241,7 @@ export default function BudgetPage() {
             onBlur={() => finishEdit(true)} />
         ) : (
           <>{cell.text}{ci === 0 && row.kind === 'cat' && (row.cat.ownerId
-            ? <span className="tagb" data-testid="owner-tag" style={{ color: member(row.cat.ownerId)?.color }}>{shortName(row.cat.ownerId)}'s ›</span>
+            ? <span className="tagb" data-testid="owner-tag" style={{ color: person(row.cat.ownerId)?.color }}>{shortName(row.cat.ownerId)}'s ›</span>
             : <span className="tagb">Budget ›</span>)}</>
         )}
       </td>
@@ -384,8 +393,9 @@ function Sources({ sources, pledgeOf, totalsOf }: { sources: Source[]; pledgeOf:
   const savePledge = (src: Source) => {
     const draft = pledges[src.id];
     if (draft === undefined) return;
-    const amount = draft.trim() ? parseMoney(draft) : null;
-    if (amount !== pledgeOf(src.id)) setPledge(src.id, amount);
+    const amount = rupees(draft);
+    if (Number.isNaN(amount)) say(NOT_RUPEES);
+    else if (amount !== pledgeOf(src.id)) setPledge(src.id, amount);
     setPledges(p => { const { [src.id]: _, ...rest } = p; return rest; });
   };
   return (

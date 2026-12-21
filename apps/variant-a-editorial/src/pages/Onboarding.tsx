@@ -2,11 +2,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Church, Eye, Plus, X } from 'lucide-react';
-import { inr, type Goal, type MemberId, type WeddingFunction } from '@mock';
-import * as onboardingApi from '@data/onboardingApi';
-import { slug } from '@data/apiBase';
+import { inr, type Goal, type WeddingFunction } from '@mock';
+import type * as onboardingApi from '@data/onboardingApi';
 import { functionPresets, prepPresets, templateCategories } from '../data/extra';
-import { parseMoney } from '../lib';
+import { rupees, NOT_RUPEES } from '../lib';
 import { usesApi } from '../data/source';
 import { useSession } from '../session';
 import { uid, useStore } from '../store';
@@ -265,8 +264,10 @@ function DatesStep({ footer }: StepProps) {
   </>;
 }
 
-/** An amount as typed: null when blank (not known yet). */
-const amountOf = (typed: string): number | null => typed.trim() ? parseMoney(typed) : null;
+/** An amount as typed: null when blank (not known yet), NaN when it isn't one. */
+const amountOf = rupees;
+/** Whether any of these typed amounts isn't one (blank is fine). */
+const anyNotRupees = (...typed: string[]) => typed.some(t => Number.isNaN(rupees(t)));
 const typed = (n: number | null | undefined) => n == null ? '' : String(n);
 
 /** The budget sheet as the API has it, before a step builds its fields from it (api mode). */
@@ -274,12 +275,6 @@ function useBudgetLoaded() {
   return useStore(s => !usesApi || s.budgetTotals !== null);
 }
 
-/** Who the viewer is on the sheet: their member (api mode), or the demo viewer (mock mode). */
-function useSelf(): { self: MemberId; also: string | undefined } {
-  const id = useSession(s => s.me?.member.id);
-  const viewer = useStore(s => s.viewer);
-  return usesApi && id ? { self: slug(id), also: id } : { self: viewer, also: undefined };
-}
 
 /** Step 3: the combined Target, the template's categories with planned amounts, and the viewer's personal Target. */
 function BudgetStep({ footer }: StepProps) {
@@ -290,8 +285,9 @@ function BudgetPlan({ footer }: StepProps) {
   const categories = useStore(s => s.categories);
   const targets = useStore(s => s.budgetTargets);
   const { addCategory, patchCategory, deleteCategory, setTargets, startBudgetSave } = useStore.getState();
-  const { self, also } = useSelf();
-  const savedPersonal = targets.personal[self] ?? (also ? targets.personal[also as MemberId] : null) ?? null;
+  // The viewer is the signed-in Partner (api mode), set before the sheet loads.
+  const self = useStore(s => s.viewer);
+  const savedPersonal = targets.personal[self] ?? null;
   type Row = { on: boolean; amount: string };
   const [rows, setRows] = useState<Record<string, Row>>(() => Object.fromEntries(templateCategories.map(t => {
     const saved = categories.find(c => same(c.name, t.name));
@@ -300,10 +296,14 @@ function BudgetPlan({ footer }: StepProps) {
   const [combined, setCombined] = useState(typed(targets.combined));
   const [personal, setPersonal] = useState(typed(savedPersonal));
   const edit = (name: string, p: Partial<Row>) => setRows(rs => ({ ...rs, [name]: { ...rs[name], ...p } }));
-  const planned = templateCategories.reduce((sum, t) => sum + (rows[t.name].on ? amountOf(rows[t.name].amount) ?? 0 : 0), 0);
-  const target = amountOf(combined);
+  const [error, setError] = useState('');
+  const planned = templateCategories.reduce((sum, t) => sum + (rows[t.name].on ? amountOf(rows[t.name].amount) || 0 : 0), 0);
+  const typedTarget = amountOf(combined);
+  const target = Number.isNaN(typedTarget) ? null : typedTarget;
 
   const save = async () => {
+    if (anyNotRupees(combined, personal, ...templateCategories.filter(t => rows[t.name].on).map(t => rows[t.name].amount))) { setError(NOT_RUPEES); return false; }
+    setError('');
     const done = startBudgetSave();
     const st = useStore.getState();
     const change: { combined?: number | null; personal?: number | null } = {};
@@ -347,6 +347,7 @@ function BudgetPlan({ footer }: StepProps) {
     <p className="small mute" data-testid="onb-planned">{inr(planned)} planned{target !== null ? ` of the ${inr(target)} Target` : ''}{target !== null && planned > target ? <span className="rose"> · {inr(planned - target)} over</span> : null}</p>
     <Field label="Your personal Target"><input className="input num" inputMode="numeric" placeholder="Optional, for the lines that are yours" value={personal} onChange={e => setPersonal(e.target.value)} /></Field>
     <p className="small mute" style={{ marginTop: -16 }}>Lines marked Yours are your own budget. Your partner sees them and your Target, so the sheet adds up.</p>
+    {error && <p role="alert" className="small rose">{error}</p>}
     {footer(save)}
   </>;
 }
@@ -379,6 +380,7 @@ function SourcesPlan({ footer }: StepProps) {
 
   const save = async () => {
     if (rows.some(r => !r.name.trim())) { setError('Give every source a name, or remove it.'); return false; }
+    if (anyNotRupees(...rows.map(r => r.amount))) { setError(NOT_RUPEES); return false; }
     const dup = rows.find((r, i) => rows.some((o, j) => j < i && same(o.name, r.name)));
     if (dup) { setError(`There is already a source called ${dup.name.trim()}.`); return false; }
     const st = useStore.getState();
@@ -429,37 +431,27 @@ function SourcesPlan({ footer }: StepProps) {
   </>;
 }
 
-/** "₹4,50,000", "450000" or "4.5L" as rupees; null for blank; NaN for anything else. */
-function rupees(text: string): number | null {
-  const t = text.replace(/[₹,\s]/g, '').toLowerCase();
-  if (!t) return null;
-  const m = /^(\d+(?:\.\d+)?)(l|lakh|lakhs|cr|crore)?$/.exec(t);
-  if (!m) return NaN;
-  const n = Number(m[1]) * (m[2]?.startsWith('c') ? 1e7 : m[2] ? 1e5 : 1);
-  return Math.round(n);
+/** The invited Partner's step 1 (#39): their optional personal Target, saved through the store like the budget page. */
+function TargetStep({ footer }: StepProps) {
+  return useBudgetLoaded() ? <PersonalTarget footer={footer} /> : <p className="mute">Loading…</p>;
 }
 
-/** The invited Partner's step 1 (#39): their optional personal Target, compared with their own budget lines. */
-function TargetStep({ footer }: StepProps) {
-  const myId = useSession(s => s.me?.member.id);
+function PersonalTarget({ footer }: StepProps) {
   const viewer = useStore(s => s.viewer);
-  const mockTarget = useStore(s => s.budgetTargets.personal[viewer] ?? null);
-  const setTargets = useStore(s => s.setTargets);
-  const [was, setWas] = useState<number | null | undefined>(usesApi ? undefined : mockTarget);
-  const [text, setText] = useState(usesApi ? '' : mockTarget == null ? '' : String(mockTarget));
+  const saved = useStore(s => s.budgetTargets.personal[viewer] ?? null);
+  const { setTargets, startBudgetSave } = useStore.getState();
+  const [text, setText] = useState(typed(saved));
   const [error, setError] = useState('');
-  useEffect(() => {
-    if (!usesApi || !myId) return;
-    onboardingApi.personalTarget(myId).then(t => { setWas(t); setText(t == null ? '' : String(t)); }, () => setWas(null));
-  }, [myId]);
 
   const save = async () => {
     const amount = rupees(text);
     if (Number.isNaN(amount)) { setError('Enter an amount in rupees, like 450000 or 4.5L, or leave it empty.'); return false; }
-    if (amount === was) return true;
-    if (!usesApi) { setTargets({ personal: amount }); return true; }
-    try { await onboardingApi.setPersonalTarget(amount); setWas(amount); return true; }
-    catch { setError("Couldn't save your Target. Try again."); return false; }
+    if (amount === saved) return true;
+    const done = startBudgetSave();
+    setTargets({ personal: amount });
+    if (await done()) return true;
+    setError("Couldn't save your Target. Try again.");
+    return false;
   };
 
   return <>
@@ -467,9 +459,9 @@ function TargetStep({ footer }: StepProps) {
       <h2 className="display" style={{ fontSize: 42 }}>Your own budget</h2>
       <p className="mute">An optional Target for what you'll spend on yourself: your attire, your grooming. Your partner sees it too, and it counts towards the wedding's total.</p>
     </div>
-    {was === undefined ? <p className="mute">Loading…</p> : <Field label="Your personal Target (₹)">
+    <Field label="Your personal Target (₹)">
       <input className="input" inputMode="decimal" aria-label="Your personal Target" placeholder="e.g. 4.5L, or leave empty" value={text} onChange={e => { setText(e.target.value); setError(''); }} data-testid="onb-personal-target" />
-    </Field>}
+    </Field>
     {error && <p role="alert" className="small rose">{error}</p>}
     {footer(save)}
   </>;
@@ -477,20 +469,15 @@ function TargetStep({ footer }: StepProps) {
 
 /** Step 5 (#39): invite the other Partner by email, or leave it empty to skip. A pending Invite is shown, not sent twice. */
 function InviteStep({ footer }: StepProps) {
-  const myId = useSession(s => s.me?.member.id);
-  const [state, setState] = useState<onboardingApi.PartnerState | null>(usesApi ? null : { kind: 'none' });
+  const { loadPartnerState, invitePartner, revokeInvite } = useStore.getState();
+  const [state, setState] = useState<onboardingApi.PartnerState | null>(null);
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
-  useEffect(() => {
-    if (!usesApi || !myId) return;
-    onboardingApi.partnerState(myId).then(setState, () => setState({ kind: 'none' }));
-  }, [myId]);
+  useEffect(() => { void loadPartnerState().then(setState); }, [loadPartnerState]);
 
   const change = async () => {
     if (state?.kind !== 'invited') return;
-    if (usesApi) {
-      try { await onboardingApi.revokeInvite(state.invite.id); } catch { setError("Couldn't cancel that invite. Try again."); return; }
-    }
+    try { await revokeInvite(state.invite.id); } catch (e) { setError((e as Error).message); return; }
     setEmail(state.invite.email);
     setState({ kind: 'none' });
   };
@@ -498,8 +485,7 @@ function InviteStep({ footer }: StepProps) {
     const to = email.trim();
     if (state?.kind !== 'none' || !to) return true;  // joined, invited already, or skipped
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { setError('Enter a valid email address.'); return false; }
-    if (!usesApi) { setState({ kind: 'invited', invite: { id: uid('inv'), email: to } }); return true; }
-    try { setState({ kind: 'invited', invite: await onboardingApi.invitePartner(to) }); return true; }
+    try { setState({ kind: 'invited', invite: await invitePartner(to) }); return true; }
     catch (e) { setError((e as Error).message || "Couldn't send the invite. Try again."); return false; }
   };
 
