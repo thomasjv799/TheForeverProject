@@ -333,7 +333,7 @@ def budget_flow(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
     stamp = int(time.time())
-    line, item, col = f'Smoke line {stamp}', f'Smoke item {stamp}', f'Smoke col {stamp}'
+    line, item, col, src = f'Smoke line {stamp}', f'Smoke item {stamp}', f'Smoke col {stamp}', f'Smoke source {stamp}'
     def api(method, path, **kw):
         return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
     def sheet():
@@ -383,12 +383,33 @@ def budget_flow(browser):
             settled()
             assert [c for c in api('GET', '/budget').json()['columns'] if c['label'] == col + ' x'], 'rename not saved'
         check('budget: add, fill and rename a custom column', custom_column)
+        def sources():
+            page.get_by_label('New source name').fill(src)
+            page.get_by_role('button', name='Add source').click()
+            row = page.get_by_test_id('source-row').filter(has_text=src)
+            expect(row).to_be_visible()
+            cell_of(item, 'source').click(); page.keyboard.press('Enter')
+            page.get_by_label('Edit Source').select_option(label=src)
+            expect(cell_of(item, 'source')).to_have_text(src)
+            page.get_by_label(f'Pledged by {src}').fill('10000'); page.keyboard.press('Enter')
+            settled()
+            saved = [x for x in api('GET', '/budget/sources').json() if x['name'] == src]
+            assert saved and saved[0]['totals'] == {'pledged': 10000, 'paid': 2000}, saved
+            expect(row).to_contain_text('2,000 paid of ₹10,000 pledged')
+            page.get_by_label(f'Remove source {src}').click()
+            expect(page.get_by_role('status')).to_contain_text('still used by 1 payment and 1 contribution')
+            expect(row).to_be_visible()
+            page.get_by_label(f'Move {src} up').click(); settled()
+            names = [x['name'] for x in api('GET', '/budget/sources').json()]
+            assert names.index(src) == len(names) - 2, names
+        check('budget: add a source, pay and pledge from it, totals per source, removal refused while in use', sources)
         def survives():
             open_budget()
             expect(cell_of(line, 'amount')).to_contain_text('75,000')
             expect(cell_of(item, 'spent')).to_contain_text('2,000')
             expect(sheet().locator('th', has_text=col + ' x')).to_be_visible()
             expect(sheet()).to_contain_text('Paid by Thomas')
+            expect(cell_of(item, 'source')).to_have_text(src)
             payment = server_line()['items'][0]['payments'][0]
             assert list(payment['custom'].values()) == ['Paid by Thomas'], payment
         check('budget: it all survives a reload', survives)
@@ -407,6 +428,11 @@ def budget_flow(browser):
         if left: api('DELETE', f"/budget/categories/{left['id']}")
         for c in api('GET', '/budget').json()['columns']:
             if c['label'].startswith(col): api('DELETE', f"/budget/columns/{c['id']}")
+        for x in api('GET', '/budget/sources').json():
+            if x['name'].startswith(src):
+                for k in api('GET', '/budget/contributions').json():
+                    if k['sourceId'] == x['id']: api('DELETE', f"/budget/contributions/{k['id']}")
+                api('DELETE', f"/budget/sources/{x['id']}")
     assert not errors, errors
     ctx.close()
 
@@ -657,8 +683,9 @@ def files_flow(browser):
 def myspace_flow(browser):
     """Api mode only. The challenge's mandatory rules have no remove control,
     a custom rule and today's water are saved, a weekly photo is stored; a
-    grooming appointment, a habit and a journal entry are saved. What the
-    flow adds is removed afterwards."""
+    grooming appointment (Visible, then Private), a Private habit and a
+    journal entry are saved; the partner's Visible goal shows, read-only.
+    What the flow adds is removed afterwards."""
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
     stamp = int(time.time())
@@ -709,20 +736,35 @@ def myspace_flow(browser):
             page.get_by_test_id('add-appointment').click()
             page.get_by_label('Appointment title').fill(appt)
             page.get_by_test_id('save-appointment').click(); page.wait_for_timeout(1000)
-            assert any(g['title'] == appt and g['kind'] == 'appointment' for g in api('GET', '/me/grooming').json())
+            saved = lambda: next(g for g in api('GET', '/me/grooming').json() if g['title'] == appt and g['kind'] == 'appointment')
+            assert saved()['visibility'] == 'visible', saved()
             open_page('/grooming')
             expect(page.get_by_test_id('appointments')).to_contain_text(appt)
             expect(page.get_by_test_id('outfits')).to_have_count(0)
-        check('grooming: an appointment is saved and survives a reload', grooming)
+            page.get_by_label(f'{appt} is visible to Helena. Make it private').click(); page.wait_for_timeout(1000)
+            assert saved()['visibility'] == 'private', saved()
+            open_page('/grooming')
+            expect(page.get_by_label(f'{appt} is private. Make it visible to Helena')).to_be_visible()
+        check('grooming: an appointment is saved Visible, switched to Private, and survives a reload', grooming)
         def habits():
             open_page('/goals')
             page.get_by_test_id('add-habit').click()
             page.get_by_label('Habit title').fill(habit)
+            page.get_by_label('Visibility').select_option('private')
             page.get_by_test_id('save-habit').click(); page.wait_for_timeout(1000)
-            assert any(h['title'] == habit for h in api('GET', '/me/habits').json())
+            assert any(h['title'] == habit and h['visibility'] == 'private' for h in api('GET', '/me/habits').json())
             open_page('/goals')
             expect(page.get_by_test_id('habits')).to_contain_text(habit)
-        check('habits: a habit is saved and survives a reload', habits)
+        check('habits: a Private habit is saved and survives a reload', habits)
+        def partner():
+            # The local API seeds Helena with one Visible and one Private goal (backend/scripts/local_api.py).
+            assert [g['title'] for g in api('GET', '/partner/goals').json()] == ['Swim twice a week']
+            open_page('/goals')
+            theirs = page.get_by_test_id('partner-goals')
+            expect(theirs).to_contain_text('Swim twice a week')
+            expect(theirs).not_to_contain_text('Write my vows')
+            expect(theirs.get_by_test_id('partner-private-count')).to_contain_text('1 more goal or habit private')
+        check("partner: Helena's Visible goal shows read-only, her Private one only as a count", partner)
         def journal():
             open_page('/journal')
             page.get_by_label('Journal entry').fill(entry)
@@ -1024,6 +1066,27 @@ def interactions(browser):
         expect(page.get_by_test_id('target-combined-planned')).to_contain_text('95,000 over')
         page.screenshot(path=str(SHOTS / 'desktop-budget-targets.png'))
     check('targets: owned lines, both Targets and planned against them, on the budget page and dashboard', targets)
+    def budget_sources():
+        page.goto(BASE + '/budget'); settle(page)
+        rows = page.get_by_test_id('source-row')
+        expect(rows.filter(has_text='Salary')).to_contain_text('57,621 paid of ₹0 pledged')
+        page.get_by_label('Remove source Salary').click()
+        expect(page.get_by_role('status')).to_contain_text('Salary is still used by 9 payments')
+        page.get_by_label('New source name').fill('Savings'); page.get_by_role('button', name='Add source').click()
+        page.get_by_label('Pledged by Savings').fill('50000'); page.keyboard.press('Enter')
+        expect(rows.filter(has_text='Savings')).to_contain_text('₹0 paid of ₹50,000 pledged')
+        page.get_by_label('Move Savings up').click()
+        expect(rows.nth(3)).to_contain_text('Savings')
+        page.get_by_label('Rename source Savings').click(); page.get_by_label('New name for Savings').fill('Our savings')
+        page.get_by_role('button', name='Save').click()
+        expect(rows.nth(3)).to_contain_text('Our savings')
+        page.get_by_label('Remove source Our savings').click()
+        expect(page.get_by_role('status')).to_contain_text('still used by 0 payments and 1 contribution')
+        page.get_by_label('Pledged by Our savings').fill(''); page.keyboard.press('Enter')
+        page.get_by_label('New source name').fill('Gift'); page.get_by_role('button', name='Add source').click()
+        page.get_by_label('Remove source Gift').click()
+        expect(rows.filter(has_text='Gift')).to_have_count(0)
+    check('budget: sources with pledged against paid, add, pledge, reorder, rename, removal refused in use', budget_sources)
     def shopping():
         page.goto(BASE + '/shopping'); settle(page)
         page.get_by_test_id('add-shop-item').click()
@@ -1083,12 +1146,30 @@ def interactions(browser):
         page.get_by_label('Appointment title').fill('Test barber')
         page.get_by_test_id('save-appointment').click()
         expect(page.get_by_test_id('appointments')).to_contain_text('Test barber')
-    check('grooming: add appointment', grooming)
+        toggle = page.get_by_label('Test barber is visible to Helena. Make it private')
+        toggle.click()
+        expect(page.get_by_label('Test barber is private. Make it visible to Helena')).to_be_visible()
+    check('grooming: add appointment, Visible by default, switched to Private', grooming)
+    def partner_grooming():
+        page.goto(BASE + '/grooming'); settle(page)
+        theirs = page.get_by_test_id('partner-grooming')
+        expect(theirs).to_contain_text('Facial')
+        expect(theirs).to_contain_text('Makeup trial')
+        expect(theirs).not_to_contain_text('Hair spa')
+        expect(theirs.get_by_test_id('partner-private-count')).to_contain_text('1 more item private')
+        expect(theirs.get_by_test_id('vis-toggle')).to_have_count(0)
+    check("grooming: Helena's Visible items read-only, her Private ones only counted", partner_grooming)
     def goals():
         page.goto(BASE + '/goals'); settle(page)
         expect(page.locator('[data-testid=habit-strip]').first).to_be_visible()
         expect(page.locator('[data-testid=goal-dates]').first).to_be_visible()
-    check('goals: dated habit strips and goal dates', goals)
+        theirs = page.get_by_test_id('partner-goals')
+        expect(theirs).to_contain_text('Swim twice a week')
+        expect(theirs).to_contain_text('Morning yoga')
+        expect(theirs).not_to_contain_text('Write my vows')
+        expect(theirs).not_to_contain_text('Journal before bed')
+        expect(theirs.get_by_test_id('partner-private-count')).to_contain_text('2 more goals and habits private')
+    check("goals: dated habit strips and goal dates; Helena's Visible goals and habits", goals)
     def docs():
         page.goto(BASE + '/documents'); settle(page)
         page.get_by_test_id('doc-upload').set_input_files(PNG); page.wait_for_timeout(500)

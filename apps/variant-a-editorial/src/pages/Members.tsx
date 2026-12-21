@@ -37,7 +37,6 @@ export default function MembersPage() {
   const set = useStore(s => s.set);
   const [sel, setSel] = useState<MemberId>('amma');
   const [notif, setNotif] = useState({ email: true, digest: true, quiet: false });
-  const [vis, setVis] = useState<'private' | 'summary' | 'shared'>('summary');
   return (
     <Page>
       <PageHead title="Members & settings" sub="Who can see what. Owners see everything in Our space; family members see only their slice." />
@@ -54,7 +53,7 @@ export default function MembersPage() {
           <div className="stack s"><span className="eyebrow">Theme</span><Seg value={theme} onChange={t => set({ theme: t })} label="Theme" options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} /></div>
           <div className="stack s"><span className="eyebrow">Wedding details</span><div className="small">30 Jan 2027 · Poonthoppu, Alappuzha · 6 functions · Kerala Christian (Latin Catholic)</div></div>
           <div className="stack s"><span className="eyebrow">Notifications</span>{([['email', 'Email updates'], ['digest', 'Weekly digest'], ['quiet', 'Quiet hours 10 PM to 7 AM']] as const).map(([k, l]) => <label key={k} className="hstack" style={{ cursor: 'pointer' }}><input type="checkbox" checked={notif[k]} onChange={e => setNotif({ ...notif, [k]: e.target.checked })} /> {l}</label>)}</div>
-          <div className="stack s"><span className="eyebrow">Default visibility for new items</span><Seg value={vis} onChange={setVis} options={[{ id: 'private', label: 'Private' }, { id: 'summary', label: 'Summary' }, { id: 'shared', label: 'Shared' }]} /></div>
+          <div className="stack s"><span className="eyebrow">My space</span><div className="small">New goals, habits and grooming items start Visible to your partner, read-only. Make any of them Private and your partner sees only that it counts towards your progress. Your journal is never shown, and family and helpers see none of My space.</div></div>
           <div className="stack s"><span className="eyebrow">Viewing as (demo)</span><Seg value={viewer} onChange={v => set({ viewer: v })} options={[{ id: 'thomas', label: 'Thomas' }, { id: 'helena', label: 'Helena' }]} /></div>
           <div className="hstack"><button className="btn" onClick={() => say('Export started (mock)')}><Download size={14} /> Export data</button><button className="btn" onClick={() => { useStore.getState().resetAll(); say('Demo data reset'); }}><RotateCcw size={14} /> Reset demo data</button></div>
         </div>

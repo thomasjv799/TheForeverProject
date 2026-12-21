@@ -408,13 +408,38 @@ async def delete_goal(goalId: str, caller: CurrentCaller, conn: Conn):
 
 # ── Partner status (#7) ──────────────────────────────────────────────────────
 
-@private.get("/partner/status")
-async def get_partner_status(caller: CurrentCaller, conn: Conn):
+async def _the_other_partner(conn: asyncpg.Connection, caller: Caller) -> str:
+    """The other partner's member id, for a partner caller; 403 for anyone
+    else, 404 while there's no other partner yet."""
     _require(access.may_see_partner_status(caller.role))
     partner_id = await membership.other_partner(conn, caller)
     if partner_id is None:
         raise Problem(404, "/problems/no-partner", "There's no other partner yet")
+    return partner_id
+
+
+@private.get("/partner/status")
+async def get_partner_status(caller: CurrentCaller, conn: Conn):
+    partner_id = await _the_other_partner(conn, caller)
     return await myspace.partner_status(conn, caller.workspace_id, partner_id, caller.member_id)
+
+
+# The other partner's Visible items, read-only (#36, ADR 0006). There is no
+# /partner/journal: the Journal goes to nobody but its owner.
+
+@private.get("/partner/goals")
+async def list_partner_goals(caller: CurrentCaller, conn: Conn):
+    return await myspace.partner_goals(conn, caller.workspace_id, await _the_other_partner(conn, caller))
+
+
+@private.get("/partner/habits")
+async def list_partner_habits(caller: CurrentCaller, conn: Conn):
+    return await habits.partner_habits(conn, caller.workspace_id, await _the_other_partner(conn, caller))
+
+
+@private.get("/partner/grooming")
+async def list_partner_grooming(caller: CurrentCaller, conn: Conn):
+    return await grooming.partner_items(conn, caller.workspace_id, await _the_other_partner(conn, caller))
 
 
 # ── Tasks (#8) ───────────────────────────────────────────────────────────────
@@ -731,11 +756,11 @@ class PaymentInput(BaseModel):
     spent: Money | None = None
     date: datetime.date | None = None
     note: str | None = Field(default=None, max_length=2000)
-    source: str | None = Field(default=None, max_length=200)
+    sourceId: str | None = Field(default=None, max_length=100)
     custom: dict[str, Annotated[str, Field(max_length=2000)]] | None = Field(default=None, max_length=50)
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"date", "note", "source"})
+        return _changes(self, {"date", "note", "sourceId"})
 
 
 @private.get("/budget")
@@ -859,18 +884,54 @@ async def delete_budget_column(columnId: str, caller: CurrentCaller, conn: Conn)
     return Response(status_code=204)
 
 
+class SourceInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    position: int | None = Field(default=None, ge=0)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
 class ContributionInput(BaseModel):
-    source: Literal["Couple", "Bride's family", "Groom's family"] | None = None
+    sourceId: str | None = Field(default=None, max_length=100)
     amount: Money | None = None
     note: str | None = Field(default=None, max_length=500)
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"note"})
+        return _changes(self, {"amount", "note"})
 
 
 def _contributions(caller: Caller) -> None:
-    """Partners and coordinators (scoped by side); helpers get 403."""
+    """Sources and contributions: partners and coordinators (scoped by side); helpers get 403."""
     _require(access.may_read(caller.role, "contributions"))
+
+
+@private.get("/budget/sources")
+async def list_sources(caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    return await budget.list_sources(conn, caller)
+
+
+@private.post("/budget/sources", status_code=201)
+async def create_source(body: SourceInput, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    fields = body.fields()
+    _require_fields(fields, "name")
+    return await budget.create_source(conn, caller, fields)
+
+
+@private.patch("/budget/sources/{sourceId}")
+async def update_source(sourceId: str, body: SourceInput, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    return _found(await budget.update_source(conn, caller, sourceId, body.fields()))
+
+
+@private.delete("/budget/sources/{sourceId}", status_code=204)
+async def delete_source(sourceId: str, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    if not await budget.delete_source(conn, caller, sourceId):
+        raise not_found()
+    return Response(status_code=204)
 
 
 @private.get("/budget/contributions")
@@ -883,7 +944,7 @@ async def list_contributions(caller: CurrentCaller, conn: Conn):
 async def create_contribution(body: ContributionInput, caller: CurrentCaller, conn: Conn):
     _contributions(caller)
     fields = body.fields()
-    _require_fields(fields, "source", "amount")
+    _require_fields(fields, "sourceId")
     return await budget.create_contribution(conn, caller, fields)
 
 
@@ -1729,8 +1790,8 @@ async def delete_trip_document(tripDocumentId: str, caller: CurrentCaller, conn:
 
 
 # ── The rest of My space (#15): challenge, grooming, habits, journal ─────────
-# Every route acts on the caller's own My space; the partner gets numbers only,
-# through /partner/status.
+# Every route acts on the caller's own My space; the other partner reads it
+# only through /partner/* (status, and their Visible items).
 
 class ChallengeInput(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)

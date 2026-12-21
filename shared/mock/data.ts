@@ -109,10 +109,10 @@ export const tasks: T.Task[] = [
 
 // Budget: the user's Sheets template and sample values.
 let pid = 0;
-const pay = (spent: number, note = '', source = ''): T.Payment => ({ id: 'p' + (++pid), spent, note, source, custom: {} });
+const pay = (spent: number, note = '', sourceId: string | null = null): T.Payment => ({ id: 'p' + (++pid), spent, note, sourceId, custom: {} });
 export const budgetCategories: T.BudgetCategory[] = [
   { id: 'c1', name: 'Fixation', budget: 75000, note: 'Rounded to ₹63,000', items: [
-    { id: 'i1', name: 'Hotel advance', amount: 2000, payments: [pay(2000, 'Per plate ₹750 agreed', 'Salary')] },
+    { id: 'i1', name: 'Hotel advance', amount: 2000, payments: [pay(2000, 'Per plate ₹750 agreed', 's-salary')] },
     { id: 'i2', name: 'Approx food total', amount: 52000, payments: [pay(0, 'For 75 people')] },
     { id: 'i3', name: 'Dress', amount: 4498, payments: [pay(0, 'Shirt and pants')] },
     { id: 'i4', name: 'Family visit food', amount: 2000, payments: [] },
@@ -125,10 +125,10 @@ export const budgetCategories: T.BudgetCategory[] = [
   ] },
   { id: 'c4', name: 'Photography', budget: 70000, items: [{ id: 'i8', name: 'Photographer', amount: 70000, payments: [] }] },
   { id: 'c5', name: 'Body & Grooming', budget: 100000, ownerId: 'thomas', items: [
-    { id: 'i9', name: 'Gym PT', amount: 60000, payments: [pay(10200, 'September PT', 'Salary'), pay(10200, 'October PT', 'Salary'), pay(10200, 'November PT', 'Salary')] },
-    { id: 'i10', name: 'Boxburn', amount: 16000, payments: [pay(16000, 'Valid till 11 January', 'Salary')] },
-    { id: 'i11', name: 'GroomToBe', amount: 12000, payments: [pay(5000, '₹5K paid as of 1 Sept, on hold since 12 Sept', 'Salary')] },
-    { id: 'i12', name: 'Haircut, colour, skincare', amount: 12000, payments: [pay(1688, 'Tata 1mg', 'Salary'), pay(1500, 'Till October', 'Salary'), pay(833, 'Tata 1mg', 'Salary')] },
+    { id: 'i9', name: 'Gym PT', amount: 60000, payments: [pay(10200, 'September PT', 's-salary'), pay(10200, 'October PT', 's-salary'), pay(10200, 'November PT', 's-salary')] },
+    { id: 'i10', name: 'Boxburn', amount: 16000, payments: [pay(16000, 'Valid till 11 January', 's-salary')] },
+    { id: 'i11', name: 'GroomToBe', amount: 12000, payments: [pay(5000, '₹5K paid as of 1 Sept, on hold since 12 Sept', 's-salary')] },
+    { id: 'i12', name: 'Haircut, colour, skincare', amount: 12000, payments: [pay(1688, 'Tata 1mg', 's-salary'), pay(1500, 'Till October', 's-salary'), pay(833, 'Tata 1mg', 's-salary')] },
   ] },
 ];
 /** Targets (#35): ₹12L for the wedding; Thomas plans his own grooming line against ₹1.2L. */
@@ -140,8 +140,12 @@ export const budgetColumns: T.BudgetColumn[] = [
   { key: 'note', label: 'Notes', visible: true, custom: false },
   { key: 'source', label: 'Source', visible: true, custom: false },
 ];
+export const sources: T.Source[] = [
+  { id: 's-couple', name: 'Couple', side: null }, { id: 's-bride', name: "Bride's family", side: 'bride' },
+  { id: 's-groom', name: "Groom's family", side: 'groom' }, { id: 's-salary', name: 'Salary', side: null },
+];
 export const contributions: T.Contribution[] = [
-  { source: 'Couple', amount: 600000 }, { source: "Bride's family", amount: 250000 }, { source: "Groom's family", amount: 145000 },
+  { id: 'k1', sourceId: 's-couple', amount: 600000 }, { id: 'k2', sourceId: 's-bride', amount: 250000 }, { id: 'k3', sourceId: 's-groom', amount: 145000 },
 ];
 export const upcomingPayments: T.UpcomingPayment[] = [
   { id: 'u1', vendor: 'Lily & Lace Church Decor', instalment: 'Advance', amount: 50000, due: '2026-12-07' },
@@ -257,15 +261,15 @@ export const challenge: T.Challenge = {
 
 export const grooming = {
   routines: [
-    { id: 'gr1', title: 'Facial', when: '10 days before the wedding (20 Jan)', owner: 'helena' },
-    { id: 'gr2', title: 'Hair spa', when: 'Weekly until the wedding', owner: 'helena' },
-    { id: 'gr3', title: 'Beard trim and shaping', when: '2 days before (28 Jan)', owner: 'thomas' },
-    { id: 'gr4', title: 'Manicure & pedicure', when: '3 days before (27 Jan)', owner: 'thomas' },
+    { id: 'gr1', title: 'Facial', when: '10 days before the wedding (20 Jan)', owner: 'helena', visibility: 'visible' },
+    { id: 'gr2', title: 'Hair spa', when: 'Weekly until the wedding', owner: 'helena', visibility: 'private' },
+    { id: 'gr3', title: 'Beard trim and shaping', when: '2 days before (28 Jan)', owner: 'thomas', visibility: 'visible' },
+    { id: 'gr4', title: 'Manicure & pedicure', when: '3 days before (27 Jan)', owner: 'thomas', visibility: 'private' },
   ] as T.GroomingRoutine[],
   appointments: [
-    { id: 'ap1', title: 'Dermatologist', date: '2026-12-14', time: '11:30 AM', place: 'Skin clinic, Kochi', owner: 'thomas' },
-    { id: 'ap2', title: 'Makeup trial', date: '2027-01-16', time: '10:00 AM', place: 'Studio, Alappuzha', owner: 'helena' },
-    { id: 'ap3', title: 'Salon · haircut', date: '2027-01-27', time: '5:00 PM', place: 'Salon, Alappuzha', owner: 'thomas' },
+    { id: 'ap1', title: 'Dermatologist', date: '2026-12-14', time: '11:30 AM', place: 'Skin clinic, Kochi', owner: 'thomas', visibility: 'private' },
+    { id: 'ap2', title: 'Makeup trial', date: '2027-01-16', time: '10:00 AM', place: 'Studio, Alappuzha', owner: 'helena', visibility: 'visible' },
+    { id: 'ap3', title: 'Salon · haircut', date: '2027-01-27', time: '5:00 PM', place: 'Salon, Alappuzha', owner: 'thomas', visibility: 'visible' },
   ] as T.Appointment[],
   outfits: [
     { id: 'of1', functionId: 'madhuram', owner: 'thomas', outfit: 'Cream kurta with kasavu mundu', accessories: 'Gold-border stole', status: 'ready' },
@@ -276,14 +280,18 @@ export const grooming = {
 
 const hist = (pattern: string, endIso = '2026-12-08') => pattern.split('').map((c, i) => ({ date: addDays(endIso, i - pattern.length + 1), done: c === '1' }));
 export const habits: T.Habit[] = [
-  { id: 'h1', owner: 'thomas', title: 'Sleep by 11 PM', cadence: 'daily', startDate: '2026-11-21', streak: 3, history: hist('11011101111011') },
-  { id: 'h2', owner: 'thomas', title: 'Read 10 pages', cadence: 'daily', startDate: '2026-11-21', streak: 14, history: hist('11111111111111') },
-  { id: 'h3', owner: 'thomas', title: 'Call Amma and Appa', cadence: 'weekly', startDate: '2026-10-01', streak: 6, history: [{ date: '2026-11-08', done: true }, { date: '2026-11-15', done: true }, { date: '2026-11-22', done: true }, { date: '2026-11-29', done: true }, { date: '2026-12-06', done: true }] },
-  { id: 'h4', owner: 'thomas', title: 'Review the budget together', cadence: 'monthly', startDate: '2026-08-01', streak: 4, history: [{ date: '2026-09-01', done: true }, { date: '2026-10-01', done: true }, { date: '2026-11-01', done: true }, { date: '2026-12-01', done: true }] },
+  { id: 'h1', owner: 'thomas', title: 'Sleep by 11 PM', cadence: 'daily', startDate: '2026-11-21', visibility: 'private', streak: 3, history: hist('11011101111011') },
+  { id: 'h2', owner: 'thomas', title: 'Read 10 pages', cadence: 'daily', startDate: '2026-11-21', visibility: 'visible', streak: 14, history: hist('11111111111111') },
+  { id: 'h3', owner: 'thomas', title: 'Call Amma and Appa', cadence: 'weekly', startDate: '2026-10-01', visibility: 'visible', streak: 6, history: [{ date: '2026-11-08', done: true }, { date: '2026-11-15', done: true }, { date: '2026-11-22', done: true }, { date: '2026-11-29', done: true }, { date: '2026-12-06', done: true }] },
+  { id: 'h4', owner: 'thomas', title: 'Review the budget together', cadence: 'monthly', startDate: '2026-08-01', visibility: 'visible', streak: 4, history: [{ date: '2026-09-01', done: true }, { date: '2026-10-01', done: true }, { date: '2026-11-01', done: true }, { date: '2026-12-01', done: true }] },
+  { id: 'h5', owner: 'helena', title: 'Morning yoga', cadence: 'daily', startDate: '2026-11-25', visibility: 'visible', streak: 5, history: hist('01101111011111') },
+  { id: 'h6', owner: 'helena', title: 'Journal before bed', cadence: 'daily', startDate: '2026-11-25', visibility: 'private', streak: 2, history: hist('11001011100111') },
 ];
 export const goals: T.Goal[] = [
   { id: 'gl1', owner: 'thomas', title: 'Reach 76 kg', current: 78.9, target: 76, unit: 'kg', visibility: 'private', startDate: '2026-11-21', targetDate: '2027-01-19', period: 'Nov 2026 – Jan 2027', milestones: [{ label: '80 kg', date: '2026-12-01', done: true }, { label: '78 kg', date: '2026-12-25', done: false }, { label: '76 kg', date: '2027-01-19', done: false }] },
-  { id: 'gl2', owner: 'thomas', title: 'Learn the first dance', current: 3, target: 8, unit: 'sessions', visibility: 'private', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
+  { id: 'gl2', owner: 'thomas', title: 'Learn the first dance', current: 3, target: 8, unit: 'sessions', visibility: 'visible', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
+  { id: 'gl5', owner: 'helena', title: 'Swim twice a week', current: 6, target: 12, unit: 'sessions', visibility: 'visible', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
+  { id: 'gl6', owner: 'helena', title: 'Write my vows', current: 0, target: 1, unit: 'draft', visibility: 'private', startDate: '2026-12-10', targetDate: '2027-01-20', period: 'By 20 Jan', milestones: [] },
   { id: 'gl3', owner: 'both', title: 'Save ₹5L for our home', current: 320000, target: 500000, unit: '₹', visibility: 'shared', startDate: '2026-06-01', targetDate: '2027-06-30', period: 'By June 2027', milestones: [{ label: '₹1L', date: '2026-08-01', done: true }, { label: '₹3L', date: '2026-11-01', done: true }, { label: '₹5L', date: '2027-06-30', done: false }] },
   { id: 'gl4', owner: 'both', title: 'Finish the pre-marriage course', current: 0, target: 2, unit: 'days', visibility: 'shared', startDate: '2026-12-12', targetDate: '2026-12-13', period: 'This week', milestones: [] },
 ];

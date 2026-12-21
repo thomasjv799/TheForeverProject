@@ -90,6 +90,7 @@ async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity) -> str:
                 from forever_api import budget  # imports Caller from here
 
                 await budget.seed_columns(conn, workspace_id)
+                await budget.seed_sources(conn, workspace_id)
             return user_id
     except asyncpg.UniqueViolationError as e:
         # Another Google account already holds this email.

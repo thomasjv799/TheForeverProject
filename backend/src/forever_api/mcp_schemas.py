@@ -121,18 +121,22 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                     'description': 'Null for goals tracked by milestones only.'},
                          'unit': {'type': ['string', 'null']},
                          'shared': {'type': 'boolean',
-                                    'description': 'A couple goal both partners see and edit in full. Ignores '
-                                                   '`visibility` and never counts in status. Setting it to false makes '
-                                                   "the goal the caller's own."},
+                                    'description': 'A Shared goal both partners see and edit in full. Ignores '
+                                                   '`visibility`, never counts in status and never appears in '
+                                                   "`/partner/goals`. Setting it to false makes the goal the caller's "
+                                                   'own.'},
                          'visibility': {'type': 'string',
-                                        'enum': ['private', 'summary'],
-                                        'default': 'summary',
-                                        'description': 'What the other partner gets of a My space item. `summary`: it '
-                                                       'counts in\n'
-                                                       'their `/partner/status` (numbers only, never its text). '
-                                                       '`private`: it\n'
-                                                       'counts for nobody but its owner, indistinguishable from not '
-                                                       'existing.\n'},
+                                        'enum': ['visible', 'private'],
+                                        'default': 'visible',
+                                        'description': 'What the other partner gets of a My space item (ADR 0006). '
+                                                       '`visible`:\n'
+                                                       'they read it in full, read-only, through `/partner/goals`,\n'
+                                                       '`/partner/habits` or `/partner/grooming`. `private`: they '
+                                                       'never see its\n'
+                                                       'title or details; it only counts in their `/partner/status`. '
+                                                       'Either\n'
+                                                       'way it counts in status, and coordinators and helpers see '
+                                                       'nothing.\n'},
                          'milestones': {'type': 'array',
                                         'items': {'type': 'object',
                                                   'required': ['label', 'done'],
@@ -146,10 +150,11 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
           'required': ['id', 'owner']},
  'PartnerStatus': {'type': 'object',
                    'description': 'Status only. This schema deliberately has no titles, notes, logs, photos\n'
-                                  "or text. Counts include only the partner's own items with\n"
-                                  '`visibility: summary`; shared couple goals never count. An area is null\n'
-                                  "when there's nothing to show (not built, not started, or all private).\n"
-                                  'Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.\n',
+                                  "or text. Counts include every one of the partner's own items, Visible\n"
+                                  'and Private alike (ADR 0006); shared couple goals never count. An area\n'
+                                  "is null when there's nothing to show (not built, not started, or no\n"
+                                  'items). Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md,\n'
+                                  'as amended by ADR 0006.\n',
                    'required': ['memberId', 'challenge', 'goals', 'habits', 'grooming'],
                    'properties': {'memberId': {'type': 'string'},
                                   'challenge': {'oneOf': [{'type': 'object',
@@ -407,7 +412,7 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                          'description': 'Opaque server-generated id.'}},
                    'required': ['id']},
  'Budget': {'type': 'object',
-            'required': ['categories', 'columns', 'contributions', 'totals', 'targets'],
+            'required': ['categories', 'columns', 'sources', 'contributions', 'totals', 'targets'],
             'properties': {'categories': {'type': 'array',
                                           'items': {'type': 'object',
                                                     'properties': {'name': {'type': 'string'},
@@ -481,13 +486,24 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                                                                                                                                      'format': 'date'},
                                                                                                                                             'note': {'type': ['string',
                                                                                                                                                               'null']},
-                                                                                                                                            'source': {'type': ['string',
-                                                                                                                                                                'null'],
-                                                                                                                                                       'description': 'Who '
-                                                                                                                                                                      'paid '
-                                                                                                                                                                      'or '
-                                                                                                                                                                      'which '
-                                                                                                                                                                      'account.'},
+                                                                                                                                            'sourceId': {'type': ['string',
+                                                                                                                                                                  'null'],
+                                                                                                                                                         'description': 'The '
+                                                                                                                                                                        'Source '
+                                                                                                                                                                        'that '
+                                                                                                                                                                        'paid, '
+                                                                                                                                                                        'from '
+                                                                                                                                                                        '`GET '
+                                                                                                                                                                        '/budget/sources`; '
+                                                                                                                                                                        '400 '
+                                                                                                                                                                        'if '
+                                                                                                                                                                        'it '
+                                                                                                                                                                        'is '
+                                                                                                                                                                        'not '
+                                                                                                                                                                        'one '
+                                                                                                                                                                        'of '
+                                                                                                                                                                        'this '
+                                                                                                                                                                        "workspace's."},
                                                                                                                                             'custom': {'type': 'object',
                                                                                                                                                        'description': 'Values '
                                                                                                                                                                       'for '
@@ -558,8 +574,21 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                                                                                                      'over.'},
                                                                                              'contributed': {'type': 'integer',
                                                                                                              'minimum': 0,
-                                                                                                             'description': 'Integer '
-                                                                                                                            'rupees.'}}}},
+                                                                                                             'description': 'Sum '
+                                                                                                                            'of '
+                                                                                                                            'every '
+                                                                                                                            'contribution; '
+                                                                                                                            'one '
+                                                                                                                            'with '
+                                                                                                                            'no '
+                                                                                                                            'amount '
+                                                                                                                            'counts '
+                                                                                                                            'as '
+                                                                                                                            '0. '
+                                                                                                                            'Per '
+                                                                                                                            'source '
+                                                                                                                            'in '
+                                                                                                                            '`Source.totals`.'}}}},
                                                     'required': ['id', 'items', 'totals']}},
                            'columns': {'type': 'array',
                                        'items': {'type': 'object',
@@ -576,21 +605,74 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                                                                        'generated for custom ones.'},
                                                                 'custom': {'type': 'boolean', 'readOnly': True}},
                                                  'required': ['id', 'key', 'custom']}},
+                           'sources': {'type': 'array',
+                                       'items': {'type': 'object',
+                                                 'properties': {'name': {'type': 'string',
+                                                                         'minLength': 1,
+                                                                         'maxLength': 100,
+                                                                         'description': 'Unique in the workspace, '
+                                                                                        'ignoring case.'},
+                                                                'position': {'type': 'integer', 'minimum': 0},
+                                                                'id': {'type': 'string',
+                                                                       'readOnly': True,
+                                                                       'description': 'Opaque server-generated id.'},
+                                                                'side': {'type': ['string', 'null'],
+                                                                         'enum': ['bride', 'groom', None],
+                                                                         'readOnly': True,
+                                                                         'description': "Set on the seeded Bride's "
+                                                                                        "family (`bride`) and Groom's "
+                                                                                        'family (`groom`) sources, and '
+                                                                                        'kept through renames: a '
+                                                                                        'coordinator with that side in '
+                                                                                        '`scope.sides` manages this '
+                                                                                        'source and its contributions. '
+                                                                                        'Null on every other source.'},
+                                                                'totals': {'type': 'object',
+                                                                           'readOnly': True,
+                                                                           'required': ['pledged', 'paid'],
+                                                                           'properties': {'pledged': {'type': 'integer',
+                                                                                                      'minimum': 0,
+                                                                                                      'description': 'Sum '
+                                                                                                                     'of '
+                                                                                                                     'the '
+                                                                                                                     "source's "
+                                                                                                                     'contributions; '
+                                                                                                                     'a '
+                                                                                                                     'contribution '
+                                                                                                                     'with '
+                                                                                                                     'no '
+                                                                                                                     'amount '
+                                                                                                                     'counts '
+                                                                                                                     'as '
+                                                                                                                     '0.'},
+                                                                                          'paid': {'type': 'integer',
+                                                                                                   'minimum': 0,
+                                                                                                   'description': 'Sum '
+                                                                                                                  'of '
+                                                                                                                  'the '
+                                                                                                                  'budget '
+                                                                                                                  "sheet's "
+                                                                                                                  'payments '
+                                                                                                                  'made '
+                                                                                                                  'by '
+                                                                                                                  'the '
+                                                                                                                  'source.'}}}},
+                                                 'required': ['id', 'side', 'totals']}},
                            'contributions': {'type': 'array',
                                              'items': {'type': 'object',
-                                                       'properties': {'source': {'type': 'string',
-                                                                                 'enum': ['Couple',
-                                                                                          "Bride's family",
-                                                                                          "Groom's family"],
-                                                                                 'description': "A bride's-side "
-                                                                                                'coordinator manages '
-                                                                                                "Bride's family; "
-                                                                                                "groom's side, Groom's "
-                                                                                                'family.'},
-                                                                      'amount': {'type': 'integer',
+                                                       'properties': {'sourceId': {'type': 'string',
+                                                                                   'description': 'The Source '
+                                                                                                  'pledging. A '
+                                                                                                  'coordinator may '
+                                                                                                  'only use their '
+                                                                                                  "side's source."},
+                                                                      'amount': {'type': ['integer', 'null'],
                                                                                  'minimum': 0,
-                                                                                 'description': 'Integer rupees.'},
-                                                                      'note': {'type': 'string'},
+                                                                                 'description': 'What the source '
+                                                                                                'pledged, in rupees; '
+                                                                                                'null while not '
+                                                                                                'known.'},
+                                                                      'note': {'type': ['string', 'null']},
                                                                       'id': {'type': 'string',
                                                                              'readOnly': True,
                                                                              'description': 'Opaque server-generated '
@@ -611,7 +693,9 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                                               'description': 'budget − spent; negative when over.'},
                                                      'contributed': {'type': 'integer',
                                                                      'minimum': 0,
-                                                                     'description': 'Integer rupees.'}}},
+                                                                     'description': 'Sum of every contribution; one '
+                                                                                    'with no amount counts as 0. Per '
+                                                                                    'source in `Source.totals`.'}}},
                            'targets': {'type': 'object',
                                        'description': 'Planned amounts against the Targets (#35). Owned categories '
                                                       'count in `combined` too.',
@@ -669,7 +753,9 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
              'properties': {'spent': {'type': 'integer', 'minimum': 0, 'description': 'Integer rupees.'},
                             'date': {'type': ['string', 'null'], 'format': 'date'},
                             'note': {'type': ['string', 'null']},
-                            'source': {'type': ['string', 'null'], 'description': 'Who paid or which account.'},
+                            'sourceId': {'type': ['string', 'null'],
+                                         'description': 'The Source that paid, from `GET /budget/sources`; 400 if it '
+                                                        "is not one of this workspace's."},
                             'custom': {'type': 'object',
                                        'description': 'Values for custom columns, keyed by column key; any other key '
                                                       'is 400. On PATCH the values merge, and an empty string clears '

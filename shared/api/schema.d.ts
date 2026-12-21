@@ -655,8 +655,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The whole sheet with columns, contributions and server-computed totals (partner)
-         * @description Coordinators and helpers get 403; a coordinator reads their side's contributions from `GET /budget/contributions`.
+         * The whole sheet with columns, sources, contributions and server-computed totals and Targets (partner)
+         * @description Coordinators and helpers get 403; a coordinator reads their side's source from `GET /budget/sources` and its contributions from `GET /budget/contributions`.
          */
         get: operations["getBudget"];
         put?: never;
@@ -845,6 +845,47 @@ export interface paths {
         head?: never;
         /** Rename, show, hide or reorder a column */
         patch: operations["updateBudgetColumn"];
+        trace?: never;
+    };
+    "/budget/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sources in order, each with what it pledged and has paid (partner; coordinator gets their side's source only) */
+        get: operations["listSources"];
+        put?: never;
+        /** Add a source (partner) */
+        post: operations["createSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budget/sources/{sourceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: components["parameters"]["sourceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a source no payment or contribution uses (partner) */
+        delete: operations["deleteSource"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename or reorder a source (partner; coordinator for their side's source)
+         * @description Renaming keeps a family source's `side`, so its coordinator keeps it.
+         */
+        patch: operations["updateSource"];
         trace?: never;
     };
     "/budget/contributions": {
@@ -1659,7 +1700,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Your private goals plus the couple's shared goals */
+        /** Your own goals plus the couple's shared goals */
         get: operations["listMyGoals"];
         put?: never;
         /** Add a goal with a date, month or week */
@@ -1795,11 +1836,79 @@ export interface paths {
         };
         /**
          * The other partner's My space as status only (partner)
-         * @description The only way to see anything of the other partner's My space. Returns
-         *     counts, rings and streaks; never titles, logs, notes, photos or journal
-         *     text. Coordinators and helpers get 403.
+         * @description Counts, rings and streaks over all of the other partner's My space,
+         *     Private items included; never titles, logs, notes, photos or journal
+         *     text. Their Visible items are read in full through `/partner/goals`,
+         *     `/partner/habits` and `/partner/grooming`. Coordinators and helpers
+         *     get 403.
          */
         get: operations["getPartnerStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The other partner's Visible goals, read-only (partner)
+         * @description Only the items the other partner marked `visible` (ADR 0006); their
+         *     Private items never appear here and count only in `/partner/status`. Shared couple goals are not repeated here; they come from `/me/goals`.
+         *     Coordinators and helpers get 403.
+         */
+        get: operations["listPartnerGoals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner/habits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The other partner's Visible habits, with history, read-only (partner)
+         * @description Only the items the other partner marked `visible` (ADR 0006); their
+         *     Private items never appear here and count only in `/partner/status`.
+         *     Coordinators and helpers get 403.
+         */
+        get: operations["listPartnerHabits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner/grooming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The other partner's Visible grooming and prep items, read-only (partner)
+         * @description Only the items the other partner marked `visible` (ADR 0006); their
+         *     Private items never appear here and count only in `/partner/status`.
+         *     Coordinators and helpers get 403.
+         */
+        get: operations["listPartnerGrooming"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2085,13 +2194,15 @@ export interface components {
         /** @enum {string} */
         RSVP: "yes" | "no" | "maybe" | "pending";
         /**
-         * @description What the other partner gets of a My space item. `summary`: it counts in
-         *     their `/partner/status` (numbers only, never its text). `private`: it
-         *     counts for nobody but its owner, indistinguishable from not existing.
-         * @default summary
+         * @description What the other partner gets of a My space item (ADR 0006). `visible`:
+         *     they read it in full, read-only, through `/partner/goals`,
+         *     `/partner/habits` or `/partner/grooming`. `private`: they never see its
+         *     title or details; it only counts in their `/partner/status`. Either
+         *     way it counts in status, and coordinators and helpers see nothing.
+         * @default visible
          * @enum {string}
          */
-        MySpaceVisibility: "private" | "summary";
+        MySpaceVisibility: "visible" | "private";
         /**
          * @description `shared`: everyone with access to the area; `private`: the item's owner only.
          * @enum {string}
@@ -2387,6 +2498,7 @@ export interface components {
         Budget: {
             categories: components["schemas"]["BudgetCategory"][];
             columns: components["schemas"]["BudgetColumn"][];
+            sources: components["schemas"]["Source"][];
             contributions: components["schemas"]["Contribution"][];
             totals: components["schemas"]["BudgetTotals"];
             targets: components["schemas"]["BudgetTargets"];
@@ -2419,6 +2531,7 @@ export interface components {
             spent: components["schemas"]["Money"];
             /** @description budget − spent; negative when over. */
             left: number;
+            /** @description Sum of every contribution; one with no amount counts as 0. Per source in `Source.totals`. */
             contributed?: components["schemas"]["Money"];
         };
         BudgetCategory: components["schemas"]["BudgetCategoryInput"] & {
@@ -2461,8 +2574,8 @@ export interface components {
             /** Format: date */
             date?: string | null;
             note?: string | null;
-            /** @description Who paid or which account. */
-            source?: string | null;
+            /** @description The Source that paid, from `GET /budget/sources`; 400 if it is not one of this workspace's. */
+            sourceId?: string | null;
             /** @description Values for custom columns, keyed by column key; any other key is 400. On PATCH the values merge, and an empty string clears one. */
             custom?: {
                 [key: string]: string;
@@ -2488,13 +2601,37 @@ export interface components {
             id: components["schemas"]["Id"];
         };
         ContributionInput: {
+            /** @description The Source pledging. A coordinator may only use their side's source. */
+            sourceId?: string;
+            /** @description What the source pledged, in rupees; null while not known. */
+            amount?: number | null;
+            note?: string | null;
+        };
+        Source: components["schemas"]["SourceInput"] & {
+            id: components["schemas"]["Id"];
             /**
-             * @description A bride's-side coordinator manages Bride's family; groom's side, Groom's family.
-             * @enum {string}
+             * @description Set on the seeded Bride's family (`bride`) and Groom's family (`groom`) sources, and kept through renames: a coordinator with that side in `scope.sides` manages this source and its contributions. Null on every other source.
+             * @enum {string|null}
              */
-            source?: "Couple" | "Bride's family" | "Groom's family";
-            amount?: components["schemas"]["Money"];
-            note?: string;
+            readonly side: "bride" | "groom" | null;
+            totals: components["schemas"]["SourceTotals"];
+        };
+        SourceInput: {
+            /** @description Unique in the workspace, ignoring case. */
+            name?: string;
+            position?: number;
+        };
+        SourceTotals: {
+            /** @description Sum of the source's contributions; a contribution with no amount counts as 0. */
+            pledged: components["schemas"]["Money"];
+            /** @description Sum of the budget sheet's payments made by the source. */
+            paid: components["schemas"]["Money"];
+        };
+        SourceInUseProblem: components["schemas"]["Problem"] & {
+            /** @description Payments that name the source. */
+            payments: number;
+            /** @description Contributions of the source. */
+            contributions: number;
         };
         Household: components["schemas"]["HouseholdInput"] & {
             id: components["schemas"]["Id"];
@@ -2928,7 +3065,7 @@ export interface components {
             /** @description Null for goals tracked by milestones only. */
             target?: number | null;
             unit?: string | null;
-            /** @description A couple goal both partners see and edit in full. Ignores `visibility` and never counts in status. Setting it to false makes the goal the caller's own. */
+            /** @description A Shared goal both partners see and edit in full. Ignores `visibility`, never counts in status and never appears in `/partner/goals`. Setting it to false makes the goal the caller's own. */
             shared?: boolean;
             visibility?: components["schemas"]["MySpaceVisibility"];
             milestones?: {
@@ -2967,10 +3104,11 @@ export interface components {
         };
         /**
          * @description Status only. This schema deliberately has no titles, notes, logs, photos
-         *     or text. Counts include only the partner's own items with
-         *     `visibility: summary`; shared couple goals never count. An area is null
-         *     when there's nothing to show (not built, not started, or all private).
-         *     Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.
+         *     or text. Counts include every one of the partner's own items, Visible
+         *     and Private alike (ADR 0006); shared couple goals never count. An area
+         *     is null when there's nothing to show (not built, not started, or no
+         *     items). Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md,
+         *     as amended by ADR 0006.
          */
         PartnerStatus: {
             memberId: string;
@@ -3167,6 +3305,7 @@ export interface components {
         paymentId: string;
         columnId: string;
         contributionId: string;
+        sourceId: string;
         householdId: string;
         guestId: string;
         jobId: string;
@@ -4738,6 +4877,135 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceInput"] & unknown;
+            };
+        };
+        responses: {
+            /** @description Created, last unless `position` is given. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Another source already has that name, ignoring case (`/problems/source-exists`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: components["parameters"]["sourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Payments or contributions use the source (`/problems/source-in-use`). The problem's `payments` and `contributions` say how many; move or clear them first. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SourceInUseProblem"];
+                };
+            };
+        };
+    };
+    updateSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: components["parameters"]["sourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceInput"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Another source already has that name, ignoring case (`/problems/source-exists`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listContributions: {
@@ -7012,6 +7280,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartnerStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description There is no other partner yet (`/problems/no-partner`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPartnerGoals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible goals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description There is no other partner yet (`/problems/no-partner`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPartnerHabits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible habits, with history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Habit"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description There is no other partner yet (`/problems/no-partner`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPartnerGrooming: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible grooming and prep items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroomingItem"][];
                 };
             };
             401: components["responses"]["Unauthorized"];

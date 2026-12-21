@@ -172,7 +172,7 @@ def test_a_weekly_photo_is_the_owners_alone(thomas, helena):
 
 def test_grooming_items_are_the_owners(thomas, helena):
     item = made(thomas.post(GROOMING, json={"kind": "appointment", "title": "Facial", "date": "2027-01-20", "time": "11:00", "place": "Kochi"}))
-    assert (item["done"], item["visibility"], item["time"]) == (False, "summary", "11:00")
+    assert (item["done"], item["visibility"], item["time"]) == (False, "visible", "11:00")
     assert ok(thomas.patch(f"{GROOMING}/{item['id']}", json={"done": True}))["done"] is True
     assert ok(helena.get(GROOMING)) == []
     assert helena.patch(f"{GROOMING}/{item['id']}", json={"done": False}).status_code == 404
@@ -235,7 +235,7 @@ def test_no_challenge_shows_as_null_and_reading_status_starts_none(thomas, helen
     assert ok(helena.get(STATUS))["challenge"] is None
 
 
-def test_private_grooming_and_habits_count_for_nobody(thomas, helena):
+def test_private_grooming_and_habits_count_in_status_too(thomas, helena):
     made(thomas.post(GROOMING, json={"kind": "routine", "title": "Skin care", "done": True}))
     made(thomas.post(GROOMING, json={"kind": "routine", "title": "Hair"}))
     made(thomas.post(GROOMING, json={"kind": "routine", "title": "Secret", "visibility": "private", "done": True}))
@@ -244,16 +244,18 @@ def test_private_grooming_and_habits_count_for_nobody(thomas, helena):
     made(thomas.post(HABITS, json={"title": "Read", "cadence": "weekly"}))
     ok(thomas.put(f"{HABITS}/{h['id']}/history/{today()}", json={"done": True}))
     s = ok(helena.get(STATUS))
-    assert s["grooming"] == {"done": 1, "total": 2}
-    assert s["habits"] == {"doneToday": 1, "total": 2}
-    assert "Skin" not in str(s) and "Walk" not in str(s)
+    assert s["grooming"] == {"done": 2, "total": 3}
+    assert s["habits"] == {"doneToday": 1, "total": 3}
+    assert "Skin" not in str(s) and "Walk" not in str(s) and "Secret" not in str(s)
 
 
-def test_all_private_shows_as_null(thomas, helena):
+def test_nothing_at_all_shows_as_null(thomas, helena):
+    s = ok(helena.get(STATUS))
+    assert (s["grooming"], s["habits"]) == (None, None)
     made(thomas.post(GROOMING, json={"kind": "routine", "title": "Secret", "visibility": "private"}))
     made(thomas.post(HABITS, json={"title": "Private", "cadence": "daily", "visibility": "private"}))
     s = ok(helena.get(STATUS))
-    assert (s["grooming"], s["habits"]) == (None, None)
+    assert (s["grooming"], s["habits"]) == ({"done": 0, "total": 1}, {"doneToday": 0, "total": 1})
 
 
 # ── Nobody else ──────────────────────────────────────────────────────────────
