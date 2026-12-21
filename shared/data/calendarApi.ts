@@ -25,8 +25,7 @@ export function workspaceFromApi(w: Schemas['Workspace']): Workspace {
     weddingDateTime: at,
     weddingDate: at ? istDate(Date.parse(at)) : '',
     weddingTime: at ? istTime(Date.parse(at)) : '',
-    church: w.church ?? '',
-    receptionVenue: w.receptionVenue ?? '',
+    weddingFunctionId: w.weddingFunctionId ?? null,
     place: w.place ?? '',
     tradition: w.tradition ?? '',
     tagline: w.tagline ?? '',
@@ -67,6 +66,11 @@ const eventToApi = (e: CalendarEvent): Schemas['CalendarEventInput'] => ({
 
 export async function loadWorkspace(): Promise<Workspace> {
   return workspaceFromApi(await must(api.GET('/workspace')));
+}
+
+/** Mark a function as The wedding (null: none is); the workspace with its new countdown date. */
+export async function markTheWedding(functionId: string | null): Promise<Workspace> {
+  return workspaceFromApi(await must(api.PATCH('/workspace', { body: { weddingFunctionId: functionId } })));
 }
 
 /** Functions with their run-sheets, keyed by function id. */

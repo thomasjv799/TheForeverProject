@@ -144,6 +144,8 @@ export interface State {
   // tasks: local in mock mode; through the API in api mode (data/source.ts)
   loadTasks: () => Promise<void>;
   loadCalendar: () => Promise<void>;
+  /** Mark a function as The wedding (null: none is); the countdown follows it (#33). */
+  markTheWedding: (functionId: string | null) => Promise<void>;
   toggleTask: (id: string) => void;
   patchTask: (id: string, p: Partial<Task>) => void;
   addTask: (t: Partial<Task> & { title: string }) => void;
@@ -288,14 +290,25 @@ const EMPTY_TRIP: journeyApi.TripX = {
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
 const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
-/** Slices this screen never edits, so a saved copy would only go stale. */
-const READ_ONLY = ['functions', 'runSheets', 'workspace'];
+/** Slices this screen never edits, so a saved copy would only go stale. (The
+ * workspace is edited: marking The wedding.) */
+const READ_ONLY = ['functions', 'runSheets'];
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
 const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
 /** Appointments added in api mode, until their POST lands: local id -> the API's copy. */
 const newEvents = new Map<string, Promise<CalendarEvent>>();
+
+/** Mock mode: the workspace's countdown fields from The wedding, as the API
+ * derives them (its date at its clock time, else midnight; none if undated). */
+function weddingFrom(f: WeddingFunction | undefined): Pick<Workspace, 'weddingFunctionId' | 'weddingDateTime' | 'weddingDate' | 'weddingTime'> {
+  if (!f?.date) return { weddingFunctionId: f?.id ?? null, weddingDateTime: null, weddingDate: '', weddingTime: '' };
+  const m = /^(\d{1,2}):(\d\d)\s*(AM|PM)?$/i.exec(f.time.trim());
+  const h = !m ? 0 : !m[3] ? Number(m[1]) : (Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  const clock = m ? `${String(h).padStart(2, '0')}:${m[2]}` : '00:00';
+  return { weddingFunctionId: f.id, weddingDateTime: `${f.date}T${clock}:00+05:30`, weddingDate: f.date, weddingTime: clock };
+}
 
 const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
@@ -419,6 +432,15 @@ export const useStore = create<State>()(
           ]);
           set({ workspace, functions, runSheets, events });
         } catch (e) { get().say(`Couldn't load the calendar: ${(e as Error).message}`); }
+      },
+      markTheWedding: async functionId => {
+        if (usesApi) {
+          try { set({ workspace: await calendarApi.markTheWedding(functionId) }); }
+          catch (e) { get().say(`Couldn't mark the wedding: ${(e as Error).message}`); }
+          return;
+        }
+        const f = get().functions.find(x => x.id === functionId);
+        set(s => ({ workspace: { ...s.workspace, ...weddingFrom(f) } }));
       },
       toggleTask: id => {
         const t = get().tasks.find(x => x.id === id);

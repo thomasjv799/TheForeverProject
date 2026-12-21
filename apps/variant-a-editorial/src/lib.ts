@@ -13,7 +13,7 @@ export const eventTone = (e: CalendarEvent) => e.functionId ? 'fn' : urg(e.date)
 export const toneColor: Record<string, string> = { now: 'var(--rose)', soon: 'var(--gold)', later: 'var(--sage)', fn: 'var(--helena)', past: 'var(--faint)' };
 export const daysToWedding = () => daysUntil(workspace.weddingDate);
 export const INR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
-export const nextFunction = (functions: WeddingFunction[]) => functions.filter(f => f.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
+export const nextFunction = (functions: WeddingFunction[]) => functions.filter(f => f.status === 'upcoming' && f.date).sort((a, b) => a.date.localeCompare(b.date))[0];
 
 export const catTotals = (c: BudgetCategory) => {
   const allotted = c.items.reduce((s, i) => s + i.amount, 0);

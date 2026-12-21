@@ -22,9 +22,8 @@ export interface Workspace {
   couple: [MemberId, MemberId];
   weddingDate: ISODate;
   weddingTime: string;          // "11:00" (24h, local IST) for live countdowns
-  weddingDateTime: string | null; // ISO with offset, e.g. "2027-01-30T11:00:00+05:30"; null until the couple sets it
-  church: string;
-  receptionVenue: string;
+  weddingDateTime: string | null; // ISO with offset, e.g. "2027-01-30T11:00:00+05:30"; derived from The wedding; null while it is unmarked or undated
+  weddingFunctionId: ID | null; // the Function that is The wedding (its venue is the wedding's venue); null until the couple marks one
   place: string;                // "Poonthoppu, Alappuzha"
   today: ISODate;               // fixed "now" for date maths in the mockups
   tagline: string;
@@ -36,8 +35,8 @@ export interface WeddingFunction {
   id: ID;
   name: string;
   subtitle: string;             // e.g. "Manasammatham", "Holy Matrimony"
-  date: ISODate;
-  time: string;
+  date: ISODate | '';            // '' while it is not fixed yet
+  time: string;                 // '' while it is not fixed yet
   venue: string;
   color: string;
   dressCode: string;

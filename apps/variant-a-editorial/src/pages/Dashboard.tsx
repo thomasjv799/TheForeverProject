@@ -12,13 +12,14 @@ import { nextFunction, eventTone, toneColor, catTotals } from '../lib';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Ticking countdown to the Wedding Mass, using the real clock. After the date: "Married · N days ago". */
+/** Ticking countdown to The wedding, using the real clock. After the date: "Married · N days ago".
+ * Without a date (none marked, or not fixed yet): a prompt to set it. */
 export function Countdown() {
   const at = useStore(s => s.workspace.weddingDateTime);
   const WEDDING_MS = at ? Date.parse(at) : null;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  if (WEDDING_MS === null) return <div data-testid="countdown">Set the wedding date to start the countdown</div>;
+  if (WEDDING_MS === null) return <div className="display" data-testid="countdown" style={{ fontSize: 'clamp(36px, 6vw, 64px)' }}><Link to="/events">Set your wedding date</Link></div>;
   const diff = WEDDING_MS - now;
   if (diff <= 0) {
     const ago = Math.floor(-diff / 864e5);
@@ -53,11 +54,12 @@ function Hero() {
   const workspace = useStore(s => s.workspace);
   const functions = useFunctions();
   const n = nextFunction(functions);
+  const wedding = functions.find(f => f.id === workspace.weddingFunctionId);
   return (
     <div ref={ref} className="hero">
       <div className="eyebrow">Thomas &amp; Helena{workspace.place && ` · ${workspace.place}`}</div>
       <motion.div style={{ scale, y, opacity: op }}><Countdown /></motion.div>
-      <div className="mute" style={{ fontSize: 18 }} data-testid="wedding-line">{workspace.weddingDate ? [dateHuman(workspace.weddingDate), workspace.church].filter(Boolean).join(' · ') : 'Wedding date not set'}</div>
+      <div className="mute" style={{ fontSize: 18 }} data-testid="wedding-line">{[workspace.weddingDate ? dateHuman(workspace.weddingDate) : wedding && `${wedding.name}: date not fixed yet`, wedding?.venue].filter(Boolean).join(' · ') || 'Mark one of your functions as The wedding in Events'}</div>
       <KasavuRule style={{ width: 'min(360px, 70%)' }} />
       <div className="hstack" style={{ justifyContent: 'center' }}>
         {n && <Chip tone="gold"><span className="dotc" style={{ background: 'var(--ok)' }} />Next: {n.name} in {daysUntil(n.date)} days · {fmtDate(n.date)}</Chip>}
