@@ -2,14 +2,15 @@
  * Whether anyone is signed in (#30). In API mode the app asks `/me` at
  * start-up and shows the sign-in screen on a 401, and any later 401 (an
  * expired session, or one ended on another device) does the same without
- * leaving the page, so signing in again lands back on it. Mock mode starts
+ * leaving the page, so signing in again lands back on it. Someone signed in
+ * whom the API gave no workspace (#31) sees the invite-only screen. Mock mode starts
  * signed in; its sign-out and sign-in only flip this flag, for design work.
  */
 import { create } from 'zustand';
 import { currentSession, onSignedOut, signOut as endSession, type Me } from '@data/sessionApi';
 import { usesApi } from './data/source';
 
-type Status = 'checking' | 'signedIn' | 'signedOut' | 'unreachable';
+type Status = 'checking' | 'signedIn' | 'signedOut' | 'inviteOnly' | 'unreachable';
 
 interface SessionState {
   status: Status;
@@ -28,7 +29,7 @@ export const useSession = create<SessionState>(set => ({
     if (!usesApi) return;
     try {
       const found = await currentSession();
-      set(found.kind === 'signedIn' ? { status: 'signedIn', me: found.me } : { status: 'signedOut', me: null });
+      set(found.kind === 'signedIn' ? { status: 'signedIn', me: found.me } : { status: found.kind, me: null });
     } catch {
       set({ status: 'unreachable' });
     }

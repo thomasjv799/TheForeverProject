@@ -11,7 +11,9 @@ it when the test exits.
 use_local_api(signed_out=True, app_origin=...) starts it with --signed-out:
 FOREVER_SESSION is empty, so the preview proxy adds no session and passes the
 browser's own cookies; "Continue with Google" signs in as Thomas through a
-local stand-in for Google and returns to app_origin.
+local stand-in for Google and returns to app_origin. Add sign_in_as=EMAIL to
+have the stand-in sign in someone else; an email with no invite gets no
+workspace, which reaches the invite-only screen (#31).
 
 SMOKE_API=remote keeps the old behaviour: the API that FOREVER_API_URL names
 (the environment or .env.local), signed in with FOREVER_SESSION. Use it
@@ -38,7 +40,7 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:4171') -> None:
+def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:4171', sign_in_as: str | None = None) -> None:
     if os.environ.get('SMOKE_API') == 'remote':
         if signed_out:
             raise SystemExit('The signed-out smoke tests need the local API (unset SMOKE_API).')
@@ -46,6 +48,8 @@ def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:
         return
     port = _free_port()
     extra = ['--signed-out', '--app-origin', app_origin] if signed_out else []
+    if signed_out and sign_in_as:
+        extra += ['--sign-in-as', sign_in_as]
     proc = subprocess.Popen(
         ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port), '--throwaway', *extra],
         stdout=subprocess.PIPE, text=True, start_new_session=True,

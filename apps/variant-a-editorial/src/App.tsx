@@ -15,7 +15,7 @@ import { Grooming, Goals, Journal } from './pages/MySpace';
 import { Shopping, Inspiration, Journey, Honeymoon, Decisions } from './pages/OurSpace';
 import MembersPage, { Assistant, LifeAfter } from './pages/Members';
 import Onboarding from './pages/Onboarding';
-import SignIn from './pages/SignIn';
+import SignIn, { InviteOnly } from './pages/SignIn';
 import { useSession } from './session';
 import ComingSoon from './pages/ComingSoon';
 import { usesApi } from './data/source';
@@ -27,6 +27,7 @@ export default function App() {
   useEffect(() => { void check(); }, [check]);
   if (status === 'checking') return null;
   if (status === 'signedOut') return <SignIn />;
+  if (status === 'inviteOnly') return <InviteOnly />;
   if (status === 'unreachable') return <Unreachable />;
   return <SignedIn />;
 }
