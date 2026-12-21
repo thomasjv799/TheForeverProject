@@ -37,12 +37,12 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     resolve: {
       alias: {
-        '@mock': path.resolve(__dirname, '../../shared/mock'),
-        '@api': path.resolve(__dirname, '../../shared/api'),
-        '@data': path.resolve(__dirname, '../../shared/data'),
+        '@mock': path.resolve(__dirname, 'src/pinned/mock'),
+        '@api': path.resolve(__dirname, 'src/pinned/api'),
+        '@data': path.resolve(__dirname, 'src/pinned/data'),
       },
     },
-    server: { fs: { allow: [path.resolve(__dirname, '../..')] }, proxy },
+    server: { proxy },
     preview: { proxy },
     build: { chunkSizeWarningLimit: 1200 },
   };

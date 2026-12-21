@@ -1,12 +1,9 @@
 """Smoke test for Variant C · Studio. Run: python3 tests/smoke.py (starts its own `vite preview` on :4173).
 
-SMOKE_DATA_SOURCE=api builds in API mode and runs the API flows instead, against a local API it
-starts (shared/testing/local_api.py); with SMOKE_API=remote, against the API that FOREVER_API_URL names,
-signed in with FOREVER_SESSION (see README: "Mock or API")."""
+Variant C is frozen on mock data (#28): it builds from its own pinned copy of the mock and data layer
+(src/pinned/), and its API-mode runs are retired. See docs/frozen-variants.md."""
 import datetime, json, os, re, signal, subprocess, sys, time, urllib.request, zlib, struct, glob, traceback
 from playwright.sync_api import sync_playwright, expect
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'shared', 'testing'))
-from local_api import use_local_api  # API mode runs on a local API unless SMOKE_API=remote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(ROOT, 'tests', 'screenshots')
@@ -25,6 +22,18 @@ def check(name, fn):
     except Exception as e:  # noqa
         fr = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith('smoke.py')]; where = f' (smoke.py:{fr[-1].lineno})' if fr else ''
         results['failed'].append((name, str(e).splitlines()[0][:300] + where)); print('  FAIL', name, '->', str(e).splitlines()[0][:300] + where)
+
+def outside_imports():
+    """B and C are frozen (#28): they build from their own pinned copy of the mock and data layer, so
+    nothing in the app may reach into ../../shared. Returns the files that still do."""
+    hits = []
+    for base, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in ('node_modules', 'dist', 'tests')]
+        for f in files:
+            if f.endswith(('.ts', '.tsx', '.json')) and f != 'package-lock.json':
+                p = os.path.join(base, f)
+                if '../shared' in open(p, encoding='utf-8').read(): hits.append(os.path.relpath(p, ROOT))
+    return hits
 
 def wire(page, tag):
     page.on('pageerror', lambda e: errors.append(f'[{tag}] pageerror: {e}'))
@@ -55,203 +64,14 @@ BAD = re.compile('Aarav|Meera|Sangeet|Mehendi|Haldi|Marigold|Sushma|Kabir')
 
 # ---------- API mode ----------
 
-def api(page, method, path, body=None):
-    """Call the API through the preview's proxy, as the app does. Returns (status, json)."""
-    return page.evaluate("""async ([m, p, b]) => { const r = await fetch('/api/v1' + p, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
-        return [r.status, r.status === 204 ? null : await r.json().catch(() => null)]; }""", [method, path, body])
-
-def until(fn, t=8.0):
-    """Poll fn until it returns something truthy (the API catching up with the screen)."""
-    end = time.time() + t
-    while time.time() < end:
-        v = fn()
-        if v: return v
-        time.sleep(0.25)
-    return fn()
-
-def settle(page): page.wait_for_load_state('networkidle'); page.wait_for_timeout(400)
 def saved(page): return json.loads(page.evaluate("localStorage.getItem('forever-studio-v2') || '{}'")).get('state', {})
-def find(page, path, pred): return next((x for x in api(page, 'GET', path)[1] if pred(x)), None)
-
-def api_flows(page):
-    stamp = int(time.time())
-
-    def tasks():
-        title = f'Smoke C task {stamp}'
-        page.goto(BASE + '/tasks'); settle(page); page.keyboard.press('n'); page.keyboard.press('t')
-        d = page.get_by_role('dialog', name='New task'); d.get_by_label('Title').fill(title); d.get_by_role('button', name='Add').click()
-        t = until(lambda: find(page, '/tasks', lambda x: x['title'] == title)); assert t, 'task not saved'
-        assert 'tasks' not in saved(page), 'tasks kept in this browser'
-        page.goto(BASE + f'/tasks?open={t["id"]}'); settle(page)
-        page.get_by_label('Comment').fill('Smoke comment'); page.get_by_role('button', name='Post').click()
-        assert until(lambda: any(c['text'] == 'Smoke comment' for c in api(page, 'GET', f'/tasks/{t["id"]}')[1]['comments'])), 'comment not saved'
-        api(page, 'DELETE', f'/tasks/{t["id"]}')
-    check('api tasks: add from n t, comment, not kept locally', tasks)
-
-    def budget():
-        st, cat = api(page, 'POST', '/budget/categories', {'name': f'Smoke flowers {stamp}', 'budget': 50000}); assert st == 201, f'category {st} {cat}'
-        try:
-            budget_item(cat)
-        finally:
-            api(page, 'DELETE', f'/budget/categories/{cat["id"]}')
-
-    def budget_item(cat):
-        page.goto(BASE + '/budget'); settle(page); page.wait_for_selector('[data-testid=budget-grid]')
-        page.get_by_role('button', name='Add item').click(); d = page.get_by_role('dialog', name='Add budget item')
-        d.get_by_label('Category').select_option(cat['id'])
-        d.get_by_label('Expense / Item').fill(f'Smoke bouquet {stamp}'); d.get_by_label('Amount (₹)').fill('3000'); d.get_by_role('button', name='Add item').click()
-        it = until(lambda: next((i for c in api(page, 'GET', '/budget')[1]['categories'] for i in c['items'] if i['name'] == f'Smoke bouquet {stamp}'), None))
-        assert it and it['amount'] == 3000, f'item not saved: {it}'
-        page.goto(BASE + '/budget'); settle(page)
-        page.get_by_test_id(f'cell-item-{it["id"]}-amount').click(); page.keyboard.type('4000'); page.keyboard.press('Enter')
-        assert until(lambda: next((i for c in api(page, 'GET', '/budget')[1]['categories'] for i in c['items'] if i['id'] == it['id']), {}).get('amount') == 4000), 'cell edit not saved'
-    check('api budget: add item, edit its amount cell', budget)
-
-    def guests_and_seating():
-        name = f'Smoke Guest {stamp}'
-        page.goto(BASE + '/guests'); settle(page); page.get_by_role('button', name='Add guest').click()
-        dr = page.get_by_test_id('guest-drawer'); dr.get_by_label('Name', exact=True).fill(name); page.keyboard.press('Escape')
-        g = until(lambda: find(page, '/guests', lambda x: x['name'] == name)); assert g, 'guest not saved'
-        # a table to seat at (the smoke's own), and the guest's household
-        tables = api(page, 'GET', '/tables')[1]; num = max([t['number'] for t in tables] + [0]) + 1
-        st, tbl = api(page, 'POST', '/tables', {'number': num, 'capacity': 8, 'label': 'Smoke'}); assert st == 201, f'table {st} {tbl}'
-        hh = until(lambda: find(page, '/households', lambda h: g['id'] in h['guestIds'])); assert hh, 'no household'
-        try:
-            page.goto(BASE + '/logistics'); settle(page); page.wait_for_selector('[data-testid=hh-chip]')
-            page.locator('[data-testid=unseated] [data-testid=hh-chip]', has_text=hh['name']).first.click()
-            page.locator(f'[data-testid=table-drop][data-table="{tbl["id"]}"]').click()
-            assert until(lambda: find(page, '/households', lambda h: h['id'] == hh['id']).get('tableId') == tbl['id']), 'seat not saved'
-        finally:
-            api(page, 'PUT', f'/households/{hh["id"]}/seat', {'tableId': None}); api(page, 'DELETE', f'/tables/{tbl["id"]}')
-        page.goto(BASE + '/guests'); settle(page)
-        page.get_by_role('button', name=f'Delete {name}').click()
-        assert until(lambda: not find(page, '/guests', lambda x: x['id'] == g['id'])), 'guest not deleted'
-    check('api guests: add, seat its household at a table, delete', guests_and_seating)
-
-    def checkin():
-        page.goto(BASE + '/logistics'); settle(page); page.get_by_role('tab', name='Check-in mode').click()
-        if any(re.search('reception', f.get('name') or '', re.I) for f in api(page, 'GET', '/functions')[1]):
-            expect(page.get_by_test_id('headcount')).to_be_visible()
-        else:
-            expect(page.get_by_text('Add a reception to the programme')).to_be_visible()
-    check('api logistics: check-in by household renders', checkin)
-
-    def vendors():
-        name = f'Smoke Florals {stamp}'
-        page.goto(BASE + '/vendors'); settle(page); page.get_by_role('button', name=re.compile('New vendor')).click()
-        d = page.get_by_role('dialog', name='New vendor'); d.get_by_label('Name').fill(name); d.get_by_role('button', name='Add vendor').click()
-        v = until(lambda: find(page, '/vendors', lambda x: x['name'] == name)); assert v, 'vendor not saved'
-        page.goto(BASE + '/vendors'); settle(page)
-        page.get_by_role('button', name=f'Edit {name}', exact=True).click(); d = page.get_by_role('dialog', name='Edit vendor'); d.get_by_label('Status').select_option('booked'); d.get_by_role('button', name='Save').click()
-        assert until(lambda: find(page, '/vendors', lambda x: x['id'] == v['id'])['status'] == 'booked'), 'status not saved'
-        api(page, 'DELETE', f'/vendors/{v["id"]}')
-    check('api vendors: add, edit status', vendors)
-
-    def shopping():
-        title = f'Smoke shoes {stamp}'
-        page.goto(BASE + '/shopping'); settle(page); page.get_by_role('button', name=re.compile('Add item')).first.click()
-        d = page.get_by_role('dialog', name='Add shopping item'); d.get_by_label('Item', exact=True).fill(title); d.get_by_label('Photo file').set_input_files(files=[PNG]); expect(d.get_by_test_id('image-preview')).to_be_visible()
-        d.get_by_role('button', name='Save').click()
-        it = until(lambda: find(page, '/shopping', lambda x: x['title'] == title)); assert it and it.get('photo'), f'item not saved with photo: {it}'
-        api(page, 'DELETE', f'/shopping/{it["id"]}')
-    check('api shopping: add with a photo', shopping)
-
-    def documents():
-        page.goto(BASE + '/documents'); settle(page); page.get_by_role('button', name='Upload').click(); d = page.get_by_role('dialog', name='Upload document')
-        d.get_by_label('Document file').set_input_files(files=[{**PNG, 'name': f'smoke-{stamp}.png'}]); page.wait_for_timeout(300)  # the API takes images and PDFs only
-        d.get_by_role('button', name='Add').click()
-        doc = until(lambda: find(page, '/documents', lambda x: x['name'] == f'smoke-{stamp}.png')); assert doc, 'document not uploaded'
-        api(page, 'DELETE', f'/documents/{doc["id"]}')
-    check('api documents: upload a file', documents)
-
-    def myspace():
-        page.goto(BASE + '/challenge'); settle(page); page.wait_for_selector('[data-testid=water-value]')
-        page.get_by_label('New rule').fill(f'Smoke stretch {stamp}'); page.get_by_role('button', name='Add rule').click()
-        r = until(lambda: next((x for x in api(page, 'GET', '/me/challenge')[1]['rules'] if x['label'] == f'Smoke stretch {stamp}'), None)); assert r, 'rule not saved'
-        api(page, 'DELETE', f'/me/challenge/rules/{r["id"]}')
-        page.goto(BASE + '/goals'); settle(page); page.get_by_role('button', name='Add habit').click(); d = page.get_by_role('dialog', name='New habit')
-        d.get_by_label('Habit').fill(f'Smoke habit {stamp}'); d.get_by_role('button', name='Save').click()
-        h = until(lambda: find(page, '/me/habits', lambda x: x['title'] == f'Smoke habit {stamp}')); assert h, 'habit not saved'
-        page.goto(BASE + '/goals'); settle(page)
-        page.get_by_test_id('habit').filter(has_text=f'Smoke habit {stamp}').get_by_role('button', name='Log today').click()
-        assert until(lambda: any(x['date'] == TODAY_IST and x['done'] for x in find(page, '/me/habits', lambda x: x['id'] == h['id'])['history'])), 'today tick not logged for today'
-        api(page, 'DELETE', f'/me/habits/{h["id"]}')
-    check('api My space: challenge rule, habit, today tick dated today', myspace)
-
-    def journey():
-        title = f'Smoke C lilies {stamp}'
-        page.goto(BASE + '/journey'); settle(page); page.get_by_role('button', name=re.compile('Add memory')).click(); d = page.get_by_role('dialog', name='Add memory')
-        d.get_by_label('Memory title').fill(title); d.get_by_label('When').fill('Mar 2022'); d.get_by_role('button', name='Save').click()
-        m = until(lambda: find(page, '/memories', lambda x: x['title'] == title)); assert m and m['date'] == '2022-03', f'memory: {m}'
-        api(page, 'DELETE', f'/memories/{m["id"]}')
-    check('api journey: add a memory', journey)
-
-    def honeymoon():
-        title = f'Smoke houseboat {stamp}'; item = f'Smoke jacket {stamp}'
-        page.goto(BASE + '/honeymoon'); settle(page); page.get_by_role('button', name=re.compile('Add research item')).first.click()
-        d = page.get_by_role('dialog', name='Add research item'); d.get_by_label('Title').fill(title); d.get_by_role('button', name='Add').click()
-        trip = lambda: api(page, 'GET', '/trip')[1]
-        r = until(lambda: next((x for x in trip()['research'] if x['title'] == title), None)); assert r, 'research not saved'
-        page.goto(BASE + '/honeymoon'); settle(page); page.get_by_role('button', name=f'Vote up {title}').click()
-        assert until(lambda: any(v == 'up' for x in trip()['research'] if x['id'] == r['id'] for v in x['votes'].values())), 'vote not saved'
-        # Ticked straight away, before its POST lands.
-        page.get_by_label('Add packing item for Mine').fill(item); page.get_by_label('Add packing item for Mine').press('Enter')
-        page.get_by_role('checkbox', name=item).click()
-        pk = lambda: next((x for x in trip()['packing']['mine'] if x['item'] == item), None)
-        assert until(lambda: pk() and pk()['packed']), f'packing: {pk()}'
-        api(page, 'DELETE', f'/trip/packing/{pk()["id"]}'); api(page, 'DELETE', f'/trip/research/{r["id"]}')
-    check('api honeymoon: research, vote, packing tick before its POST lands', honeymoon)
-
-    def calendar():
-        title = f'Smoke fitting {stamp}'; cal = lambda: api(page, 'GET', f'/calendar?from={TODAY_IST}&to={TODAY_IST}')[1]
-        ev = None
-        try:
-            page.goto(BASE + '/events/calendar'); settle(page); page.get_by_role('button', name='New event').click()
-            d = page.get_by_role('dialog', name='New event'); d.get_by_label('Title').fill(title); d.get_by_label('Place').fill('Smoke studio'); d.get_by_role('button', name='Add event').click()
-            ev = until(lambda: next((x for x in cal() if x.get('title') == title), None)); assert ev, 'event not saved'
-            assert 'calendar' not in saved(page), 'calendar kept in localStorage'
-            page.get_by_role('button', name=f'Edit {title}', exact=True).click(); d = page.get_by_role('dialog', name='Edit event'); d.get_by_label('Place').fill('Smoke studio 2'); d.get_by_role('button', name='Save').click()
-            assert until(lambda: next((x for x in cal() if x['id'] == ev['id']), {}).get('place') == 'Smoke studio 2'), 'edit not saved'
-            page.get_by_role('button', name=f'Edit {title}', exact=True).click(); page.get_by_role('dialog', name='Edit event').get_by_role('button', name='Delete').click()
-            assert until(lambda: not any(x['id'] == ev['id'] for x in cal())), 'event not deleted'; ev = None
-        finally:
-            if ev: api(page, 'DELETE', f'/events/{ev["id"]}')
-    check('api calendar: add, edit, delete an event, not kept locally', calendar)
-
-    def reset():
-        before = (len(api(page, 'GET', '/tasks')[1]), len(api(page, 'GET', '/guests')[1]), len(api(page, 'GET', '/vendors')[1]))
-        page.goto(BASE + '/settings'); settle(page)
-        page.on('dialog', lambda dl: dl.accept())
-        page.get_by_role('button', name=re.compile('Reset')).first.click(); settle(page); page.wait_for_timeout(800)
-        after = (len(api(page, 'GET', '/tasks')[1]), len(api(page, 'GET', '/guests')[1]), len(api(page, 'GET', '/vendors')[1]))
-        assert before == after, f'reset changed the server {before} -> {after}'
-    check('api reset: leaves the server alone', reset)
-
-def main_api():
-    use_local_api()
-    for key in ['FOREVER_API_URL', 'FOREVER_SESSION']:
-        if not os.environ.get(key): sys.exit(f'SMOKE_DATA_SOURCE=api needs {key} (see README: "Mock or API")')
-    subprocess.check_call(['npm', 'run', 'build'], cwd=ROOT, env={**os.environ, 'VITE_DATA_SOURCE': 'api'}, stdout=subprocess.DEVNULL)
-    srv = server()
-    try:
-        with sync_playwright() as pw:
-            br = pw.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-            ctx = br.new_context(viewport={'width': 1440, 'height': 900}); page = ctx.new_page(); wire(page, 'api')
-            page.goto(BASE + '/'); settle(page)
-            api_flows(page)
-            br.close()
-    finally:
-        os.killpg(os.getpgid(srv.pid), signal.SIGTERM)
-        subprocess.call(['npm', 'run', 'build'], cwd=ROOT, stdout=subprocess.DEVNULL)  # leave dist in mock mode
-    print('\n==== RESULT ====')
-    print(f"passed: {results['passed']}  failed: {len(results['failed'])}  console/page errors: {len(errors)}")
-    for n, m in results['failed']: print('  FAIL', n, m)
-    for e in errors[:30]: print('  ERR ', e[:300])
-    sys.exit(1 if results['failed'] or errors else 0)
 
 def main():
     os.makedirs(SHOTS, exist_ok=True)
     for f in glob.glob(SHOTS + '/*.png'): os.remove(f)
+    def pinned():
+        hits = outside_imports(); assert not hits, ', '.join(hits)
+    check('frozen: runs on its own pinned mock and data layer, not shared/', pinned)
     srv = server()
     try:
         with sync_playwright() as pw:
@@ -589,4 +409,5 @@ def main():
     sys.exit(1 if results['failed'] or errors else 0)
 
 if __name__ == '__main__':
-    main_api() if DATA_SOURCE == 'api' else main()
+    if DATA_SOURCE == 'api': sys.exit('API-mode smoke runs are retired: this variant is frozen on mock data (#28, docs/frozen-variants.md).')
+    main()

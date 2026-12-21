@@ -1,6 +1,6 @@
 # Variant C · Studio
 
-A clickable, front-end-only wireframe of The Forever Project for power users: keyboard-first, information-dense, collaborative, and the only variant with a 3D hero. Data is mock by default (`shared/mock`, plus `src/data/extra.ts`), with user edits in client state persisted to `localStorage` (key `forever-studio-v2`; reset from Settings); or, with `VITE_DATA_SOURCE=api`, the Forever API (see Mock or API).
+A clickable, front-end-only wireframe of The Forever Project for power users: keyboard-first, information-dense, collaborative, and the only variant with a 3D hero. Frozen on mock data (see "Frozen on mock data"); Variant A is the production UI. Data is the pinned mock (`src/pinned/mock`, plus `src/data/extra.ts`), with user edits in client state persisted to `localStorage` (key `forever-studio-v2`; reset from Settings).
 
 Stack: Vite, React 18, TypeScript (strict), react-router-dom, three + @react-three/fiber + drei, motion, cmdk, sonner, @dnd-kit, zustand, lucide-react, self-hosted Cormorant Garamond + Geist Sans (no CDNs).
 
@@ -12,34 +12,16 @@ npm install
 npm run dev          # http://localhost:5173
 npm run build        # tsc --noEmit + vite build (3D is code-split)
 npm run preview      # http://localhost:4173
-python3 tests/smoke.py   # Playwright smoke test, 89 checks, 0 console errors (own preview server on 4173; set SMOKE_PORT to change)
+python3 tests/smoke.py   # Playwright smoke test, 90 checks, 0 console errors (own preview server on 4173; set SMOKE_PORT to change)
 ```
 
-## Mock or API
+## Frozen on mock data
 
-Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode tasks, the calendar (functions, run-sheets, the wedding's details, and the events you add, edit and delete on the Calendar), the budget, guests and RSVPs, logistics (hotels, pickups, reception seating, the check-in desk), vendors (with their instalments, which feed Upcoming payments), documents (uploaded files), shopping (with photos and receipts), My space (the Forever Challenge, grooming, goals, habits, the journal; the partner appears only as counts), Our Journey and the honeymoon (research and votes, days, packing, travel documents) read and write the API, through the shared adapters in `shared/data` (`@data`) and the generated client in `shared/api` (`@api`; `npm install` here runs its `npm ci` too).
+This variant is frozen (#27, #28). **Variant A is the production UI**; B and C stay as design references and run on mock data only. They don't follow the API any more, so API changes are made for Variant A alone.
 
-The screens keep changing the store as in mock mode, and `shared/data/sync.ts` (shared with Variant B) sends each change to the API in order and then reloads that module from the server. The calendar's events are a store list like the others (the Calendar's New event button, or click an entry on the selected day to edit or delete it; functions open their own page instead). The wedding data the screens only read (workspace, functions, run sheets, contributions, hotels, pickups, guest figures, the challenge's figures, reception tables) comes from `src/data/live.ts`, which holds the mock's values offline and the API's once loaded; screens read it while rendering, never at module scope. What the API doesn't model yet stays on mock data (inspiration boards, decisions, notifications, the AI assistant, home space, outfits, the marriage registration checklist, Quick add notes, and on the dashboard the readiness score, activity feed and presence; insights are hidden, since they describe the mock's numbers). API data is never saved in localStorage. In API mode reception seating uses the API's tables and their capacities, hotel rooms show who is in them but no capacity (the API doesn't record one), the check-in desk lists households (the API checks in per household), a new document needs its file (it is uploaded), and "today" is the real date in India.
+It builds from its own pinned copy of the mock data and data layer in `src/pinned/`: `mock/` (copied from `shared/mock`), `data/` (the API adapters, from `shared/data`) and `api/` (the generated client, from `shared/api`), taken on 21 Dec 2026 before #27's API changes. The `@mock`, `@data` and `@api` aliases (`vite.config.ts`, `tsconfig.json`) point there, so changes to `shared/` no longer reach this app. Don't edit `src/pinned/` to follow the API; the smoke test fails if anything here reaches back into `shared/`.
 
-API mode calls `/api/v1` on this origin, and Vite proxies it (dev and preview) to the API, signed in with your session cookie, as in Variants A and B:
-
-1. Sign in to the API in a browser (dev: `https://forever-api-dev.thomasjvarghese49.workers.dev/api/v1/auth/google/start`).
-2. Copy the `forever_session` cookie's value from the browser's dev tools.
-3. Put both in `.env.local` here (git-ignored); neither is `VITE_`-prefixed, so they never reach the browser:
-
-```
-FOREVER_API_URL=https://forever-api-dev.thomasjvarghese49.workers.dev
-FOREVER_SESSION=<the cookie's value>
-```
-
-```bash
-VITE_DATA_SOURCE=api npm run dev                 # the app on the API
-SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # builds in API mode, runs the API checks, rebuilds in mock mode
-```
-
-The API-mode smoke test doesn't use `.env.local`: it starts the API on this machine (`backend/scripts/local_api.py`, through `shared/testing/local_api.py`) over a local Postgres (`docker start forever-test-pg`), signed in as Thomas (with Helena as the other partner, and the wedding and reception as functions), and stops it afterwards. A smoke run is thousands of requests, and against the dev Worker they spend the account's daily Hyperdrive queries (100,000, shared with prod). To check a deploy, `SMOKE_API=remote` runs it against `FOREVER_API_URL` as before; use it sparingly.
-
-The API checks make their own rows (a task, a calendar event, a budget category and item, a guest, a reception table, a vendor, a shopping item, a document, a rule, a habit, a memory, research and packing) and delete them again.
+The API-mode code is still in the source but unsupported: `VITE_DATA_SOURCE=api` builds against the pinned, pre-#27 API and is not tested, and `SMOKE_DATA_SOURCE=api` exits. What bringing this variant back onto the API would take is in [`docs/frozen-variants.md`](../../docs/frozen-variants.md).
 
 ## Routes
 
@@ -94,6 +76,6 @@ The API checks make their own rows (a task, a calendar event, a budget category 
 
 ## Tests
 
-`tests/smoke.py`: 89 checks in mock mode and 12 in API mode (`SMOKE_DATA_SOURCE=api`), 0 console/page errors. Visits every route at 1440x900 and 390x844, asserts no leftover old names or Hindu-ceremony terms, and covers each round-2 interaction. Screenshots are regenerated in `tests/screenshots/`.
+`tests/smoke.py`: 90 checks in mock mode (the first checks that nothing reaches into `shared/`), 0 console/page errors. The API-mode runs are retired. Visits every route at 1440x900 and 390x844, asserts no leftover old names or Hindu-ceremony terms, and covers each round-2 interaction. Screenshots are regenerated in `tests/screenshots/`.
 
 - **Our Journey** uses Variant A's layout: a centred "N days together" heading and an alternating text/photo timeline with a centre line, which collapses to one column on phones.
