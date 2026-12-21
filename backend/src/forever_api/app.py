@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from forever_api import logs, mcp, oauth_routes, ratelimit, routes, sessions, upload_page
+from forever_api import logs, mcp, oauth_routes, ratelimit, routes, sessions, site_pages, upload_page
 from forever_api.config import Settings
 from forever_api.problems import Problem, problem
 
@@ -124,4 +124,5 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
     app.include_router(oauth_routes.router)
     app.include_router(mcp.router)
     app.include_router(upload_page.router)
+    app.include_router(site_pages.router)
     return app

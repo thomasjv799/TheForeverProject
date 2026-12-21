@@ -28,7 +28,8 @@ infra/cloudflare/tf.sh dev apply
 
 `scripts/setup-prod.sh` walks through steps 1–4 (it reuses the dev OAuth
 client, publishes the consent screen and writes the Hyperdrive ID); the rest
-wait on a nightly backup.
+wait on a nightly backup. Publishing needs a home page and privacy policy, so
+the Worker serves both at `/` and `/privacy` (`forever_api/site_pages.py`).
 
 1. **Neon prod database.** Create a project (Singapore, as dev), database
    `neondb`, unpooled. In Settings → Storage, set history retention (point-in-time
