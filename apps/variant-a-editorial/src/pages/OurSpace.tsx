@@ -4,7 +4,7 @@ import { motion, useScroll, useSpring, useReducedMotion } from 'motion/react';
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, useDraggable, useDroppable, DragOverlay, closestCorners } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { Heart, HelpCircle, ThumbsDown, Lock, Plus, Plane, Check, EyeOff, GripVertical, ChevronLeft, ChevronRight, Paperclip, ExternalLink, ThumbsUp, Pencil, Trash2, X, RotateCcw, ShoppingBag, ImagePlus } from 'lucide-react';
-import { functions, shoppingStages, onThisDay, todayISO, workspace, inr, fmtDate, fmtShort, member, daysUntil } from '@mock';
+import { shoppingStages, onThisDay, todayISO, workspace, inr, fmtDate, fmtShort, member, daysUntil } from '@mock';
 import type { ShoppingItem, ShoppingStage, Decision, Memory, ResearchItem, MemberId, InspoImage, Board } from '@mock';
 import { journeyPhotoTints } from '../data/extra';
 import { usesApi } from '../data/source';
@@ -12,6 +12,7 @@ import { useStore, uid } from '../store';
 import { useCouple, Partner } from '../people';
 import { Page, PageHead, Chip, Bar, Seg, Avatar, Avatars, CheckBox, Modal, Drawer, Field, ScrollHeading, InView, Parallax, Empty, Tabs, Arch, Lily } from '../components/ui';
 import { Confirm, ImageField, FileField, Toggle2, RowActions } from '../components/forms';
+import { useFunctions } from '../components/shared';
 import { dayMonth } from '../lib';
 
 const ME: MemberId = 'thomas';
@@ -22,10 +23,11 @@ const LISTS = ['Outfits', 'Jewellery', 'Gifts', 'Church & ceremony', 'Return gif
 const stageIdx = (s: ShoppingStage) => shoppingStages.findIndex(x => x.id === s);
 const stageLabel = (s: ShoppingStage) => shoppingStages.find(x => x.id === s)!.label;
 const blankItem = (forMember: MemberId): ShoppingItem => ({ id: uid('s'), title: '', list: 'Outfits', forMember, price: 0, stage: 'idea', tint: '#F4EFE6' });
-const forName = (x: string) => member(x)?.short ?? (x === 'both' ? 'Both of us' : x);
 
 function ShopCard({ it, onEdit, onDelete, onMove, drag }: { it: ShoppingItem; onEdit: () => void; onDelete: () => void; onMove: (s: ShoppingStage) => void; drag?: React.ReactNode }) {
-  const f = functions.find(x => x.id === it.functionId);
+  const f = useFunctions().find(x => x.id === it.functionId);
+  const members = useStore(s => s.members);
+  const short = (x: string) => members.find(m => m.id === x)?.short;
   const i = stageIdx(it.stage);
   const retIn = it.rental ? daysUntil(it.rental.return) : null;
   return (
@@ -34,12 +36,12 @@ function ShopCard({ it, onEdit, onDelete, onMove, drag }: { it: ShoppingItem; on
         {drag}
         <div className="photo" style={{ width: 84, height: 84, flex: 'none', background: it.tint, borderRadius: 12 }}>{it.photo && <img src={it.photo} alt={`${it.title} photo`} data-testid="shop-photo" />}</div>
         <div className="grow"><b style={{ fontSize: 17 }}>{it.title}</b>
-          <div className="small mute">For {forName(it.forMember)}{f ? ` · ${f.name}` : ''} · {it.list}</div>
+          <div className="small mute">For {short(it.forMember) ?? (it.forMember === 'both' ? 'Both of us' : it.forMember)}{f ? ` · ${f.name}` : ''} · {it.list}</div>
           <div className="hstack small" style={{ gap: 8, marginTop: 2 }}><span className="num">{inr(it.price)}</span>{it.store && <span className="mute trunc">· {it.store}</span>}</div></div>
         <RowActions name={it.title} onEdit={onEdit} onDelete={onDelete} />
       </div>
       <div className="hstack" style={{ gap: 6 }}>
-        {it.hiddenFrom && <Chip tone="plum"><EyeOff size={12} /> Hidden from {member(it.hiddenFrom)?.short}</Chip>}
+        {it.hiddenFrom && <Chip tone="plum"><EyeOff size={12} /> Hidden from {short(it.hiddenFrom) ?? 'your partner'}</Chip>}
         {it.trialDate && <Chip>Trial {dayMonth(it.trialDate)}</Chip>}
         {it.pickupDate && <Chip>Pickup {dayMonth(it.pickupDate)}</Chip>}
         {it.receipt && (it.receipt.url ? <a className="chip sage" href={it.receipt.url} target="_blank" rel="noreferrer" data-testid="receipt-chip"><Paperclip size={12} /> {it.receipt.name}</a> : <Chip tone="sage"><Paperclip size={12} /> {it.receipt.name}</Chip>)}
@@ -68,6 +70,8 @@ export function Shopping() {
   const couple = useCouple();
   const [list, setList] = useState<'All' | (typeof LISTS)[number]>('All');
   const [edit, setEdit] = useState<{ it: ShoppingItem; isNew: boolean } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [del, setDel] = useState<ShoppingItem | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor));
@@ -79,14 +83,24 @@ export function Shopping() {
   const total = visible.reduce((a, i) => a + i.price, 0);
   const rentals = shopping.filter(i => i.rental && i.hiddenFrom !== viewer && i.stage !== 'ready' || (i.rental && i.stage === 'ready' && daysUntil(i.rental.return) >= 0)).sort((a, b) => a.rental!.return.localeCompare(b.rental!.return));
   const save = (it: ShoppingItem, isNew: boolean, done: string) => saveShopping(it, isNew).then(() => say(done), e => say((e as Error).message));
+  const open = (it: ShoppingItem, isNew: boolean) => { setError(''); setEdit({ it, isNew }); };
+  // The drawer closes only once the item is saved; a failure keeps what was typed (#45).
+  const submit = async () => {
+    if (!edit) return;
+    setBusy(true); setError('');
+    try {
+      await saveShopping({ ...edit.it, title: edit.it.title.trim() || 'New item' }, edit.isNew);
+      say(edit.isNew ? 'Item added' : 'Item saved'); setEdit(null);
+    } catch (e) { setError(`Couldn't save: ${(e as Error).message}`); } finally { setBusy(false); }
+  };
   const move = (it: ShoppingItem, s: ShoppingStage) => { void save({ ...it, stage: s }, false, s === 'ready' ? `${it.title} marked bought` : `${it.title} moved to ${stageLabel(s)}`); };
   const onEnd = (e: DragEndEvent) => { setActive(null); const it = shopping.find(x => x.id === e.active.id); const to = e.over?.id as ShoppingStage | undefined; if (it && to && shoppingStages.some(s => s.id === to) && to !== it.stage && to !== 'ready') move(it, to); };
-  const cardProps = (it: ShoppingItem) => ({ it, onEdit: () => setEdit({ it, isNew: false }), onDelete: () => setDel(it), onMove: (s: ShoppingStage) => move(it, s) });
+  const cardProps = (it: ShoppingItem) => ({ it, onEdit: () => open(it, false), onDelete: () => setDel(it), onMove: (s: ShoppingStage) => move(it, s) });
   const activeIt = shopping.find(x => x.id === active);
   return (
     <Page>
       <PageHead title="Shopping" sub="Outfits, jewellery, gifts and church essentials, from first idea through trial and alteration to bought. Drag a card, or use its buttons."><div className="stat" style={{ alignItems: 'flex-end' }}><b style={{ fontSize: 30 }}>{inr(total)}</b><span>in this view</span></div>
-        <button className="btn primary" data-testid="add-shop-item" onClick={() => setEdit({ it: blankItem(viewer), isNew: true })}><Plus size={15} /> Add item</button></PageHead>
+        <button className="btn primary" data-testid="add-shop-item" onClick={() => open(blankItem(viewer), true)}><Plus size={15} /> Add item</button></PageHead>
       <div className="hstack">{(['All', ...LISTS] as const).map(l => <Chip key={l} on={list === l} onClick={() => setList(l)}>{l}</Chip>)}</div>
 
       {rentals.length > 0 && (
@@ -114,7 +128,7 @@ export function Shopping() {
       </section>
 
       <Drawer open={!!edit} onClose={() => setEdit(null)} wide title={edit?.isNew ? 'Add an item' : `Edit ${edit?.it.title ?? ''}`} label="Shopping item form"
-        foot={edit && <><button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button><button type="button" className="btn primary" data-testid="save-shop" onClick={() => { void save({ ...edit.it, title: edit.it.title.trim() || 'New item' }, edit.isNew, edit.isNew ? 'Item added' : 'Item saved'); setEdit(null); }}>{edit.isNew ? 'Add item' : 'Save changes'}</button></>}>
+        foot={edit && <>{error && <p role="alert" className="small rose grow" style={{ margin: 0 }}>{error}</p>}<button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button><button type="button" className="btn primary" data-testid="save-shop" disabled={busy} onClick={() => void submit()}>{edit.isNew ? 'Add item' : 'Save changes'}</button></>}>
         {edit && <ShopForm it={edit.it} set={it => setEdit({ ...edit, it })} canHide={edit.isNew || !edit.it.createdBy || edit.it.createdBy === viewer} />}
       </Drawer>
       <Confirm open={!!del} title={`Delete ${del?.title}?`} onYes={() => { if (del) { deleteShopping(del.id); say('Item deleted'); } }} onClose={() => setDel(null)} />
@@ -125,6 +139,7 @@ export function Shopping() {
 function ShopForm({ it, set, canHide }: { it: ShoppingItem; set: (i: ShoppingItem) => void; canHide: boolean }) {
   const p = <K extends keyof ShoppingItem>(k: K, v: ShoppingItem[K]) => set({ ...it, [k]: v });
   const c = useCouple();
+  const functions = useFunctions();
   const partners = [c.me, c.partner].flatMap(m => m ? [m] : []);
   return (
     <form className="stack l" onSubmit={e => e.preventDefault()}>
@@ -162,6 +177,7 @@ type Img = InspoImage & { photo?: string };
 const rIcon = { heart: Heart, maybe: HelpCircle, no: ThumbsDown } as const;
 export function Inspiration() {
   const { reactions, viewer, boards, say } = useStore();
+  const functions = useFunctions();
   const [addImg, setAddImg] = useState<{ board: string; caption: string; photo?: string } | null>(null);
   const [newBoard, setNewBoard] = useState<{ title: string; functionId: string; secret: boolean } | null>(null);
   const [del, setDel] = useState<{ kind: 'board' | 'img'; board: string; id: string; name: string } | null>(null);
