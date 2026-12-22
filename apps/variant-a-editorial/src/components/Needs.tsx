@@ -8,7 +8,7 @@ const list = (names: string[]) => names.length < 2 ? names.join('') : `${names.s
 
 /** A page the viewer's role has no part in (docs/access.md), opened by its address. */
 export function NotYours() {
-  return <Page><PageHead title={titleFor(useLocation().pathname)} /><div data-testid="not-yours"><Empty title="Only the couple can see this" text="Your invite covers other parts of the wedding. They are in the menu." action={<Link className="btn sm" to="/">Go to Home</Link>} /></div></Page>;
+  return <Page><PageHead title={titleFor(useLocation().pathname)} /><div data-testid="not-yours"><Empty title="This isn't part of your invite" text="The parts of the wedding you look after are in the menu." action={<Link className="btn sm" to="/">Go to Home</Link>} /></div></Page>;
 }
 
 /** Shows its children once the slices they read have arrived (#56): until then that they are loading, or that they

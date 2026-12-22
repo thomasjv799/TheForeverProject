@@ -55,9 +55,10 @@ Onboarding (#37): in API mode, when `/me` says `onboarding: "workspace"` (the Pa
 ```
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=fresh python3 tests/smoke.py   # Onboarding in a new, empty workspace; mobile then desktop
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited python3 tests/smoke.py # the invited Partner's two steps, signed in as Helena; mobile then desktop
+SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=coordinator python3 tests/smoke.py # someone invited as Coordinator (or =helper): every route, at 1440, 390 and 360
 ```
 
-That mode starts the local API with `--fresh-workspace`: Thomas signed in to a new workspace with no partner, no functions and Onboarding still to do. `invited` starts it with `--invited-partner`: the usual local couple, but signed in as Helena, just joined, with her personal steps still to do; after them it opens My space, Budget, the dashboard and Members as her, checking they name Thomas as the other Partner and that her personal Target saves to her own row. The other API modes' local workspace counts as onboarded, both partners included.
+That mode starts the local API with `--fresh-workspace`: Thomas signed in to a new workspace with no partner, no functions and Onboarding still to do. `invited` starts it with `--invited-partner`: the usual local couple, but signed in as Helena, just joined, with her personal steps still to do; after them it opens My space, Budget, the dashboard and Members as her, checking they name Thomas as the other Partner and that her personal Target saves to her own row. `coordinator` and `helper` start it with `--as-role`: signed in as someone invited in that role, to a workspace with one of everything, where what `docs/access.md` doesn't give them is named "Secret ...". The other API modes' local workspace counts as onboarded, both partners included.
 
 In API mode the app loads `/members` before anything else and takes the viewer from `/me`, so whichever Partner signs in sees their own My space, budget row and tasks, and every screen names the other Partner from their Member record (`src/people.ts`); mock mode keeps the mock couple and the "Viewing as (demo)" switch. Members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars keep their colours; tasks aren't saved in localStorage.
 

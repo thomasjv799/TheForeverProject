@@ -5,6 +5,8 @@
  */
 import type { Member, MemberId } from '@mock';
 import { useStore } from './store';
+import { useSession } from './session';
+import { usesApi } from './data/source';
 
 export interface Couple {
   viewer: MemberId;
@@ -36,8 +38,17 @@ export function useCouple(): Couple {
   return couple(members, viewer);
 }
 
-/** Whether the viewer is one of the couple. What only Partners may change isn't offered to anyone else (docs/access.md). */
-export const useIsPartner = () => useCouple().me?.role === 'owner';
+/** Whether the viewer is one of the couple. What only Partners may change isn't offered to anyone else (docs/access.md).
+ * In api mode the role is `/me`'s, known before the members have loaded. */
+export const useIsPartner = () => {
+  const { me } = useCouple(), role = useSession(s => s.me?.member.role);
+  return usesApi ? role === 'partner' : me?.role === 'owner';
+};
+/** Whether the viewer may add, edit and delete tasks: a Helper only moves theirs along, ticks subtasks and comments. */
+export const useMayPlan = () => {
+  const { me } = useCouple(), role = useSession(s => s.me?.member.role);
+  return usesApi ? !!role && role !== 'helper' : me?.role !== 'helper';
+};
 
 /** "Helena's" for the other Partner; "Your partner's" before they join. */
 export const possessive = (c: Couple) => c.partner ? `${c.partner.short}'s` : "Your partner's";

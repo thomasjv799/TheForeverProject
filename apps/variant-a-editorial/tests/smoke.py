@@ -1020,7 +1020,7 @@ def role_flow(browser):
             page.get_by_role('button', name='Quick add', exact=True).click(); assert page.get_by_role('menuitem').all_inner_texts() == ['Task', 'Guest']
         for route in ('/', '/events', f"/events/{fns[0]['id']}"):
             page.goto(BASE + route); settle(page)
-            assert page.get_by_role('button', name=re.compile('^(Event|Add event|Add function|Edit function|Add a slot|Mark as The wedding|Expense|Memory|Note)$')).count() == 0, f'{route} offers what is refused'
+            assert page.get_by_role('button', name=re.compile('^(Event|Add event|Add function|Edit function|Add a slot|Mark as The wedding|Expense|Memory|Note)$')).count() == 0, f'{route} offers what only the couple do here'
     check(f'{AS_ROLE}: only their pages and actions are offered', menus)
     def tasks():
         page.goto(BASE + '/tasks'); settle(page); refused.clear()
@@ -1034,6 +1034,20 @@ def role_flow(browser):
         d.get_by_role('button', name='Mark done').click(); expect(d.get_by_role('button', name='Reopen task')).to_be_visible(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(700)
         assert next(t for t in api('GET', '/tasks') if t['title'] == 'Collect the flowers')['status'] == 'done'; assert not refused, refused
     check(f'{AS_ROLE}: their tasks work', tasks)
+    def adds_tasks():
+        page.goto(BASE + '/tasks'); settle(page); refused.clear(); before = len(api('GET', '/tasks'))
+        page.get_by_label('New task title').fill(f'Role task {stamp}'); page.get_by_role('button', name='Add', exact=True).last.click(); expect(page.get_by_test_id('task-row').filter(has_text=f'Role task {stamp}')).to_have_count(1)
+        page.get_by_role('button', name='Quick add', exact=True).click(); page.get_by_role('menuitem', name='Task').click()
+        dlg = page.get_by_role('dialog', name='Quick add · Task'); dlg.get_by_label('Title').fill(f'Role quick {stamp}'); dlg.get_by_role('button', name='Add task').click(); expect(dlg).to_have_count(0)
+        page.get_by_role('button', name='Add to plan').first.click(); expect(page.locator('.toast')).to_contain_text(re.compile(r'^\d+ tasks added'))
+        page.reload(); settle(page); expect(page.get_by_test_id('task-row').filter(has_text='Role ')).to_have_count(2)
+        assert len(api('GET', '/tasks')) > before + 2, 'the starter tasks were not saved'; assert not refused, refused
+    if not helper: check('coordinator: adds tasks three ways', adds_tasks)
+    def feed():
+        page.goto(BASE + '/events'); settle(page); refused.clear()
+        page.get_by_role('button', name='Subscribe to calendar').click(); expect(page.get_by_role('dialog')).to_be_visible(); page.wait_for_load_state('networkidle')
+        page.screenshot(path=str(SHOTS / f'{AS_ROLE}-feed.png')); assert not refused, refused
+    check(f'{AS_ROLE}: may open their calendar feed', feed)
     def guests():
         page.goto(BASE + '/'); settle(page); refused.clear()
         page.get_by_role('button', name='Quick add', exact=True).click(); page.get_by_role('menuitem', name='Guest').click()

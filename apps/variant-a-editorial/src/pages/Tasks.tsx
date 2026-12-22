@@ -9,15 +9,12 @@ import { Page, PageHead, Seg, Chip, Drawer, Avatars, Avatar, CheckBox, Vis, Fiel
 import { Confirm } from '../components/forms';
 import { Trash2 } from 'lucide-react';
 import { TaskRow, MonthCalendar, dueLabel, useFunctions, offerable } from '../components/shared';
-import { useCouple, shortName } from '../people';
+import { useCouple, shortName, useMayPlan } from '../people';
 import { parseISO } from '../lib';
 
 type View = 'list' | 'board' | 'event' | 'calendar';
 const buckets: Task['bucket'][] = ['6+ months', '3-6 months', '1-3 months', 'Final month', 'Wedding week'];
 const cols: { id: Task['status']; label: string }[] = [{ id: 'todo', label: 'To do' }, { id: 'doing', label: 'Doing' }, { id: 'done', label: 'Done' }];
-
-/** A Helper moves their tasks along, ticks subtasks and comments; the rest of a task isn't theirs to change (docs/access.md). */
-const useMayPlan = () => useCouple().me?.role !== 'helper';
 
 /** Saves as it's typed, but never an empty title: cleared, the task keeps the title it had when the field was entered,
  * and the field shows it again if it's left empty (#53). */
