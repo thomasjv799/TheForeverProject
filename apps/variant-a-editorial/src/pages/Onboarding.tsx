@@ -5,7 +5,7 @@ import { Church, Eye, Plus, X } from 'lucide-react';
 import { inr, type Goal, type WeddingFunction } from '@mock';
 import type * as onboardingApi from '@data/onboardingApi';
 import { functionPresets, prepPresets, templateCategories } from '../data/extra';
-import { rupees, NOT_RUPEES } from '../lib';
+import { rupees, NOT_RUPEES, clockValue } from '../lib';
 import { usesApi } from '../data/source';
 import { useSession } from '../session';
 import { uid, useStore } from '../store';
@@ -158,7 +158,7 @@ function FunctionsStep({ footer }: StepProps) {
     for (const f of functions) if (!picks.some(p => p.id === f.id) && !await deleteFunction(f.id)) return false;
     const ids = new Map<string, string>();
     for (const p of picks) {
-      const id = p.id ?? (await createFunction(p.name))?.id;
+      const id = p.id ?? (await createFunction(p.name, { guestEvent: true }))?.id;
       if (!id) return false;
       ids.set(p.key, id);
     }
@@ -200,22 +200,14 @@ function FunctionsStep({ footer }: StepProps) {
   </>;
 }
 
-/** "11:00", "11:00 AM" or "6:30 PM" as an <input type=time> value; '' for anything else ("Sunday Mass"). */
-function clock(time: string): string {
-  const m = /^(\d{1,2}):(\d\d)\s*(AM|PM)?$/i.exec(time.trim());
-  if (!m) return '';
-  const h = !m[3] ? Number(m[1]) : (Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
-  return `${String(h).padStart(2, '0')}:${m[2]}`;
-}
-
 /** Step 2: each Function's date, time and venue. "Not fixed yet" is ticked while there's no date: ticking it
  * clears the date and time, and giving a date unticks it. */
 function DatesStep({ footer }: StepProps) {
   const functions = useStore(s => s.functions);
   const weddingId = useStore(s => s.workspace.weddingFunctionId);
   const updateFunction = useStore(s => s.updateFunction);
-  type Row = { date: string; time: string; venue: string; notFixed: boolean };
-  const saved = (f: WeddingFunction): Row => ({ date: f.date, time: clock(f.time), venue: f.venue, notFixed: !f.date });
+  type Row = { date: string; time: string; venue: string; notFixed: boolean; guestEvent: boolean };
+  const saved = (f: WeddingFunction): Row => ({ date: f.date, time: clockValue(f.time), venue: f.venue, notFixed: !f.date, guestEvent: f.guestEvent });
   const [rows, setRows] = useState<Record<string, Row>>(() => Object.fromEntries(functions.map(f => [f.id, saved(f)])));
   const edit = (id: string, p: Partial<Row>) => setRows(rs => ({ ...rs, [id]: { ...rs[id], ...p } }));
   // The wedding first, then the rest as listed.
@@ -225,9 +217,9 @@ function DatesStep({ footer }: StepProps) {
     for (const f of functions) {
       const r = rows[f.id];
       if (!r) continue;
-      const fields = { date: r.notFixed ? null : r.date || null, time: r.notFixed ? null : r.time || null, venue: r.venue.trim() || null };
+      const fields = { date: r.notFixed ? null : r.date || null, time: r.notFixed ? null : r.time || null, venue: r.venue.trim() || null, guestEvent: r.guestEvent };
       const was = saved(f);
-      if (fields.date === (was.notFixed ? null : was.date || null) && fields.time === (was.notFixed ? null : was.time || null) && fields.venue === (was.venue.trim() || null)) continue;
+      if (fields.date === (was.notFixed ? null : was.date || null) && fields.time === (was.notFixed ? null : was.time || null) && fields.venue === (was.venue.trim() || null) && fields.guestEvent === was.guestEvent) continue;
       if (!await updateFunction(f.id, fields)) return false;
     }
     return true;
@@ -256,6 +248,9 @@ function DatesStep({ footer }: StepProps) {
               <input type="checkbox" checked={r.notFixed} onChange={e => edit(f.id, e.target.checked ? { notFixed: true, date: '', time: '' } : { notFixed: false })} /> Not fixed yet
             </label>
             <Field label="Venue"><input className="input" placeholder="Where it is" value={r.venue} onChange={e => edit(f.id, { venue: e.target.value })} /></Field>
+            <label className="hstack small" style={{ cursor: 'pointer' }}>
+              <input type="checkbox" checked={r.guestEvent} onChange={e => edit(f.id, { guestEvent: e.target.checked })} /> Guests are invited
+            </label>
           </section>
         );
       })}

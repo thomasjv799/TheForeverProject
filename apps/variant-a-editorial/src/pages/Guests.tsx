@@ -8,6 +8,7 @@ import { csvImport } from '../data/extra';
 import * as guestsApi from '@data/guestsApi';
 import { usesApi } from '../data/source';
 import { useFunctions } from '../components/shared';
+import { NoGuestFunctions } from '../components/FunctionForm';
 import { useStore, uid } from '../store';
 import { Page, PageHead, Chip, Drawer, Modal, Field, Skel, Empty, Seg } from '../components/ui';
 import { Confirm, TagInput, Toggle2 } from '../components/forms';
@@ -61,6 +62,7 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
       </div>
       <div className="stack">
         <div className="eyebrow">RSVP per function</div>
+        {guestFns.length === 0 && <NoGuestFunctions />}
         {guestFns.map(f => (
           <div key={f.id} className="hstack" style={{ justifyContent: 'space-between' }}>
             <span style={{ fontWeight: 500 }}>{shortFn(f.id, f.name)}</span>
