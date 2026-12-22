@@ -155,7 +155,7 @@ class Default(WorkerEntrypoint):
         the first is the controller, whose `cron` says which one fired."""
         cron = getattr(event[0], "cron", None) if event else None
         if cron == jobs.HOURLY_CRON:
-            failed = await jobs.hourly(settings_from(self.env))
+            failed = await jobs.hourly(settings_from(self.env), jobs.scheduled_at(getattr(event[0], "scheduledTime", None)))
             if failed:
                 raise RuntimeError(f"hourly jobs failed: {', '.join(failed)}")  # the cron run shows as failed too
             return

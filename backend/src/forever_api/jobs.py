@@ -21,6 +21,14 @@ Job = Callable[[Settings, datetime.datetime], Awaitable[int]]
 HOURLY: tuple[tuple[str, Job], ...] = (("alerts", alerts.run), ("checkins", checkins.run))
 
 
+def scheduled_at(milliseconds: object) -> datetime.datetime | None:
+    """The moment a cron was due, from its event's scheduledTime. A job that goes by the
+    hour uses this, since a clock a moment slow would still say the hour before."""
+    if not isinstance(milliseconds, int | float):
+        return None
+    return datetime.datetime.fromtimestamp(milliseconds / 1000, datetime.UTC)
+
+
 async def hourly(settings: Settings, now: datetime.datetime | None = None, jobs: tuple[tuple[str, Job], ...] = HOURLY) -> list[str]:
     """Run every hourly job. Returns the names of those that failed."""
     at = (now or datetime.datetime.now(IST)).astimezone(IST)
