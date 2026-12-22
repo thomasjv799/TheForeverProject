@@ -52,14 +52,16 @@ CREATE TABLE alert_recipients (
     UNIQUE (member_id, email)
 );
 
--- Confirmation emails asked for in the last day, for the limits on them. Not tied
--- to the recipient, so removing one and adding it again doesn't start afresh.
+-- Confirmation emails, for the limits on them. Not tied to the recipient, so removing
+-- one and adding it again doesn't start afresh. After a day only those that went out
+-- and weren't confirmed stay: an address gets only a few of them ever.
 CREATE TABLE alert_confirmations (
     id           text PRIMARY KEY,
     workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     member_id    text NOT NULL,
-    address_hash text NOT NULL,
+    address_hash text NOT NULL,  -- SHA-256 of the inbox: without a +tag, or the dots Gmail ignores
     failed       boolean NOT NULL DEFAULT false,
+    confirmed    boolean NOT NULL DEFAULT false,  -- the address has confirmed since
     asked_at     timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX alert_confirmations_workspace ON alert_confirmations (workspace_id, asked_at);

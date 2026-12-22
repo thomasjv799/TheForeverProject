@@ -426,6 +426,9 @@ async def update_member(
             # shared, still on the sheet, and their personal Target goes.
             columns |= {"target": None}
             await conn.execute("UPDATE budget_categories SET owner_id = NULL WHERE owner_id = $1", member_id)
+            from forever_api import alert_recipients  # it imports Caller from here
+
+            await alert_recipients.forget_member(conn, member_id)
         if role != "partner" and "scope" in changes:
             scope = changes["scope"]
             await require_functions(conn, workspace_id, scope.get("functionIds", []))

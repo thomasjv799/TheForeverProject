@@ -276,7 +276,7 @@ export interface paths {
         put?: never;
         /**
          * Add someone to the caller's alerts, and email them to ask
-         * @description Partners only; at most five. They get one confirmation email, which
+         * @description Partners only; at most five. They get a confirmation email, which
          *     says who added them and nothing of the plan, and no alerts until they
          *     confirm from it (the link works for 7 days). From then on they get the
          *     same dates as the Partner, in an email of their own, except shopping
@@ -286,8 +286,10 @@ export interface paths {
          *     They are added even if the email couldn't be sent, or this server
          *     isn't set up to send: `confirmBy` is then null, and it can be asked
          *     for again. Confirmation emails are limited, also across removing and
-         *     adding again: one each 10 minutes from the caller to one address, 4 a day to one
-         *     address and 15 a day from the workspace. Past that nothing is added (429).
+         *     adding again: one each 10 minutes from the caller to one address and 15 a day from
+         *     the workspace (429), and 3 in all from the workspace to an address
+         *     that doesn't confirm (409). Addresses that differ only in a `+tag`, or
+         *     in dots at Gmail, count as one. Past a limit nothing is added.
          */
         post: operations["addAlertRecipient"];
         delete?: never;
@@ -314,7 +316,7 @@ export interface paths {
         head?: never;
         /**
          * Change someone's name or address, or pause them
-         * @description A new address has to confirm before it gets anything, and is emailed to ask, within the same limits as adding one. After a pause, alerts start again from now: what came up meanwhile isn't repeated.
+         * @description A new address has to confirm before it gets anything, and is emailed to ask, within the same limits as adding one. After a pause, alerts start again from now: what came up meanwhile isn't repeated. A pause ends when the address is changed or confirms.
          */
         patch: operations["updateAlertRecipient"];
         trace?: never;
@@ -4076,7 +4078,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description The caller's own address (`/problems/own-address`), one on the list already (`/problems/duplicate-recipient`), or a sixth (`/problems/recipient-limit`). */
+            /** @description The caller's own address (`/problems/own-address`), one on the list already (`/problems/duplicate-recipient`), a sixth (`/problems/recipient-limit`), or one asked 3 times without confirming (`/problems/asked-enough`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4167,7 +4169,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description They get the alerts already, or are paused (`/problems/already-confirmed`). */
+            /** @description They get the alerts already, or are paused (`/problems/already-confirmed`); or they've been asked 3 times without confirming (`/problems/asked-enough`). */
             409: {
                 headers: {
                     [name: string]: unknown;

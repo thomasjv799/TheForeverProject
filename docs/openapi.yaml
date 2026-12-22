@@ -362,7 +362,7 @@ paths:
       operationId: addAlertRecipient
       summary: Add someone to the caller's alerts, and email them to ask
       description: |
-        Partners only; at most five. They get one confirmation email, which
+        Partners only; at most five. They get a confirmation email, which
         says who added them and nothing of the plan, and no alerts until they
         confirm from it (the link works for 7 days). From then on they get the
         same dates as the Partner, in an email of their own, except shopping
@@ -372,8 +372,10 @@ paths:
         They are added even if the email couldn't be sent, or this server
         isn't set up to send: `confirmBy` is then null, and it can be asked
         for again. Confirmation emails are limited, also across removing and
-        adding again: one each 10 minutes from the caller to one address, 4 a day to one
-        address and 15 a day from the workspace. Past that nothing is added (429).
+        adding again: one each 10 minutes from the caller to one address and 15 a day from
+        the workspace (429), and 3 in all from the workspace to an address
+        that doesn't confirm (409). Addresses that differ only in a `+tag`, or
+        in dots at Gmail, count as one. Past a limit nothing is added.
       requestBody:
         required: true
         content:
@@ -391,8 +393,9 @@ paths:
         '409':
           description: >-
             The caller's own address (`/problems/own-address`), one on the list
-            already (`/problems/duplicate-recipient`), or a sixth
-            (`/problems/recipient-limit`).
+            already (`/problems/duplicate-recipient`), a sixth
+            (`/problems/recipient-limit`), or one asked 3 times without
+            confirming (`/problems/asked-enough`).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -407,7 +410,8 @@ paths:
       description: >-
         A new address has to confirm before it gets anything, and is emailed
         to ask, within the same limits as adding one. After a pause, alerts
-        start again from now: what came up meanwhile isn't repeated.
+        start again from now: what came up meanwhile isn't repeated. A pause
+        ends when the address is changed or confirms.
       requestBody:
         required: true
         content:
@@ -457,7 +461,10 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: They get the alerts already, or are paused (`/problems/already-confirmed`).
+          description: >-
+            They get the alerts already, or are paused
+            (`/problems/already-confirmed`); or they've been asked 3 times
+            without confirming (`/problems/asked-enough`).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }

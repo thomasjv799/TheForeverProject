@@ -1,9 +1,10 @@
 """Who else a Partner's email alerts go to (#64): up to five people, each
-asked by one email to confirm from their own inbox before anything is sent.
+asked by email to confirm from their own inbox before any alert is sent.
 
 The confirmation email is the one thing here that reaches someone who never
-asked for it, so it says nothing of the plan, and how many go out is limited
-by address and by workspace, whatever is added and removed in between.
+asked for it, so it says nothing of the plan, and how many go out is limited:
+a few in all to an address that doesn't confirm, and so many a day from a
+workspace, whatever is added and removed in between.
 """
 
 import datetime
@@ -27,8 +28,11 @@ CONFIRM_WITHIN = datetime.timedelta(days=7)
 # Limits on confirmation emails.
 ASK_AGAIN_AFTER = datetime.timedelta(minutes=10)  # by one Partner, to one address
 A_DAY = datetime.timedelta(days=1)
-MOST_TO_AN_ADDRESS = 4  # a day, from one workspace
+MOST_UNANSWERED = 3  # in all, from one workspace to an address that doesn't confirm
 MOST_FROM_A_WORKSPACE = 15  # a day
+
+# Where dots in the name make no difference.
+_DOTLESS = ("gmail.com", "googlemail.com")
 
 # One bare address: Resend reads "Name <address>" and commas in what it's given.
 _ADDRESS = re.compile(
@@ -65,6 +69,16 @@ def tidy_email(email: str) -> str:
     return tidied
 
 
+def _inbox(email: str) -> str:
+    """What the limits count by: a hash of the inbox an address reaches, so
+    "mum+1@" and "mum+2@" are one."""
+    name, domain = email.split("@")
+    name = name.split("+")[0] or name
+    if domain in _DOTLESS:
+        name, domain = name.replace(".", ""), _DOTLESS[0]
+    return hash_secret(f"{name}@{domain}")
+
+
 # ── The list ─────────────────────────────────────────────────────────────────
 
 def _state(row: asyncpg.Record) -> str:
@@ -86,7 +100,7 @@ def _json(row: asyncpg.Record) -> dict[str, Any]:
 
 async def listed(conn: asyncpg.Connection, caller: Caller) -> list[dict[str, Any]]:
     if not may_add_alert_recipients(caller.role):
-        return []  # left from when they were a Partner; nothing is sent to them now
+        return []
     rows = await conn.fetch("SELECT * FROM alert_recipients WHERE member_id = $1 ORDER BY created_at, id", caller.member_id)
     return [_json(r) for r in rows]
 
@@ -178,6 +192,13 @@ async def remove(conn: asyncpg.Connection, caller: Caller, recipient_id: str) ->
         "DELETE FROM alert_recipients WHERE member_id = $1 AND id = $2 RETURNING true", caller.member_id, recipient_id) is not None
 
 
+async def forget_member(conn: asyncpg.Connection, member_id: str) -> None:
+    """They're no longer a Partner: nobody they added stays, to start again
+    unasked if they become one again, and their own address isn't left out."""
+    await conn.execute("DELETE FROM alert_recipients WHERE member_id = $1", member_id)
+    await conn.execute("UPDATE alert_preferences SET to_self = true WHERE member_id = $1 AND NOT to_self", member_id)
+
+
 # ── The confirmation email ───────────────────────────────────────────────────
 
 def _can_send(settings: Settings) -> bool:
@@ -185,21 +206,25 @@ def _can_send(settings: Settings) -> bool:
 
 
 async def _within_limits(conn: asyncpg.Connection, caller: Caller, address_hash: str) -> None:
-    """Raises TooSoon if another email now would be one too many. The caller holds the lock."""
-    await conn.execute("DELETE FROM alert_confirmations WHERE workspace_id = $1 AND asked_at <= now() - $2::interval", caller.workspace_id, A_DAY)
+    """Raises TooSoon or a Problem if another email now would be one too many. The caller holds the lock."""
+    await conn.execute(
+        "DELETE FROM alert_confirmations WHERE workspace_id = $1 AND asked_at <= now() - $2::interval AND (confirmed OR failed)",
+        caller.workspace_id, A_DAY)
     rows = await conn.fetch(
-        "SELECT member_id, address_hash, failed, now() - asked_at AS ago FROM alert_confirmations WHERE workspace_id = $1 ORDER BY asked_at DESC",
+        "SELECT member_id, address_hash, failed, confirmed, now() - asked_at AS ago FROM alert_confirmations WHERE workspace_id = $1 ORDER BY asked_at DESC",
         caller.workspace_id)
     same = [r for r in rows if r["address_hash"] == address_hash]
+    if len([r for r in same if not r["failed"] and not r["confirmed"]]) >= MOST_UNANSWERED:
+        raise Problem(409, "/problems/asked-enough",
+                      f"That address has been asked {MOST_UNANSWERED} times and hasn't confirmed, so we won't email it again")
     latest = next((r for r in same if r["member_id"] == caller.member_id and not r["failed"]), None)
     if latest is not None and latest["ago"] < ASK_AGAIN_AFTER:
         left = ASK_AGAIN_AFTER - latest["ago"]
         minutes = int(left.total_seconds() // 60) + 1
         raise TooSoon(f"That address was emailed a moment ago; try again in {minutes} minute{'' if minutes == 1 else 's'}", left)
-    if len(same) >= MOST_TO_AN_ADDRESS:
-        raise TooSoon("That address has been asked enough for today; try again tomorrow", A_DAY - same[MOST_TO_AN_ADDRESS - 1]["ago"])
-    if len(rows) >= MOST_FROM_A_WORKSPACE:
-        raise TooSoon("That's all the confirmation emails for today; try again tomorrow", A_DAY - rows[MOST_FROM_A_WORKSPACE - 1]["ago"])
+    today = [r for r in rows if r["ago"] < A_DAY]
+    if len(today) >= MOST_FROM_A_WORKSPACE:
+        raise TooSoon("That's all the confirmation emails for today; try again tomorrow", A_DAY - today[MOST_FROM_A_WORKSPACE - 1]["ago"])
 
 
 async def _prepare(conn: asyncpg.Connection, settings: Settings, caller: Caller, recipient_id: str, email: str) -> tuple[str, str, str, str] | None:
@@ -207,7 +232,7 @@ async def _prepare(conn: asyncpg.Connection, settings: Settings, caller: Caller,
     the count's id, the recipient's, the address and the token. None if email isn't set up."""
     if not _can_send(settings):
         return None
-    address_hash, ask_id, token = hash_secret(email), new_id(), new_token()
+    address_hash, ask_id, token = _inbox(email), new_id(), new_token()
     await _within_limits(conn, caller, address_hash)
     await conn.execute(
         "INSERT INTO alert_confirmations (id, workspace_id, member_id, address_hash) VALUES ($1, $2, $3, $4)",
@@ -242,7 +267,8 @@ def confirmation(name: str, whose: str, link: str) -> alerts.Email:
     hello = f"Hi {alerts.plain_name(name)},"
     said = (f"{who} would like you to get their email alerts from The Forever Project, a wedding planner: "
             "at most one email a day, when a date is coming up.")
-    ignore = "If you don't want them, or don't know who this is, ignore this email and nothing more is sent. The link works for 7 days."
+    ignore = ("If you don't want them, or don't know who this is, ignore this email: no alerts are sent unless you say yes. "
+              f"You can be asked at most {MOST_UNANSWERED} times. The link works for 7 days.")
     paragraph = '<p style="margin:0 0 16px">{}</p>'
     body = (paragraph.format(html.escape(hello)) + paragraph.format(html.escape(said))
             + f'<p style="margin:24px 0 0"><a href="{html.escape(link)}" style="display:inline-block;padding:12px 20px;border-radius:8px;'
@@ -272,8 +298,10 @@ async def confirm(conn: asyncpg.Connection, token: str) -> tuple[str, str] | Non
         if row is None or not may_add_alert_recipients(row["role"]):
             return None
         await conn.execute(
-            "UPDATE alert_recipients SET confirmed_at = now(), unsubscribed_at = NULL, confirm_hash = NULL, confirm_expires_at = NULL,"
-            " updated_at = now() WHERE id = $1", row["id"])
+            "UPDATE alert_recipients SET confirmed_at = now(), unsubscribed_at = NULL, paused = false, confirm_hash = NULL, confirm_expires_at = NULL,"
+            " updated_at = now() WHERE id = $1", row["id"])  # not paused: the page says the alerts come
+        await conn.execute("UPDATE alert_confirmations SET confirmed = true WHERE workspace_id = $1 AND address_hash = $2",
+                           row["workspace_id"], _inbox(row["email"]))
         await _start_from_now(conn, Caller(row["user_id"], row["member_id"], row["workspace_id"], row["role"]), row["id"])
     return row["whose"], row["email"]
 

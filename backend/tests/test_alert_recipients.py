@@ -262,6 +262,19 @@ def test_a_link_that_cannot_be_one_costs_no_query():
         assert browser.post(f"/api/v1/alerts/{kind}/short").status_code == status
 
 
+@pytest.mark.parametrize("kind", ["confirm", "unsubscribe"])
+def test_a_link_that_fails_leaves_no_token_in_the_logs(kind, caplog):
+    from fastapi.testclient import TestClient
+
+    from forever_api.app import create_app
+    browser = TestClient(create_app(lambda _r: Settings(database_url=UNREACHABLE_DATABASE_URL, version="t")), raise_server_exceptions=False)
+    token = new_token()
+    with caplog.at_level(logging.INFO, logger="forever_api"):
+        assert browser.post(f"/api/v1/alerts/{kind}/{token}").status_code >= 500
+    logged = [r.getMessage() for r in caplog.records if r.name == "forever_api"]
+    assert f"/api/v1/alerts/{kind}/{{token}}" in "".join(logged) and token not in "".join(logged)
+
+
 class TestLimited:
     @pytest.fixture
     def settings_overrides(self):
@@ -293,21 +306,54 @@ def test_a_new_confirmation_waits_and_replaces_the_one_before(thomas, resend, an
 
 
 def test_adding_and_removing_does_not_get_round_the_limits(thomas, resend, migrated_database_url):  # noqa: F811
-    for n in range(4):
+    for n in range(3):
         made = add(thomas)
         ok(thomas.delete(f"{RECIPIENTS}/{made['id']}"))
-        add(thomas, status=429)  # straight away
+        if n < 2:
+            add(thomas, status=429)  # straight away
         age(migrated_database_url, 11)
-    assert "tomorrow" in add(thomas, status=429)["title"]
+    assert add(thomas, status=409)["type"] == "/problems/asked-enough"
     other = add(thomas, "Other", "other-1@example.com")
-    assert thomas.patch(f"{RECIPIENTS}/{other['id']}", json={"email": MUM, "name": "Changed"}).status_code == 429
+    assert thomas.patch(f"{RECIPIENTS}/{other['id']}", json={"email": MUM, "name": "Changed"}).status_code == 409
     [kept] = ok(thomas.get(ALERTS))["recipients"]
     assert (kept["email"], kept["name"]) == ("other-1@example.com", "Other")  # all or nothing
-    assert len(resend.to(MUM)) == 4
+    assert len(resend.to(MUM)) == 3
 
-    age(migrated_database_url, 24 * 60)
-    ok(thomas.delete(f"{RECIPIENTS}/{other['id']}"))
-    add(thomas)
+
+def test_an_address_that_never_answers_is_asked_three_times_ever(thomas, helena, resend, anyone, migrated_database_url):  # noqa: F811
+    made = add(thomas)
+    url = f"{RECIPIENTS}/{made['id']}/confirmation"
+    for _ in range(2):
+        age(migrated_database_url, 24 * 60)
+        ok(thomas.post(url))
+    age(migrated_database_url, 100 * 24 * 60)
+    refused = thomas.post(url)
+    assert refused.status_code == 409 and refused.json()["type"] == "/problems/asked-enough" and "3 times" in refused.json()["title"]
+    add(helena, status=409)  # nor by the other Partner
+    assert len(resend.to(MUM)) == 3
+    assert "at most 3 times" in resend.to(MUM)[0]["text"] and "nothing more is sent" not in resend.to(MUM)[0]["text"]
+
+    # The last link still works, and saying yes ends the count.
+    path = links(resend.to(MUM)[-1], "confirm")
+    assert anyone.post(path).status_code == 200
+    add(helena)
+
+
+def test_emails_that_never_went_out_do_not_use_up_the_three(thomas, resend, migrated_database_url):  # noqa: F811
+    resend.answers[MUM] = [(422, {"name": "validation_error"})] * 5
+    made = add(thomas)
+    for _ in range(4):
+        assert thomas.post(f"{RECIPIENTS}/{made['id']}/confirmation").status_code == 502
+    ok(thomas.post(f"{RECIPIENTS}/{made['id']}/confirmation"))
+
+
+@pytest.mark.parametrize("first, again", [("mum+1@example.com", "mum+2@example.com"), ("m.um+1@gmail.com", "mu.m@googlemail.com")])
+def test_spellings_of_one_inbox_share_its_limits(thomas, first, again):  # noqa: F811
+    made = add(thomas, email=first)
+    assert made["email"] == first  # kept as typed
+    ok(thomas.delete(f"{RECIPIENTS}/{made['id']}"))
+    add(thomas, email=again, status=429)
+    add(thomas, email="mum.two@example.com")
 
 
 def test_a_workspace_sends_only_so_many_a_day(thomas, helena, resend, migrated_database_url):  # noqa: F811
@@ -319,7 +365,7 @@ def test_a_workspace_sends_only_so_many_a_day(thomas, helena, resend, migrated_d
     assert len(resend.calls) == alert_recipients.MOST_FROM_A_WORKSPACE
     assert MUM not in str(rows(migrated_database_url, "SELECT * FROM alert_confirmations"))
     age(migrated_database_url, 24 * 60)
-    add(helena)
+    add(helena)  # yesterday's are kept, but not counted against today
 
 
 def test_two_at_once_pass_no_limit(thomas, resend):  # noqa: F811
@@ -437,6 +483,25 @@ def test_someone_who_is_no_longer_a_partner_reaches_only_themselves(thomas, hele
     assert got["toSelf"] is True and got["recipients"] == []
     assert anyone.post(links(resend.to("slow@example.com")[0], "confirm")).status_code == 410
     assert waiting["state"] == "waiting"
+
+
+def test_who_a_partner_added_is_gone_when_they_stop_being_one(thomas, helena, morning, resend, confirmed, migrated_database_url):  # noqa: F811
+    confirmed(helena)
+    task(thomas, "Book the choir", 7)
+    ok(helena.put(ALERTS, json={"enabled": True, "days": {**OFF, "task": [7]}, "toSelf": False}))
+    for role in ("helper", "partner"):
+        ok(thomas.patch(f"/api/v1/members/{me(helena)}", json={"role": role}))
+    assert rows(migrated_database_url, "SELECT count(*) FROM alert_recipients")[0][0] == 0
+    assert ok(helena.get(ALERTS))["toSelf"] is True and ok(helena.get(ALERTS))["recipients"] == []
+    assert morning() == 1
+    assert len(resend.to("helena@example.com")) == 1 and len(resend.to(MUM)) == 1
+
+
+def test_whoever_confirms_gets_them_even_if_paused_while_waiting(thomas, resend, anyone):  # noqa: F811
+    made = add(thomas)
+    ok(thomas.patch(f"{RECIPIENTS}/{made['id']}", json={"paused": True}))
+    assert "now come to" in anyone.post(links(resend.to(MUM)[0], "confirm")).text
+    assert state(thomas, made) == "receiving"
 
 
 def test_pausing_stops_and_resuming_starts_from_now(thomas, morning, resend, confirmed, later):  # noqa: F811
