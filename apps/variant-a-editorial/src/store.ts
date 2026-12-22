@@ -11,7 +11,7 @@ import {
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Member,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, SlackCheckin, SlackCode, Member,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -29,6 +29,7 @@ import * as myspaceApi from '@data/myspaceApi';
 import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
+import * as slackApi from '@data/slackApi';
 import * as onboardingApi from '@data/onboardingApi';
 import { edited, loadMembers as fetchMembers, slug, writing } from '@data/apiBase';
 import type { Schemas } from '@api/client';
@@ -157,6 +158,13 @@ export interface State {
   loadCalendarFeed: () => Promise<boolean>;
   makeCalendarFeed: () => Promise<void>;
   revokeCalendarFeed: () => Promise<void>;
+  /** The viewer's Slack check-in (#64); undefined until loaded. Its actions throw, so the section can say why. */
+  slack: SlackCheckin | undefined;
+  /** In mock mode, a code that was made counts as sent the next time this runs. */
+  loadSlack: () => Promise<void>;
+  makeSlackCode: () => Promise<SlackCode>;
+  setSlackHour: (askHour: number) => Promise<void>;
+  unlinkSlack: () => Promise<void>;
   permissions: Record<MemberId, Record<string, boolean>>;
   homeSetup: typeof homeSpace.setup;
   docs: Doc[];
@@ -344,6 +352,7 @@ const initial = () => ({
   activity: usesApi ? [] : seedActivity,
   connections: usesApi ? [] : seedConnections,
   calendarFeed: undefined,
+  slack: undefined,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
@@ -366,7 +375,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'slack', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['members'];
 
@@ -403,6 +412,9 @@ const unlinked = <T extends { functionId?: string }>(x: T, functionId: string): 
 
 const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
+
+/** Mock mode: a Slack code was made and nobody has checked on it since (loadSlack). */
+let mockSlackCode = false;
 
 /** Persist key and version. Bumped from v1 (previous data shape): old saved state is dropped on load.
  * The version goes up when the saved shape changes. */
@@ -1133,6 +1145,25 @@ export const useStore = create<State>()(
         }
         set({ calendarFeed: null });
         get().say('Calendar link revoked');
+      },
+      loadSlack: async () => {
+        if (usesApi) { set({ slack: await slackApi.loadSlack() }); return; }
+        const link = mockSlackCode ? { askHour: 21, linkedAt: new Date().toISOString() } : get().slack?.link ?? null;
+        mockSlackCode = false;
+        set({ slack: { available: true, link } });
+      },
+      makeSlackCode: async () => {
+        if (usesApi) return slackApi.makeSlackCode();
+        mockSlackCode = true;
+        return { code: 'K7QM2XWP', message: 'link K7QM2XWP', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+      },
+      setSlackHour: async askHour => {
+        if (usesApi) { set({ slack: await slackApi.setSlackHour(askHour) }); return; }
+        set(s => ({ slack: s.slack?.link ? { ...s.slack, link: { ...s.slack.link, askHour } } : s.slack }));
+      },
+      unlinkSlack: async () => {
+        if (usesApi) await slackApi.unlinkSlack();
+        set(s => ({ slack: { available: s.slack?.available ?? true, link: null } }));
       },
       loadJourney: () => reload('memories'),
       saveMemory: async (m, isNew) => {

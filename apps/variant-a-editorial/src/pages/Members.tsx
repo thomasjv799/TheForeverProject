@@ -8,6 +8,7 @@ import { ActivityRow } from '../components/shared';
 import { usesApi } from '../data/source';
 import { Page, PageHead, Chip, Avatar, ScrollHeading, Seg, Bar, CheckBox, Field, Modal } from '../components/ui';
 import { Confirm } from '../components/forms';
+import { SlackCheckinSection } from '../components/SlackCheckin';
 import { useCouple } from '../people';
 import type { Invite, InviteInput } from '@data/onboardingApi';
 import { useState } from 'react';
@@ -139,6 +140,7 @@ export default function MembersPage() {
           <button role="switch" aria-checked={permissions[sel][mod]} aria-label={`${member(sel)?.short} can access ${mod}`} onClick={() => set({ permissions: { ...permissions, [sel]: { ...permissions[sel], [mod]: !permissions[sel][mod] } } })} style={{ width: 46, height: 26, borderRadius: 13, border: 0, background: permissions[sel][mod] ? 'var(--sage)' : 'var(--line-strong)', position: 'relative', transition: 'background .2s' }}><span style={{ position: 'absolute', top: 3, left: permissions[sel][mod] ? 23 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .2s' }} /></button></div>)}</div>
       </section>}
       <ConnectedApps />
+      {isPartner && <SlackCheckinSection />}
       <section className="split">
         <div><ScrollHeading title="Activity log" />{log.length === 0 && <p className="small mute" style={{ margin: 0 }}>Nothing yet. Changes to the plan show here.</p>}<div className="rows">{log.map((a, i) => <ActivityRow key={i} a={a} />)}</div></div>
         <div className="stack l"><ScrollHeading title="Settings" />
