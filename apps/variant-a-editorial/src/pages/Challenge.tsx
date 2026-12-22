@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Droplets, Flame, Bell, ArrowLeft, Lock, Plus, Minus, Pencil, Trash2, Camera, Check, ImagePlus } from 'lucide-react';
-import { challenge, fmtDate, workspace } from '@mock';
+import { challenge, fmtDate, todayISO } from '@mock';
 import { usesApi } from '../data/source';
 import type { DayLog } from '@mock';
 import { challengePresets } from '../data/extra';
@@ -12,8 +12,6 @@ import { motion } from 'motion/react';
 import { useCouple, Partner } from '../people';
 
 const TARGET = challenge.waterTargetMl;
-/** Today in India in api mode, as the server counts days; the mock's fixed today otherwise. */
-const todayIso = () => usesApi ? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : workspace.today;
 const MODES = ['Flexible', 'Steady', 'Hard'] as const;
 const fmtLong = (iso: string) => new Date(iso + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const fmtDay = (iso: string) => new Date(iso + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -55,7 +53,7 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
   const { chal, patchDay, commitDay } = useStore();
   const d = chal.log.find(x => x.date === date);
   const idx = d ? chal.log.indexOf(d) : -1;
-  const editable = d?.date === todayIso();
+  const editable = d?.date === todayISO();
   return (
     <Drawer open={!!d} onClose={onClose} title={d ? `Day ${idx + 1} · ${fmtDay(d.date)}` : ''} label="Day log">
       {d && (
@@ -99,7 +97,7 @@ export default function ChallengePage() {
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [nl, setNl] = useState(''); const [nd, setNd] = useState('');
-  const found = chal.log.find(d => d.date === todayIso());
+  const found = chal.log.find(d => d.date === todayISO());
   if (!found) return <Page><PageHead eyebrow="My space · private to you" title="Forever Challenge" sub={usesApi && !chal.log.length ? 'Loading your challenge…' : 'Today is outside your challenge. Change its start date or length in setup.'}><Link to="/challenge/setup" className="btn">Setup</Link></PageHead></Page>;
   const today = found;
   const dayNo = usesApi ? chal.day : chal.log.indexOf(today) + 1;
@@ -115,7 +113,7 @@ export default function ChallengePage() {
   const total = chal.rules.length;
   const mandatory = chal.rules.filter(r => r.mandatory); const custom = chal.rules.filter(r => !r.mandatory);
   const tick = (id: string) => patchDay(today.date, { done: { ...today.done, [id]: !today.done[id] } });
-  const thisWeek = [...chal.weeklyPhotos].filter(w => w.date <= todayIso()).pop();
+  const thisWeek = [...chal.weeklyPhotos].filter(w => w.date <= todayISO()).pop();
   const addCustom = () => { if (!nl.trim()) return; addRule(nl.trim(), nd.trim()); setNl(''); setNd(''); say('Rule added'); };
   const ruleRow = (r: (typeof chal.rules)[number]) => (
     <div key={r.id} className="row" style={{ minHeight: 64 }} data-testid={r.mandatory ? 'rule-mandatory' : 'rule-custom'} data-rule={r.id}>
@@ -202,7 +200,7 @@ export default function ChallengePage() {
         )}
         <div className="grid4" style={{ gap: 20 }}>
           {chal.weeklyPhotos.map(w => {
-            const future = w.date > todayIso(); const current = w.week === thisWeek?.week;
+            const future = w.date > todayISO(); const current = w.week === thisWeek?.week;
             return (
               <div key={w.week} className="week-slot" data-testid={`week-${w.week}`}>
                 <div className={`frame ${w.uploaded ? 'has' : ''}`} style={current && !w.uploaded ? { borderColor: 'var(--accent)', borderStyle: 'solid' } : undefined}>

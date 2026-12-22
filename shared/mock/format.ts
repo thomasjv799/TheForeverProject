@@ -8,7 +8,12 @@ export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 export const lakh = (n: number) => n >= 100000 ? '₹' + (n / 100000).toFixed(n % 100000 ? 2 : 0).replace(/\.?0+$/, '') + 'L' : inr(n);
 
 const parse = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
-export const today = () => parse(workspace.today);
+let clock = () => workspace.today;
+/** Makes every date helper here count from `now()` instead of the mock's fixed today (Variant A's API mode). */
+export const setToday = (now: () => string) => { clock = now; };
+/** Today as an ISO date: the mock's fixed one unless `setToday` changed it. */
+export const todayISO = () => clock();
+export const today = () => parse(todayISO());
 /** Whole days from today to iso (negative if past). */
 export const daysUntil = (iso: string) => Math.round((parse(iso).getTime() - today().getTime()) / 864e5);
 /** "14 Feb 2027" */

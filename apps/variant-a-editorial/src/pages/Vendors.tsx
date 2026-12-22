@@ -5,10 +5,9 @@ import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useS
 import type { CollisionDetection, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { documents, inr } from '@mock';
+import { documents, inr, todayISO } from '@mock';
 import type { Vendor } from '@mock';
 import { usesApi } from '../data/source';
-import { localToday } from '../lib';
 import { vendorSchedule } from '../data/extra';
 import { useStore, uid } from '../store';
 import { Page, PageHead, Chip, ScrollHeading, Empty, Field, Drawer, Popover } from '../components/ui';
@@ -188,7 +187,7 @@ function CategorySummary() {
 function Instalments({ v }: { v: Vendor }) {
   const { addVendorPayment, setVendorPaymentPaid, deleteVendorPayment, say } = useStore();
   const [instalment, setInstalment] = useState(''); const [amount, setAmount] = useState(''); const [due, setDue] = useState('');
-  const today = localToday();
+  const today = todayISO();
   const add = () => {
     const n = Number(amount.replace(/\D/g, ''));
     if (!n || !due) { say('An instalment needs an amount and a due date'); return; }

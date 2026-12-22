@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Church, Eye, Plus, X } from 'lucide-react';
-import { inr, type Goal, type WeddingFunction } from '@mock';
+import { inr, todayISO, type Goal, type WeddingFunction } from '@mock';
+import { targetDay } from '../dates';
 import type * as onboardingApi from '@data/onboardingApi';
 import { functionPresets, prepPresets, templateCategories } from '../data/extra';
 import { rupees, NOT_RUPEES } from '../lib';
@@ -547,8 +548,7 @@ function PrepPicks({ footer, creating, recordPersonalSteps, goals, weddingDate, 
 
   const save = async () => {
     for (const g of goals) if (!picks.some(p => p.id === g.id)) deleteGoal(g.id);
-    const today = new Date().toISOString().slice(0, 10);
-    const by = weddingDate && weddingDate > today ? weddingDate : new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
+    const today = todayISO(), by = targetDay(weddingDate);
     for (const p of picks.filter(x => !x.id)) {
       const goal: Goal = { id: uid('gl'), owner: useStore.getState().viewer, title: p.title, current: 0, target: 10, unit: '', visibility: 'visible', startDate: today, targetDate: by, period: '', milestones: [] };
       try { await saveGoal(goal, true); }
