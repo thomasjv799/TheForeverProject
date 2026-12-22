@@ -967,7 +967,7 @@ def loading_flow(browser):
     ctx.close()
 
 def alerts_flow(browser):
-    """Both modes (#64). A member's email alerts: off at first, days chosen per kind and saved with a word, and other days
+    """Both modes (#64). A member's email alerts: off at first, each choice saved as it's made with a word, and other days
     for one task or instalment. The local API can't send, so what "set up" looks like there comes from the test."""
     errors, stamp, on_api, made = [], int(time.time()), DATA_SOURCE == 'api', []
     ctx, page = new_page(browser, DESKTOP, errors)
@@ -979,7 +979,7 @@ def alerts_flow(browser):
         got = route.fetch(); route.fulfill(response=got, json={**got.json(), 'available': True})
     section = page.get_by_test_id('email-alerts')
     kind = lambda k: page.get_by_test_id(f'alert-kind-{k}')
-    save, test = section.get_by_role('button', name='Save alerts'), section.get_by_role('button', name='Send me a test')
+    test, switch, toast = section.get_by_role('button', name='Send me a test'), section.get_by_role('switch'), page.locator('.toast')
     def members(): page.goto(BASE + '/members'); settle(page); expect(section).to_contain_text('One email a day')
     def fits(shot, look):
         for theme in ('light', 'dark'):
@@ -996,9 +996,9 @@ def alerts_flow(browser):
     if on_api: check('alerts: says so when email is not set up', not_set_up); page.route('**/api/v1/me/alerts', set_up)
     def choose():
         members(); expect(page.get_by_test_id('alerts-not-set-up')).to_have_count(0)
-        on = section.get_by_role('switch', name='Email me about dates coming up'); expect(on).to_have_attribute('aria-checked', 'false'); expect(save).to_be_disabled()
-        expect(kind('vendor_payment').get_by_test_id('alert-days-text')).to_have_text('14, 7 and 1 days before')
-        on.click(); task = kind('task')
+        on = section.get_by_role('switch', name='Email me about dates coming up'); expect(on).to_have_attribute('aria-checked', 'false')
+        expect(kind('vendor_payment').get_by_test_id('alert-days-text')).to_have_text('14, 7 and 1 day before')
+        on.click(); expect(toast).to_have_text('Email alerts are on'); task = kind('task')
         task.get_by_role('button', name='7 days').click(); task.get_by_role('button', name='On the day').click()
         expect(task.get_by_test_id('alert-days-text')).to_have_text('1 day before, and on the day')
         other = task.get_by_label('Other days ahead: Tasks', exact=True); other.fill('91'); other.press('Enter'); expect(task.get_by_role('alert')).to_contain_text('0 to 90')
@@ -1007,19 +1007,37 @@ def alerts_flow(browser):
         expect(task).to_contain_text("the most you can choose"); expect(task.get_by_role('button', name='14 days')).to_be_disabled()
         task.get_by_role('button', name='30 days').click()
         for name in ('7 days', '1 day'): kind('shopping').get_by_role('button', name=name, exact=True).click()
-        expect(kind('shopping').get_by_test_id('alert-days-text')).to_have_text('No alerts'); expect(section).to_contain_text('Not saved yet')
-        fits('members', kind('function'))
-        save.click(); expect(page.locator('.toast')).to_have_text('Email alerts saved'); expect(save).to_be_disabled()
-        page.wait_for_timeout(400); page.reload(); settle(page); expect(on).to_have_attribute('aria-checked', 'true')
-        expect(kind('task').get_by_test_id('alert-days-text')).to_have_text('21, 3 and 1 days before, and on the day')
+        expect(kind('shopping').get_by_test_id('alert-days-text')).to_have_text('No alerts'); expect(toast).to_have_text('Email alerts saved')
+        fits('members', kind('function')); page.wait_for_load_state('networkidle'); page.wait_for_timeout(400); page.reload(); settle(page); expect(on).to_have_attribute('aria-checked', 'true')
+        expect(kind('task').get_by_test_id('alert-days-text')).to_have_text('21, 3 and 1 day before, and on the day')
         if on_api: got = api('GET', '/me/alerts'); assert got['enabled'] and got['days'] == {'task': [21, 3, 1, 0], 'vendor_payment': [14, 7, 1], 'function': [7, 1], 'shopping': []}, got
     check('alerts: turned on, with days for each kind, and still there after a reload', choose)
+    def on_a_phone():
+        # The switch alone is enough, straight before leaving (the first review's must-fix).
+        members(); page.set_viewport_size(MOBILE); before = switch.get_attribute('aria-checked') == 'true'; switch.click()
+        page.locator('.tabbar').get_by_role('link', name='Tasks').click(); page.wait_for_url('**/tasks'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(400)
+        if on_api: assert api('GET', '/me/alerts')['enabled'] is not before
+        members(); expect(switch).to_have_attribute('aria-checked', str(not before).lower()); switch.click(); page.set_viewport_size(DESKTOP); page.wait_for_load_state('networkidle')
+    check('alerts: on a phone the switch is saved as it is tapped', on_a_phone)
+    def typed():
+        members(); fn = kind('function'); other = fn.get_by_label('Other days ahead: Functions', exact=True)
+        other.fill('45'); section.get_by_text('Email me about dates coming up').hover(); page.get_by_role('heading', name='Email alerts').click()
+        expect(fn.get_by_role('button', name='45 days')).to_have_attribute('aria-pressed', 'true'); expect(toast).to_have_text('Email alerts saved')
+        other.fill('60'); fn.get_by_role('button', name='30 days').click()  # neither the number nor the click is lost
+        expect(fn.get_by_test_id('alert-days-text')).to_have_text('60, 45, 30, 7 and 1 day before')
+        for n in ('60', '45', '30'): fn.get_by_role('button', name=f'{n} days').click()
+        page.wait_for_load_state('networkidle')
+    check('alerts: a number typed and left is saved', typed)
+    def each_their_own():
+        members(); page.get_by_role('tab', name='Helena', exact=True).click()
+        expect(section).to_contain_text('helena@example.com'); expect(switch).to_have_attribute('aria-checked', 'false')
+        page.get_by_role('tab', name='Thomas', exact=True).click(); expect(section).to_contain_text('thomas@example.com'); expect(switch).to_have_attribute('aria-checked', 'true')
+    if not on_api: check('alerts: each Partner has their own in the demo', each_their_own)
     def failed():
         broken = lambda route: route.fulfill(status=500, content_type='application/problem+json', body='{"title": "Server down", "status": 500}') if route.request.method == 'PUT' else route.fallback()
-        page.route('**/api/v1/me/alerts', broken); kind('function').get_by_role('button', name='3 days').click(); save.click()
-        expect(section.get_by_role('alert')).to_contain_text('Server down'); expect(kind('function').get_by_role('button', name='3 days')).to_have_attribute('aria-pressed', 'true')
-        page.unroute('**/api/v1/me/alerts', broken); save.click(); expect(section.get_by_role('alert')).to_have_count(0); expect(save).to_be_disabled()
-    if on_api: check('alerts: a failed save says so and keeps the choice', failed)
+        page.route('**/api/v1/me/alerts', broken); kind('function').get_by_role('button', name='3 days').click(); expect(toast).to_contain_text('Server down')
+        expect(kind('function').get_by_role('button', name='3 days')).to_have_attribute('aria-pressed', 'false'); page.unroute('**/api/v1/me/alerts', broken)
+    if on_api: check('alerts: a failed save says so and shows what is saved', failed)
     def sends():
         if not on_api:
             test.click(); expect(section.get_by_role('status')).to_contain_text('demo sends no email'); return
@@ -1036,7 +1054,7 @@ def alerts_flow(browser):
         def drawer():
             page.goto(BASE + '/tasks'); settle(page); page.get_by_test_id('task-row').filter(has_text=title).first.click()
             d = page.get_by_role('dialog', name='Task detail'); expect(d.get_by_test_id('alert-me')).to_be_visible(); return d, d.get_by_role('combobox', name=re.compile('^Email alert for'))
-        d, pick = drawer(); expect(pick).to_have_value('usual'); expect(pick.locator('option').first).to_have_text(re.compile('^As usual: 21, 3 and 1 days before'))
+        d, pick = drawer(); expect(pick).to_have_value('usual'); expect(d.get_by_test_id('alert-me')).to_contain_text('21, 3 and 1 day before, and on the day')
         pick.select_option('off'); expect(pick).to_have_value('off'); pick.select_option('own')
         for name in ('21 days', '3 days', '14 days'): d.get_by_role('button', name=name, exact=True).click()
         fits('task', d.get_by_test_id('alert-me')); page.wait_for_load_state('networkidle'); page.wait_for_timeout(400)
@@ -1046,25 +1064,43 @@ def alerts_flow(browser):
             down = lambda route: route.fulfill(status=500, content_type='application/problem+json', body='{"title": "Server down", "status": 500}')
             page.route('**/api/v1/me/alerts/items/**', down); pick.select_option('off')
             expect(page.locator('.toast')).to_contain_text('Server down'); expect(pick).to_have_value('own'); page.unroute('**/api/v1/me/alerts/items/**', down)
-        pick.select_option('usual'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(300)
+        for name in ('14 days', '1 day', 'On the day'): d.get_by_role('button', name=name, exact=True).click()
+        expect(pick).to_have_value('own'); expect(d).to_contain_text('No days chosen, so no alert'); expect(d.get_by_role('button', name='On the day')).to_be_focused()
+        pick.select_option('usual')
+        d.get_by_label('Due date').fill('2026-12-01'); expect(d).to_contain_text("This date has passed, so there's no alert"); expect(pick).to_have_count(0)
+        d.get_by_label('Due date').fill('2027-01-20'); expect(pick).to_be_visible(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(300)
         if on_api: assert api('GET', '/me/alerts')['items'] == []
     check('alerts: one task takes days of its own, none, or the usual ones again', one_task)
+    def popovers(last, other):
+        # The last row's opens in view, one at a time, says whose it is, and gives the focus back.
+        page.set_viewport_size(DESKTOP); page.evaluate('window.scrollTo(0, 0)'); pop = page.locator('.popover'); bell = lambda n: page.get_by_role('button', name=re.compile(f'^Email alert for {n}'))
+        bell(last).click(); expect(pop).to_contain_text(last); page.wait_for_timeout(900)
+        box = pop.bounding_box(); assert box['y'] >= 0 and box['y'] + box['height'] <= DESKTOP['height'], box
+        bell(other).click(); expect(pop).to_have_count(1); expect(pop).to_contain_text(other); bell(other).click(); expect(pop).to_have_count(0)
+        bell(last).focus(); page.keyboard.press('Enter'); page.keyboard.press('Tab'); expect(pop.get_by_role('combobox')).to_be_focused()
+        page.keyboard.press('Escape'); expect(pop).to_have_count(0); expect(bell(last)).to_be_focused()
+        page.keyboard.press('Enter'); expect(pop).to_have_count(1)
+        for _ in range(12):
+            page.keyboard.press('Tab')
+            if not page.evaluate("!!document.activeElement.closest('.popover')"): break
+        expect(pop).to_have_count(0)
     def mock_instalment():
-        page.goto(BASE + '/vendors/v4'); settle(page); bells = page.get_by_role('button', name=re.compile('^Email alert for')); before = bells.count(); assert before
+        page.goto(BASE + '/vendors/v4'); settle(page); bells = page.get_by_role('button', name=re.compile('^Email alert for')); assert bells.count() > 1; popovers('Final settlement', 'Booking advance')
         bells.last.click(); pick = page.get_by_role('combobox', name='Email alert for Final settlement'); pick.select_option('own'); fits('instalment', page.get_by_test_id('alert-me'))
         pick.select_option('off'); expect(page.get_by_role('button', name='Email alert for Final settlement, off')).to_be_visible(); page.keyboard.press('Escape'); expect(pick).to_have_count(0)
     def one_instalment():
         v = api('POST', '/vendors', data={'name': f'Alert florist {stamp}', 'category': 'Flowers'}); made.append(f"/vendors/{v['id']}")
-        for n, paid in (('Advance', '2026-12-01'), ('Balance', None)): api('POST', f"/vendors/{v['id']}/payments", data={'instalment': n, 'amount': 40000, 'due': '2027-01-20', 'paidOn': paid})
-        page.goto(BASE + f"/vendors/{v['id']}"); settle(page); bells = page.get_by_role('button', name=re.compile('^Email alert for')); expect(bells).to_have_count(1)
-        bells.click(); pick = page.get_by_role('combobox', name='Email alert for Balance'); pick.select_option('own'); fits('instalment', page.get_by_test_id('alert-me'))
+        for n, paid in (('Advance', '2026-12-01'), ('Overdue', None), ('Second', None), ('Balance', None)): api('POST', f"/vendors/{v['id']}/payments", data={'instalment': n, 'amount': 40000, 'due': '2026-12-01' if n == 'Overdue' else '2027-01-20', 'paidOn': paid})
+        page.goto(BASE + f"/vendors/{v['id']}"); settle(page); bells = page.get_by_role('button', name=re.compile('^Email alert for')); expect(bells).to_have_count(3); popovers('Balance', 'Second')
+        bells.first.click(); expect(page.locator('.popover')).to_contain_text('This date has passed'); bells.first.click()
+        page.get_by_role('button', name='Email alert for Balance').click(); pick = page.get_by_role('combobox', name='Email alert for Balance'); pick.select_option('own'); fits('instalment', page.get_by_test_id('alert-me'))
         pick.select_option('off'); page.keyboard.press('Escape'); expect(pick).to_have_count(0)
         expect(page.get_by_role('button', name='Email alert for Balance, off')).to_be_visible(); page.wait_for_timeout(700)
         assert [(i['kind'], i['days']) for i in api('GET', '/me/alerts')['items']] == [('vendor_payment', [])]
     check('alerts: an unpaid instalment has a bell of its own', one_instalment if on_api else mock_instalment)
     def leads_there():
         if on_api: api('PUT', '/me/alerts', data={'enabled': False, 'days': {'task': [7, 1], 'vendor_payment': [14, 7, 1], 'function': [7, 1], 'shopping': [7, 1]}})
-        else: members(); section.get_by_role('switch').click(); save.click(); expect(save).to_be_disabled(); page.wait_for_timeout(400)
+        else: members(); switch.click(); expect(switch).to_have_attribute('aria-checked', 'false'); page.wait_for_timeout(400)
         page.goto(BASE + '/tasks'); settle(page); page.get_by_test_id('task-row').filter(has_text=f'Alert task {stamp}' if on_api else 'Finalise reception lunch menu').first.click()
         page.get_by_role('dialog', name='Task detail').get_by_role('link', name='Turn them on').click(); page.wait_for_url('**/members#email-alerts'); page.wait_for_timeout(1500)
         top = section.bounding_box()['y']; assert 0 <= top < 300, top
@@ -1175,7 +1211,7 @@ def role_flow(browser):
     def alerts():
         page.goto(BASE + '/members'); settle(page); refused.clear(); section = page.get_by_test_id('email-alerts')
         assert section.locator('[data-testid^=alert-kind-] b').all_inner_texts() == ['Tasks', 'Functions'], section.inner_text()
-        section.get_by_role('switch').click(); section.get_by_role('button', name='Save alerts').click(); expect(page.locator('.toast')).to_have_text('Email alerts saved')
+        section.get_by_role('switch').click(); expect(page.locator('.toast')).to_have_text('Email alerts are on')
         assert api('GET', '/me/alerts')['enabled'] and not refused, refused
     check(f'{AS_ROLE}: chooses email alerts about tasks and functions only', alerts)
     fid = fns[0]['id']  # the one in their scope; the others they only see named

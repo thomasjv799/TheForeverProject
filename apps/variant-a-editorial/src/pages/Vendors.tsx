@@ -206,7 +206,7 @@ function Instalments({ v }: { v: Vendor }) {
       <div className="rows" data-testid="instalments">{(v.payments ?? []).map(p => (
         <div key={p.id} className="row wrap-m"><span className="grow">{p.instalment ?? 'Instalment'} <span className="tiny mute">· due {p.due}</span></span><span className="num">{inr(p.amount)}</span>
           <button type="button" role="switch" aria-checked={!!p.paidOn} aria-label={`Paid ${p.instalment ?? 'instalment'}`} className={`btn sm ${p.paidOn ? 'primary' : ''}`} onClick={() => setVendorPaymentPaid(v.id, p.id, p.paidOn ? null : today)}>{p.paidOn ? `Paid ${p.paidOn}` : 'Mark paid'}</button>
-          {!p.paidOn && <AlertBell kind="vendor_payment" id={p.id} title={p.instalment ?? 'instalment'} />}
+          {!p.paidOn && <AlertBell kind="vendor_payment" id={p.id} title={p.instalment ?? 'instalment'} due={p.due} />}
           <button type="button" className="icon-btn sm bare" aria-label={`Remove ${p.instalment ?? 'instalment'}`} onClick={() => deleteVendorPayment(v.id, p.id)}><Trash2 size={15} /></button></div>
       ))}</div>
       <div className="grid2" style={{ gap: 12 }}><div className="stat"><b>{inr(v.paid ?? 0)}</b><span>paid</span></div><div className="stat"><b>{inr(v.balance ?? 0)}</b><span>balance</span></div></div>

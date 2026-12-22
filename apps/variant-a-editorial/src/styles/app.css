@@ -104,7 +104,8 @@ body[data-space='my'] .topbar { background: color-mix(in srgb, var(--my-tint) 88
 .alert-other { gap: 6px; flex-wrap: nowrap; } .alert-other .input { width: 80px; min-height: 40px; padding: 4px 14px; border-radius: 999px; }
 /* On a phone the bell's popover hangs from its row, which is as wide as the screen. */
 .alert-bell { position: relative; }
-@media (max-width: 800px) { .alert-bell { position: static; } .row:has(> .alert-bell) { position: relative; } .row.alert-kind { grid-template-columns: 1fr; } }
+.popover { scroll-margin: 80px 0 16px; }
+@media (max-width: 800px) { .popover { scroll-margin-bottom: 88px; } .alert-bell { position: static; } .row:has(> .alert-bell) { position: relative; } .row.alert-kind { grid-template-columns: 1fr; } }
 .dotc { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-size: 13px; font-weight: 600; flex: none; border: 2px solid var(--bg); }
 .avatar.sm { width: 26px; height: 26px; font-size: 11px; }

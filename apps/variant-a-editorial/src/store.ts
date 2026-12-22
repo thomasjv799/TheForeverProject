@@ -158,11 +158,13 @@ export interface State {
   loadCalendarFeed: () => Promise<boolean>;
   makeCalendarFeed: () => Promise<void>;
   revokeCalendarFeed: () => Promise<void>;
-  /** The viewer's email alerts (#64). Saving and sending a test reject with what to say. */
-  alerts: Alerts;
-  saveAlerts: (enabled: boolean, days: AlertDays) => Promise<void>;
+  /** Email alerts by whose they are (#64); read the viewer's with `myAlerts`. */
+  alerts: Record<string, Alerts>;
+  /** Shows at once, and comes back if it couldn't be saved. `said` is the word once it is. */
+  saveAlerts: (enabled: boolean, days: AlertDays, said: string) => void;
   /** Other days for one item, or null for the usual ones: shows at once, and comes back if it couldn't be saved. */
   setItemAlert: (kind: AlertKind, itemId: string, days: number[] | null) => void;
+  /** Rejects with what to say. */
   sendTestAlert: () => Promise<void>;
   permissions: Record<MemberId, Record<string, boolean>>;
   homeSetup: typeof homeSpace.setup;
@@ -351,7 +353,7 @@ const initial = () => ({
   activity: usesApi ? [] : seedActivity,
   connections: usesApi ? [] : seedConnections,
   calendarFeed: undefined,
-  alerts: usesApi ? { ...seedAlerts, available: false, email: '' } : seedAlerts,
+  alerts: usesApi ? { me: { ...seedAlerts.thomas, available: false, email: '' } } : seedAlerts,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
@@ -424,7 +426,19 @@ const safeStorage = createJSONStorage<Partial<State>>(() => ({
   removeItem: k => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 }), { replacer: (_k, v) => (typeof v === 'string' && v.startsWith('blob:') ? undefined : v) });
 
-let alertWrites: Promise<unknown> = Promise.resolve();
+/** The viewer's own email alerts: all there is in API mode, one of the two Partners' in the demo. */
+const alertsKey = (s: State) => usesApi ? 'me' : s.viewer;
+export const myAlerts = (s: State) => s.alerts[alertsKey(s)];
+const withAlerts = (s: State, p: Partial<Alerts>) => ({ alerts: { ...s.alerts, [alertsKey(s)]: { ...myAlerts(s), ...p } } });
+let alertWrites: Promise<unknown> = Promise.resolve(), alertsWaiting = 0, alertsRefused = false;
+/** Saves one change to the alerts after the ones before it, so the last choice is the one kept. What
+ * the server has comes back only when none is waiting, or it would undo what was chosen meanwhile. */
+function writeAlerts(write: () => Promise<unknown>, said?: string) {
+  alertsWaiting++;
+  alertWrites = alertWrites.then(write)
+    .then(() => { if (said) useStore.getState().say(said); }, e => { alertsRefused = true; useStore.getState().say(`Couldn't save the alert: ${(e as Error).message}`); })
+    .then(() => { if (--alertsWaiting === 0 && alertsRefused) { alertsRefused = false; return reload('alerts'); } });
+}
 /** An API call failed: say why, then reload so the screen shows what's saved. */
 function apiFailed(e: unknown) {
   useStore.getState().say((e as Error).message || 'Something went wrong');
@@ -1143,17 +1157,13 @@ export const useStore = create<State>()(
         set({ calendarFeed: null });
         get().say('Calendar link revoked');
       },
-      saveAlerts: async (enabled, days) => {
-        if (!usesApi) { set(s => ({ alerts: { ...s.alerts, enabled, days } })); return; }
-        const saved = await alertsApi.saveAlerts(enabled, days);
-        set({ alerts: saved });
+      saveAlerts: (enabled, days, said) => {
+        set(s => withAlerts(s, { enabled, days }));
+        if (usesApi) writeAlerts(() => alertsApi.saveAlerts(enabled, days), said); else get().say(said);
       },
       setItemAlert: (kind, itemId, days) => {
-        set(s => ({ alerts: { ...s.alerts, items: [...s.alerts.items.filter(i => !(i.kind === kind && i.itemId === itemId)), ...(days ? [{ kind, itemId, days }] : [])] } }));
-        if (!usesApi) return;
-        // One at a time, so the last choice is the one kept.
-        alertWrites = alertWrites.then(() => alertsApi.setItemAlert(kind, itemId, days))
-          .catch(e => { get().say(`Couldn't save the alert: ${(e as Error).message}`); return reload('alerts'); });
+        set(s => withAlerts(s, { items: [...myAlerts(s).items.filter(i => !(i.kind === kind && i.itemId === itemId)), ...(days ? [{ kind, itemId, days }] : [])] }));
+        if (usesApi) writeAlerts(() => alertsApi.setItemAlert(kind, itemId, days));
       },
       sendTestAlert: async () => { if (usesApi) await alertsApi.sendTestAlert(); },
       loadJourney: () => reload('memories'),
@@ -1308,7 +1318,7 @@ const SLICES: Record<Exclude<Slice, `${string}:${string}`>, [name: string, area:
   }],
   activity: ['the activity', 'workspace', async () => ({ activity: await connectionsApi.loadActivity() })],
   connections: ['connected apps', 'workspace', async () => ({ connections: await connectionsApi.loadConnections() })],
-  alerts: ['your email alerts', 'workspace', async () => ({ alerts: await alertsApi.loadAlerts() })],
+  alerts: ['your email alerts', 'workspace', async () => ({ alerts: { me: await alertsApi.loadAlerts() } })],
   memories: ['Our Journey', 'journey', async () => ({ memories: await journeyApi.loadMemories() })],
   trip: ['the honeymoon', 'honeymoon', async () => {
     const other = otherPartner();
