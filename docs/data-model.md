@@ -123,6 +123,9 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 | **challenge_rule** | `id`, `challenge_id`, `label`, `detail`, `kind` (`check`, `water`), `mandatory`, `position` | → challenge. Three mandatory rules (30-min walk, sleep by 11 pm, 2.5 L water) are seeded and locked. |
 | **day_log** | `challenge_id`, `date`, `done` (JSON rule id → bool), `water_ml`, `weight_kg`, `note` | → challenge. Computed `status`. |
 | **weekly_photo** | `challenge_id`, `week`, `file_id` | → challenge, → file. |
+| **slack_link** (Slack check-in, #64) | `member_id`, `team_id`, `slack_user_id`, `channel_id`, `ask_hour` (0–23 IST, default 21), `last_asked_on`, `linked_at` | → member, at most one each (deleted with the member). Also deleted when they stop being a Partner. A Slack account (`team_id`, `slack_user_id`) links to one member. `channel_id` is the person's direct message with the bot. |
+| **slack_link_code** | `member_id`, `code_hash`, `expires_at` | → member, one at a time. Works once, for 15 minutes; only its SHA-256 hash is kept. |
+| **slack_event** | `event_id`, `received_at` | Slack events already dealt with, so one sent again does nothing. Kept for two days. |
 | **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done`, `visibility` (`visible`, `private`; default `visible`) | → member. |
 | **goal** | `id`, `owner_id`, `shared`, `visibility` (`visible`, `private`; default `visible`), `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `start_value`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
 | **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date`, `visibility` (`visible`, `private`; default `visible`) | → member. Has history. Computed `streak`. |

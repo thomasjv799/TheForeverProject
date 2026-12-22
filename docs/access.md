@@ -66,6 +66,8 @@ My space (`mySpace` for your own, `partnerStatus` for the other partner's) is Fo
 | The other partner | **read** for `visible` goals, habits and grooming items; **status** over all of them, `private` included, through `GET /partner/status`; nothing of the Journal |
 | Coordinator, helper | none (403), whatever the visibility |
 
+The Slack check-in (`/me/slack`, #64) is part of the owner's own My space: each Partner sees, changes and unlinks only their own link, and neither the other partner nor anyone else is told about it. A Partner who stops being one is unlinked.
+
 What `status` shows per area:
 
 | Area | Partner sees | Never shown in status |
@@ -96,5 +98,7 @@ The status rules are in [the partner-status design](superpowers/specs/2026-12-09
 - **Comments are their author's.** Anyone who can see a task may comment; only the author may delete a comment, partners included.
 - **Files inherit.** Downloading a file runs the same check as reading its owning item.
 - **AI scope (future).** When the assistant exists it reads Our space only; My space (Visible items included) and `private` items are never sent to it.
+- **The Slack check-in is the one exception, and each Partner turns it on themselves (#64).** Once they link their Slack account, what they type to the bot goes to a language model with the labels and ids of their own challenge rules, today's water so far and the water target. Nothing else of My space, and no names, are sent. The bot answers only in a direct message, never a channel, since answers hold what a Partner may keep Private (ADR 0006).
+- **Slack messages are the member, narrowed to their challenge.** `POST /slack/events` needs no session: Slack's signature is the credential, and the Slack account decides the member, whose role is looked up again on every message. An account that isn't linked gets linking instructions and nothing else.
 - **A calendar feed is the member, read-only.** The `.ics` link needs no session: its token is the credential. Each fetch runs as the member the link belongs to, looked up again every time, so it shows exactly their Calendar row as it is now and never another member's private items. Each member makes, sees and revokes only their own link; removing a member revokes it.
 - **MCP is the member, narrowed.** A call through `/mcp` runs as the member who connected the client, with these same rules, and the member and role are looked up again on every call. The OAuth scopes they granted can only take away (`workspace:delete` is off by default), and members, roles, invites and workspace settings are never reachable there. Each member sees and revokes only their own connections (`/me/connections`). See [`api/mcp.md`](api/mcp.md).

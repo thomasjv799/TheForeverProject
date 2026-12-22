@@ -1686,6 +1686,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/slack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the Slack check-in is set up here, and your own link */
+        get: operations["getMySlack"];
+        put?: never;
+        post?: never;
+        /** Unlink your Slack account; the bot stops messaging you */
+        delete: operations["unlinkMySlack"];
+        options?: never;
+        head?: never;
+        /** Choose the hour the bot asks at */
+        patch: operations["updateMySlack"];
+        trace?: never;
+    };
+    "/me/slack/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a one-time code to link your Slack account
+         * @description Send `message` to the bot in a direct message within 15 minutes. A new
+         *     code replaces the last one. Only its hash is stored. 503 where the
+         *     check-in isn't set up.
+         */
+        post: operations["createSlackCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/slack/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Slack's Events API calls this; nothing else should
+         * @description No session: the request must carry Slack's v0 signature over the raw
+         *     body (`X-Slack-Signature`) and a timestamp under five minutes old
+         *     (`X-Slack-Request-Timestamp`), or it is 401. Answers a
+         *     `url_verification` with its challenge. Only what a person types to the
+         *     bot in a direct message is acted on, after this response, and once per
+         *     event id however often Slack sends it; anything else is acknowledged
+         *     and ignored.
+         */
+        post: operations["receiveSlackEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/grooming": {
         parameters: {
             query?: never;
@@ -3091,6 +3158,24 @@ export interface components {
             waterMl?: number;
             weightKg?: number | null;
             note?: string;
+        };
+        SlackCheckin: {
+            /** @description Whether the server has its Slack and OpenRouter settings. Without them nobody is asked and no code can be made. */
+            available: boolean;
+            /** @description The caller's linked Slack account; null until one is linked. */
+            link: {
+                /** @description The hour in India the bot asks at; 21 to begin with. From 0 to 3 it asks about the day before. */
+                askHour: number;
+                /** Format: date-time */
+                linkedAt: string;
+            } | null;
+        };
+        SlackCode: {
+            code: string;
+            /** @description What to send the bot, e.g. "link K7QM2XWP". */
+            message: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         WeeklyPhoto: {
             week: number;
@@ -6998,6 +7083,134 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getMySlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's Slack check-in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackCheckin"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    unlinkMySlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMySlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    askHour: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackCheckin"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createSlackCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code. Given out only once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackCode"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    receiveSlackEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Received. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                        /** @description Only for `url_verification`. */
+                        challenge?: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Unavailable"];
         };
     };
     listGrooming: {

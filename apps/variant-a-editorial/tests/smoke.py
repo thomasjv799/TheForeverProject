@@ -26,6 +26,7 @@ at mobile width first, then end to end at desktop.
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=coordinator (or =helper) starts the local API signed in as someone invited in that
 role, to a workspace with one of everything, and checks they see only what docs/access.md allows, on every route."""
 import csv, io, json, os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
+import hashlib, hmac, urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -207,6 +208,151 @@ def calendar_feed_flow(browser):
         app.close(); ctx.close()
 
 IST = timezone(timedelta(hours=5, minutes=30))
+
+def slack_event(text):
+    """Api mode: `text` sent to the bot in a direct message, signed as Slack signs (backend/scripts/local_api.py has the secret)."""
+    body = json.dumps({'type': 'event_callback', 'team_id': 'T1', 'event_id': f'Ev{time.time_ns()}',
+                       'event': {'type': 'message', 'channel_type': 'im', 'channel': 'D1', 'user': 'U1', 'text': text}}).encode()
+    stamp = str(int(time.time()))
+    signature = 'v0=' + hmac.new(b'local-signing-secret', f'v0:{stamp}:'.encode() + body, hashlib.sha256).hexdigest()
+    request = urllib.request.Request(os.environ['FOREVER_API_URL'] + '/api/v1/slack/events', data=body, headers={
+        'Content-Type': 'application/json', 'X-Slack-Request-Timestamp': stamp, 'X-Slack-Signature': signature})
+    with urllib.request.urlopen(request) as answered:
+        assert answered.status == 200, answered.status
+
+def slack_flow(browser):
+    """The Slack check-in on Members & settings (#64), for Partners: what it says a language model reads, a one-time
+    code, the hour, unlinking, and the notes when it isn't set up or can't load. In api mode the code goes to the local
+    API as Slack would send it, and an answer shows on the challenge page."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    api_mode = DATA_SOURCE == 'api'
+    section = page.get_by_test_id('slack-checkin')
+    def open_section():
+        page.goto(BASE + '/members'); settle(page)
+        section.scroll_into_view_if_needed()
+        expect(section.get_by_text('Loading…')).to_have_count(0)
+    def linking():
+        open_section()
+        expect(section.get_by_text(re.compile('language model'))).to_be_visible()
+        section.get_by_role('button', name='Link Slack').press('Enter')
+        # Each step takes the keyboard with it.
+        expect(section.get_by_label('Message to send the bot')).to_be_focused()
+        message = section.get_by_label('Message to send the bot').input_value()
+        assert re.fullmatch(r'link [A-Z2-9]{8}', message), message
+        if api_mode:
+            section.get_by_role('button', name="I've sent it").press('Enter')
+            expect(section.get_by_text('Not linked yet.')).to_be_visible()
+            expect(section.get_by_role('button', name="I've sent it")).to_be_focused()
+            page.screenshot(path=str(SHOTS / 'slack-code.png'))
+            slack_event(message); page.wait_for_timeout(500)  # it's dealt with after the response
+        section.get_by_role('button', name="I've sent it").press('Enter')
+        expect(section.get_by_text('Your Slack account is linked')).to_be_visible()
+        assert section.evaluate("s => document.activeElement.innerText.startsWith('Your Slack account is linked') && s.contains(document.activeElement)")
+        expect(section.get_by_label('Message to send the bot')).to_have_count(0)
+        expect(section.get_by_label('Hour to ask at')).to_have_value('21')
+    check('slack: a one-time code links the account', linking)
+    def hour():
+        section.get_by_label('Hour to ask at').select_option('1')
+        expect(section.get_by_text('it asks about the day before')).to_be_visible()
+        section.get_by_label('Hour to ask at').select_option('20')
+        expect(section.get_by_text('Only on challenge days')).to_be_visible()
+        page.wait_for_timeout(600); open_section()
+        expect(section.get_by_label('Hour to ask at')).to_have_value('20')
+    check('slack: the hour is kept', hour)
+    def fast_hours():
+        # Three hours picked while the first is still saving: the last one is kept, and the select keeps the keyboard.
+        if api_mode: page.route('**/api/v1/me/slack', lambda r: (page.wait_for_timeout(200), r.continue_())[1])
+        select = section.get_by_label('Hour to ask at'); select.focus()
+        for h in ('21', '22', '23'): select.select_option(h)
+        expect(page.get_by_text('It will ask at 11 PM')).to_be_visible()
+        expect(select).to_have_value('23'); expect(select).to_be_focused()
+        if api_mode:
+            page.unroute('**/api/v1/me/slack')
+            assert page.request.get(BASE + '/api/v1/me/slack').json()['link']['askHour'] == 23
+    check('slack: hours picked quickly keep the last one', fast_hours)
+    def offline_hour():
+        page.route('**/api/v1/me/slack', lambda r: r.abort())
+        section.get_by_label('Hour to ask at').select_option('5')
+        expect(section.get_by_text("Couldn't save the hour. Check your connection and try again.")).to_be_visible()
+        expect(section.get_by_label('Hour to ask at')).to_have_value('23')
+        page.unroute('**/api/v1/me/slack')
+        errors[:] = [e for e in errors if 'ERR_FAILED' not in e]
+    if api_mode: check('slack: an hour that could not be saved says so and goes back', offline_hour)
+    def answer():
+        url = BASE + '/api/v1/me/challenge'
+        started = page.request.get(url).json()['startDate']
+        # Until 4 AM the bot logs the day before (docs/slack-check-in.md), which has to be a challenge day too.
+        now = datetime.now(timezone(timedelta(hours=5, minutes=30))); day = (now - timedelta(hours=4)).date()
+        assert page.request.patch(url, data={'startDate': str(day - timedelta(days=2))}).ok
+        try:
+            before = page.request.get(f'{url}/days/{day}').json()['waterMl']
+            slack_event('another 500 ml'); page.wait_for_timeout(500)
+            assert page.request.get(f'{url}/days/{day}').json()['waterMl'] == before + 500
+            page.goto(BASE + '/challenge'); settle(page)
+            if day == now.date(): expect(page.get_by_test_id('water')).to_contain_text(f'{(before + 500) / 1000:.2f} L')
+            assert page.request.put(f'{url}/days/{day}', data={'waterMl': before}).ok
+        finally:
+            page.request.patch(url, data={'startDate': started})
+    if api_mode: check('slack: an answer to the bot shows on the challenge page', answer)
+    def unlinking():
+        open_section()
+        section.get_by_role('button', name='Unlink').press('Enter'); page.get_by_test_id('confirm-yes').press('Enter')
+        expect(section.get_by_role('button', name='Link Slack')).to_be_focused()
+        page.wait_for_timeout(400); open_section()
+        expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
+    check('slack: unlinking asks first, then stops it', unlinking)
+    def stopped():
+        open_section()
+        section.get_by_role('button', name='Link Slack').click()
+        slack_event(section.get_by_label('Message to send the bot').input_value())
+        page.wait_for_timeout(400); section.get_by_role('button', name="I've sent it").click()
+        expect(section.get_by_text('Your Slack account is linked')).to_be_visible()
+        slack_event('stop'); page.wait_for_timeout(400)
+        section.get_by_label('Hour to ask at').select_option('7')
+        expect(section.get_by_text("Your Slack account isn't linked any more")).to_be_visible()
+        expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
+        expect(section.get_by_role('alert')).to_have_count(0)
+        errors[:] = [e for e in errors if 'status of 404' not in e]
+    if api_mode: check('slack: "stop" in Slack shows on a page that was open', stopped)
+    def failed_check():
+        open_section()
+        section.get_by_role('button', name='Link Slack').click()
+        page.route('**/api/v1/me/slack', lambda r: r.abort())
+        section.get_by_role('button', name="I've sent it").click()
+        expect(section.get_by_role('alert')).to_contain_text("Couldn't check just now")
+        section.get_by_role('button', name='Get a new code').click()
+        expect(section.get_by_role('alert')).to_have_count(0)
+        page.unroute('**/api/v1/me/slack')
+        errors[:] = [e for e in errors if 'ERR_FAILED' not in e]
+    if api_mode: check('slack: a new code clears a check that failed', failed_check)
+    def fits():
+        page.set_viewport_size(MOBILE); open_section()
+        section.get_by_role('button', name='Link Slack').click()
+        expect(section.get_by_label('Message to send the bot')).to_be_visible()
+        assert page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 2
+        page.screenshot(path=str(SHOTS / 'mobile-slack-code.png'))
+        page.set_viewport_size(DESKTOP)
+    check('slack: the code fits at 390 px', fits)
+    def states():
+        page.route('**/api/v1/me/slack', lambda r: r.fulfill(json={'available': False, 'link': None}))
+        open_section()
+        expect(section.get_by_test_id('slack-not-set-up')).to_be_visible()
+        expect(section.get_by_role('button', name='Link Slack')).to_have_count(0)
+        expect(section.get_by_role('link', name='the challenge page')).to_have_attribute('href', '/challenge')
+        page.unroute('**/api/v1/me/slack')
+        page.route('**/api/v1/me/slack', lambda r: r.abort())
+        page.goto(BASE + '/members'); settle(page)
+        expect(section.get_by_text("Couldn't load your Slack check-in.")).to_be_visible()
+        section.get_by_role('button', name='Try again').press('Enter')
+        expect(section.get_by_role('button', name='Try again')).to_be_focused()
+        page.unroute('**/api/v1/me/slack')
+        section.get_by_role('button', name='Try again').click()
+        expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
+        errors[:] = [e for e in errors if 'ERR_FAILED' not in e]
+    if api_mode: check('slack: says when it is not set up, and offers a retry when it cannot load', states)
+    check('slack: no console errors', lambda: (_ for _ in ()).throw(AssertionError(errors)) if errors else None)
+    ctx.close()
 
 def calendar_flow(browser):
     """Api mode only. A function and run-sheet item made through the API show on
@@ -979,7 +1125,7 @@ def role_flow(browser):
     mine = ['/', '/events', '/tasks', '/members', '/settings'] + ([] if helper else ['/guests', '/logistics', '/checkin', '/budget'])
     # Named in the workspace, and never theirs to see: the couple's My space included.
     secrets = ['Secret', 'Swim twice a week', 'Write my vows']
-    never = ['/budget', '/vendors', '/documents', '/shopping', '/memories', '/trip', '/decisions', '/me/challenge', '/me/goals', '/me/habits', '/me/journal', '/me/grooming', '/partner', '/invites'] + (['/guests', '/hotels', '/pickups', '/checkin'] if helper else [])
+    never = ['/budget', '/vendors', '/documents', '/shopping', '/memories', '/trip', '/decisions', '/me/challenge', '/me/slack', '/me/goals', '/me/habits', '/me/journal', '/me/grooming', '/partner', '/invites'] + (['/guests', '/hotels', '/pickups', '/checkin'] if helper else [])
     # A coordinator's part of the budget: their side's source and its contributions, never the sheet around them.
     theirs = () if helper else ('/budget/sources', '/budget/contributions')
     def outside(): return [a for a in asked if not a.startswith(theirs) and any(a == n or a.startswith((n + '/', n + '?')) for n in never)]
@@ -3348,6 +3494,9 @@ def main():
                 print('Form errors'); form_errors_flow(browser)
                 print('Today on the API'); today_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
+                print('Slack check-in on the API')
+                if os.environ.get('SMOKE_API') == 'remote': print('  skipped: only the local API plays Slack')  # and it moves the challenge
+                else: slack_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
                 print('Targets on the API'); targets_flow(browser)
                 print('Guests on the API'); guests_flow(browser)
@@ -3371,6 +3520,7 @@ def main():
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
                 print('Planning'); planning_flow(browser)
                 print('Form errors'); form_errors_flow(browser)
+                print('Slack check-in'); slack_flow(browser)
                 print('Mobile interactions'); mobile_checks(browser)
                 print('My space fixes'); myspace_fixes_flow(browser)
                 print('Mobile fit'); mobile_fit(browser)

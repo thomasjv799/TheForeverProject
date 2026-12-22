@@ -40,7 +40,9 @@ import argparse
 import asyncio
 import dataclasses
 import datetime as dt
+import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -55,8 +57,8 @@ import uvicorn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from forever_api import budget, calendar, decisions, google, guests, journey, membership, myspace, sessions, shopping, tasks, vendors  # noqa: E402
-from forever_api.config import GoogleConfig  # noqa: E402
+from forever_api import budget, calendar, checkins, decisions, google, guests, journey, membership, myspace, sessions, shopping, slack, tasks, vendors  # noqa: E402
+from forever_api.config import CheckinsConfig, GoogleConfig  # noqa: E402
 from forever_api.google import GoogleIdentity  # noqa: E402
 from forever_api.migrate import migrate  # noqa: E402
 
@@ -182,6 +184,22 @@ async def _prepare(url: str, fresh_workspace: bool = False, invited_partner: boo
         await conn.close()
 
 
+# The Slack check-in (#64), set up with no real Slack or language model behind it: the smoke tests sign
+# events with this secret, and the "model" reads only an amount of water ("another 500 ml").
+SLACK_SIGNING_SECRET = "local-signing-secret"
+
+
+async def _fake_slack_and_model(_method: str, url: str, _headers, body: str | None):
+    if url == slack.POST_MESSAGE_URL:
+        return 200, {"ok": True}
+    if url == checkins.MODEL_URL:
+        said = re.search(r"another (\d+) ml", json.loads(json.loads(body or "{}")["messages"][1]["content"])["message"])
+        read = {"understood": said is not None, "day": "unsaid", "rules": [], "weightKg": None, "note": None,
+                "water": {"how": "add", "ml": int(said[1])} if said else {"how": "none", "ml": 0}}
+        return 200, {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(read)}}]}
+    return 404, {"error": "not_found"}
+
+
 CONSENT_PATH = "/local-google/consent"
 
 
@@ -263,7 +281,11 @@ def main() -> None:
     if args.signed_out:
         app = _signed_out_app(args.port, args.app_origin, args.sign_in_as)
     else:
-        from forever_api.main import app  # reads the environment set above
+        from forever_api import main as served  # reads the environment set above
+
+        served._settings = dataclasses.replace(
+            served._settings, checkins=CheckinsConfig("local", SLACK_SIGNING_SECRET, "local"), fetch_json=_fake_slack_and_model)
+        app = served.app
 
     # uvicorn shuts down on SIGTERM, then sends it again to this process; exit
     # normally on it, so the clean-up below runs instead of the default kill.

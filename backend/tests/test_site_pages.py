@@ -31,3 +31,9 @@ def test_the_privacy_policy_says_what_google_sign_in_shares_and_who_to_contact()
     assert "Google" in text and "email" in text
     assert "mailto:" in text
     assert 'href="/"' in text
+
+
+def test_the_privacy_policy_says_who_reads_the_slack_check_in():
+    text = client().get("/privacy").text
+
+    assert "Slack" in text and "OpenRouter" in text and "language model" in text

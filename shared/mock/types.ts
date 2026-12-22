@@ -248,6 +248,10 @@ export type McpScope = 'workspace:read' | 'workspace:write' | 'myspace' | 'files
 export interface Connection { id: ID; clientName: string; scopes: McpScope[]; connectedAt: string; lastUsedAt: string | null; }
 /** A member's private calendar feed link (#22). `url` is only there right after it's made: the server keeps just a hash. */
 export interface CalendarFeed { createdAt: string; lastFetchedAt: string | null; url?: string; }
+/** The Slack check-in for the Forever Challenge (#64). `available`: the server has its Slack app; `askHour` is 0-23 in India. */
+export interface SlackCheckin { available: boolean; link: { askHour: number; linkedAt: string } | null; }
+/** A one-time code to link Slack with: the person sends `message` to the bot before `expiresAt`. Shown only when it's made. */
+export interface SlackCode { code: string; message: string; expiresAt: string; }
 export interface Insight { scope: 'events' | 'budget' | 'guests' | 'tasks'; severity: 'info' | 'warn'; text: string; }
 export interface AISuggestion { prompt: string; answer: string; tasks?: { title: string; owner: MemberId; due: ISODate }[]; draft?: { to: string; channel: string; body: string }; }
 

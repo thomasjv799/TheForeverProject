@@ -28,6 +28,8 @@ PUBLIC_PATHS = {
     "/api/v1/health", "/api/v1/auth/google/start", "/api/v1/auth/google/callback",
     # The calendar feed's token is its credential (#22; test_calendar_feed.py).
     "/api/v1/calendar/feed/{token}.ics",
+    # Slack's signature is its credential (#64; test_slack_check_in.py).
+    "/api/v1/slack/events",
 }
 
 

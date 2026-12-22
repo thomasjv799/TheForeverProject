@@ -18,6 +18,8 @@ Configuration comes only from the environment, either as variables for a plain p
 | `SESSION_SECRET` | Signs the ten-minute OAuth state cookie. Use any long random string, e.g. `openssl rand -base64 32`. | Secret, from CI |
 | `WORKSPACE_CREATORS` | Comma-separated emails (matched without case) that may create a Workspace at their first sign-in (#31). Anyone else joins by invite or is told it's invite-only. Empty or unset: nobody can create one. In prod, only the creating partner's email. | Secret, from CI (`WORKSPACE_CREATORS` for dev, `PROD_WORKSPACE_CREATORS` for prod); always sent, so clearing the GitHub secret clears the Worker's list |
 | `ALLOWED_ORIGINS` | Comma-separated list of other origins allowed to send POST, PATCH or DELETE. Optional; the API's own origin is always allowed. | Var, once the app needs one |
+| `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `OPENROUTER_API_KEY` | The Slack check-in for the Forever Challenge (#64). Optional: without all three it's off, and the app says so. Setup: [docs/slack-check-in.md](../docs/slack-check-in.md). | Secrets, from CI (`PROD_*` for prod) |
+| `OPENROUTER_MODEL` | The model that reads the answers. Optional; the default is `DEFAULT_CHECKIN_MODEL` in `config.py`. | Var, from CI (`PROD_OPENROUTER_MODEL` for prod) |
 | `FILES_DIR` | Local runs only: a directory to keep uploaded files in. Without it, file routes answer 503. The Worker uses the `FILES` R2 binding instead. | Not on Workers |
 | `BACKUPS` | Where the nightly cron writes `forever-YYYY-MM-DD.json` (`forever_api.backup`) | R2 binding only |
 | `SIGN_IN_LIMIT`, `WRITE_LIMIT` | Requests a minute per client IP for sign-in and for writes; over it, 429 (`forever_api.ratelimit`) | Rate-limit bindings only; a plain process has no limits |

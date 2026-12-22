@@ -7,7 +7,7 @@ if Python Workers ever fail us, only this file is Workers-specific).
 
 import logging
 import sys
-from collections.abc import Mapping
+from collections.abc import Coroutine, Mapping
 from typing import Any
 
 from fastapi import Request
@@ -48,6 +48,17 @@ async def js_fetch_json(method: str, url: str, headers: Mapping[str, str], body:
     except Exception:  # not JSON (an HTML error page, say)
         data = None
     return response.status, data
+
+
+def finish_later(work: Coroutine[Any, Any, None]) -> None:
+    """Settings.defer: run `work` after the response, for up to 30 seconds.
+    FastAPI's background tasks aren't enough: the ASGI adapter waits for them
+    before it hands over a plain response, and Slack wants its answer in three
+    seconds (measured in docs/slack-check-in.md)."""
+    from workers import wait_until
+    from workers.asgi import run_in_background
+
+    wait_until(run_in_background(work))
 
 
 class R2FileStore:
@@ -138,6 +149,7 @@ def settings_from(env: Any) -> Settings:
         alerts=alerts_from(_var(env, "RESEND_API_KEY"), _var(env, "ALERTS_FROM")),
         checkins=checkins_from(_var(env, "SLACK_BOT_TOKEN"), _var(env, "SLACK_SIGNING_SECRET"),
                                _var(env, "OPENROUTER_API_KEY"), _var(env, "OPENROUTER_MODEL")),
+        defer=finish_later,
     )
 
 
