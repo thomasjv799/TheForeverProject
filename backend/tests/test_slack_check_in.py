@@ -177,17 +177,18 @@ def test_slacks_own_example_signature_is_accepted():
     assert slack.signed_by_slack("8f742231b10e8888abcd99yyyzzz85a5", headers, body, now=1531420700)
 
 
+# Signed when the test runs, not when it's collected: a signature is only good for five minutes.
 @pytest.mark.parametrize("headers", [
-    {},
-    {"X-Slack-Request-Timestamp": "soon", "X-Slack-Signature": "v0=1"},
-    {**signed(b"{}", secret="someone-else's")},
-    {**signed(b"{ }")},                              # another body's
-    {**signed(b"{}", at=time.time() - 400)},         # an old one, sent again
-    {**signed(b"{}", at=time.time() + 400)},
-    {**signed(b"{}"), "X-Slack-Signature": "v0=é".encode()},
+    lambda: {},
+    lambda: {"X-Slack-Request-Timestamp": "soon", "X-Slack-Signature": "v0=1"},
+    lambda: signed(b"{}", secret="someone-else's"),
+    lambda: signed(b"{ }"),                      # another body's
+    lambda: signed(b"{}", at=time.time() - 400),  # an old one, sent again
+    lambda: signed(b"{}", at=time.time() + 400),
+    lambda: {**signed(b"{}"), "X-Slack-Signature": "v0=é".encode()},
 ], ids=["none", "no time", "wrong secret", "wrong body", "old", "future", "not ascii"])
 def test_a_bad_or_old_signature_is_refused_without_a_query(fake, headers):
-    answered = without_a_database(fake).post(EVENTS, content=b"{}", headers=headers)
+    answered = without_a_database(fake).post(EVENTS, content=b"{}", headers=headers())
 
     assert answered.status_code == 401 and answered.json()["type"] == "/problems/bad-signature"
     assert fake.said == []
@@ -413,7 +414,7 @@ def test_a_repeated_event_is_dealt_with_once(linked, fake):
 
 def test_the_model_gets_the_message_rules_and_water_and_nothing_else(linked, fake):
     linked.post(f"{CHALLENGE}/rules", json={"label": "Read ten pages", "detail": "the blue book"})
-    linked.put(f"{CHALLENGE}/days/{day(linked)['date']}", json={"waterMl": 750, "weightKg": 80, "note": "a secret note"})
+    linked.put(f"{CHALLENGE}/days/{day(linked)['date']}", json={"waterMl": 750, "weightKg": 83.7, "note": "a secret note"})
     fake.answers = [{**NOTHING, "understood": False}]
 
     say(linked, "hmm &amp; so on")
@@ -428,7 +429,7 @@ def test_the_model_gets_the_message_rules_and_water_and_nothing_else(linked, fak
         "rules": [{"id": rules[label], "label": label} for label in ("Walk 30 minutes", "Sleep by 11 pm", "Read ten pages")],
     }
     everything = json.dumps(request)
-    assert not any(private in everything for private in ("Thomas", "thomas@", "a secret note", "80", "blue book", "U1", "D1"))
+    assert not any(private in everything for private in ("Thomas", "thomas@", "a secret note", "83.7", "blue book", "U1", "D1"))
 
 
 @pytest.mark.parametrize("answer", [

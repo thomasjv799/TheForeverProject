@@ -11,7 +11,7 @@ from forever_api.oauth_routes import page
 router = APIRouter()
 
 CONTACT = "thomasjvarghese49@gmail.com"
-UPDATED = "21 December 2026"
+UPDATED = "23 December 2026"
 
 _PRIVACY = (
     "<h1>Privacy policy</h1>"
@@ -30,6 +30,8 @@ _PRIVACY = (
     "<li>What you and the people you plan with enter: guests and their contact details and RSVPs, events, vendors, "
     "budget, tasks, documents, uploaded files, and private notes in My space.</li>"
     "<li>A record of changes (who changed what, and when), shown to the workspace.</li>"
+    "<li>If a partner links Slack for the daily check-in: their Slack account and workspace ids, and the hour they chose. "
+    "Their messages to the bot aren't stored here, only what they log from them.</li>"
     "<li>One sign-in cookie, which keeps you signed in for up to 30 days. No advertising or analytics cookies.</li>"
     "</ul>"
     "<p>In My space each partner decides, item by item, whether the other partner can see a goal, habit or grooming item. "
@@ -40,6 +42,11 @@ _PRIVACY = (
     "<li>Cloudflare runs the app and stores uploaded files and backups.</li>"
     "<li>Neon hosts the database, in Singapore.</li>"
     "<li>Google provides sign-in.</li>"
+    "<li>Slack, only for a partner who links their account: it carries the check-in's direct messages and keeps them as it "
+    "keeps any other, under its own policy.</li>"
+    "<li>OpenRouter, only for a partner who links Slack: it passes what they write to the bot to a language model, which turns it "
+    "into a log. It gets the message, the names of their challenge rules, that day's water and the water target, and nothing "
+    "else. We ask it to use only model providers that don't collect the data. Unlinking Slack stops this.</li>"
     "</ul>"
     "<p>We don't sell your data, show ads, or share it with anyone else. Apps you connect yourself (for example "
     "an AI assistant, or a calendar subscribed to your private feed link) see what you allow them to.</p>"
