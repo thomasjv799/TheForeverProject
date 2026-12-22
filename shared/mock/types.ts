@@ -8,6 +8,7 @@ export type Visibility = 'private' | 'shared';
 /** A My space goal, habit or grooming item (ADR 0006): the other partner reads a Visible one, read-only; a Private one only counts in their status. */
 export type MySpaceVisibility = 'visible' | 'private';
 export type Side = 'bride' | 'groom' | 'friends';
+export type WeddingSide = 'bride' | 'groom';
 export type RSVP = 'yes' | 'no' | 'maybe' | 'pending';
 
 export interface Member {
@@ -18,6 +19,8 @@ export interface Member {
   color: string;
   role: 'owner' | 'family_coordinator' | 'helper';
   scope: string;
+  /** A Partner's side of the wedding (#64); null or left out until said. It only names the parts of the budget. */
+  weddingSide?: WeddingSide | null;
 }
 
 export interface Workspace {

@@ -21,8 +21,8 @@ export const me: T.MemberId = 'thomas';
 export const partner: T.MemberId = 'helena';
 
 export const members: T.Member[] = [
-  { id: 'thomas', name: 'Thomas Varghese', short: 'Thomas', initials: 'T', color: '#2F6F73', role: 'owner', scope: 'Everything in Our space' },
-  { id: 'helena', name: 'Helena', short: 'Helena', initials: 'H', color: '#7B4B7A', role: 'owner', scope: 'Everything in Our space' },
+  { id: 'thomas', name: 'Thomas Varghese', short: 'Thomas', initials: 'T', color: '#2F6F73', role: 'owner', scope: 'Everything in Our space', weddingSide: 'groom' },
+  { id: 'helena', name: 'Helena', short: 'Helena', initials: 'H', color: '#7B4B7A', role: 'owner', scope: 'Everything in Our space', weddingSide: 'bride' },
   { id: 'amma', name: "Helena's mother", short: 'Amma', initials: 'A', color: '#8A6A2E', role: 'family_coordinator', scope: "Bride's side guests and contribution" },
   { id: 'jerin', name: 'Jerin', short: 'Jerin', initials: 'J', color: '#55654B', role: 'helper', scope: "Thomas's cousin · Reception tasks only" },
 ];

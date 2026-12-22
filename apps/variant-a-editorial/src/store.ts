@@ -11,7 +11,7 @@ import {
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Member,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Member, WeddingSide,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -30,7 +30,7 @@ import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
 import * as onboardingApi from '@data/onboardingApi';
-import { edited, loadMembers as fetchMembers, slug, writing } from '@data/apiBase';
+import { edited, loadMembers as fetchMembers, setWeddingSide as sendWeddingSide, slug, writing } from '@data/apiBase';
 import type { Schemas } from '@api/client';
 import { useSession } from './session';
 import { connect, markReady, need, reload, type Slice } from './loads';
@@ -64,6 +64,8 @@ export interface State {
   // In api mode a page loads what it shows with `Needs` (loads.ts, #56). These load<Slice> actions read it again after
   // a change, for the slices already loaded; in mock mode they do nothing.
   loadMembers: () => Promise<void>;
+  /** Which side of the wedding a Partner is, or null for not said (#64). False if it wasn't saved. */
+  setWeddingSide: (id: MemberId, side: WeddingSide | null) => Promise<boolean>;
   /** Step 5 of Onboarding (#39): where the other Partner is; inviting them by email, or cancelling that invite.
    * invitePartner throws a sentence the screen can show. */
   loadPartnerState: () => Promise<onboardingApi.PartnerState>;
@@ -367,8 +369,6 @@ const EMPTY_TRIP: journeyApi.TripX = {
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
 const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
-/** Slices this screen never edits, so a saved copy would only go stale. */
-const READ_ONLY = ['members'];
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
@@ -445,7 +445,7 @@ function memberFromApi(m: Schemas['Member']): Member {
   const short = m.short ?? name.split(' ')[0];
   return {
     id: slug(m.id), name, short, initials: m.initials ?? short[0]?.toUpperCase() ?? '?', color: m.color ?? 'var(--faint)',
-    role: ROLE[m.role ?? 'helper'], scope: m.role === 'partner' ? 'Everything in Our space' : m.scope?.note ?? '',
+    role: ROLE[m.role ?? 'helper'], scope: m.role === 'partner' ? 'Everything in Our space' : m.scope?.note ?? '', weddingSide: m.weddingSide,
   };
 }
 
@@ -589,6 +589,13 @@ export const useStore = create<State>()(
       }),
       remove: (k, id) => set(s => ({ [k]: (s[k] as unknown as { id: string }[]).filter(x => x.id !== id) }) as Partial<State>),
       loadMembers: () => reload('members'),
+      setWeddingSide: async (id, side) => {
+        const put = (to: WeddingSide | null) => set(s => ({ members: s.members.map(m => m.id === id ? { ...m, weddingSide: to } : m) }));
+        const before = get().members.find(m => m.id === id)?.weddingSide ?? null;
+        put(side);
+        if (!usesApi) return true;
+        try { await sendWeddingSide(id, side); return true; } catch (e) { put(before); get().say((e as Error).message || 'Something went wrong'); return false; }
+      },
       loadPartnerState: async () => {
         const me = useSession.getState().me?.member.id;
         if (!usesApi || !me) return { kind: 'none' };
@@ -1223,13 +1230,12 @@ export const useStore = create<State>()(
       version: 4, // 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
-      // In api mode, never bring back server data a mock-mode session saved here;
-      // read-only slices always come fresh.
+      // In api mode, never bring back server data a mock-mode session saved here.
       merge: (saved, current) => {
-        const keep = [...READ_ONLY, ...(usesApi ? API_SLICES : [])];
+        const keep = usesApi ? API_SLICES : [];
         return { ...current, ...(saved as Partial<State>), ...Object.fromEntries(keep.map(k => [k, current[k as keyof State]])) };
       },
-      partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...READ_ONLY, ...(usesApi ? API_SLICES : [])].includes(k))) as Partial<State>,
+      partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...(usesApi ? API_SLICES : [])].includes(k))) as Partial<State>,
     },
   ),
 );
