@@ -310,8 +310,8 @@ const initial = () => ({
   decisions: seedDecisions,
   memories: usesApi ? [] : seedMemories,
   trip: usesApi ? EMPTY_TRIP : seedTrip,
-  regSteps: seedReg.steps,
-  regDocs: seedReg.documents,
+  regSteps: usesApi ? [] : seedReg.steps,
+  regDocs: usesApi ? [] : seedReg.documents,
   notifs: seedNotifs,
   activity: usesApi ? [] : seedActivity,
   connections: usesApi ? [] : seedConnections,
@@ -338,7 +338,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'regSteps', 'regDocs'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['runSheets', 'members'];
 
