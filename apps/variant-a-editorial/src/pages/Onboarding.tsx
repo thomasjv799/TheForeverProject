@@ -8,6 +8,7 @@ import type * as onboardingApi from '@data/onboardingApi';
 import { functionPresets, prepPresets, templateCategories } from '../data/extra';
 import { rupees, NOT_RUPEES, clockValue } from '../lib';
 import { usesApi } from '../data/source';
+import { Needs } from '../components/Needs';
 import { useSession } from '../session';
 import { uid, useStore } from '../store';
 import { KasavuRule, Field, EASE } from '../components/ui';
@@ -49,13 +50,9 @@ export default function Onboarding() {
   const due = useSession(s => s.me?.onboarding);
   const name = useSession(s => s.me?.member.short ?? s.me?.member.name?.split(' ')[0]);
   const endOnboarding = useSession(s => s.endOnboarding);
-  const loadCalendar = useStore(s => s.loadCalendar);
   const set = useStore(s => s.set);
   const say = useStore(s => s.say);
   const [busy, setBusy] = useState(false);
-  // The steps start from what is saved, so wait for the functions and the workspace (api mode).
-  const [ready, setReady] = useState(!usesApi);
-  useEffect(() => { if (usesApi) void loadCalendar().then(() => setReady(true)); }, [loadCalendar]);
 
   // Coordinators, Helpers, the invited Partner, and anyone once it's over: straight to the app.
   if (usesApi && !due) return <Navigate to="/" replace />;
@@ -71,7 +68,6 @@ export default function Onboarding() {
     setBusy(false);
     if (!ok) { say(`Couldn't ${skipped ? 'skip' : 'finish'} setting up. Try again.`); return; }
     set({ onboarded: true });
-    void loadCalendar();
     nav('/', { replace: true });
   };
   const footer = (save: () => Promise<boolean>) => {
@@ -115,7 +111,8 @@ export default function Onboarding() {
               </>}
               <div><button type="button" className="btn primary" onClick={() => go(0)} data-testid="onb-start">Begin</button></div>
             </>}
-            {step && (ready ? <step.Body footer={footer} /> : <p className="mute">Loading…</p>)}
+            {/* The steps start from what is saved, so they wait for it. */}
+            {step && <Needs slices={['functions']}><step.Body footer={footer} /></Needs>}
           </motion.div>
         </AnimatePresence>
       </main>
@@ -266,15 +263,9 @@ const amountOf = rupees;
 const anyNotRupees = (...typed: string[]) => typed.some(t => Number.isNaN(rupees(t)));
 const typed = (n: number | null | undefined) => n == null ? '' : String(n);
 
-/** The budget sheet as the API has it, before a step builds its fields from it (api mode). */
-function useBudgetLoaded() {
-  return useStore(s => !usesApi || s.budgetTotals !== null);
-}
-
-
 /** Step 3: the combined Target, the template's categories with planned amounts, and the viewer's personal Target. */
 function BudgetStep({ footer }: StepProps) {
-  return useBudgetLoaded() ? <BudgetPlan footer={footer} /> : <p className="mute">Loading…</p>;
+  return <Needs slices={['budget']}><BudgetPlan footer={footer} /></Needs>;
 }
 
 function BudgetPlan({ footer }: StepProps) {
@@ -350,7 +341,7 @@ function BudgetPlan({ footer }: StepProps) {
 
 /** Step 4: the Sources (seeded with the couple and both families), and what each has pledged, where known. */
 function SourcesStep({ footer }: StepProps) {
-  return useBudgetLoaded() ? <SourcesPlan footer={footer} /> : <p className="mute">Loading…</p>;
+  return <Needs slices={['budget']}><SourcesPlan footer={footer} /></Needs>;
 }
 
 function SourcesPlan({ footer }: StepProps) {
@@ -429,7 +420,7 @@ function SourcesPlan({ footer }: StepProps) {
 
 /** The invited Partner's step 1 (#39): their optional personal Target, saved through the store like the budget page. */
 function TargetStep({ footer }: StepProps) {
-  return useBudgetLoaded() ? <PersonalTarget footer={footer} /> : <p className="mute">Loading…</p>;
+  return <Needs slices={['budget']}><PersonalTarget footer={footer} /></Needs>;
 }
 
 function PersonalTarget({ footer }: StepProps) {
@@ -512,12 +503,9 @@ function PrepStep({ footer }: StepProps) {
   const goals = useStore(s => s.goals);
   const viewer = useStore(s => s.viewer);
   const weddingDate = useStore(s => s.workspace.weddingDate);
-  const loadMySpace = useStore(s => s.loadMySpace);
   const saveGoal = useStore(s => s.saveGoal);
   const deleteGoal = useStore(s => s.deleteGoal);
-  const [ready, setReady] = useState(!usesApi);
-  useEffect(() => { if (usesApi) void loadMySpace().then(() => setReady(true)); }, [loadMySpace]);
-  return ready ? <PrepPicks {...{ footer, creating, recordPersonalSteps, goals: goals.filter(g => g.owner === viewer), weddingDate, saveGoal, deleteGoal }} /> : <><p className="mute">Loading…</p>{footer(async () => false)}</>;
+  return <Needs slices={['goals']}><PrepPicks {...{ footer, creating, recordPersonalSteps, goals: goals.filter(g => g.owner === viewer), weddingDate, saveGoal, deleteGoal }} /></Needs>;
 }
 
 function PrepPicks({ footer, creating, recordPersonalSteps, goals, weddingDate, saveGoal, deleteGoal }: StepProps & {
@@ -545,7 +533,7 @@ function PrepPicks({ footer, creating, recordPersonalSteps, goals, weddingDate, 
     for (const g of goals) if (!picks.some(p => p.id === g.id)) deleteGoal(g.id);
     const today = todayISO(), by = targetDay(weddingDate);
     for (const p of picks.filter(x => !x.id)) {
-      const goal: Goal = { id: uid('gl'), owner: useStore.getState().viewer, title: p.title, current: 0, target: 10, unit: '', visibility: 'visible', startDate: today, targetDate: by, period: '', milestones: [] };
+      const goal: Goal = { id: uid('gl'), owner: useStore.getState().viewer, title: p.title, current: 0, target: null, unit: '', visibility: 'visible', startDate: today, targetDate: by, period: '', milestones: [] };
       try { await saveGoal(goal, true); }
       catch (e) { say(`Couldn't add ${p.title}: ${(e as Error).message}`); return false; }
       // Saved now: a retry after a later failure mustn't add it twice.

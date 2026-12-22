@@ -1,5 +1,5 @@
 import { calendar, urgency as urg } from '@mock';
-import type { BudgetCategory, CalendarEvent, WeddingFunction } from '@mock';
+import type { BudgetCategory, CalendarEvent, Goal, RunSheetItem, WeddingFunction } from '@mock';
 
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const parseISO = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -36,10 +36,60 @@ export function clockValue(time: string): string {
   const m = /^(\d{1,2}):(\d\d)\s*(AM|PM)?$/i.exec(time.trim());
   if (!m) return '';
   const h = !m[3] ? Number(m[1]) : (Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  if (h > 23 || Number(m[2]) > 59) return '';
   return `${String(h).padStart(2, '0')}:${m[2]}`;
 }
+/** "10:30" as "10:30 AM"; words ("Sunday Mass") as they are. */
+export function clock12(time: string): string {
+  const v = clockValue(time);
+  if (!v) return time;
+  const h = Number(v.slice(0, 2));
+  return `${h % 12 || 12}${v.slice(2)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+/** A link as typed, with https:// added when it has no scheme; '' when blank, null when it isn't a web address
+ * (javascript:, mailto: and the like). */
+export function webLink(typed: string): string | null {
+  const t = typed.trim();
+  if (!t) return '';
+  if (/^[a-z][\w+.-]*:(?!\d)/i.test(t) && !/^https?:\/\//i.test(t)) return null;
+  const link = /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`;
+  try { return /\s/.test(t) || !new URL(link).hostname.includes('.') ? null : link; } catch { return null; }
+}
+export const NOT_A_LINK = 'Enter a web address, like example.com.';
+export const sameTime = (a: RunSheetItem, b: RunSheetItem) => clockValue(a.time) === clockValue(b.time);
+/** A run-sheet in the server's order: by time, untimed last, then position. */
+export const sortSheet = (list: RunSheetItem[]) =>
+  [...list].sort((a, b) => (clockValue(a.time) || '99:99').localeCompare(clockValue(b.time) || '99:99') || a.position - b.position);
 export { calendar };
+
+/** Weight goals, and any goal going down, run from where they started; the rest count from zero. */
+export const runsFromStart = (g: Goal) => /^(kgs?|lbs?)$/i.test(g.unit.trim()) || (g.target !== null && (g.start ?? g.current) > g.target);
+/** How far along a goal is, 0 to 100, or null when it can't be told. Same rules as the partner's status (docs/data-model.md, "Goal progress"). */
+export function goalPct(g: Goal): number | null {
+  if (g.target === null) return g.milestones.length ? (g.milestones.filter(m => m.done).length / g.milestones.length) * 100 : null;
+  const start = g.start ?? null;
+  if (g.current === g.target) return 100;
+  if (!runsFromStart(g)) return g.target > 0 ? Math.min(100, Math.max(0, (g.current / g.target) * 100)) : 100;
+  if (start === null) return null;
+  return start === g.target ? 0 : Math.min(100, Math.max(0, ((g.current - start) / (g.target - start)) * 100));
+}
 
 /** "28 Jan" */
 export const dayMonth = (d?: string) => d ? parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
 export const hotelShort = (name: string) => name.split(',')[0];
+
+/** One CSV cell: quoted, and with a leading ' where a spreadsheet would run it as a formula (a phone's "+91 ..." too). */
+const csvCell = (v: string | number) => {
+  const s = String(v);
+  return `"${(/^\s*[=+\-@]|^[\t\r\n]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+};
+/** Rows as CSV text; the byte order mark makes Excel read it as UTF-8. */
+export const toCsv = (rows: (string | number)[][]) => '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+
+/** Saves text as a file from the browser. */
+export function download(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

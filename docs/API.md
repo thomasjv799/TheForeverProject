@@ -92,7 +92,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `Guest.accommodation.nights: '28–31 Jan'` | `checkIn`, `checkOut` dates | Dates are ISO (story 40). |
 | `Guest.side` editable | Read-only, from the household | A household has one side. |
 | `Guest.rsvp` only per guest | Also `PUT /households/{id}/rsvp/{functionId}` and `Household.rsvp` (`mixed` when guests differ) | RSVPs per function per household (story 37). |
-| `runSheets: Record<functionId, item[]>`, items without ids | `RunSheetItem { id, functionId, position, … }` from `/functions/{id}/run-sheet` | Items are edited and reordered one at a time. |
+| `runSheets: Record<functionId, item[]>`, items without ids | `RunSheetItem { id, functionId, position, … }` from `/functions/{id}/run-sheet` | Items are edited and reordered one at a time. The mock's items have `id` and `position` too since #54. |
 | `grooming { routines[], appointments[] }` (`GroomingRoutine`, `Appointment`) | One `GroomingItem` with `kind: routine \| appointment` | One list, one route. |
 | `Memory.photo`, `weeklyPhotos[].url` as URLs | `FileRef`, written via `photoFileId` / `PUT /me/challenge/photos/{week}` | Real uploads with access checks. |
 | Top-level `activity: { by, text, ago }[]` | `ActivityEntry { actorId, verb, object, change, at }` | Structured, so it can be filtered by access. |
@@ -103,7 +103,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `Challenge.modeHelp` | Not in the API | UI copy. |
 | `Challenge.partnerSummary` | `GET /partner/status` → `PartnerStatus` | Partner data never rides inside your own challenge. |
 | `Challenge.weightKg[]` | `DayLog.weightKg` | Logged per day. |
-| `Goal.owner: MemberId \| 'both'`, `Goal.visibility: 'shared'` | `Goal.shared: boolean`; `owner` null for shared goals; `period: date \| week \| month`; `visibility: visible \| private` for the rest | Shared goals belong to both; the owner picks Visible or Private for everything else. |
+| `Goal.owner: MemberId \| 'both'`, `Goal.visibility: 'shared'` | `Goal.shared: boolean`; `owner` null for shared goals; `period: date \| week \| month`; `startValue` is where `current` was when the goal was set (null when not known; the mock's `start`); `target` may be null; `visibility: visible \| private` for the rest | Shared goals belong to both; the owner picks Visible or Private for everything else. |
 | `Doc.size: string`, no file | `Document.file: FileRef` (`size` in bytes) | Real uploads. |
 | `ShoppingItem.photo`, `receipt.url` (URLs or data URLs) | `photo`, `receipt.file` as `FileRef`; written via `photoFileId`, `receiptFileId` | Upload first, then attach (story 18). |
 | `ShoppingItem.hiddenFrom: MemberId` | `hiddenFrom` + `hiddenUntil` | Surprise until a reveal date. |

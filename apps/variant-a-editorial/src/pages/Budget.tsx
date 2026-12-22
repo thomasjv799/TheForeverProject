@@ -4,7 +4,7 @@ import { inr, fmtShort, daysUntil, insights } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
 import type { BudgetCategory, BudgetItem, MemberId, Payment, Source } from '@mock';
 import { useStore, useDuePayments } from '../store';
-import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty } from '../components/ui';
+import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty, useSaving } from '../components/ui';
 import { Confirm } from '../components/forms';
 import { catTotals, rupees, NOT_RUPEES } from '../lib';
 
@@ -156,6 +156,7 @@ export default function BudgetPage() {
   const commit = (row: Row, key: string, raw: string) => {
     const typed = rupees(raw);
     if ((key === 'amount' || key === 'spent') && Number.isNaN(typed)) { say(NOT_RUPEES); return; }
+    if (key === 'item' && !raw.trim()) { say('A line needs a name, so the old one stays'); return; }
     const money = typed ?? 0;
     const onPay = (patch: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => {
       if (row.kind === 'pay') patchPayment(row.cat.id, row.item.id, row.pay.id, patch);
@@ -205,7 +206,8 @@ export default function BudgetPage() {
   };
   useEffect(() => { if (!rows.some(r => r.id === sel.rid)) setSel({ rid: rows[0].id, col: 1 }); }, [rows, sel.rid]);
 
-  const addColumn = () => { if (!newCol.trim()) return; addCol(newCol.trim()); setNewCol(''); say('Column added'); };
+  const [busy, run] = useSaving();
+  const addColumn = () => run(async () => { const label = newCol.trim(); if (label && await addCol(label)) { setNewCol(''); say('Column added'); } });
 
   const cellEl = (row: Row, c: Col, ci: number) => {
     const cell = cellOf(row, c.key);
@@ -266,13 +268,13 @@ export default function BudgetPage() {
         <div className="rows">
           <TargetRow testId="target-combined" title="The wedding" sub="Combined Target: every line on the sheet, personal ones included"
             planned={plannedAll} target={budgetTargets.combined}
-            edit={<TargetField label="Combined Target" value={budgetTargets.combined} onSave={v => { setTargets({ combined: v }); say(v === null ? 'Target cleared' : 'Target saved'); }} />} />
+            edit={<TargetField label="Combined Target" value={budgetTargets.combined} onSave={v => void setTargets({ combined: v }).then(ok => { if (ok) say(v === null ? 'Target cleared' : 'Target saved'); })} />} />
           {partners.map(id => (
             <TargetRow key={id} testId={`target-${id}`} title={`${shortName(id)}'s personal budget`}
               sub={`${categories.filter(c => c.ownerId === id).map(c => c.name).join(', ') || 'No lines of their own yet'}`}
               planned={plannedBy(id)} target={budgetTargets.personal[id] ?? null}
               edit={id === viewer
-                ? <TargetField label="My personal Target" value={budgetTargets.personal[id] ?? null} onSave={v => { setTargets({ personal: v }); say(v === null ? 'Target cleared' : 'Target saved'); }} />
+                ? <TargetField label="My personal Target" value={budgetTargets.personal[id] ?? null} onSave={v => void setTargets({ personal: v }).then(ok => { if (ok) say(v === null ? 'Target cleared' : 'Target saved'); })} />
                 : <span className="num">{budgetTargets.personal[id] == null ? <span className="mute">No target</span> : inr(budgetTargets.personal[id]!)}</span>} />
           ))}
         </div>
@@ -288,7 +290,7 @@ export default function BudgetPage() {
           <div className="rows">{duePayments.list.map(p => { const paid = p.paid; return (
             <div key={p.id} className="row" style={{ alignItems: 'flex-start', opacity: paid ? 0.55 : 1 }}>
               <div className="grow"><b>{p.vendor}</b><div className="small mute">{p.instalment} · due {fmtShort(p.due)}</div></div>
-              <div className="stack s" style={{ alignItems: 'flex-end' }}><span className="num">{inr(p.amount)}</span>{paid ? <Chip tone="sage"><Check size={12} /> Paid</Chip> : <button className="btn sm" onClick={() => { duePayments.markPaid(p); say(`${p.vendor} marked paid`); }}>{daysUntil(p.due) < 0 ? <span className="rose">Mark paid · overdue</span> : 'Mark paid'}</button>}</div>
+              <div className="stack s" style={{ alignItems: 'flex-end' }}><span className="num">{inr(p.amount)}</span>{paid ? <Chip tone="sage"><Check size={12} /> Paid</Chip> : <button className="btn sm" onClick={() => void duePayments.markPaid(p).then(ok => { if (ok) say(`${p.vendor} marked paid`); })}>{daysUntil(p.due) < 0 ? <span className="rose">Mark paid · overdue</span> : 'Mark paid'}</button>}</div>
             </div>); })}</div>
         </div>
       </section>
@@ -305,8 +307,8 @@ export default function BudgetPage() {
                 renaming?.key === c.key ? (
                 <form key={c.key} className="hstack" style={{ flexWrap: 'nowrap', padding: 4 }} onSubmit={e => {
                   e.preventDefault(); const label = renaming.label.trim();
-                  if (label && label !== c.label) { patchColumn(c.key, { label }); say('Column renamed'); }
-                  setRenaming(null);
+                  if (!label || label === c.label) { setRenaming(null); return; }
+                  void run(async () => { if (await patchColumn(c.key, { label })) { say('Column renamed'); setRenaming(null); } });
                 }}>
                   <input className="input" autoFocus aria-label={`New name for column ${c.label}`} value={renaming.label} onChange={e => setRenaming({ key: c.key, label: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }} />
                   <button className="btn sm" type="submit">Save</button>
@@ -319,8 +321,8 @@ export default function BudgetPage() {
                 </div>
               ))}
               <hr className="hair" style={{ margin: '8px 0' }} />
-              <form className="hstack" style={{ flexWrap: 'nowrap', padding: 4 }} onSubmit={e => { e.preventDefault(); addColumn(); }}>
-                <input className="input" aria-label="New column name" placeholder="New column name" value={newCol} onChange={e => setNewCol(e.target.value)} /><button type="submit" className="btn sm primary">Add</button>
+              <form className="hstack" style={{ flexWrap: 'nowrap', padding: 4 }} onSubmit={e => { e.preventDefault(); void addColumn(); }}>
+                <input className="input" aria-label="New column name" placeholder="New column name" value={newCol} onChange={e => setNewCol(e.target.value)} /><button type="submit" className="btn sm primary" disabled={busy}>Add</button>
               </form>
             </Popover>
           </div>
@@ -405,7 +407,7 @@ function Sources({ sources, pledgeOf, totalsOf }: { sources: Source[]; pledgeOf:
           const t = totalsOf(src);
           const pledge = pledgeOf(src.id);
           return (
-            <div key={src.id} className="row" data-testid="source-row" style={{ alignItems: 'flex-start' }}>
+            <div key={src.id} className="row wrap-m" data-testid="source-row" style={{ alignItems: 'flex-start' }}>
               <div className="grow stack s">
                 {renaming?.id === src.id ? (
                   <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); const n = renaming.name.trim(); if (n && n !== src.name) renameSource(src.id, n); setRenaming(null); }}>

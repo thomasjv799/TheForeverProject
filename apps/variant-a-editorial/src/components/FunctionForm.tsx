@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
 import type { WeddingFunction } from '@mock';
 import { useStore } from '../store';
-import { useCouple } from '../people';
+import { useIsPartner } from '../people';
 import { usesApi } from '../data/source';
 import { clockValue } from '../lib';
 import { Empty, Field, Modal } from './ui';
@@ -11,7 +11,7 @@ import { Confirm } from './forms';
 
 /** This form is for Partners only. The API also lets a Coordinator edit the functions in their scope, but not add
  * or delete (docs/access.md); they have no screens here yet. */
-export const useMayManageFunctions = () => useCouple().me?.role === 'owner';
+export const useMayManageFunctions = useIsPartner;
 
 const draftOf = (f?: WeddingFunction) => ({
   name: f?.name ?? '', subtitle: f?.subtitle ?? '', date: f?.date ?? '', time: clockValue(f?.time ?? ''), venue: f?.venue ?? '', guestEvent: f?.guestEvent ?? true,

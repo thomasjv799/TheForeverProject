@@ -154,6 +154,9 @@ label.f { display: flex; flex-direction: column; gap: 6px; font-size: 14px; colo
 .banner.sage { background: var(--sage-soft); }
 .insight { display: flex; gap: 12px; align-items: flex-start; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .insight:last-child { border-bottom: 0; }
+/* A run-sheet slot: time, segment, owner, status, buttons. */
+.slot { display: grid; grid-template-columns: 84px minmax(0, 1fr) 180px 96px 176px; gap: 6px 16px; align-items: center; padding: 13px 4px; min-height: 60px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.slot .chip { justify-self: start; } .slot .acts { justify-self: end; }
 .table { width: 100%; border-collapse: collapse; }
 .table th { text-align: left; font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); font-weight: 500; padding: 10px 12px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
 .table td { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -366,13 +369,24 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 /* ---------- mobile ---------- */
 @media (max-width: 640px) {
   .sidebar { display: none; }
-  .topbar { padding: 10px 16px; }
+  .topbar { padding: 10px 16px; gap: 8px; }
+  /* The title gives way, never the buttons (#55). */
+  .topbar > * { flex: none; }
+  .topbar > .crumb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .topbar > .spacer { flex: 1 0 0; }
+  .topbar .btn { padding: 10px 14px; }
+  .section-title { flex-wrap: wrap; }
+  .row.wrap-m { flex-wrap: wrap; }
+  .row.wrap-m > .grow { flex-basis: 100%; }
+  .chip.btnlike { white-space: normal; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
   .topbar .search, .topbar .hide-m, .kbd { display: none; }
   .page { padding: 24px 16px 130px; gap: 32px; }
   .page-head h1 { font-size: 36px; }
   .page-head p { font-size: 16px; }
   .grid2, .grid3, .grid4, .split { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .hstack { min-width: 0; }
+  .slot { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 6px 12px; }
+  .slot .what { grid-column: 2 / -1; } .slot .who { grid-column: 2; } .slot .acts { grid-column: 1 / -1; }
   .btn.sm { min-height: 44px; }
   .icon-btn.sm { width: 44px; height: 44px; }
   .cols.c3 { grid-template-columns: 1fr; }

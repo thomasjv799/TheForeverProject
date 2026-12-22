@@ -21,7 +21,7 @@ export async function finishPersonalOnboarding(): Promise<Schemas['Me']> {
   return must(api.POST('/me/onboarding'));
 }
 
-// ── Step 5: invite your partner ──────────────────────────────────────────────
+// ── Invites: step 5 (your partner), and anyone from Members (#49) ────────────
 
 export type PartnerInvite = { id: string; email: string };
 
@@ -36,19 +36,36 @@ export async function partnerState(myId: string): Promise<PartnerState> {
   return invite ? { kind: 'invited', invite: { id: invite.id, email: invite.email ?? '' } } : { kind: 'none' };
 }
 
-/** Invites `email` as the other Partner; on a refusal, throws a sentence the screen can show. */
-export async function invitePartner(email: string): Promise<PartnerInvite> {
+/** Someone to invite (#49). `scope` is a Coordinator's: the API ignores a Partner's, and scopes a Helper by their tasks. */
+export type InviteInput = { email: string; role: Schemas['Role']; scope?: Schemas['MemberScope'] };
+export type Invite = InviteInput & { id: string };
+
+const inviteFromApi = (i: Schemas['Invite']): Invite => ({ id: i.id, email: i.email ?? '', role: i.role ?? 'helper', scope: i.scope });
+
+/** The Workspace's pending Invites (Partners only). */
+export const loadInvites = async (): Promise<Invite[]> => (await must(api.GET('/invites'))).map(inviteFromApi);
+
+/** Invites someone; on a refusal, throws a sentence the screen can show. */
+export async function invite({ email, role, scope }: InviteInput): Promise<Invite> {
   try {
-    const invite = await must(api.POST('/invites', { body: { email, role: 'partner' } }));
-    return { id: invite.id, email: invite.email ?? email };
+    return inviteFromApi(await must(api.POST('/invites', { body: { email, role, ...(scope && { scope }) } })));
   } catch (e) {
     const type = e instanceof ApiProblem ? e.problem?.type : undefined;
     if (type === '/problems/already-a-member') throw new Error('That email already belongs to a workspace.');
     if (type === '/problems/duplicate-invite') throw new Error('That email has been invited already.');
     if (type === '/problems/partner-limit') throw new Error('Your partner has been invited already.');
-    if (e instanceof ApiProblem && e.status === 400) throw new Error('Enter a valid email address.');
+    if (e instanceof ApiProblem && e.status === 400) {
+      if (e.problem?.title.includes('function')) throw new Error('One of those functions has been deleted. Reload the page and try again.');
+      throw new Error('Enter a valid email address.');
+    }
     throw e;
   }
+}
+
+/** Invites `email` as the other Partner. */
+export async function invitePartner(email: string): Promise<PartnerInvite> {
+  const made = await invite({ email, role: 'partner' });
+  return { id: made.id, email: made.email || email };
 }
 
 export async function revokeInvite(id: string): Promise<void> {

@@ -16,6 +16,7 @@ import type {
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
 import { pickFile, prettySize } from './images';
+import { sameTime, sortSheet } from './lib';
 import * as tasksApi from '@data/tasksApi';
 import * as calendarApi from '@data/calendarApi';
 import * as budgetApi from '@data/budgetApi';
@@ -29,17 +30,20 @@ import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
 import * as onboardingApi from '@data/onboardingApi';
-import { loadMembers as fetchMembers, slug } from '@data/apiBase';
+import { edited, loadMembers as fetchMembers, slug, writing } from '@data/apiBase';
 import type { Schemas } from '@api/client';
 import { useSession } from './session';
+import { connect, markReady, need, reload, type Slice } from './loads';
+import { addDaysISO } from './dates';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
 type Reaction = 'heart' | 'maybe' | 'no';
+export type ChallengeDay = DayLog & { weightKg?: number | null };
 export interface ChallengeState {
   mode: 'Flexible' | 'Steady' | 'Hard';
   rules: ChallengeRule[];
-  log: (DayLog & { weightKg?: number })[];
+  log: ChallengeDay[];
   weeklyPhotos: { week: number; date: string; url?: string; uploaded: boolean }[];
   /** What the server computes from the logs (fixed in mock mode). */
   name: string; day: number; length: number; startDate: string; endDate: string;
@@ -57,18 +61,24 @@ export interface State {
   viewer: MemberId;
   /** The workspace's members: in api mode from /members (loadMembers), in mock mode the mock couple and family. */
   members: Member[];
-  /** Api mode: learns the members and sets the viewer from the session. App runs it before any other load,
-   * so every slice keys members (and own items) by the right slug. */
+  // In api mode a page loads what it shows with `Needs` (loads.ts, #56). These load<Slice> actions read it again after
+  // a change, for the slices already loaded; in mock mode they do nothing.
   loadMembers: () => Promise<void>;
   /** Step 5 of Onboarding (#39): where the other Partner is; inviting them by email, or cancelling that invite.
    * invitePartner throws a sentence the screen can show. */
   loadPartnerState: () => Promise<onboardingApi.PartnerState>;
+  /** Invites not yet accepted, for Partners (#49); null until loaded. In api mode only the server keeps them. */
+  invites: onboardingApi.Invite[] | null;
+  /** Resolves false if they couldn't be loaded, so the screen can offer a retry. */
+  loadInvites: () => Promise<boolean>;
+  /** Invites someone in any role; throws a sentence the screen can show. */
+  invite: (i: onboardingApi.InviteInput) => Promise<void>;
   invitePartner: (email: string) => Promise<onboardingApi.PartnerInvite>;
   revokeInvite: (id: string) => Promise<void>;
   onboarded: boolean;
   tasks: Task[];
   events: CalendarEvent[];
-  /** Wedding functions and their run-sheets (by function id), and the workspace: read-only here. */
+  /** Wedding functions and their run-sheets (by function id, in `sortSheet` order), and the workspace. */
   functions: WeddingFunction[];
   runSheets: Record<string, RunSheetItem[]>;
   workspace: Workspace;
@@ -86,16 +96,19 @@ export interface State {
   hotels: Hotel[];
   transport: Transport[];
   arrived: Record<string, boolean>;
+  /** Api mode: the check-in desk's list for each function opened there. */
+  checkins: Record<string, logisticsApi.CheckinStatus>;
+  setArrived: (functionId: string, householdId: string, arrived: boolean) => void;
   updatePickup: (t: Transport) => Promise<void>;
   addHotel: (h: { name: string; rooms: string[]; distance: string }) => Promise<void>;
   vendors: Vendor[];
   vendorSummary?: vendorsApi.VendorSummary;
   loadVendors: () => Promise<void>;
   saveVendor: (v: Vendor, isNew: boolean) => Promise<void>;
-  setVendorStatus: (id: string, status: Vendor['status']) => void;
+  setVendorStatus: (id: string, status: Vendor['status']) => Promise<boolean>;
   deleteVendor: (id: string) => void;
   addVendorPayment: (vendorId: string, p: vendorsApi.NewInstalment) => Promise<void>;
-  setVendorPaymentPaid: (vendorId: string, paymentId: string, paidOn: string | null) => void;
+  setVendorPaymentPaid: (vendorId: string, paymentId: string, paidOn: string | null) => Promise<boolean>;
   deleteVendorPayment: (vendorId: string, paymentId: string) => void;
   shopping: ShoppingItem[];
   loadShopping: () => Promise<void>;
@@ -115,7 +128,7 @@ export interface State {
   saveGoal: (g: Goal, isNew: boolean) => Promise<void>;
   deleteGoal: (id: string) => void;
   addEntry: (text: string) => Promise<void>;
-  saveEntry: (e: JournalEntry) => void;
+  saveEntry: (e: JournalEntry) => Promise<boolean>;
   deleteEntry: (id: string) => void;
   nudged: boolean;
   habits: Habit[];
@@ -134,7 +147,6 @@ export interface State {
   activity: Activity[];
   /** The viewer's connected MCP clients, e.g. Claude Desktop (#20). */
   connections: Connection[];
-  loadConnections: () => Promise<void>;
   revokeConnection: (id: string) => Promise<void>;
   /** The viewer's private calendar feed link (#22); undefined until loaded. Its
    * url is there only right after it's made, and is never saved in this browser. */
@@ -149,7 +161,7 @@ export interface State {
   loadDocuments: () => Promise<void>;
   /** Resolves false when the file is kept for this session only (mock mode, too large to store). */
   addDocument: (file: File, folder: Doc['folder'], visibility: 'shared' | 'private') => Promise<boolean>;
-  updateDocument: (d: Doc, change: { name?: string; folder?: Doc['folder']; visibility?: 'shared' | 'private' }) => void;
+  updateDocument: (d: Doc, change: { name?: string; folder?: Doc['folder']; visibility?: 'shared' | 'private' }) => Promise<boolean>;
   deleteDocument: (id: string) => void;
   // ui (not persisted)
   aiOpen: boolean;
@@ -170,20 +182,26 @@ export interface State {
   createFunction: (name: string, fields?: Omit<calendarApi.FunctionFields, 'name'>) => Promise<WeddingFunction | null>;
   updateFunction: (id: string, fields: calendarApi.FunctionFields) => Promise<boolean>;
   deleteFunction: (id: string) => Promise<boolean>;
+  /** Run-sheet slots (#54). Each resolves once saved, to whether it was; a failure has been explained. A new slot, or one
+   * given another time, goes last among those at its time. */
+  saveSlot: (functionId: string, item: RunSheetItem, isNew: boolean) => Promise<boolean>;
+  deleteSlot: (functionId: string, id: string) => Promise<boolean>;
+  /** Moves a slot up (-1) or down (+1) among those at the same time; its time decides the rest. */
+  moveSlot: (functionId: string, id: string, by: -1 | 1) => Promise<boolean>;
   toggleTask: (id: string) => void;
   patchTask: (id: string, p: Partial<Task>) => void;
-  /** Resolves once saved, to whether it was; a failure has been explained. */
+  /** The viewer's own unless `owners` says otherwise. Resolves once saved, to whether it was; a failure has been explained. */
   addTask: (t: Partial<Task> & { title: string }) => Promise<boolean>;
   deleteTask: (id: string) => void;
   addSubtask: (id: string, title: string) => void;
   toggleSubtask: (id: string, index: number) => void;
   addComment: (id: string, text: string) => void;
-  saveEvent: (e: CalendarEvent) => void;
+  saveEvent: (e: CalendarEvent) => Promise<boolean>;
   deleteEvent: (id: string) => void;
   /** `ownerId: null` makes the line shared again. */
   patchCategory: (id: string, p: Partial<Omit<BudgetCategory, 'ownerId'>> & { ownerId?: MemberId | null }) => void;
   /** The combined Target, and the viewer's own personal Target; null clears one. */
-  setTargets: (p: { combined?: number | null; personal?: number | null }) => void;
+  setTargets: (p: { combined?: number | null; personal?: number | null }) => Promise<boolean>;
   deleteCategory: (id: string) => void;
   patchItem: (cid: string, iid: string, p: { name?: string; amount?: number }) => void;
   patchPayment: (cid: string, iid: string, pid: string, p: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => void;
@@ -193,8 +211,8 @@ export interface State {
   /** Adds a budget line ('New category' with nothing planned unless given) and returns its id. */
   addCategory: (p?: { name: string; budget: number; ownerId?: MemberId }) => string;
   deletePayment: (cid: string, iid: string, pid: string) => void;
-  addColumn: (label: string) => void;
-  patchColumn: (key: string, p: { label?: string; visible?: boolean }) => void;
+  addColumn: (label: string) => Promise<boolean>;
+  patchColumn: (key: string, p: { label?: string; visible?: boolean }) => Promise<boolean>;
   removeColumn: (key: string) => void;
   loadBudget: () => Promise<void>;
   /** Adds a source and returns its id, or null (after saying why) if the name is taken. */
@@ -220,35 +238,40 @@ export interface State {
   /** Add or save a guest from the drawer. Resolves once it's saved; in api mode, to the server's copy. */
   saveGuest: (g: Guest, isNew: boolean) => Promise<void>;
   deleteGuest: (id: string) => void;
-  tagGuests: (ids: string[], tag: string) => void;
+  tagGuests: (ids: string[], tag: string) => Promise<boolean>;
   // challenge
   setChallengeMode: (m: ChallengeState['mode']) => void;
-  addRule: (label: string, detail: string) => void;
+  /** Setup: the plan, then the new rules by label. Rejects if any of it wasn't saved. */
+  saveChallenge: (plan: Partial<Pick<ChallengeState, 'length' | 'startDate' | 'mode'>>, rules: string[]) => Promise<void>;
+  addRule: (label: string, detail: string) => Promise<boolean>;
   /** Shown at once; in api mode saved by commitRule (on blur), not per keystroke. */
   patchRule: (id: string, p: Partial<ChallengeRule>) => void;
   commitRule: (id: string) => void;
   removeRule: (id: string) => void;
-  /** save false: shown only, until commitDay (a note being typed). */
-  patchDay: (date: string, p: Partial<DayLog>, save?: boolean) => void;
+  /** Changes a day from its latest values, so fast taps add up; `done` takes only the rules that changed.
+   * save false: shown only, until commitDay (a note being typed). */
+  patchDay: (date: string, change: (d: ChallengeDay) => DayEdit, save?: boolean) => void;
   commitDay: (date: string) => void;
+  /** Today's weight, or null to clear it. Rejects if it wasn't saved. */
+  logWeight: (kg: number | null) => Promise<void>;
   setWeeklyPhoto: (week: number, url: string | undefined) => void;
   // grooming
-  upsertGrooming: <K extends keyof GroomingState>(k: K, item: GroomingState[K][number]) => void;
+  upsertGrooming: <K extends keyof GroomingState>(k: K, item: GroomingState[K][number]) => Promise<boolean>;
   removeGrooming: (k: keyof GroomingState, id: string) => void;
   // honeymoon
   loadTrip: () => Promise<void>;
   /** The trip's own fields: destination, decided, dates, budget. */
-  patchTrip: (p: Partial<Pick<Trip, 'destination' | 'decided' | 'from' | 'to' | 'budget'>>) => void;
-  upsertResearch: (r: ResearchItem) => void;
+  patchTrip: (p: Partial<Pick<Trip, 'destination' | 'decided' | 'from' | 'to' | 'budget'>>) => Promise<boolean>;
+  upsertResearch: (r: ResearchItem) => Promise<boolean>;
   removeResearch: (id: string) => void;
   /** The same direction again clears the vote. */
   vote: (id: string, who: MemberId, dir: 'up' | 'down') => void;
-  saveDay: (d: Trip['days'][number]) => void;
+  saveDay: (d: Trip['days'][number]) => Promise<boolean>;
   deleteDay: (id: string) => void;
-  addPacking: (list: journeyApi.PackList, item: string) => void;
+  addPacking: (list: journeyApi.PackList, item: string) => Promise<boolean>;
   togglePacking: (list: journeyApi.PackList, i: number) => void;
   removePacking: (list: journeyApi.PackList, i: number) => void;
-  addTripDoc: (name: string) => void;
+  addTripDoc: (name: string) => Promise<boolean>;
   toggleTripDoc: (i: number) => void;
   attachTripDoc: (i: number, file: File) => Promise<void>;
   removeTripDoc: (i: number) => void;
@@ -256,7 +279,7 @@ export interface State {
 }
 
 const seedChallenge = (): ChallengeState => ({
-  mode: challenge.mode, rules: challenge.rules, log: challenge.log, weeklyPhotos: challenge.weeklyPhotos,
+  mode: challenge.mode, rules: challenge.rules, log: challenge.log.map((d, i) => ({ ...d, weightKg: challenge.weightKg.find(w => w.day === i + 1)?.kg })), weeklyPhotos: challenge.weeklyPhotos,
   name: challenge.name, day: challenge.day, length: challenge.length, startDate: challenge.startDate, endDate: challenge.endDate,
   graceLeft: challenge.graceLeft, streak: challenge.streak, best: challenge.best, restarts: challenge.restarts,
 });
@@ -275,6 +298,7 @@ const initial = () => ({
   theme: 'light' as const,
   viewer: 'thomas' as MemberId,
   members: usesApi ? [] : seedMembers,
+  invites: (usesApi ? null : []) as onboardingApi.Invite[] | null,
   onboarded: false,
   // In api mode, tasks come only from the API (App loads them), never the seed.
   tasks: usesApi ? [] : seedTasks,
@@ -295,6 +319,7 @@ const initial = () => ({
   transport: usesApi ? [] : seedTransport,
   guestSummary: null as guestsApi.GuestSummary | null,
   arrived: {} as Record<string, boolean>,
+  checkins: {} as Record<string, logisticsApi.CheckinStatus>,
   vendors: usesApi ? [] : seedVendors,
   shopping: usesApi ? [] : seedShopping,
   reactions: Object.fromEntries(boards.flatMap(b => b.images.map(i => [i.id, i.reactions]))) as Record<string, Partial<Record<MemberId, Reaction>>>,
@@ -310,8 +335,8 @@ const initial = () => ({
   decisions: seedDecisions,
   memories: usesApi ? [] : seedMemories,
   trip: usesApi ? EMPTY_TRIP : seedTrip,
-  regSteps: seedReg.steps,
-  regDocs: seedReg.documents,
+  regSteps: usesApi ? [] : seedReg.steps,
+  regDocs: usesApi ? [] : seedReg.documents,
   notifs: seedNotifs,
   activity: usesApi ? [] : seedActivity,
   connections: usesApi ? [] : seedConnections,
@@ -338,9 +363,9 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
-const READ_ONLY = ['runSheets', 'members'];
+const READ_ONLY = ['members'];
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
@@ -377,7 +402,7 @@ const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.m
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
 
 /** Persist key and version. Bumped from v1 (previous data shape): old saved state is dropped on load.
- * The version went to 3 when My space items gained Visible/Private (#36). */
+ * The version goes up when the saved shape changes. */
 export const PERSIST_KEY = 'tfp-variant-a-v2';
 try { localStorage.removeItem('tfp-variant-a-v1'); } catch { /* storage unavailable */ }
 
@@ -394,18 +419,21 @@ function apiFailed(e: unknown) {
   void useStore.getState().loadTasks();
 }
 
+// The writes below resolve to whether the change was saved (always, in mock mode), so a form
+// can stay open with what was typed. They have already said why when it wasn't.
+const SAVED = Promise.resolve(true);
+
 /** Send a budget write after the ones before it; once none is left, show the
  * server's sheet and totals. A failure says why and reloads. */
-function budgetWrite(write: () => Promise<unknown>) {
-  if (!usesApi) return;
-  budgetApi.enqueue(write)
-    .then(idle => { if (idle) void useStore.getState().loadBudget(); })
-    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadBudget(); });
+function budgetWrite(write: () => Promise<unknown>): Promise<boolean> {
+  if (!usesApi) return SAVED;
+  edited();
+  return budgetApi.enqueue(write)
+    .then(idle => { if (idle) void useStore.getState().loadBudget(); return true; })
+    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadBudget(); return false; });
 }
 
-async function refreshSummary() {
-  try { useStore.setState({ guestSummary: await guestsApi.loadSummary() }); } catch { /* the next load will try again */ }
-}
+const refreshSummary = () => reload('guestSummary');
 
 const ROLE: Record<Schemas['Role'], Member['role']> = { partner: 'owner', coordinator: 'family_coordinator', helper: 'helper' };
 /** An API member as the screens show one: their slug, names, colour and role (a Partner is an owner). */
@@ -425,46 +453,102 @@ function own<T extends { owner: string }>(x: T): T {
   return x.owner === 'both' ? x : { ...x, owner: useStore.getState().viewer };
 }
 
+/** Goes up when a write to the challenge starts and when it ends: a read that spans either is out of date (#51). */
+let challengeWrites = 0;
+
 /** A My space write in api mode: afterwards (or on failure, after saying so),
  * everything is read back, since the server computes statuses and streaks. */
-function mySpaceWrite(write: () => Promise<unknown>) {
-  write().catch(e => useStore.getState().say((e as Error).message || 'Something went wrong'))
-    .finally(() => void useStore.getState().loadMySpace());
+function mySpaceWrite(write: () => Promise<unknown>): Promise<boolean> {
+  challengeWrites++;
+  return write().then(() => true, e => { useStore.getState().say((e as Error).message || 'Something went wrong'); return false; })
+    .finally(() => { challengeWrites++; void useStore.getState().loadMySpace(); });
 }
+
+export type DayEdit = Partial<Pick<ChallengeDay, 'done' | 'waterMl' | 'note' | 'weightKg'>>;
+const withEdit = <D extends DayEdit>(d: D, p: DayEdit): D => ({ ...d, ...p, ...(p.done && { done: { ...d.done, ...p.done } }) });
+/** Api mode: what each day shows that the server hasn't confirmed. One save runs at a time per day; edits made
+ * meanwhile wait and go together in the next. */
+const dayEdits = new Map<string, { sending: DayEdit; waiting: DayEdit; now?: Promise<void>; next?: Promise<void> }>();
+
+function editDay(date: string, p: DayEdit) {
+  const e = dayEdits.get(date) ?? { sending: {}, waiting: {} };
+  e.waiting = withEdit(e.waiting, p);
+  dayEdits.set(date, e);
+}
+
+/** Save a day's waiting edits. Rejects if they weren't saved. */
+function sendDay(date: string): Promise<void> {
+  const e = dayEdits.get(date);
+  if (!e || (!e.next && !Object.keys(e.waiting).length)) return Promise.resolve();
+  return e.next ??= (e.now ?? Promise.resolve()).catch(() => undefined).then(() => {
+    e.next = undefined; e.sending = e.waiting; e.waiting = {};
+    challengeWrites++;
+    return e.now = myspaceApi.logDay(date, e.sending).then(() => undefined, err => {
+      if (e.sending.note !== undefined) e.waiting = { note: e.sending.note, ...e.waiting };  // never lose what was written
+      throw err;
+    }).finally(() => {
+      e.sending = {}; challengeWrites++;
+      if (!e.next) void useStore.getState().loadMySpace();
+    });
+  });
+}
+
+/** Mock mode: the challenge on new dates. Days it already has keep their logs. */
+function replanned(c: ChallengeState, startDate: string, length: number): ChallengeState {
+  const today = todayISO(), days = Array.from({ length }, (_, i) => addDaysISO(startDate, i));
+  return {
+    ...c, startDate, length, endDate: days[length - 1],
+    log: days.map(date => c.log.find(d => d.date === date) ?? { date, done: {}, waterMl: 0, status: date > today ? 'future' : date === today ? 'today' : 'missed' }),
+    weeklyPhotos: Array.from({ length: Math.ceil(length / 7) }, (_, i) => ({ ...(c.weeklyPhotos[i] ?? { uploaded: false }), week: i + 1, date: days[i * 7] })),
+  };
+}
+
+/** Api mode: what's typed in a rule and not saved yet, so a reload can't overwrite it. */
+const ruleEdits = new Map<string, Partial<ChallengeRule>>();
+
+/** The challenge as read, with the edits still on their way on top. */
+const withEdits = (c: ChallengeState): ChallengeState => ({ ...c, rules: c.rules.map(r => ({ ...r, ...ruleEdits.get(r.id) } as ChallengeRule)), log: c.log.map(d => {
+  const e = dayEdits.get(d.date);
+  return e ? withEdit(withEdit(d, e.sending), e.waiting) : d;
+}) });
 
 /** A honeymoon write in api mode: afterwards (or on failure, after saying so),
  * the trip is read back, since the server sums what's booked and counts the
  * partner's packing. */
-function tripWrite(write: () => Promise<unknown>) {
-  write().catch(e => useStore.getState().say((e as Error).message || 'Something went wrong'))
+function tripWrite(write: () => Promise<unknown>): Promise<boolean> {
+  return write().then(() => true, e => { useStore.getState().say((e as Error).message || 'Something went wrong'); return false; })
     .finally(() => void useStore.getState().loadTrip());
 }
 
 /** A write in api mode that shows its own result: on failure, say so and reload. */
-function apiWrite(write: () => Promise<unknown>, reload: () => Promise<void>) {
-  write().catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); });
+function apiWrite(write: () => Promise<unknown>, again: () => Promise<void>): Promise<boolean> {
+  return write().then(() => true, e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void again(); return false; });
 }
 
 /** Vendors and the summary again from the server: paid and balance are its sums. */
-async function refreshVendors() {
-  const [vendors, vendorSummary] = await Promise.all([vendorsApi.loadVendors(), vendorsApi.loadSummary()]);
-  useStore.setState({ vendors, vendorSummary });
-}
+const refreshVendors = () => reload('vendors', 'vendorSummary');
 
 /** A vendor write in api mode: reload after it, and after a failure too. */
-function vendorWrite(write: () => Promise<unknown>) {
-  const reload = () => refreshVendors().catch(() => undefined);
-  write()
-    .then(reload)
-    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); });
+function vendorWrite(write: () => Promise<unknown>): Promise<boolean> {
+  return write().then(() => { void refreshVendors(); return true; },
+    e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void refreshVendors(); return false; });
 }
 
 /** A guest write in api mode: refresh the summary after, reload the list if it fails. */
 
-function guestWrite(write: () => Promise<unknown>) {
-  write()
-    .then(() => refreshSummary())
-    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadGuests(); });
+function guestWrite(write: () => Promise<unknown>): Promise<boolean> {
+  return write().then(() => { void refreshSummary(); return true; },
+    e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadGuests(); return false; });
+}
+
+/** Changes a function's run-sheet, then shows the server's copy of it (a failure says why). Resolves to whether it was saved. */
+async function slotWrite(fid: string, write: (sheet: RunSheetItem[]) => Promise<RunSheetItem[]>): Promise<boolean> {
+  const show = (sheet: RunSheetItem[]) => useStore.setState(s => ({ runSheets: { ...s.runSheets, [fid]: sortSheet(sheet) } }));
+  let saved = true;
+  try { if (usesApi) await need(`sheet:${fid}`); show(await write(useStore.getState().runSheets[fid] ?? [])); }
+  catch (e) { saved = false; useStore.getState().say(`Couldn't save the run-sheet: ${(e as Error).message}`); }
+  if (usesApi) try { show(await calendarApi.loadRunSheet(fid)); } catch { /* what's shown stays until the next load */ }
+  return saved;
 }
 
 function calendarFailed(e: unknown) {
@@ -501,38 +585,27 @@ export const useStore = create<State>()(
         return { [k]: list.some(x => x.id === it.id) ? list.map(x => x.id === it.id ? it : x) : [...list, it] } as Partial<State>;
       }),
       remove: (k, id) => set(s => ({ [k]: (s[k] as unknown as { id: string }[]).filter(x => x.id !== id) }) as Partial<State>),
-      loadMembers: async () => {
-        if (!usesApi) return;
-        try {
-          const list = await fetchMembers();
-          const me = useSession.getState().me?.member.id;
-          set({ members: list.map(memberFromApi), ...(me ? { viewer: slug(me) } : {}) });
-        } catch (e) { get().say(`Couldn't load the members: ${(e as Error).message}`); }
-      },
+      loadMembers: () => reload('members'),
       loadPartnerState: async () => {
         const me = useSession.getState().me?.member.id;
         if (!usesApi || !me) return { kind: 'none' };
         try { return await onboardingApi.partnerState(me); } catch { return { kind: 'none' }; }
       },
       invitePartner: async email => usesApi ? onboardingApi.invitePartner(email) : { id: uid('inv'), email },
+      loadInvites: async () => {
+        if (!usesApi) return true;
+        try { set({ invites: await onboardingApi.loadInvites() }); return true; } catch { return false; }
+      },
+      invite: async i => {
+        const made = usesApi ? await onboardingApi.invite(i) : { ...i, id: uid('inv') };
+        set(s => ({ invites: [...(s.invites ?? []), made] }));
+      },
       revokeInvite: async id => {
-        if (!usesApi) return;
-        try { await onboardingApi.revokeInvite(id); } catch { throw new Error("Couldn't cancel that invite. Try again."); }
+        if (usesApi) { try { await onboardingApi.revokeInvite(id); } catch { throw new Error("Couldn't cancel that invite. Try again."); } }
+        set(s => ({ invites: s.invites && s.invites.filter(i => i.id !== id) }));
       },
-      loadTasks: async () => {
-        if (!usesApi) return;
-        try { set({ tasks: await tasksApi.loadTasks() }); } catch (e) { get().say(`Couldn't load tasks: ${(e as Error).message}`); }
-      },
-      loadCalendar: async () => {
-        if (!usesApi) return;
-        try {
-          const [workspace, { functions, runSheets }, events] = await Promise.all([
-            calendarApi.loadWorkspace(), calendarApi.loadFunctions(),
-            calendarApi.loadEvents(calendarApi.istDay(-CALENDAR_BEFORE), calendarApi.istDay(CALENDAR_AFTER)),
-          ]);
-          set({ workspace, functions, runSheets, events });
-        } catch (e) { get().say(`Couldn't load the calendar: ${(e as Error).message}`); }
-      },
+      loadTasks: () => reload('tasks'),
+      loadCalendar: () => reload('workspace', 'functions', 'events'),
       markTheWedding: async functionId => {
         if (usesApi) {
           try { set({ workspace: await calendarApi.markTheWedding(functionId) }); }
@@ -570,6 +643,7 @@ export const useStore = create<State>()(
           if (usesApi) await calendarApi.deleteFunction(id);
           set(s => ({
             functions: s.functions.filter(f => f.id !== id),
+            runSheets: Object.fromEntries(Object.entries(s.runSheets).filter(([f]) => f !== id)),
             // What the API unlinks or deletes with it; api mode reloads these.
             ...(!usesApi && {
               events: s.events.filter(e => !(e.functionId === id && e.id === id)).map(e => unlinked(e, id)),
@@ -582,6 +656,28 @@ export const useStore = create<State>()(
           return true;
         } catch (e) { get().say(`Couldn't remove the function: ${(e as Error).message}`); return false; }
       },
+      saveSlot: (fid, item, isNew) => slotWrite(fid, async sheet => {
+        const before = sheet.find(x => x.id === item.id);
+        const others = sheet.filter(x => x.id !== item.id && sameTime(x, item));
+        const position = before && sameTime(before, item) ? before.position : Math.max(-1, ...others.map(x => x.position)) + 1;
+        const slot = { ...item, position };
+        const saved = usesApi ? await calendarApi.saveRunSheetItem(fid, slot, isNew) : slot;
+        return [...sheet.filter(x => x.id !== item.id), saved];
+      }),
+      deleteSlot: (fid, id) => slotWrite(fid, async sheet => {
+        if (usesApi) await calendarApi.deleteRunSheetItem(id);
+        return sheet.filter(x => x.id !== id);
+      }),
+      moveSlot: (fid, id, by) => slotWrite(fid, async sheet => {
+        const slot = sheet.find(x => x.id === id);
+        const group = slot ? sheet.filter(x => sameTime(x, slot)) : [];
+        const from = group.findIndex(x => x.id === id), to = from + by;
+        if (from < 0 || to < 0 || to >= group.length) return sheet;
+        group.splice(to, 0, ...group.splice(from, 1));
+        // Positions may tie (they start at 0), so the whole group is numbered.
+        if (usesApi) for (const [i, x] of group.entries()) if (x.position !== i) await calendarApi.moveRunSheetItem(x.id, i);
+        return sheet.map(x => { const i = group.findIndex(g => g.id === x.id); return i < 0 ? x : { ...x, position: i }; });
+      }),
       toggleTask: id => {
         const t = get().tasks.find(x => x.id === id);
         if (t) get().patchTask(id, { status: t.status === 'done' ? 'todo' : 'done' });
@@ -589,6 +685,7 @@ export const useStore = create<State>()(
       patchTask: (id, p) => {
         set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, ...p })) }));
         if (!usesApi) return;
+        edited();
         const pending = pendingTaskEdits.get(id);
         if (pending) clearTimeout(pending.timer);
         const fields = { ...pending?.fields, ...p };
@@ -597,7 +694,7 @@ export const useStore = create<State>()(
       },
       addTask: async t => {
         if (usesApi) {
-          try { const saved = await tasksApi.createTask(t); set(s => ({ tasks: [saved, ...s.tasks] })); return true; }
+          try { const saved = await tasksApi.createTask({ owners: [get().viewer], ...t }); set(s => ({ tasks: [saved, ...s.tasks] })); return true; }
           catch (e) { apiFailed(e); return false; }
         }
         set(s => ({
@@ -637,18 +734,21 @@ export const useStore = create<State>()(
         set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, comments: [...t.comments, { by: s.viewer, text, ago: 'now' }] })) }));
         if (usesApi) sync(id, tasksApi.addComment(id, text));
       },
-      saveEvent: e => {
+      saveEvent: async e => {
         const isNew = !get().events.some(x => x.id === e.id);
-        set(s => ({ events: isNew ? [...s.events, e] : s.events.map(x => x.id === e.id ? e : x) }));
-        if (!usesApi || calendarApi.isFunctionRow(e)) return;
+        // In api mode an edit shows once it's saved: a new date shown early would move the event off the day its form is open on.
+        if (isNew || !usesApi) set(s => ({ events: isNew ? [...s.events, e] : s.events.map(x => x.id === e.id ? e : x) }));
+        if (!usesApi || calendarApi.isFunctionRow(e)) return true;
         const created = newEvents.get(e.id);
         const call = isNew ? calendarApi.createEvent(e)
           : created ? created.then(c => calendarApi.updateEvent({ ...e, id: c.id }))  // edited before its POST landed
           : calendarApi.updateEvent(e);
         if (isNew) newEvents.set(e.id, call);
-        call.then(saved => set(s => ({ events: s.events.map(x => x.id === e.id ? saved : x) })))
-          .catch(calendarFailed)
-          .finally(() => { if (isNew) newEvents.delete(e.id); });
+        try { const saved = await call; set(s => ({ events: s.events.map(x => x.id === e.id || x.id === saved.id ? saved : x) })); return true; }
+        catch (err) {
+          if (isNew) set(s => ({ events: s.events.filter(x => x.id !== e.id) }));  // so another try adds it, not edits it
+          calendarFailed(err); return false;
+        } finally { if (isNew) newEvents.delete(e.id); }
       },
       deleteEvent: id => {
         const e = get().events.find(x => x.id === id);
@@ -667,7 +767,7 @@ export const useStore = create<State>()(
           combined: p.combined === undefined ? s.budgetTargets.combined : p.combined,
           personal: p.personal === undefined ? s.budgetTargets.personal : { ...s.budgetTargets.personal, [s.viewer]: p.personal },
         } }));
-        budgetWrite(() => budgetApi.setTargets(p));
+        return budgetWrite(() => budgetApi.setTargets(p));
       },
       deleteCategory: id => { set(s => ({ categories: s.categories.filter(c => c.id !== id) })); budgetWrite(() => budgetApi.deleteCategory(id)); },
       patchItem: (cid, iid, p) => {
@@ -704,12 +804,12 @@ export const useStore = create<State>()(
       addColumn: label => {
         const key = uid('c_');
         set(s => ({ columns: [...s.columns, { key, label, visible: true, custom: true }] }));
-        budgetWrite(() => budgetApi.addColumn(key, label));
+        return budgetWrite(() => budgetApi.addColumn(key, label));
       },
       patchColumn: (key, p) => {
         const column = get().columns.find(c => c.key === key);
         set(s => ({ columns: s.columns.map(c => c.key === key ? { ...c, ...p } : c) }));
-        if (column) budgetWrite(() => budgetApi.patchColumn(column, p));
+        return column ? budgetWrite(() => budgetApi.patchColumn(column, p)) : SAVED;
       },
       removeColumn: key => {
         const column = get().columns.find(c => c.key === key);
@@ -774,16 +874,7 @@ export const useStore = create<State>()(
           return budgetApi.writesFailed() === failedBefore;
         };
       },
-      loadBudget: async () => {
-        if (!usesApi) return;
-        try {
-          const before = budgetApi.writesStarted();
-          const b = await budgetApi.loadBudget();
-          // An edit made while this was loading wins: its own write reloads when it lands.
-          if (budgetApi.writesStarted() !== before) return;
-          set({ categories: b.categories, columns: b.columns, sources: b.sources, contributions: b.contributions, budgetTargets: b.targets, budgetTotals: b.totals });
-        } catch (e) { get().say(`Couldn't load the budget: ${(e as Error).message}`); }
-      },
+      loadBudget: () => reload('budget'),
       inviteGuests: async (ids, fid) => {
         // Fresh from the server first: the other partner may have recorded a reply since this page loaded.
         if (usesApi) set({ guests: await guestsApi.loadGuests() });
@@ -794,17 +885,10 @@ export const useStore = create<State>()(
         } else set(s => ({ guests: s.guests.map(g => invite.some(x => x.id === g.id) ? { ...g, rsvp: { ...g.rsvp, [fid]: 'pending' } } : g) }));
         return invite.length;
       },
-      loadGuests: async () => {
-        if (!usesApi) return;
-        try {
-          const [guests, guestSummary, hotels, transport] = await Promise.all([
-            guestsApi.loadGuests(), guestsApi.loadSummary(), logisticsApi.loadHotels(), logisticsApi.loadTransport(),
-          ]);
-          set({ guests, guestSummary, hotels, transport });
-        } catch (e) { get().say(`Couldn't load guests: ${(e as Error).message}`); }
-      },
+      loadGuests: () => reload('guests', 'guestSummary', 'hotels', 'pickups'),
       saveGuest: async (g, isNew) => {
         if (!usesApi) { get().upsert('guests', g); return; }
+        await need('functions'); // RSVPs are kept only for functions known to invite guests
         const before = isNew ? undefined : get().guests.find(x => x.id === g.id);
         const guestFunctions = new Set(get().functions.filter(f => f.guestEvent).map(f => f.id));
         const saved = await guestsApi.saveGuest(g, before, guestFunctions);
@@ -823,19 +907,16 @@ export const useStore = create<State>()(
         const made = usesApi ? await logisticsApi.addHotel(h) : { id: uid('h'), totalRooms: h.rooms.length, ...h };
         set(s => ({ hotels: [...s.hotels, made] }));
       },
-      loadVendors: async () => {
-        if (!usesApi) return;
-        try { await refreshVendors(); } catch (e) { get().say(`Couldn't load vendors: ${(e as Error).message}`); }
-      },
+      loadVendors: () => refreshVendors(),
       saveVendor: async (v, isNew) => {
         if (!usesApi) { get().upsert('vendors', v); return; }
         const saved = await vendorsApi.saveVendor(v, isNew ? undefined : get().vendors.find(x => x.id === v.id));
         if (isNew) set(s => ({ vendors: [...s.vendors, saved] })); else get().upsert('vendors', saved);
-        void refreshVendors().catch(() => undefined);
+        void refreshVendors();
       },
       setVendorStatus: (id, status) => {
         set(s => ({ vendors: s.vendors.map(v => v.id === id ? { ...v, status } : v) }));
-        if (usesApi) vendorWrite(() => vendorsApi.setStatus(id, status));
+        return usesApi ? vendorWrite(() => vendorsApi.setStatus(id, status)) : SAVED;
       },
       deleteVendor: id => {
         get().remove('vendors', id);
@@ -844,20 +925,17 @@ export const useStore = create<State>()(
       addVendorPayment: async (vendorId, p) => {
         if (!usesApi) return;  // mock vendors have a computed schedule, not instalments
         await vendorsApi.addPayment(vendorId, p);
-        await refreshVendors().catch(() => undefined);
+        await refreshVendors();
       },
       setVendorPaymentPaid: (vendorId, paymentId, paidOn) => {
         set(s => ({ vendors: s.vendors.map(v => v.id !== vendorId ? v : { ...v, payments: v.payments?.map(p => p.id === paymentId ? { ...p, paidOn } : p) }) }));
-        if (usesApi) vendorWrite(() => vendorsApi.setPaid(paymentId, paidOn));
+        return usesApi ? vendorWrite(() => vendorsApi.setPaid(paymentId, paidOn)) : SAVED;
       },
       deleteVendorPayment: (vendorId, paymentId) => {
         set(s => ({ vendors: s.vendors.map(v => v.id !== vendorId ? v : { ...v, payments: v.payments?.filter(p => p.id !== paymentId) }) }));
         if (usesApi) vendorWrite(() => vendorsApi.deletePayment(paymentId));
       },
-      loadShopping: async () => {
-        if (!usesApi) return;
-        try { set({ shopping: await shoppingApi.loadShopping() }); } catch (e) { get().say(`Couldn't load shopping: ${(e as Error).message}`); }
-      },
+      loadShopping: () => reload('shopping'),
       saveShopping: async (it, isNew) => {
         if (!usesApi) { get().upsert('shopping', it); return; }
         const saved = await shoppingApi.saveItem(it, isNew ? undefined : get().shopping.find(x => x.id === it.id));
@@ -867,10 +945,7 @@ export const useStore = create<State>()(
         get().remove('shopping', id);
         if (usesApi) apiWrite(() => shoppingApi.deleteItem(id), () => get().loadShopping());
       },
-      loadDocuments: async () => {
-        if (!usesApi) return;
-        try { set({ docs: await documentsApi.loadDocuments() }); } catch (e) { get().say(`Couldn't load documents: ${(e as Error).message}`); }
-      },
+      loadDocuments: () => reload('documents'),
       addDocument: async (file, folder, visibility) => {
         if (usesApi) {
           const doc = await documentsApi.addDocument(file, folder, visibility);
@@ -884,20 +959,25 @@ export const useStore = create<State>()(
       },
       updateDocument: (d, change) => {
         get().upsert('docs', { ...d, ...change });
-        if (usesApi) apiWrite(() => documentsApi.updateDocument(d.id, change), () => get().loadDocuments());
+        return usesApi ? apiWrite(() => documentsApi.updateDocument(d.id, change), () => get().loadDocuments()) : SAVED;
       },
       deleteDocument: id => {
         get().remove('docs', id);
         if (usesApi) apiWrite(() => documentsApi.deleteDocument(id), () => get().loadDocuments());
       },
+      setArrived: (fid, householdId, arrived) => {
+        set(s => ({ checkins: { ...s.checkins, [fid]: { ...s.checkins[fid], households: s.checkins[fid]?.households?.map(h => h.householdId === householdId ? { ...h, arrived } : h) } } }));
+        logisticsApi.setArrived(fid, householdId, arrived).then(now => set(s => ({ checkins: { ...s.checkins, [fid]: now } })),
+          e => { get().say((e as Error).message); void reload(`checkin:${fid}`); });
+      },
       updatePickup: async t => {
         const saved = usesApi ? await logisticsApi.updatePickup(t) : t;
         set(s => ({ transport: [...s.transport.filter(x => x.guestId !== t.guestId), saved] }));
       },
-      tagGuests: (ids, tag) => {
+      tagGuests: async (ids, tag) => {
         const tagged = get().guests.filter(g => ids.includes(g.id) && !g.tags.includes(tag)).map(g => ({ ...g, tags: [...g.tags, tag] }));
         tagged.forEach(g => get().upsert('guests', g));
-        if (usesApi) for (const g of tagged) guestWrite(() => guestsApi.setTags(g.id, g.tags));
+        return !usesApi || (await Promise.all(tagged.map(g => guestWrite(() => guestsApi.setTags(g.id, g.tags))))).every(Boolean);
       },
       // In api mode each change is shown at once, then the challenge is read
       // back: statuses, streak, grace and restarts are the server's to compute.
@@ -905,45 +985,63 @@ export const useStore = create<State>()(
         set(s => ({ chal: { ...s.chal, mode: m } }));
         if (usesApi) mySpaceWrite(() => myspaceApi.updateChallenge({ mode: m }));
       },
+      saveChallenge: async (plan, rules) => {
+        if (!usesApi) {
+          set(s => ({ chal: { ...replanned(s.chal, plan.startDate ?? s.chal.startDate, plan.length ?? s.chal.log.length), mode: plan.mode ?? s.chal.mode } }));
+          rules.forEach(r => get().addRule(r, ''));
+          return;
+        }
+        challengeWrites++;
+        try {
+          if (Object.keys(plan).length) await myspaceApi.updateChallenge(plan);
+          for (const r of rules) {
+            const made = myspaceApi.ruleFromApi(await myspaceApi.addRule(r, ''));
+            set(s => ({ chal: { ...s.chal, rules: [...s.chal.rules, made] } }));  // so trying again won't add it twice
+          }
+        } finally { challengeWrites++; await get().loadMySpace(); }
+      },
       addRule: (label, detail) => {
+        if (usesApi) return mySpaceWrite(() => myspaceApi.addRule(label, detail));
         set(s => ({ chal: { ...s.chal, rules: [...s.chal.rules, { id: uid('r'), label, detail, kind: 'check', mandatory: false }] } }));
-        if (usesApi) mySpaceWrite(() => myspaceApi.addRule(label, detail));
+        return SAVED;
       },
       patchRule: (id, p) => {
+        edited();
+        if (usesApi) ruleEdits.set(id, { ...ruleEdits.get(id), ...p });
         set(s => ({ chal: { ...s.chal, rules: s.chal.rules.map(r => r.id === id && !r.mandatory ? { ...r, ...p, mandatory: false } : r) } }));
       },
       commitRule: id => {
-        const r = get().chal.rules.find(x => x.id === id);
-        if (usesApi && r && !r.mandatory) mySpaceWrite(() => myspaceApi.updateRule(id, { label: r.label.trim() || 'Untitled rule', detail: r.detail }));
+        const r = get().chal.rules.find(x => x.id === id), edit = ruleEdits.get(id);
+        if (!edit || !r || r.mandatory) return;
+        // Kept if the save fails, or if more was typed meanwhile.
+        void mySpaceWrite(() => myspaceApi.updateRule(id, { label: r.label.trim() || 'Untitled rule', detail: r.detail }).then(() => { if (ruleEdits.get(id) === edit) ruleEdits.delete(id); }));
       },
       removeRule: id => {
+        ruleEdits.delete(id);
         set(s => ({ chal: { ...s.chal, rules: s.chal.rules.filter(r => r.id !== id || r.mandatory) } }));
         if (usesApi) mySpaceWrite(() => myspaceApi.deleteRule(id));
       },
-      patchDay: (date, p, save = true) => {
-        set(s => ({ chal: { ...s.chal, log: s.chal.log.map(d => d.date === date ? { ...d, ...p } : d) } }));
-        if (usesApi && save) mySpaceWrite(() => myspaceApi.logDay(date, { done: p.done, waterMl: p.waterMl, note: p.note }));
+      patchDay: (date, change, save = true) => {
+        const day = get().chal.log.find(d => d.date === date);
+        if (!day) return;
+        const p = change(day);
+        set(s => ({ chal: { ...s.chal, log: s.chal.log.map(d => d.date === date ? withEdit(d, p) : d) } }));
+        if (usesApi) editDay(date, p);
+        if (save) get().commitDay(date);
       },
       commitDay: date => {
-        const d = get().chal.log.find(x => x.date === date);
-        if (usesApi && d) mySpaceWrite(() => myspaceApi.logDay(date, { note: d.note ?? '' }));
+        if (usesApi) sendDay(date).catch(e => get().say((e as Error).message || 'Something went wrong'));
+      },
+      logWeight: async kg => {
+        const date = todayISO();
+        get().patchDay(date, () => ({ weightKg: kg }), false);
+        if (usesApi) await sendDay(date);
       },
       setWeeklyPhoto: (week, url) => {
         set(s => ({ chal: { ...s.chal, weeklyPhotos: s.chal.weeklyPhotos.map(w => w.week === week ? { ...w, url, uploaded: !!url } : w) } }));
         if (usesApi) mySpaceWrite(() => myspaceApi.setWeeklyPhoto(week, url));
       },
-      loadMySpace: async () => {
-        if (!usesApi) return;
-        try {
-          const [c, grooming, goals, habits, journal] = await Promise.all([
-            myspaceApi.loadChallenge(), myspaceApi.loadGrooming(get().viewer), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
-          ]);
-          set(s => ({ chal: challengeFromApi(c), grooming: { ...grooming, outfits: s.grooming.outfits }, goals: goals.map(own), habits: habits.map(own), journal }));
-        } catch (e) { get().say(`Couldn't load My space: ${(e as Error).message}`); }
-        myspaceApi.loadPartner().then(
-          p => set({ partnerStatus: p?.status ?? null, partnerItems: p?.items ?? null }),
-          () => set({ partnerStatus: null, partnerItems: null }));
-      },
+      loadMySpace: () => reload('challenge', 'grooming', 'goals', 'habits', 'journal'),
       saveHabit: async (h, isNew) => {
         if (!usesApi) { get().upsert('habits', h); return; }
         const saved = own(isNew ? await myspaceApi.createHabit(h) : await myspaceApi.updateHabit(h));
@@ -960,7 +1058,11 @@ export const useStore = create<State>()(
         if (usesApi) mySpaceWrite(() => myspaceApi.deleteHabit(id));
       },
       saveGoal: async (g, isNew) => {
-        if (!usesApi) { get().upsert('goals', g); return; }
+        if (!usesApi) {
+          const firstTarget = g.target !== null && (get().goals.find(x => x.id === g.id)?.target ?? null) === null;
+          get().upsert('goals', firstTarget ? { ...g, start: g.start ?? g.current } : g);
+          return;
+        }
         const saved = own(isNew ? await myspaceApi.createGoal(g) : await myspaceApi.updateGoal(g));
         set(s => ({ goals: isNew ? [...s.goals, saved] : s.goals.map(x => x.id === g.id ? saved : x) }));
       },
@@ -974,7 +1076,7 @@ export const useStore = create<State>()(
       },
       saveEntry: e => {
         get().upsert('journal', e);
-        if (usesApi) mySpaceWrite(() => myspaceApi.updateEntry(e));
+        return usesApi ? mySpaceWrite(() => myspaceApi.updateEntry(e)) : SAVED;
       },
       deleteEntry: id => {
         get().remove('journal', id);
@@ -983,26 +1085,21 @@ export const useStore = create<State>()(
       upsertGrooming: (k, item) => {
         const it = item as unknown as { id: string };
         const isNew = !(get().grooming[k] as unknown as { id: string }[]).some(x => x.id === it.id);
-        set(s => {
+        // In api mode a new item waits for the server's id, so trying again after a failure still adds it.
+        if (!(usesApi && isNew)) set(s => {
           const list = s.grooming[k] as unknown as { id: string }[];
           return { grooming: { ...s.grooming, [k]: isNew ? [...list, it] : list.map(x => x.id === it.id ? it : x) } };
         });
         // Outfit plans have no API (shopping items cover them): mock mode only; the page hides them in api mode.
         if (usesApi && k !== 'outfits') {
           const body = myspaceApi.groomingBody(k as 'routines' | 'appointments', item as GroomingRoutine | Appointment);
-          mySpaceWrite(() => isNew ? myspaceApi.createGrooming(body) : myspaceApi.updateGrooming(it.id, body));
+          return mySpaceWrite(() => isNew ? myspaceApi.createGrooming(body) : myspaceApi.updateGrooming(it.id, body));
         }
+        return SAVED;
       },
       removeGrooming: (k, id) => {
         set(s => ({ grooming: { ...s.grooming, [k]: (s.grooming[k] as unknown as { id: string }[]).filter(x => x.id !== id) } }));
         if (usesApi && k !== 'outfits') mySpaceWrite(() => myspaceApi.deleteGrooming(id));
-      },
-      loadConnections: async () => {
-        if (!usesApi) return;
-        try {
-          const [connections, activity] = await Promise.all([connectionsApi.loadConnections(), connectionsApi.loadActivity()]);
-          set({ connections, activity });
-        } catch (e) { get().say(`Couldn't load connected apps: ${(e as Error).message}`); }
       },
       revokeConnection: async id => {
         const gone = get().connections.find(c => c.id === id);
@@ -1032,10 +1129,7 @@ export const useStore = create<State>()(
         set({ calendarFeed: null });
         get().say('Calendar link revoked');
       },
-      loadJourney: async () => {
-        if (!usesApi) return;
-        try { set({ memories: await journeyApi.loadMemories() }); } catch (e) { get().say(`Couldn't load Our Journey: ${(e as Error).message}`); }
-      },
+      loadJourney: () => reload('memories'),
       saveMemory: async (m, isNew) => {
         if (!usesApi) { get().upsert('memories', m); return; }
         const saved = await journeyApi.saveMemory(m, isNew ? undefined : get().memories.find(x => x.id === m.id));
@@ -1046,20 +1140,17 @@ export const useStore = create<State>()(
         get().remove('memories', id);
         if (usesApi) apiWrite(() => journeyApi.deleteMemory(id), () => get().loadJourney());
       },
-      loadTrip: async () => {
-        if (!usesApi) return;
-        try { set({ trip: await journeyApi.loadTrip() }); } catch (e) { get().say(`Couldn't load the honeymoon: ${(e as Error).message}`); }
-      },
+      loadTrip: () => reload('trip'),
       patchTrip: p => {
         set(s => ({ trip: { ...s.trip, ...p } }));
-        if (usesApi) tripWrite(() => journeyApi.patchTrip(p));
+        return usesApi ? tripWrite(() => journeyApi.patchTrip(p)) : SAVED;
       },
       upsertResearch: r => {
         const isNew = !get().trip.research.some(x => x.id === r.id);
         // A new item waits for the server's id (votes need it); an edit shows at once.
-        if (usesApi && isNew) { tripWrite(() => journeyApi.saveResearch(r, true)); return; }
+        if (usesApi && isNew) return tripWrite(() => journeyApi.saveResearch(r, true));
         set(s => ({ trip: { ...s.trip, research: isNew ? [...s.trip.research, r] : s.trip.research.map(x => x.id === r.id ? r : x) } }));
-        if (usesApi) tripWrite(() => journeyApi.saveResearch(r, isNew));
+        return usesApi ? tripWrite(() => journeyApi.saveResearch(r, isNew)) : SAVED;
       },
       removeResearch: id => {
         set(s => ({ trip: { ...s.trip, research: s.trip.research.filter(x => x.id !== id) } }));
@@ -1072,9 +1163,9 @@ export const useStore = create<State>()(
       },
       saveDay: d => {
         const isNew = !get().trip.days.some(x => x.id === d.id);
-        if (usesApi && isNew) { tripWrite(() => journeyApi.saveDay(d, true)); return; }
+        if (usesApi && isNew) return tripWrite(() => journeyApi.saveDay(d, true));
         set(s => ({ trip: { ...s.trip, days: isNew ? [...s.trip.days, d] : s.trip.days.map(x => x.id === d.id ? d : x) } }));
-        if (usesApi) tripWrite(() => journeyApi.saveDay(d, isNew));
+        return usesApi ? tripWrite(() => journeyApi.saveDay(d, isNew)) : SAVED;
       },
       deleteDay: id => {
         set(s => ({ trip: { ...s.trip, days: s.trip.days.filter(x => x.id !== id) } }));
@@ -1082,8 +1173,9 @@ export const useStore = create<State>()(
       },
       addPacking: (list, item) => {
         // In api mode the new item waits for its id; the other partner's list is never ours to add to.
-        if (usesApi) { if (list !== 'partner') tripWrite(() => journeyApi.addPacking(item, list)); return; }
+        if (usesApi) return list === 'partner' ? Promise.resolve(false) : tripWrite(() => journeyApi.addPacking(item, list));
         set(s => ({ trip: { ...s.trip, packing: { ...s.trip.packing, [list]: [...s.trip.packing[list], { item, packed: false }] } } }));
+        return SAVED;
       },
       togglePacking: (list, i) => {
         const p = get().trip.packing[list][i];
@@ -1097,8 +1189,9 @@ export const useStore = create<State>()(
         if (usesApi && p?.id) { const id = p.id; tripWrite(() => journeyApi.deletePacking(id)); }
       },
       addTripDoc: name => {
-        if (usesApi) { tripWrite(() => journeyApi.addTripDocument(name)); return; }
+        if (usesApi) return tripWrite(() => journeyApi.addTripDocument(name));
         set(s => ({ trip: { ...s.trip, documents: [...s.trip.documents, { name, done: false }] } }));
+        return SAVED;
       },
       toggleTripDoc: i => {
         const d = get().trip.documents[i];
@@ -1122,7 +1215,7 @@ export const useStore = create<State>()(
     }),
     {
       name: PERSIST_KEY,
-      version: 3, // 3: payments and contributions name a Source (#34); My space visible or private (#36)
+      version: 4, // 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
       // In api mode, never bring back server data a mock-mode session saved here;
@@ -1135,6 +1228,97 @@ export const useStore = create<State>()(
     },
   ),
 );
+/** A slice's name in a sentence, the access area (Me.can) that lets a member read it, and its load. */
+const SLICES: Record<Exclude<Slice, `${string}:${string}`>, [name: string, area: string, fetch: () => Promise<Partial<State> | ((s: State) => Partial<State>) | null>]> = {
+  members: ['the members', 'members', async () => {
+    const members = (await fetchMembers()).map(memberFromApi), me = useSession.getState().me?.member.id;
+    return { members, ...(me && { viewer: slug(me) }) };
+  }],
+  workspace: ['the wedding date', 'workspace', async () => ({ workspace: await calendarApi.loadWorkspace() })],
+  functions: ['the functions', 'functions', async () => ({ functions: await calendarApi.loadFunctions() })],
+  events: ['the calendar', 'calendar', async () => ({ events: await calendarApi.loadEvents(calendarApi.istDay(-CALENDAR_BEFORE), calendarApi.istDay(CALENDAR_AFTER)) })],
+  tasks: ['tasks', 'tasks', async () => ({ tasks: await tasksApi.loadTasks() })],
+  budget: ['the budget', 'budget', async () => {
+    const before = budgetApi.writesStarted();
+    const b = await budgetApi.loadBudget();
+    // An edit made while this was loading wins: its own write reloads when it lands.
+    if (budgetApi.writesStarted() !== before) return null;
+    return { categories: b.categories, columns: b.columns, sources: b.sources, contributions: b.contributions, budgetTargets: b.targets, budgetTotals: b.totals };
+  }],
+  guests: ['guests', 'guests', async () => ({ guests: await guestsApi.loadGuests() })],
+  guestSummary: ['guests', 'guests', async () => ({ guestSummary: await guestsApi.loadSummary() })],
+  hotels: ['hotels', 'logistics', async () => ({ hotels: await logisticsApi.loadHotels() })],
+  pickups: ['pickups', 'logistics', async () => ({ transport: await logisticsApi.loadTransport() })],
+  vendors: ['vendors', 'vendors', async () => ({ vendors: await vendorsApi.loadVendors() })],
+  vendorSummary: ['vendors', 'vendors', async () => ({ vendorSummary: await vendorsApi.loadSummary() })],
+  shopping: ['shopping', 'shopping', async () => ({ shopping: await shoppingApi.loadShopping() })],
+  documents: ['documents', 'documents', async () => ({ docs: await documentsApi.loadDocuments() })],
+  challenge: ['your challenge', 'mySpace', async () => {
+    const writes = challengeWrites;
+    const c = await myspaceApi.loadChallenge();
+    // A challenge read before the latest write is dropped: every write is followed by a read of its own (#51).
+    return writes === challengeWrites ? () => ({ chal: withEdits(challengeFromApi(c)) }) : null;
+  }],
+  grooming: ['your grooming plan', 'mySpace', async () => {
+    const g = await myspaceApi.loadGrooming(useStore.getState().viewer);
+    return s => ({ grooming: { ...g, outfits: s.grooming.outfits } });
+  }],
+  goals: ['your goals', 'mySpace', async () => ({ goals: (await myspaceApi.loadGoals()).map(own) })],
+  habits: ['your habits', 'mySpace', async () => ({ habits: (await myspaceApi.loadHabits()).map(own) })],
+  journal: ['your journal', 'mySpace', async () => ({ journal: await myspaceApi.loadJournal() })],
+  // With no other partner yet the API answers 404, so these aren't asked for.
+  partnerStatus: ["your partner's progress", 'partnerStatus', async () => ({ partnerStatus: otherPartner() ? await myspaceApi.loadPartnerStatus() : null })],
+  partnerGoals: ["your partner's goals", 'partnerStatus', async () => withPartner(otherPartner() && await myspaceApi.loadPartnerGoals())],
+  partnerGrooming: ["your partner's grooming plan", 'partnerStatus', async () => {
+    const other = otherPartner();
+    return withPartner(other && await myspaceApi.loadPartnerGrooming(other.id));
+  }],
+  activity: ['the activity', 'workspace', async () => ({ activity: await connectionsApi.loadActivity() })],
+  connections: ['connected apps', 'workspace', async () => ({ connections: await connectionsApi.loadConnections() })],
+  memories: ['Our Journey', 'journey', async () => ({ memories: await journeyApi.loadMemories() })],
+  trip: ['the honeymoon', 'honeymoon', async () => {
+    const other = otherPartner();
+    return { trip: await journeyApi.loadTrip({ me: useStore.getState().viewer, partner: other && { id: other.id, short: other.short } }) };
+  }],
+};
+const otherPartner = () => { const s = useStore.getState(); return s.members.find(m => m.role === 'owner' && m.id !== s.viewer); };
+const withPartner = (items: Partial<myspaceApi.PartnerItems> | undefined) => (s: State): Partial<State> =>
+  ({ partnerItems: items ? { goals: [], habits: [], routines: [], appointments: [], ...s.partnerItems, ...items } : null });
+
+/** Whether the viewer's role lets them read an area of the workspace (docs/access.md, Me.can); mock mode is a Partner's. */
+export const mayRead = (area: string) => !usesApi || !['none', undefined].includes(useSession.getState().me?.can[area]);
+
+/** Whose guests the viewer may add: a Coordinator's are on their sides. */
+export const mySides = (): Guest['side'][] => {
+  const m = useSession.getState().me?.member;
+  return m?.role === 'coordinator' ? m.scope?.sides ?? [] : m?.role === 'helper' ? [] : ['bride', 'groom', 'friends'];
+};
+/** Whether the viewer sees the whole function. A Coordinator gets the others only as labels for RSVP columns. */
+export const inMyScope = (f: { id: string }) => {
+  const m = useSession.getState().me?.member;
+  return m?.role !== 'coordinator' || !!m.scope?.functionIds?.includes(f.id);
+};
+
+/** A slice of its own for each function: its run-sheet, its check-in list. */
+const perFunction = (s: Slice, fid: string): (typeof SLICES)['members'] => s.startsWith('sheet:')
+  ? ['the run-sheet', 'runSheets', async () => { const sheet = sortSheet(await calendarApi.loadRunSheet(fid)); return x => ({ runSheets: { ...x.runSheets, [fid]: sheet } }); }]
+  : ['the check-in list', 'checkin', async () => { const now = await logisticsApi.loadCheckin(fid); return x => ({ checkins: { ...x.checkins, [fid]: now } }); }];
+const sliceOf = (s: Slice) => s.includes(':') ? perFunction(s, s.slice(s.indexOf(':') + 1)) : SLICES[s as keyof typeof SLICES];
+connect({
+  name: s => sliceOf(s)[0],
+  allowed: s => mayRead(sliceOf(s)[1]),
+  fetch: async s => { const got = await sliceOf(s)[2](); return got && (() => useStore.setState(got)); },
+  busy: () => writing() || budgetApi.unsaved() || pendingTaskEdits.size > 0,
+  say: t => useStore.getState().say(t),
+});
+
+// The Workspace comes with /me, so the countdown is known before anything else is asked for.
+if (usesApi) useSession.subscribe((now, was) => {
+  if (!now.me || now.me.workspace === was.me?.workspace) return;
+  useStore.setState({ workspace: calendarApi.workspaceFromApi(now.me.workspace) });
+  markReady('workspace');
+});
+
 export { upcomingPayments };
 
 
@@ -1142,7 +1326,7 @@ export interface DuePayment { id: string; vendorId?: string; vendor: string; ins
 
 /** Payments to vendors still to make: the vendors' unpaid instalments in api
  * mode (and ones paid today, so a tick doesn't vanish), the mock's otherwise. */
-export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment) => void } {
+export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment) => Promise<boolean> } {
   const vendors = useStore(s => s.vendors); const paidPayments = useStore(s => s.paidPayments);
   const today = todayISO();
   const list = usesApi
@@ -1151,8 +1335,9 @@ export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment
       }))).sort((a, b) => a.due.localeCompare(b.due))
     : upcomingPayments.map(p => ({ ...p, paid: !!paidPayments[p.id] }));
   const markPaid = (p: DuePayment) => {
-    if (p.vendorId) useStore.getState().setVendorPaymentPaid(p.vendorId, p.id, today);
-    else useStore.setState(st => ({ paidPayments: { ...st.paidPayments, [p.id]: true } }));
+    if (p.vendorId) return useStore.getState().setVendorPaymentPaid(p.vendorId, p.id, today);
+    useStore.setState(st => ({ paidPayments: { ...st.paidPayments, [p.id]: true } }));
+    return SAVED;
   };
   return { list, markPaid };
 }

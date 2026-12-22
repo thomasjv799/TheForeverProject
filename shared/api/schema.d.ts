@@ -3100,6 +3100,12 @@ export interface components {
             current: number;
             /** @description Null for goals tracked by milestones only. */
             target?: number | null;
+            /**
+             * @description Where `current` was when the goal was set, so progress runs from here to `target`, down as well as up.
+             *     Left out, it becomes `current` when the goal first gets a target, and then stays put while `current`
+             *     changes. Null for goals without a target and for goals made before it was kept.
+             */
+            startValue?: number | null;
             unit?: string | null;
             /** @description A Shared goal both partners see and edit in full. Ignores `visibility`, never counts in status and never appears in `/partner/goals`. Setting it to false makes the goal the caller's own. */
             shared?: boolean;
@@ -3158,10 +3164,10 @@ export interface components {
                 jointStreak: number;
             } | null;
             goals: {
-                /** @description Goals at or past target, or with every milestone done. */
+                /** @description Goals that reached their target (a lower one by going down), or with every milestone done. */
                 done: number;
                 total: number;
-                /** @description Average per-goal progress, two decimals; drives the ring. */
+                /** @description Average progress of the goals it can be told for, two decimals; drives the ring. Rules: docs/data-model.md, "Goal progress". */
                 progress: number;
             } | null;
             habits: {

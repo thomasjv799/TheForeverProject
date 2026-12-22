@@ -1,8 +1,14 @@
 import { Home, CalendarDays, ListChecks, Wallet, Users, Bus, Store, FolderOpen, ShoppingBag, Scale, Sparkles, Heart, Plane, Flame, Scissors, Target, BookOpen, Vault, Settings, Sunrise, Wand2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { usesApi } from '../data/source';
+import { mayRead } from '../store';
 
-export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; soon?: boolean }
+export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; soon?: boolean;
+  /** The access area (Me.can) a member needs for it to be offered. */
+  area: string }
+
+/** The entries the viewer's role may open. */
+export const offered = (items: NavItem[]) => items.filter(n => mayRead(n.area));
 
 /**
  * Coming-soon modules: in API mode these modules have no API behind them yet, so they show a "Soon" tag and a
@@ -17,31 +23,31 @@ const soon = (n: NavItem): NavItem => (usesApi && n.to in comingSoon ? { ...n, s
 /** The AI assistant, notifications and search have no API yet: in API mode they aren't offered at all. */
 export const showMockOnlyTools = !usesApi;
 export const ourNav: NavItem[] = ([
-  { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/events', label: 'Events', icon: CalendarDays },
-  { to: '/tasks', label: 'Tasks', icon: ListChecks },
-  { to: '/budget', label: 'Budget', icon: Wallet },
-  { to: '/guests', label: 'Guests', icon: Users },
-  { to: '/logistics', label: 'Guest logistics', icon: Bus },
-  { to: '/vendors', label: 'Vendors', icon: Store },
-  { to: '/documents', label: 'Documents', icon: FolderOpen },
-  { to: '/shopping', label: 'Shopping', icon: ShoppingBag },
-  { to: '/inspiration', label: 'Inspiration', icon: Sparkles },
-  { to: '/decisions', label: 'Decisions', icon: Scale },
-  { to: '/journey', label: 'Our Journey', icon: Heart },
-  { to: '/honeymoon', label: 'Honeymoon', icon: Plane },
+  { to: '/', area: 'workspace', label: 'Home', icon: Home, end: true },
+  { to: '/events', area: 'functions', label: 'Events', icon: CalendarDays },
+  { to: '/tasks', area: 'tasks', label: 'Tasks', icon: ListChecks },
+  { to: '/budget', area: 'budget', label: 'Budget', icon: Wallet },
+  { to: '/guests', area: 'guests', label: 'Guests', icon: Users },
+  { to: '/logistics', area: 'logistics', label: 'Guest logistics', icon: Bus },
+  { to: '/vendors', area: 'vendors', label: 'Vendors', icon: Store },
+  { to: '/documents', area: 'documents', label: 'Documents', icon: FolderOpen },
+  { to: '/shopping', area: 'shopping', label: 'Shopping', icon: ShoppingBag },
+  { to: '/inspiration', area: 'journey', label: 'Inspiration', icon: Sparkles },
+  { to: '/decisions', area: 'journey', label: 'Decisions', icon: Scale },
+  { to: '/journey', area: 'journey', label: 'Our Journey', icon: Heart },
+  { to: '/honeymoon', area: 'honeymoon', label: 'Honeymoon', icon: Plane },
 ] as NavItem[]).map(soon);
 export const myNav: NavItem[] = [
-  { to: '/challenge', label: 'Forever Challenge', icon: Flame },
-  { to: '/grooming', label: 'Grooming', icon: Scissors },
-  { to: '/goals', label: 'Goals & habits', icon: Target, end: true },
-  { to: '/journal', label: 'Private journal', icon: BookOpen },
-  { to: '/vault', label: 'Private vault', icon: Vault },
+  { to: '/challenge', area: 'mySpace', label: 'Forever Challenge', icon: Flame },
+  { to: '/grooming', area: 'mySpace', label: 'Grooming', icon: Scissors },
+  { to: '/goals', area: 'mySpace', label: 'Goals & habits', icon: Target, end: true },
+  { to: '/journal', area: 'mySpace', label: 'Private journal', icon: BookOpen },
+  { to: '/vault', area: 'mySpace', label: 'Private vault', icon: Vault },
 ];
 export const footNav: NavItem[] = ([
-  { to: '/members', label: 'Members & settings', icon: Settings },
-  { to: '/after', label: 'Life after the wedding', icon: Sunrise },
-  { to: '/assistant', label: 'AI assistant', icon: Wand2 },
+  { to: '/members', area: 'members', label: 'Members & settings', icon: Settings },
+  { to: '/after', area: 'journey', label: 'Life after the wedding', icon: Sunrise },
+  { to: '/assistant', area: 'workspace', label: 'AI assistant', icon: Wand2 },
 ] as NavItem[]).filter(n => showMockOnlyTools || n.to !== '/assistant').map(soon);
 export const mySpacePrefixes = ['/challenge', '/grooming', '/goals', '/journal', '/vault'];
 export const isMySpace = (path: string) => mySpacePrefixes.some(p => path.startsWith(p));

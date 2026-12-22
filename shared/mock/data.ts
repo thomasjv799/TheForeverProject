@@ -58,8 +58,9 @@ export const calendar: T.CalendarEvent[] = [
   { id: 'fn-reception', title: 'Reception', date: '2027-01-30', time: '1:00 PM', place: 'Assisi Auditorium', who: ['thomas', 'helena'], functionId: 'reception' },
 ];
 
+const slots = (fn: string, list: Omit<T.RunSheetItem, 'id' | 'position'>[]): T.RunSheetItem[] => list.map((x, i) => ({ id: `rs-${fn}-${i + 1}`, position: 0, ...x }));
 export const runSheets: Record<string, T.RunSheetItem[]> = {
-  wedding: [
+  wedding: slots('wedding', [
     { time: '10:15 AM', segment: 'Guests seated', note: 'Ushers at both aisles; elders in the front pews', owner: 'jerin', status: 'confirmed' },
     { time: '10:50 AM', segment: 'Bridal entrance', note: 'Bride with her father; flower girls first', owner: 'Helena’s family', status: 'draft' },
     { time: '11:00 AM', segment: 'Holy Mass begins', note: 'Entrance hymn by the parish choir', owner: 'Parish priest', status: 'confirmed' },
@@ -67,14 +68,14 @@ export const runSheets: Record<string, T.RunSheetItem[]> = {
     { time: '11:40 AM', segment: 'Minnu kettu and manthrakodi', note: 'Minnu tied by the groom; manthrakodi placed over the bride', owner: 'Both families', status: 'confirmed' },
     { time: '12:10 PM', segment: 'Signing the marriage register', note: 'Witnesses: Jerin and Rhea', owner: 'Parish office', status: 'pending' },
     { time: '12:20 PM', segment: 'Family photos at the altar', note: 'Photographer has the family list', owner: 'Lumière Studio', status: 'draft' },
-  ],
-  reception: [
+  ]),
+  reception: slots('reception', [
     { time: '1:00 PM', segment: 'Couple arrives at Assisi Auditorium', note: 'Band plays the entry', owner: 'jerin', status: 'confirmed' },
     { time: '1:15 PM', segment: 'Cake cutting and toast', note: 'Three-tier cake; wine toast by Helena’s uncle', owner: 'Bakers Delight', status: 'confirmed' },
     { time: '1:30 PM', segment: 'Wedding lunch (sadya-style + biryani)', note: '600 covers; veg counter for 80', owner: 'Grace Caterers', status: 'confirmed' },
     { time: '2:30 PM', segment: 'Stage photos with families', note: 'Groups called by side', owner: 'Lumière Studio', status: 'draft' },
     { time: '3:30 PM', segment: 'Send-off', note: 'Cars to the bride’s home', owner: 'Transport desk', status: 'pending' },
-  ],
+  ]),
 };
 
 const t = (id: string, title: string, owners: T.MemberId[], due: string, status: T.Task['status'], priority: T.Task['priority'], bucket: T.Task['bucket'], functionId?: string, module = 'Planning', extra: Partial<T.Task> = {}): T.Task => ({
@@ -288,7 +289,7 @@ export const habits: T.Habit[] = [
   { id: 'h6', owner: 'helena', title: 'Journal before bed', cadence: 'daily', startDate: '2026-11-25', visibility: 'private', streak: 2, history: hist('11001011100111') },
 ];
 export const goals: T.Goal[] = [
-  { id: 'gl1', owner: 'thomas', title: 'Reach 76 kg', current: 78.9, target: 76, unit: 'kg', visibility: 'private', startDate: '2026-11-21', targetDate: '2027-01-19', period: 'Nov 2026 – Jan 2027', milestones: [{ label: '80 kg', date: '2026-12-01', done: true }, { label: '78 kg', date: '2026-12-25', done: false }, { label: '76 kg', date: '2027-01-19', done: false }] },
+  { id: 'gl1', owner: 'thomas', title: 'Reach 76 kg', current: 78.9, target: 76, start: 81.4, unit: 'kg', visibility: 'private', startDate: '2026-11-21', targetDate: '2027-01-19', period: 'Nov 2026 – Jan 2027', milestones: [{ label: '80 kg', date: '2026-12-01', done: true }, { label: '78 kg', date: '2026-12-25', done: false }, { label: '76 kg', date: '2027-01-19', done: false }] },
   { id: 'gl2', owner: 'thomas', title: 'Learn the first dance', current: 3, target: 8, unit: 'sessions', visibility: 'visible', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
   { id: 'gl5', owner: 'helena', title: 'Swim twice a week', current: 6, target: 12, unit: 'sessions', visibility: 'visible', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
   { id: 'gl6', owner: 'helena', title: 'Write my vows', current: 0, target: 1, unit: 'draft', visibility: 'private', startDate: '2026-12-10', targetDate: '2027-01-20', period: 'By 20 Jan', milestones: [] },

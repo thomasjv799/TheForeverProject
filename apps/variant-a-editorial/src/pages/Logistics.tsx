@@ -1,14 +1,15 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Train, Plane, Car, Bus, Smartphone } from 'lucide-react';
 import { fmtShort } from '@mock';
 import type { Guest, Transport } from '@mock';
-import { useStore } from '../store';
+import { useStore, mayRead, inMyScope } from '../store';
 import { Page, PageHead, Chip, Seg, ScrollHeading, Empty } from '../components/ui';
+import { Needs, NotYours } from '../components/Needs';
 import { useGuestFns } from './Guests';
+import { useIsPartner } from '../people';
 import { NoGuestFunctions } from '../components/FunctionForm';
 import { usesApi } from '../data/source';
-import * as logisticsApi from '@data/logisticsApi';
 
 const ICON = { train: Train, flight: Plane, bus: Bus, car: Car } as const;
 const roomOf = (g: Guest) => (g.accommodation.needed ? g.accommodation : undefined);
@@ -16,7 +17,7 @@ const roomOf = (g: Guest) => (g.accommodation.needed ? g.accommodation : undefin
 export default function LogisticsPage() {
   const guests = useStore(s => s.guests); const hotels = useStore(s => s.hotels); const transport = useStore(s => s.transport);
   const say = useStore(s => s.say); const saveGuest = useStore(s => s.saveGuest);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null); const isPartner = useIsPartner();
   const [tab, setTab] = useState<'rooms' | 'transport'>('rooms');
   const [pick, setPick] = useState<string | null>(null);
   const needRoom = guests.filter(g => g.accommodation.needed);
@@ -40,8 +41,8 @@ export default function LogisticsPage() {
       {tab === 'rooms' && (
         <div className="split">
           <div className="stack l">
-            {hotels.length === 0 && <Empty title="No hotels yet" text="Add the hotel where you blocked rooms, with its room numbers." />}
-            <AddHotel />
+            {hotels.length === 0 && <Empty title="No hotels yet" text={isPartner ? 'Add the hotel where you blocked rooms, with its room numbers.' : 'The couple add the hotels where rooms are blocked.'} />}
+            {isPartner && <AddHotel />}
             {hotels.map(h => {
               const occ = h.occupied ?? new Set(guests.flatMap(g => { const a = roomOf(g); return a?.hotelId === h.id && a.room ? [a.room] : []; })).size;
               return (
@@ -117,13 +118,14 @@ function CarForm({ t, name, onDone }: { t: Transport; name: string; onDone: () =
 /** One line: name, room numbers, distance. */
 function AddHotel() {
   const addHotel = useStore(s => s.addHotel); const say = useStore(s => s.say);
-  const [open, setOpen] = useState(false); const [name, setName] = useState(''); const [rooms, setRooms] = useState(''); const [distance, setDistance] = useState('');
+  const [open, setOpen] = useState(false); const [name, setName] = useState(''); const [rooms, setRooms] = useState(''); const [distance, setDistance] = useState(''); const [error, setError] = useState('');
   if (!open) return <div><button type="button" className="btn sm" onClick={() => setOpen(true)}>Add a hotel</button></div>;
   const save = () => {
     const list = rooms.split(/[,\s]+/).filter(Boolean);
-    if (!name.trim()) { say('Give the hotel a name'); return; }
+    setError(name.trim() ? '' : 'Give the hotel a name.');
+    if (!name.trim()) return;
     addHotel({ name: name.trim(), rooms: list, distance: distance.trim() })
-      .then(() => { setOpen(false); setName(''); setRooms(''); setDistance(''); say(`${name.trim()} added`); }, e => say((e as Error).message));
+      .then(() => { setOpen(false); setName(''); setRooms(''); setDistance(''); say(`${name.trim()} added`); }, e => setError((e as Error).message));
   };
   return (
     <form className="hstack" style={{ flexWrap: 'wrap', gap: 8 }} aria-label="Add a hotel" onSubmit={e => { e.preventDefault(); save(); }}>
@@ -131,40 +133,37 @@ function AddHotel() {
       <input className="input" aria-label="Room numbers" placeholder="Rooms, e.g. 101, 102, 103" value={rooms} onChange={e => setRooms(e.target.value)} />
       <input className="input" aria-label="Distance" placeholder="Distance from the church" value={distance} onChange={e => setDistance(e.target.value)} />
       <button className="btn primary sm" type="submit">Add hotel</button>
-      <button className="btn sm" type="button" onClick={() => setOpen(false)}>Cancel</button>
+      <button className="btn sm" type="button" onClick={() => { setOpen(false); setError(''); }}>Cancel</button>
+      {error && <p role="alert" className="small rose" style={{ margin: 0, flexBasis: '100%' }}>{error}</p>}
     </form>
   );
 }
 
 export function CheckIn() {
+  if (!mayRead('checkin')) return <NotYours />;
   return usesApi ? <ApiCheckIn /> : <MockCheckIn />;
 }
 
 /** The desk on the API: households coming to the function, one tap each. The
  * headcount is the whole function's, for the caterer. */
 function ApiCheckIn() {
-  const say = useStore(s => s.say); const guestFns = useGuestFns();
+  const guestFns = useGuestFns().filter(inMyScope);
   const [q, setQ] = useState(''); const [picked, setPicked] = useState<string | null>(null);
-  const [status, setStatus] = useState<logisticsApi.CheckinStatus | null>(null);
   const fid = picked ?? (guestFns.find(f => /wedding/i.test(f.name)) ?? guestFns[0])?.id ?? '';
-  const load = useCallback(() => { if (fid) logisticsApi.loadCheckin(fid).then(setStatus, e => say((e as Error).message)); }, [fid, say]);
-  useEffect(load, [load]);
-  const toggle = (householdId: string, arrived: boolean) => {
-    setStatus(s => s && { ...s, households: s.households?.map(h => h.householdId === householdId ? { ...h, arrived } : h) });
-    logisticsApi.setArrived(fid, householdId, arrived).then(setStatus, e => { say((e as Error).message); load(); });
-  };
+  const status = useStore(s => s.checkins[fid]); const setArrived = useStore(s => s.setArrived);
   const list = (status?.households ?? []).filter(h => !q || (h.name ?? '').toLowerCase().includes(q.toLowerCase()));
   return (
     <Page>
       <PageHead title="Check-in" sub="For the ushers and the volunteers at the desk. Search a family, tap Arrived. The headcount updates live for the caterer."><Link className="btn" to="/logistics">Back to logistics</Link></PageHead>
       {guestFns.length === 0 ? <NoGuestFunctions /> : <>
       <div className="hstack">{guestFns.map(f => <Chip key={f.id} on={fid === f.id} onClick={() => setPicked(f.id)}>{f.name}</Chip>)}</div>
+      <Needs slices={[`checkin:${fid}`]}>
       <div className="panel" style={{ display: 'flex', gap: 40, alignItems: 'baseline' }} aria-live="polite"><div className="stat"><b data-testid="headcount">{status?.arrived ?? 0}</b><span>arrived</span></div><div className="stat"><b>{status?.expected ?? 0}</b><span>expected (confirmed)</span></div></div>
       <input className="input" style={{ fontSize: 20, padding: '16px 18px', minHeight: 56 }} placeholder="Search a family" aria-label="Search guest" value={q} onChange={e => setQ(e.target.value)} />
       <div className="rows">{list.map(h => (
         <div key={h.householdId} className="row" style={{ minHeight: 72 }}><div className="grow"><b style={{ fontSize: 18 }}>{h.name}</b><div className="small mute">{h.headcount} {h.headcount === 1 ? 'person' : 'people'}</div></div>
-          <button type="button" role="switch" aria-checked={!!h.arrived} aria-label={`Arrived ${h.name}`} className={`btn ${h.arrived ? 'primary' : ''}`} style={h.arrived ? { background: 'var(--sage)', borderColor: 'var(--sage)', color: '#fff' } : undefined} onClick={() => toggle(h.householdId ?? '', !h.arrived)}>{h.arrived ? 'Arrived' : 'Mark arrived'}</button></div>
-      ))}{status && list.length === 0 && <Empty title="No one found" text="Try another name or function." />}</div>
+          <button type="button" role="switch" aria-checked={!!h.arrived} aria-label={`Arrived ${h.name}`} className={`btn ${h.arrived ? 'primary' : ''}`} style={h.arrived ? { background: 'var(--sage)', borderColor: 'var(--sage)', color: '#fff' } : undefined} onClick={() => setArrived(fid, h.householdId ?? '', !h.arrived)}>{h.arrived ? 'Arrived' : 'Mark arrived'}</button></div>
+      ))}{list.length === 0 && <Empty title="No one found" text="Try another name or function." />}</div></Needs>
       </>}
     </Page>
   );

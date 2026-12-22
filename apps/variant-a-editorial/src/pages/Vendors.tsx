@@ -10,7 +10,8 @@ import type { Vendor } from '@mock';
 import { usesApi } from '../data/source';
 import { vendorSchedule } from '../data/extra';
 import { useStore, uid } from '../store';
-import { Page, PageHead, Chip, ScrollHeading, Empty, Field, Drawer, Popover } from '../components/ui';
+import { Page, PageHead, Chip, ScrollHeading, Empty, Field, RupeesField, Drawer, Popover, useSaving } from '../components/ui';
+import { rupees, NOT_RUPEES } from '../lib';
 import { Confirm } from '../components/forms';
 
 const cols: { id: Vendor['status']; label: string }[] = [{ id: 'researching', label: 'Researching' }, { id: 'contacted', label: 'Contacted' }, { id: 'quote', label: 'Quote received' }, { id: 'booked', label: 'Booked' }, { id: 'rejected', label: 'Rejected' }];
@@ -24,24 +25,27 @@ export function VendorDrawer({ vendor, isNew, onClose }: { vendor: Vendor | null
   const [d, setD] = useState<Vendor | null>(vendor);
   if (vendor && (!d || d.id !== vendor.id)) setD(vendor);
   else if (!vendor && d) setD(null);
+  const [tried, setTried] = useState(false);
+  const [busy, run] = useSaving();
   const p = <K extends keyof Vendor>(k: K, v: Vendor[K]) => d && setD({ ...d, [k]: v });
-  const save = () => {
+  const save = () => run(async () => {
     if (!d) return;
-    if (!d.category.trim()) { say('Give the vendor a category'); return; }
-    saveVendor({ ...d, name: d.name.trim() || 'Unnamed vendor', category: d.category.trim(), quote: d.quote || undefined }, isNew)
+    setTried(true);
+    if (!d.category.trim() || Number.isNaN(d.quote) || Number.isNaN(d.paid)) return;
+    await saveVendor({ ...d, name: d.name.trim() || 'Unnamed vendor', category: d.category.trim(), quote: d.quote || undefined }, isNew)
       .then(() => { say(isNew ? 'Vendor added' : 'Vendor saved'); onClose(); }, e => say((e as Error).message));
-  };
+  });
   return (
     <Drawer open={!!vendor} onClose={onClose} wide title={isNew ? 'Add a vendor' : `Edit ${vendor?.name ?? ''}`} label="Vendor form"
-      foot={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn primary" data-testid="save-vendor" onClick={save}>{isNew ? 'Add vendor' : 'Save changes'}</button></>}>
+      foot={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn primary" data-testid="save-vendor" disabled={busy} onClick={() => void save()}>{isNew ? 'Add vendor' : 'Save changes'}</button></>}>
       {d && (
-        <form className="stack l" onSubmit={e => { e.preventDefault(); save(); }}>
+        <form className="stack l" onSubmit={e => { e.preventDefault(); void save(); }}>
           <div className="grid2" style={{ gap: 16 }}>
             <Field label="Name"><input className="input" aria-label="Vendor name" value={d.name} onChange={e => p('name', e.target.value)} /></Field>
-            <Field label="Category"><input className="input" list="vendor-cats" aria-label="Category" value={d.category} onChange={e => p('category', e.target.value)} /></Field>
+            <Field label="Category" error={tried && !d.category.trim() && 'Give the vendor a category.'}><input className="input" list="vendor-cats" aria-label="Category" value={d.category} onChange={e => p('category', e.target.value)} /></Field>
             <Field label="Status"><select className="select" style={{ width: '100%' }} aria-label="Status" value={d.status} onChange={e => p('status', e.target.value as Vendor['status'])}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
-            <Field label="Quote (₹)"><input className="input" inputMode="numeric" aria-label="Quote" value={d.quote ?? ''} onChange={e => p('quote', Number(e.target.value.replace(/\D/g, '')) || undefined)} /></Field>
-            {!usesApi && <Field label="Paid so far (₹)"><input className="input" inputMode="numeric" aria-label="Paid so far" value={d.paid ?? ''} onChange={e => p('paid', Number(e.target.value.replace(/\D/g, '')) || undefined)} /></Field>}
+            <RupeesField key={`q${d.id}`} label="Quote (₹)" name="Quote" value={d.quote} onValue={n => p('quote', n)} />
+            {!usesApi && <RupeesField key={`p${d.id}`} label="Paid so far (₹)" name="Paid so far" value={d.paid} onValue={n => p('paid', n)} />}
             <Field label="Rating"><select className="select" style={{ width: '100%' }} aria-label="Rating" value={d.rating} onChange={e => p('rating', Number(e.target.value))}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} of 5</option>)}</select></Field>
             <Field label="Contact person"><input className="input" aria-label="Contact" value={d.contact ?? ''} onChange={e => p('contact', e.target.value)} /></Field>
             <Field label="Phone"><input className="input" inputMode="tel" aria-label="Phone" value={d.phone ?? ''} onChange={e => p('phone', e.target.value)} /></Field>
@@ -72,7 +76,7 @@ function CardBody({ v, onEdit, onDelete, handle }: { v: Vendor; onEdit: () => vo
         <button type="button" className="icon-btn sm bare" data-pop-trigger aria-label={`Actions for ${v.name}`} aria-haspopup="menu" onClick={() => setMenu(m => !m)}><MoreHorizontal size={18} /></button>
         <Popover open={menu} onClose={() => setMenu(false)} style={{ width: 240 }}>
           <button className="menu-item" onClick={() => { setMenu(false); onEdit(); }}><Pencil size={16} /> Edit vendor</button>
-          <div style={{ padding: '6px 12px' }}><label className="f">Move to<select className="select" style={{ width: '100%' }} aria-label={`Status of ${v.name}`} value={v.status} onChange={e => { useStore.getState().setVendorStatus(v.id, e.target.value as Vendor['status']); say(`Moved to ${cols.find(c => c.id === e.target.value)?.label}`); setMenu(false); }}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label></div>
+          <div style={{ padding: '6px 12px' }}><label className="f">Move to<select className="select" style={{ width: '100%' }} aria-label={`Status of ${v.name}`} value={v.status} onChange={e => { const c = cols.find(x => x.id === e.target.value)!; setMenu(false); void useStore.getState().setVendorStatus(v.id, c.id).then(ok => { if (ok) say(`Moved to ${c.label}`); }); }}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label></div>
           <button className="menu-item danger" style={{ color: 'var(--danger)' }} onClick={() => { setMenu(false); onDelete(); }}><Trash2 size={16} /> Delete vendor</button>
         </Popover>
       </div>
@@ -134,7 +138,7 @@ export default function VendorsPage() {
       if (ov && ov.id !== a.id) useStore.setState(s => { const from = s.vendors.findIndex(v => v.id === a.id), to = s.vendors.findIndex(v => v.id === ov.id); return from < 0 || to < 0 || s.vendors[from].status !== s.vendors[to].status ? s : { vendors: arrayMove(s.vendors, from, to) }; });
     }
     const now = useStore.getState().vendors.find(v => v.id === a.id);
-    if (now && was && now.status !== was) { useStore.getState().setVendorStatus(now.id, now.status); say(`${now.name} moved to ${cols.find(c => c.id === now.status)?.label}`); }
+    if (now && was && now.status !== was) void useStore.getState().setVendorStatus(now.id, now.status).then(ok => { if (ok) say(`${now.name} moved to ${cols.find(c => c.id === now.status)?.label}`); });
   };
   const onCancel = () => { const was = startStatus.current; startStatus.current = null; setActive(null); if (was && active) useStore.setState(s => ({ vendors: s.vendors.map(v => v.id === active ? { ...v, status: was } : v) })); };
   return (
@@ -187,13 +191,15 @@ function CategorySummary() {
 function Instalments({ v }: { v: Vendor }) {
   const { addVendorPayment, setVendorPaymentPaid, deleteVendorPayment, say } = useStore();
   const [instalment, setInstalment] = useState(''); const [amount, setAmount] = useState(''); const [due, setDue] = useState('');
+  const [error, setError] = useState(''); const [busy, run] = useSaving();
   const today = todayISO();
-  const add = () => {
-    const n = Number(amount.replace(/\D/g, ''));
-    if (!n || !due) { say('An instalment needs an amount and a due date'); return; }
-    addVendorPayment(v.id, { ...(instalment.trim() ? { instalment: instalment.trim() } : {}), amount: n, due })
-      .then(() => { setInstalment(''); setAmount(''); setDue(''); say('Instalment added'); }, e => say((e as Error).message));
-  };
+  const add = () => run(async () => {
+    const n = rupees(amount);
+    setError(Number.isNaN(n) ? NOT_RUPEES : !n ? 'Enter the amount.' : !due ? 'Pick the date it’s due.' : '');
+    if (!n || !due) return;
+    await addVendorPayment(v.id, { ...(instalment.trim() ? { instalment: instalment.trim() } : {}), amount: n, due })
+      .then(() => { setInstalment(''); setAmount(''); setDue(''); say('Instalment added'); }, e => setError((e as Error).message));
+  });
   return (
     <div className="stack">
       <div className="rows" data-testid="instalments">{(v.payments ?? []).map(p => (
@@ -202,11 +208,12 @@ function Instalments({ v }: { v: Vendor }) {
           <button type="button" className="icon-btn sm bare" aria-label={`Remove ${p.instalment ?? 'instalment'}`} onClick={() => deleteVendorPayment(v.id, p.id)}><Trash2 size={15} /></button></div>
       ))}</div>
       <div className="grid2" style={{ gap: 12 }}><div className="stat"><b>{inr(v.paid ?? 0)}</b><span>paid</span></div><div className="stat"><b>{inr(v.balance ?? 0)}</b><span>balance</span></div></div>
-      <form className="hstack" style={{ flexWrap: 'wrap', gap: 8 }} aria-label="Add an instalment" onSubmit={e => { e.preventDefault(); add(); }}>
+      <form className="hstack" style={{ flexWrap: 'wrap', gap: 8 }} aria-label="Add an instalment" onSubmit={e => { e.preventDefault(); void add(); }}>
         <input className="input" aria-label="Instalment" placeholder="e.g. Advance" value={instalment} onChange={e => setInstalment(e.target.value)} />
         <input className="input" inputMode="numeric" aria-label="Amount" placeholder="Amount (₹)" value={amount} onChange={e => setAmount(e.target.value)} />
         <input className="input" type="date" aria-label="Due" value={due} onChange={e => setDue(e.target.value)} />
-        <button className="btn sm" type="submit"><Plus size={15} /> Add instalment</button>
+        <button className="btn sm" type="submit" disabled={busy}><Plus size={15} /> Add instalment</button>
+        {error && <p role="alert" className="small rose" style={{ margin: 0, flexBasis: '100%' }}>{error}</p>}
       </form>
     </div>
   );
@@ -239,7 +246,7 @@ export function VendorDetail() {
             <div className="rows"><div className="row"><span className="grow">{v.contact ?? 'No contact yet'}</span></div>{v.phone && <div className="row"><Phone size={16} /> {v.phone}</div>}{v.instagram && <div className="row"><AtSign size={16} /> {v.instagram}</div>}<div className="row"><FileText size={16} /> {contract ? contract.name : 'No contract uploaded'}</div></div></section>
           <section><ScrollHeading title="Linked events" />
             <div className="hstack">{v.functions.length ? v.functions.map(f => <Link key={f} to={`/events/${f}`} className="chip plum">{functions.find(x => x.id === f)?.name}</Link>) : <span className="small mute">Not linked yet</span>}</div></section>
-          <Field label="Move to"><select className="select" style={{ width: '100%' }} aria-label="Vendor status" value={v.status} onChange={e => { useStore.getState().setVendorStatus(v.id, e.target.value as Vendor['status']); say('Status updated'); }}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
+          <Field label="Move to"><select className="select" style={{ width: '100%' }} aria-label="Vendor status" value={v.status} onChange={e => void useStore.getState().setVendorStatus(v.id, e.target.value as Vendor['status']).then(ok => { if (ok) say('Status updated'); })}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
         </div>
       </div>
       <VendorDrawer vendor={edit ? v : null} isNew={false} onClose={() => setEdit(false)} />

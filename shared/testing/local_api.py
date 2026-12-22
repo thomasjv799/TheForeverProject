@@ -49,10 +49,10 @@ def _free_port() -> int:
 
 
 def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:4171', sign_in_as: str | None = None,
-                  fresh_workspace: bool = False, invited_partner: bool = False) -> None:
+                  fresh_workspace: bool = False, invited_partner: bool = False, as_role: str | None = None) -> None:
     if os.environ.get('SMOKE_API') == 'remote':
-        if signed_out or fresh_workspace or invited_partner:
-            raise SystemExit('The signed-out, fresh-workspace and invited-partner smoke tests need the local API (unset SMOKE_API).')
+        if signed_out or fresh_workspace or invited_partner or as_role:
+            raise SystemExit('The signed-out, fresh-workspace, invited-partner and role smoke tests need the local API (unset SMOKE_API).')
         print('API: the remote one FOREVER_API_URL names (SMOKE_API=remote)')
         return
     port = _free_port()
@@ -63,6 +63,8 @@ def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:
         extra.append('--fresh-workspace')
     if invited_partner:
         extra.append('--invited-partner')
+    if as_role:
+        extra += ['--as-role', as_role]
     proc = subprocess.Popen(
         ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port), '--throwaway', *extra],
         stdout=subprocess.PIPE, text=True, start_new_session=True,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Upload, Leaf, Eye, Plus, Trash2, Plane, Train, Bus, Car, BedDouble } from 'lucide-react';
-import { guestSummary as mockSummary } from '@mock';
+import { guestSummary as mockSummary, todayISO } from '@mock';
 import type { WeddingFunction } from '@mock';
 import type { Guest, Hotel, RSVP } from '@mock';
 import { csvImport } from '../data/extra';
@@ -9,10 +9,11 @@ import * as guestsApi from '@data/guestsApi';
 import { usesApi } from '../data/source';
 import { useFunctions } from '../components/shared';
 import { NoGuestFunctions } from '../components/FunctionForm';
-import { useStore, uid } from '../store';
-import { Page, PageHead, Chip, Drawer, Modal, Field, Skel, Empty, Seg } from '../components/ui';
+import { useStore, uid, mySides } from '../store';
+import { useIsPartner } from '../people';
+import { Page, PageHead, Chip, Drawer, Modal, Field, Empty, Seg } from '../components/ui';
 import { Confirm, TagInput, Toggle2 } from '../components/forms';
-import { dayMonth, hotelShort } from '../lib';
+import { dayMonth, download, hotelShort, toCsv } from '../lib';
 
 /** The guest functions still to come: the RSVP columns. */
 export const useGuestFns = () => { const fns = useFunctions(); return useMemo(() => fns.filter(f => f.guestEvent && f.status === 'upcoming'), [fns]); };
@@ -21,7 +22,6 @@ export const Rsvp = ({ v }: { v: RSVP }) => <span className={`rsvp ${v}`}>{v ===
 const sideLabel = { bride: "Bride's", groom: "Groom's", friends: 'Friends' } as const;
 const DIETS: Guest['diet'][] = ['Non-veg', 'Veg', 'Vegan', 'No beef', 'No pork'];
 const MODE_ICON = { train: Train, flight: Plane, bus: Bus, car: Car } as const;
-let seen = false;
 
 /** Smart one-line summaries shared by the list, cards and logistics. */
 export const stayLine = (g: Guest, hotels: Hotel[]): { text: string; tone: '' | 'sage' | 'amber' } => {
@@ -34,8 +34,10 @@ export const pickupLine = (g: Guest): string | null => {
   const p = g.pickup;
   return `Pickup · ${[p.number || p.mode, dayMonth(p.date), p.time].filter(Boolean).join(' ')}`;
 };
-export const newGuest = (guestFns: WeddingFunction[]): Guest => ({ id: uid('g'), name: '', household: '', headcount: 1, side: 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', allergies: '', phone: '', rsvp: Object.fromEntries(guestFns.map(f => [f.id, 'pending' as RSVP])), accommodation: { needed: false }, pickup: { needed: false }, notes: '' });
+export const newGuest = (guestFns: WeddingFunction[]): Guest => ({ id: uid('g'), name: '', household: '', headcount: 1, side: mySides()[0] ?? 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', allergies: '', phone: '', rsvp: Object.fromEntries(guestFns.map(f => [f.id, 'pending' as RSVP])), accommodation: { needed: false }, pickup: { needed: false }, notes: '' });
 
+/** Checked before saving: the API refuses a stay that ends before it starts. */
+const leavesFirst = (a: Guest['accommodation']) => a.needed && !!a.checkIn && !!a.checkOut && a.checkOut < a.checkIn;
 function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
   const guests = useStore(s => s.guests); const hotels = useStore(s => s.hotels); const guestFns = useGuestFns();
   const p = <K extends keyof Guest>(k: K, v: Guest[K]) => set({ ...g, [k]: v });
@@ -49,7 +51,7 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
         <Field label="Name"><input className="input" aria-label="Guest name" value={g.name} onChange={e => p('name', e.target.value)} /></Field>
         <Field label="Household"><input className="input" aria-label="Household" value={g.household} onChange={e => p('household', e.target.value)} /></Field>
         <Field label="Headcount"><input className="input" type="number" min={1} aria-label="Headcount" value={g.headcount} onChange={e => p('headcount', Math.max(1, Number(e.target.value) || 1))} /></Field>
-        <Field label="Side"><select className="select" style={{ width: '100%' }} aria-label="Side" value={g.side} onChange={e => p('side', e.target.value as Guest['side'])}><option value="bride">Bride's side</option><option value="groom">Groom's side</option><option value="friends">Friends</option></select></Field>
+        <Field label="Side"><select className="select" style={{ width: '100%' }} aria-label="Side" value={g.side} onChange={e => p('side', e.target.value as Guest['side'])}>{([['bride', "Bride's side"], ['groom', "Groom's side"], ['friends', 'Friends']] as const).filter(([id]) => mySides().includes(id) || g.side === id).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field>
         <Field label="Relation"><input className="input" aria-label="Relation" value={g.relation} onChange={e => p('relation', e.target.value)} /></Field>
         <Field label="Parish"><input className="input" aria-label="Parish" value={g.parish ?? ''} onChange={e => p('parish', e.target.value)} /></Field>
         <Field label="City"><input className="input" aria-label="City" value={g.city} onChange={e => p('city', e.target.value)} /></Field>
@@ -79,7 +81,7 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
             <Field label="Room"><select className="select" style={{ width: '100%' }} aria-label="Room" disabled={!hotel} value={acc.room ?? ''} onChange={e => p('accommodation', { ...acc, room: e.target.value || undefined })}><option value="">Not assigned</option>{freeRooms.map(r => <option key={r} value={r}>{r}</option>)}</select></Field>
             {usesApi ? <>
               <Field label="Check-in"><input className="input" type="date" aria-label="Check-in" value={acc.checkIn ?? ''} onChange={e => p('accommodation', { ...acc, checkIn: e.target.value || undefined })} /></Field>
-              <Field label="Check-out"><input className="input" type="date" aria-label="Check-out" min={acc.checkIn} value={acc.checkOut ?? ''} onChange={e => p('accommodation', { ...acc, checkOut: e.target.value || undefined })} /></Field>
+              <Field label="Check-out" error={leavesFirst(acc) && 'Check-out can’t be before check-in.'}><input className="input" type="date" aria-label="Check-out" min={acc.checkIn} value={acc.checkOut ?? ''} onChange={e => p('accommodation', { ...acc, checkOut: e.target.value || undefined })} /></Field>
             </> : <Field label="Nights"><input className="input" aria-label="Nights" placeholder="e.g. 28–31 Jan" value={acc.nights ?? ''} onChange={e => p('accommodation', { ...acc, nights: e.target.value })} /></Field>}
           </div>
         )}
@@ -102,16 +104,26 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
   );
 }
 
+const RSVP_WORD: Record<RSVP, string> = { yes: 'Yes', no: 'No', maybe: 'Maybe', pending: 'Pending' };
+/** The guests as CSV: the columns the import reads, then an RSVP per guest function (past ones too), room and pickup. */
+export const guestsCsv = (guests: Guest[], functions: WeddingFunction[], hotels: Hotel[]) => {
+  const fns = functions.filter(f => f.guestEvent);
+  return toCsv([
+    ['name', 'household', 'side', 'headcount', 'relation', 'parish', 'city', 'phone', 'tags', 'diet', 'allergies', 'notes', ...fns.map(f => `RSVP: ${f.name}`), 'stay', 'pickup'],
+    ...guests.map(g => [g.name, g.household, g.side, g.headcount, g.relation, g.parish ?? '', g.city, g.phone, g.tags.join('; '), g.diet, g.allergies ?? '', g.notes ?? '',
+      ...fns.map(f => { const r = g.rsvp[f.id]; return r ? RSVP_WORD[r] : 'Not invited'; }), stayLine(g, hotels).text, pickupLine(g) ?? 'No pickup']),
+  ]);
+};
+
 const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: { bride: 0, groom: 0, friends: 0 }, outOfTown: 0 };
 
 export default function GuestsPage() {
-  const { guests, hotels, say, saveGuest, deleteGuest, tagGuests, inviteGuests } = useStore();
+  const { guests, hotels, functions, say, saveGuest, deleteGuest, tagGuests, inviteGuests } = useStore();
   const guestFns = useGuestFns();
+  const isPartner = useIsPartner(), mayAdd = mySides().length > 0;
   const loaded = useStore(s => s.guestSummary);
-  // Api mode shows the server's numbers only: nothing until they arrive.
+  // Api mode shows the server's numbers only.
   const guestSummary = usesApi ? { ...NO_GUESTS, ...loaded, bySide: { ...NO_GUESTS.bySide, ...loaded?.bySide } } : mockSummary;
-  const [loading, setLoading] = useState(!seen);
-  useEffect(() => { if (!loading) return; const t = setTimeout(() => { seen = true; setLoading(false); }, 600); return () => clearTimeout(t); }, [loading]);
   const [side, setSide] = useState<'all' | Guest['side']>('all');
   const [rsvp, setRsvpF] = useState<'all' | RSVP>('all');
   const [q, setQ] = useState('');
@@ -126,7 +138,7 @@ export default function GuestsPage() {
   const open = (g: Guest) => { setDraft(JSON.parse(JSON.stringify(g))); setIsNew(false); };
   const add = () => { setDraft(newGuest(guestFns)); setIsNew(true); };
   const save = () => {
-    if (!draft) return;
+    if (!draft || leavesFirst(draft.accommodation)) return;
     const g = { ...draft, name: draft.name.trim() || 'New guest', household: draft.household.trim() || draft.name.trim() || 'New' };
     saveGuest(g, isNew).then(() => { say(isNew ? 'Guest added' : 'Guest saved'); setDraft(null); }, e => say(`Couldn't save: ${(e as Error).message}`));
   };
@@ -137,10 +149,13 @@ export default function GuestsPage() {
       say(n === 0 ? `Already invited to ${f.name}: replies kept` : `Invited ${n} to ${f.name}${already ? ` · ${already} already invited` : ''}`);
     }, e => say(`Couldn't invite everyone: ${(e as Error).message}`));
   };
+  // From all guests, not the rows shown: a selection outlives a change of filter.
+  const exportCsv = () => {
+    const picked = guests.filter(g => sel.includes(g.id));
+    download(`guests-${todayISO()}.csv`, guestsCsv(picked, functions, hotels), 'text/csv;charset=utf-8');
+    say(`Exported ${picked.length} ${picked.length === 1 ? 'guest' : 'guests'}`);
+  };
   const people = guests.reduce((a, g) => a + g.headcount, 0);
-  if (loading) return (
-    <Page><div data-testid="guests-skeleton" aria-busy="true"><Skel w={240} h={44} /><div className="stack" style={{ marginTop: 28 }}>{Array.from({ length: 8 }, (_, i) => <Skel key={i} h={48} />)}</div></div></Page>
-  );
   const StayPick = ({ g }: { g: Guest }) => { const st = stayLine(g, hotels); const pu = pickupLine(g); return (
     <div className="stack s" style={{ gap: 4 }}>
       <span className={`chip ${st.tone}`} data-testid="stay-chip" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{st.text}</span>
@@ -149,12 +164,12 @@ export default function GuestsPage() {
   return (
     <Page>
       <PageHead title="Guests" sub={coord ? undefined : 'Every household, every function. Click a guest to edit anything: last-minute changes are expected.'}>
-        <label className="chip btnlike" style={{ cursor: 'pointer' }}><input type="checkbox" checked={coord} onChange={e => { setCoord(e.target.checked); setSel([]); }} aria-label="View as Family coordinator" /> View as Family coordinator</label>
-        <button className="btn" onClick={() => setImp(true)}><Upload size={15} /> Import CSV</button>
+        {isPartner && <label className="chip btnlike" style={{ cursor: 'pointer' }}><input type="checkbox" checked={coord} onChange={e => { setCoord(e.target.checked); setSel([]); }} aria-label="View as Family coordinator" /> View as Family coordinator</label>}
+        {mayAdd && <button className="btn" onClick={() => setImp(true)}><Upload size={15} /> Import CSV</button>}
         <Link className="btn" to="/logistics">Logistics</Link>
-        <button className="btn primary" data-testid="add-guest" onClick={add}><Plus size={15} /> Add guest</button>
+        {mayAdd && <button className="btn primary" data-testid="add-guest" onClick={add}><Plus size={15} /> Add guest</button>}
       </PageHead>
-      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</span></div>}
+      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span>{usesApi ? <><b>You're viewing the bride's side.</b> A Family coordinator for that side sees only these guests, and not the budget.</> : <><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</>}</span></div>}
       {!coord && (
         <div className="grid4" style={{ gap: 24 }}>
           <div className="stat"><b data-testid="guests-invited">{guestSummary.invited}</b><span>invited</span></div><div className="stat"><b className="sage">{guestSummary.confirmed}</b><span>confirmed</span></div><div className="stat"><b className="rose">{guestSummary.declined}</b><span>declined</span></div><div className="stat"><b>{guestSummary.pending}</b><span>pending</span></div>
@@ -167,13 +182,13 @@ export default function GuestsPage() {
         <span className="spacer" /><span className="small mute">{rows.length} households shown · {people} people on the list</span>
       </div>
       {sel.length > 0 && (
-        <div className="banner sage" role="toolbar" aria-label="Bulk actions"><b>{sel.length} selected</b>
+        <div className="banner sage" role="toolbar" aria-label="Bulk actions" style={{ flexWrap: 'wrap' }}><b>{sel.length} selected</b>
           <select className="select" aria-label="Invite to function" defaultValue="" onChange={e => { const f = guestFns.find(x => x.id === e.target.value); e.target.value = ''; if (f) invite(f); }}><option value="">Invite to function…</option>{guestFns.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
-          <button className="btn sm" onClick={() => { tagGuests(sel, 'VIP'); say('Tagged VIP'); }}>Tag VIP</button>
-          <button className="btn sm" onClick={() => say('Exported CSV (mock)')}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
+          <button className="btn sm" onClick={() => void tagGuests(sel, 'VIP').then(ok => { if (ok) say('Tagged VIP'); })}>Tag VIP</button>
+          <button className="btn sm" onClick={exportCsv}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
         </div>
       )}
-      {rows.length === 0 ? <Empty title="No guests match" text="Adjust the filters, add a guest or import a CSV." action={<button className="btn sm" onClick={add}>Add a guest</button>} /> : (
+      {rows.length === 0 ? <Empty title="No guests match" text={mayAdd ? 'Adjust the filters, add a guest or import a CSV.' : 'The couple choose which side of the guest list you look after.'} action={mayAdd && <button className="btn sm" onClick={add}>Add a guest</button>} /> : (
         <>
           <div className="scroll-x hide-m"><table className="table" data-testid="guest-table"><thead><tr><th style={{ width: 36 }} /><th>Name</th><th>Side · City</th>{guestFns.map(f => <th key={f.id} style={{ textAlign: 'center', whiteSpace: 'normal', minWidth: 78 }}>{shortFn(f.id, f.name)}</th>)}<th>Stay &amp; pickup</th></tr></thead><tbody>
             {rows.map(r => (
@@ -187,7 +202,7 @@ export default function GuestsPage() {
             ))}
           </tbody></table></div>
           <div className="show-m stack" style={{ flexDirection: 'column' }} data-testid="guest-cards">
-            {rows.map(r => <button key={r.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%', alignItems: 'flex-start' }} onClick={() => open(r)}><div className="grow stack s"><b>{r.name}</b><div className="tiny mute">{r.household} · {r.city} · {sideLabel[r.side]}</div><div className="hstack" style={{ gap: 6 }}>{guestFns.map(f => <Rsvp key={f.id} v={r.rsvp[f.id] ?? 'pending'} />)}</div><StayPick g={r} /></div></button>)}
+            {rows.map(r => <div key={r.id} style={{ display: 'flex', borderBottom: '1px solid var(--line)' }}><label style={{ padding: '14px 12px 14px 0', cursor: 'pointer' }}><input type="checkbox" style={{ width: 20, height: 20 }} aria-label={`Pick ${r.name}`} checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /></label><button className="row click" style={{ border: 0, background: 'none', textAlign: 'left', flex: 1, minWidth: 0, alignItems: 'flex-start' }} onClick={() => open(r)}><div className="grow stack s"><b>{r.name}</b><div className="tiny mute">{r.household} · {r.city} · {sideLabel[r.side]}</div><div className="hstack" style={{ gap: 6 }}>{guestFns.map(f => <Rsvp key={f.id} v={r.rsvp[f.id] ?? 'pending'} />)}</div><StayPick g={r} /></div></button></div>)}
           </div>
         </>
       )}

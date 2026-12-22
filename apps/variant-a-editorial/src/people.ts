@@ -5,6 +5,8 @@
  */
 import type { Member, MemberId } from '@mock';
 import { useStore } from './store';
+import { useSession } from './session';
+import { usesApi } from './data/source';
 
 export interface Couple {
   viewer: MemberId;
@@ -20,10 +22,11 @@ export interface Couple {
 
 export function couple(members: Member[], viewer: MemberId): Couple {
   const partners = members.filter(m => m.role === 'owner');
-  const partner = partners.find(m => m.id !== viewer);
+  const me = members.find(m => m.id === viewer);
+  // Only a Partner has another Partner: a Coordinator or Helper is neither.
+  const partner = me?.role === 'owner' ? partners.find(m => m.id !== viewer) : undefined;
   return {
-    viewer, members, partner,
-    me: members.find(m => m.id === viewer),
+    viewer, members, partner, me,
     partnerName: partner?.short ?? 'your partner',
     names: partners.map(m => m.short).join(' & '),
   };
@@ -35,7 +38,21 @@ export function useCouple(): Couple {
   return couple(members, viewer);
 }
 
+/** Whether the viewer is one of the couple. What only Partners may change isn't offered to anyone else (docs/access.md).
+ * In api mode the role is `/me`'s, known before the members have loaded. */
+export const useIsPartner = () => {
+  const { me } = useCouple(), role = useSession(s => s.me?.member.role);
+  return usesApi ? role === 'partner' : me?.role === 'owner';
+};
+/** Whether the viewer may add, edit and delete tasks: a Helper only moves theirs along, ticks subtasks and comments. */
+export const useMayPlan = () => {
+  const { me } = useCouple(), role = useSession(s => s.me?.member.role);
+  return usesApi ? !!role && role !== 'helper' : me?.role !== 'helper';
+};
+
 /** "Helena's" for the other Partner; "Your partner's" before they join. */
 export const possessive = (c: Couple) => c.partner ? `${c.partner.short}'s` : "Your partner's";
 /** A sentence that starts with the partner's name: "Helena" or "Your partner". */
 export const Partner = (c: Couple) => c.partner?.short ?? 'Your partner';
+/** Any member's short name, from the workspace's own members (never the mock's list, #46); undefined for someone no longer in it. */
+export const shortName = (id: string) => useStore.getState().members.find(m => m.id === id)?.short;

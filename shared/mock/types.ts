@@ -60,7 +60,8 @@ export interface CalendarEvent {
   functionId?: ID;
 }
 
-export interface RunSheetItem { time: string; segment: string; note: string; owner: MemberId | string; status: 'confirmed' | 'draft' | 'pending'; }
+/** Slots run in time order, untimed ones last; `position` orders those at the same time. */
+export interface RunSheetItem { id: ID; position: number; time: string; segment: string; note: string; owner: MemberId | string; status: 'confirmed' | 'draft' | 'pending'; }
 
 export interface Task {
   id: ID;
@@ -182,7 +183,7 @@ export interface OutfitPlan { id: ID; functionId: ID; owner: MemberId; outfit: s
 /** Habits and goals carry explicit periods and dates. */
 export interface Habit { id: ID; owner: MemberId; title: string; cadence: 'daily' | 'weekly' | 'monthly'; startDate: ISODate; visibility: MySpaceVisibility; streak: number; history: { date: ISODate; done: boolean }[]; }
 /** A Shared goal (owner 'both') has visibility 'shared'; every other goal is Visible or Private. */
-export interface Goal { id: ID; owner: MemberId | 'both'; title: string; current: number; target: number; unit: string; visibility: MySpaceVisibility | 'shared'; startDate: ISODate; targetDate: ISODate; period: string; milestones: { label: string; date: ISODate; done: boolean }[]; }
+export interface Goal { id: ID; owner: MemberId | 'both'; title: string; current: number; /** Null: tracked by milestones only. */ target: number | null; /** Where current was when the goal was set; null when not known. */ start?: number | null; unit: string; visibility: MySpaceVisibility | 'shared'; startDate: ISODate; targetDate: ISODate; period: string; milestones: { label: string; date: ISODate; done: boolean }[]; }
 export interface JournalEntry { id: ID; owner: MemberId; date: ISODate; text: string; }
 
 /**
