@@ -1,5 +1,5 @@
 import { calendar, urgency as urg } from '@mock';
-import type { BudgetCategory, CalendarEvent, WeddingFunction } from '@mock';
+import type { BudgetCategory, CalendarEvent, RunSheetItem, WeddingFunction } from '@mock';
 
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const parseISO = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -38,6 +38,17 @@ export function clockValue(time: string): string {
   const h = !m[3] ? Number(m[1]) : (Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
   return `${String(h).padStart(2, '0')}:${m[2]}`;
 }
+/** "10:30" as "10:30 AM"; words ("Sunday Mass") as they are. */
+export function clock12(time: string): string {
+  const v = clockValue(time);
+  if (!v) return time;
+  const h = Number(v.slice(0, 2));
+  return `${h % 12 || 12}${v.slice(2)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+export const sameTime = (a: RunSheetItem, b: RunSheetItem) => clockValue(a.time) === clockValue(b.time);
+/** A run-sheet in the server's order: by time, untimed last, then position. */
+export const sortSheet = (list: RunSheetItem[]) =>
+  [...list].sort((a, b) => (clockValue(a.time) || '99:99').localeCompare(clockValue(b.time) || '99:99') || a.position - b.position);
 export { calendar };
 
 /** "28 Jan" */
