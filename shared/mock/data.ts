@@ -393,10 +393,16 @@ export const connections: T.Connection[] = [
 /** A Partner's email alerts (#64), as the API gives them before anything is saved. */
 const freshAlerts = (email: string): T.Alerts => ({
   available: true, email, enabled: false, kinds: ['task', 'vendor_payment', 'function', 'shopping'],
-  days: { task: [7, 1], vendor_payment: [14, 7, 1], function: [7, 1], shopping: [7, 1] }, items: [],
+  days: { task: [7, 1], vendor_payment: [14, 7, 1], function: [7, 1], shopping: [7, 1] }, items: [], toSelf: true, recipients: [],
 });
 /** Each Partner has their own; the API gives only the caller's. */
-export const alerts = { thomas: freshAlerts('thomas@example.com'), helena: freshAlerts('helena@example.com') };
+export const alerts = {
+  thomas: { ...freshAlerts('thomas@example.com'), recipients: [
+    { id: 'ar1', name: 'Amma', email: 'amma@example.com', state: 'receiving', paused: false, confirmBy: null },
+    { id: 'ar2', name: 'Jerin', email: 'jerin@example.com', state: 'waiting', paused: false, confirmBy: '2026-12-23T19:20:00+05:30' },
+  ] } as T.Alerts,
+  helena: freshAlerts('helena@example.com'),
+};
 export const presence = { member: 'helena' as T.MemberId, module: 'Budget' };
 export const insights: T.Insight[] = [
   { scope: 'events', severity: 'warn', text: 'Baptism certificates are overdue, and the banns need them before 10 Jan.' },

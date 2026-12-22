@@ -11,7 +11,7 @@ import {
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Alerts, AlertDays, AlertKind, Member,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Alerts, AlertKind, AlertRecipient, Member,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -161,7 +161,12 @@ export interface State {
   /** Email alerts by whose they are (#64); read the viewer's with `myAlerts`. */
   alerts: Record<string, Alerts>;
   /** Shows at once, and comes back if it couldn't be saved. `said` is the word once it is. */
-  saveAlerts: (enabled: boolean, days: AlertDays, said: string) => void;
+  saveAlerts: (change: Partial<Pick<Alerts, 'enabled' | 'days' | 'toSelf'>>, said: string) => void;
+  /** Who else a Partner's alerts go to. These wait for the server, and reject with what to say. */
+  addRecipient: (name: string, email: string) => Promise<AlertRecipient>;
+  changeRecipient: (id: string, change: { name?: string; email?: string; paused?: boolean }) => Promise<AlertRecipient>;
+  askRecipientAgain: (id: string) => Promise<AlertRecipient>;
+  removeRecipient: (id: string) => Promise<void>;
   /** Other days for one item, or null for the usual ones: shows at once, and comes back if it couldn't be saved. */
   setItemAlert: (kind: AlertKind, itemId: string, days: number[] | null) => void;
   /** Rejects with what to say. */
@@ -353,7 +358,7 @@ const initial = () => ({
   activity: usesApi ? [] : seedActivity,
   connections: usesApi ? [] : seedConnections,
   calendarFeed: undefined,
-  alerts: usesApi ? { me: { ...seedAlerts.thomas, available: false, email: '' } } : seedAlerts,
+  alerts: usesApi ? { me: { ...seedAlerts.helena, available: false, email: '' } } : seedAlerts,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
@@ -439,6 +444,17 @@ function writeAlerts(write: () => Promise<unknown>, said?: string) {
     .then(() => { if (said) useStore.getState().say(said); }, e => { alertsRefused = true; useStore.getState().say(`Couldn't save the alert: ${(e as Error).message}`); })
     .then(() => { if (--alertsWaiting === 0 && alertsRefused) { alertsRefused = false; return reload('alerts'); } });
 }
+const withRecipient = (s: State, r: AlertRecipient) => {
+  const list = myAlerts(s).recipients;
+  return withAlerts(s, { recipients: list.some(x => x.id === r.id) ? list.map(x => x.id === r.id ? r : x) : [...list, r] });
+};
+/** One change to who gets the alerts. Refused, the list may be out of date (someone confirmed, say), so it's fetched again. */
+async function recipientCall<T>(call: () => Promise<T>): Promise<T> {
+  try { return await call(); }
+  catch (e) { if (alertsWaiting === 0) void reload('alerts'); throw e; }
+}
+/** The demo's confirmation: nothing is sent, so it waits. */
+const demoAsked = () => ({ state: 'waiting' as const, confirmBy: new Date(Date.parse(`${todayISO()}T09:00:00+05:30`) + 7 * 864e5).toISOString() });
 /** An API call failed: say why, then reload so the screen shows what's saved. */
 function apiFailed(e: unknown) {
   useStore.getState().say((e as Error).message || 'Something went wrong');
@@ -1157,9 +1173,35 @@ export const useStore = create<State>()(
         set({ calendarFeed: null });
         get().say('Calendar link revoked');
       },
-      saveAlerts: (enabled, days, said) => {
-        set(s => withAlerts(s, { enabled, days }));
-        if (usesApi) writeAlerts(() => alertsApi.saveAlerts(enabled, days), said); else get().say(said);
+      saveAlerts: (change, said) => {
+        set(s => withAlerts(s, change));
+        const { enabled, days, toSelf } = myAlerts(get());
+        if (usesApi) writeAlerts(() => alertsApi.saveAlerts(enabled, days, toSelf), said); else get().say(said);
+      },
+      addRecipient: async (name, email) => {
+        if (!usesApi && [myAlerts(get()).email, ...myAlerts(get()).recipients.map(r => r.email)].includes(email)) throw new Error('That address is on the list already');
+        const made = usesApi ? await recipientCall(() => alertsApi.addRecipient(name, email)) : { id: uid('ar'), name, email, paused: false, ...demoAsked() };
+        set(s => withRecipient(s, made));
+        return made;
+      },
+      changeRecipient: async (id, change) => {
+        const now = myAlerts(get()).recipients.find(r => r.id === id);
+        if (!usesApi && change.email && [myAlerts(get()).email, ...myAlerts(get()).recipients.filter(r => r.id !== id).map(r => r.email)].includes(change.email)) throw new Error('That address is on the list already');
+        const saved: AlertRecipient = usesApi || !now ? await recipientCall(() => alertsApi.changeRecipient(id, change))
+          : { ...now, ...change, ...(change.email && change.email !== now.email ? demoAsked()
+            : change.paused !== undefined && (now.state === 'receiving' || now.state === 'paused') && { state: change.paused ? 'paused' as const : 'receiving' as const }) };
+        set(s => withRecipient(s, saved));
+        return saved;
+      },
+      askRecipientAgain: async id => {
+        const now = myAlerts(get()).recipients.find(r => r.id === id);
+        const asked = usesApi || !now ? await recipientCall(() => alertsApi.askRecipientAgain(id)) : { ...now, ...demoAsked(), state: now.state };
+        set(s => withRecipient(s, asked));
+        return asked;
+      },
+      removeRecipient: async id => {
+        if (usesApi) await recipientCall(() => alertsApi.removeRecipient(id));
+        set(s => withAlerts(s, { recipients: myAlerts(s).recipients.filter(r => r.id !== id) }));
       },
       setItemAlert: (kind, itemId, days) => {
         set(s => withAlerts(s, { items: [...myAlerts(s).items.filter(i => !(i.kind === kind && i.itemId === itemId)), ...(days ? [{ kind, itemId, days }] : [])] }));
@@ -1259,6 +1301,8 @@ export const useStore = create<State>()(
       // read-only slices always come fresh.
       merge: (saved, current) => {
         const keep = [...READ_ONLY, ...(usesApi ? API_SLICES : [])];
+        const old = Object.values((saved as Partial<State> | undefined)?.alerts ?? {}).some(a => !a.recipients);
+        if (old) keep.push('alerts');  // saved before anyone could be added (#70)
         return { ...current, ...(saved as Partial<State>), ...Object.fromEntries(keep.map(k => [k, current[k as keyof State]])) };
       },
       partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...READ_ONLY, ...(usesApi ? API_SLICES : [])].includes(k))) as Partial<State>,
