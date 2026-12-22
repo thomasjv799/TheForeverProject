@@ -47,11 +47,11 @@ function TargetRow({ testId, title, sub, planned, target, edit }: { testId: stri
   );
 }
 
-/** The dashboard to read (#64), or the sheet to edit at `?view=sheet`. */
+/** The dashboard to read (#64), or the sheet to edit at `?view=sheet`. What was picked on the dashboard stays in the address meanwhile. */
 export default function BudgetPage() {
   const [params, setParams] = useSearchParams();
   const view = params.get('view') === 'sheet' ? 'sheet' : 'dashboard';
-  const views = <Seg label="Budget view" value={view} onChange={v => setParams(v === 'sheet' ? { view: v } : {})} options={[{ id: 'dashboard', label: 'Dashboard' }, { id: 'sheet', label: 'Sheet' }]} />;
+  const views = <Seg label="Budget view" value={view} onChange={v => setParams(was => { const next = new URLSearchParams(was); if (v === 'sheet') next.set('view', v); else next.delete('view'); return next; })} options={[{ id: 'dashboard', label: 'Dashboard' }, { id: 'sheet', label: 'Sheet' }]} />;
   return view === 'sheet' ? <SheetView views={views} /> : <BudgetDashboard views={views} />;
 }
 

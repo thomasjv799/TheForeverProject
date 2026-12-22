@@ -555,7 +555,7 @@ def budget_dashboard_flow(browser):
     def sides(thomas, helena):
         page.get_by_test_id('wedding-sides').click()
         for who, side in (('Thomas', thomas), ('Helena', helena)):
-            page.get_by_role('group', name=f'{who} is the').get_by_role('button', name=side, exact=True).click(); page.wait_for_timeout(500)
+            choice = page.get_by_role('group', name=f'{who} is the').get_by_role('button', name=side, exact=True); choice.click(); page.wait_for_timeout(500); expect(choice).to_be_focused()  # also once saved
         page.keyboard.press('Escape'); expect(page.get_by_role('dialog', name='Bride and groom')).to_have_count(0)
     switch = page.get_by_role('tablist', name='Whose part')
     if on_api:
@@ -596,7 +596,9 @@ def budget_dashboard_flow(browser):
         check('budget dashboard: a line past its plan is marked and listed (#64)', over)
         def cross():
             expect(filters()).to_have_count(0)
-            line(T).click(); expect(line(T)).to_have_attribute('aria-pressed', 'true'); expect(filters()).to_contain_text(T)
+            line(T).scroll_into_view_if_needed(); was = line(T).bounding_box()['y']; line(T).click(); expect(line(T)).to_have_attribute('aria-pressed', 'true'); expect(filters()).to_contain_text(T)
+            page.wait_for_timeout(300); assert abs(line(T).bounding_box()['y'] - was) < 2, 'the picked line moved'
+            expect(filters()).to_be_in_viewport(ratio=1)
             assert head() == ((40000, 30000, 15000) if on_api else (100000, 100000, 55621)), head()
             assert rupees(page.get_by_test_id('part-shared')) == [0, 0, 0]
             page.get_by_role('button', name=f'Remove filter: {T}').click(); expect(filters()).to_have_count(0)
@@ -610,6 +612,35 @@ def budget_dashboard_flow(browser):
             expect(page.get_by_test_id('panel-upcoming')).not_to_contain_text('Invalid')
             filters().get_by_role('button', name='Clear').click()
         check('budget dashboard: a line, a Source and a part filter the rest, with chips and Clear (#64)', cross)
+        def focused(): return page.evaluate("(document.activeElement.getAttribute('aria-label') || document.activeElement.textContent).trim()")
+        def kept():
+            page.get_by_test_id('budget-payer').filter(has_text=payer).click(); switch.get_by_role('tab').nth(1).click(); line(T).click()
+            expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(3)
+            expect(line(T).get_by_test_id('line-figures')).to_contain_text('Paid ₹15,000' if on_api else 'Paid ₹55,621')
+            page.get_by_role('tab', name='Sheet', exact=True).click(); expect(page.get_by_test_id('budget-sheet')).to_be_visible()
+            page.get_by_role('tab', name='Dashboard', exact=True).click(); expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(3)
+            # On the keyboard, taking them off one by one never loses the place.
+            filters().get_by_role('button', name=re.compile('^Remove filter')).first.focus()
+            page.keyboard.press('Enter'); expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(2); assert focused() == f'Remove filter: {T}', focused()
+            page.keyboard.press('Enter'); expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(1); assert focused() == f'Remove filter: Paid by {payer}', focused()
+            page.keyboard.press('Enter'); expect(filters()).to_have_count(0); assert focused() == 'Combined', focused()
+            line(T).click(); filters().get_by_role('button', name='Clear').focus(); page.keyboard.press('Enter'); expect(filters()).to_have_count(0); assert focused() == 'Combined', focused()
+            page.get_by_test_id('wedding-sides').focus(); page.keyboard.press('Enter'); page.keyboard.press('Tab'); page.keyboard.press('Escape')
+            expect(page.get_by_role('dialog', name='Bride and groom')).to_have_count(0); assert focused() == 'Bride and groom', focused()
+            target = page.get_by_role('button', name=re.compile('^Combined Target:')); target.focus(); page.keyboard.press('Enter'); expect(page.get_by_role('textbox', name='Combined Target')).to_be_focused()
+            page.keyboard.press('Escape'); expect(target).to_be_focused()
+        check('budget dashboard: filters last through the sheet, and the keyboard keeps its place (#64)', kept)
+        def overspent():
+            # Paid past the plan while committed isn't: the note is under Paid. And two lines over: each stays to be picked.
+            c = api('POST', '/budget/categories', data={'name': f'Cake {stamp}', 'budget': 10000}); made.append(c['id'])
+            i = api('POST', f"/budget/categories/{c['id']}/items", data={'name': 'Cake item', 'amount': 5000}); api('POST', f"/budget/items/{i['id']}/payments", data={'spent': 20000})
+            open_it(); panel = page.get_by_test_id('panel-over'); cake = panel.get_by_role('button', name=re.compile(f'^Cake {stamp}')); cake.click(); expect(cake).to_have_attribute('aria-pressed', 'true')
+            def tile(k): return page.get_by_test_id('budget-headline').locator('dl > div').filter(has=page.get_by_test_id(f'head-{k}'))
+            expect(tile('paid')).to_contain_text('₹10,000 more than planned'); expect(tile('committed')).to_contain_text("50% of what's planned"); expect(tile('committed')).not_to_contain_text('more than planned')
+            panel.get_by_role('button', name=re.compile(f'^{H}')).click(); expect(cake).to_have_attribute('aria-pressed', 'false')
+            line(S).click(); expect(cake).to_be_visible(); expect(panel).not_to_contain_text('past what\'s planned')
+            filters().get_by_role('button', name='Clear').click()
+        if on_api: check('budget dashboard: money paid past the plan is said under Paid, and every line over stays listed (#64)', overspent)
         def named():
             sides('Groom', 'Bride'); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Groom's part", "Bride's part"])
             page.reload(); settle(page); page.wait_for_timeout(600); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Groom's part", "Bride's part"])
@@ -617,6 +648,10 @@ def budget_dashboard_flow(browser):
             switch.get_by_role('tab', name="Bride's part").click(); expect(line(H)).to_have_count(1); expect(line(T)).to_have_count(0)
             assert head() == tuple(rupees(page.get_by_test_id('part-helena'))), head()
             page.screenshot(path=str(SHOTS / f'budget-dashboard-part-{DATA_SOURCE}.png'), full_page=True)
+            if on_api:  # said by the other Partner, seen on coming back to the page
+                api('PATCH', f"/members/{ids['Thomas']}", data={'weddingSide': None}); side = page.get_by_role('navigation', name='Our space')
+                side.get_by_role('link', name='Vendors', exact=True).click(); expect(page.get_by_test_id('budget-headline')).to_have_count(0); page.wait_for_timeout(1600)
+                side.get_by_role('link', name='Budget', exact=True).click(); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Thomas's part", "Bride's part"])
             sides('Bride', 'Bride'); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Thomas's part", "Helena's part"])
             sides('Not said', 'Not said'); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Thomas's part", "Helena's part"])
             switch.get_by_role('tab', name='Combined').click()
@@ -638,8 +673,23 @@ def budget_dashboard_flow(browser):
             for width in (390, 360):
                 page.set_viewport_size({'width': width, 'height': 844}); open_it(); fits_screen(page, f'/budget at {width}')
                 assert page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 1, 'the page scrolls sideways'
-            page.screenshot(path=str(SHOTS / 'mobile-budget-dashboard.png'), full_page=True); page.set_viewport_size(DESKTOP)
-        check('budget dashboard: fits a phone (#64)', phone)
+            page.screenshot(path=str(SHOTS / 'mobile-budget-dashboard.png'), full_page=True)
+            line(T).click(); expect(filters()).to_be_in_viewport(ratio=1); expect(line(T).get_by_test_id('line-figures')).to_be_in_viewport(); page.set_viewport_size(DESKTOP)
+        check('budget dashboard: fits a phone, where a tapped line shows its filter and figures (#64)', phone)
+        def room():
+            # Figures of a crore and more keep to their columns at every width (in api mode the lines are made that large).
+            if on_api: api('PATCH', f'/budget/categories/{made[2]}', data={'budget': 14440000})
+            for width in (320, 390, 768, 1024, 1100, 1181, 1280, 1440):
+                page.set_viewport_size({'width': width, 'height': 900}); open_it()
+                bad = page.evaluate('''() => { const out = [], text = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+                    for (const dd of document.querySelectorAll('.bd-head dd:not(.note)')) if (text(dd).right > dd.getBoundingClientRect().right + 1) out.push('headline ' + dd.textContent);
+                    for (const row of document.querySelectorAll('.bd-parts > *')) { const at = [...row.children].filter(c => c.textContent).map(text);
+                        at.forEach((a, i) => { for (const b of at.slice(i + 1)) if (a.right > b.left && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1) out.push('part ' + row.textContent); }); }
+                    for (const f of document.querySelectorAll('.bd-line .fig')) if (f.scrollWidth > f.clientWidth + 1) out.push('line ' + f.textContent);
+                    return out; }''')
+                assert not bad, (width, bad)
+            page.set_viewport_size(DESKTOP)
+        check('budget dashboard: no figure runs into another, from a phone to a desktop (#64)', room)
         def empty():
             def none(r):
                 res = r.fetch(); body = res.json(); r.fulfill(response=res, json={**body, 'categories': [], 'totals': {**body['totals'], 'budget': 0, 'committed': 0, 'spent': 0, 'left': 0}})
@@ -995,7 +1045,8 @@ def loading_flow(browser):
                 asked.clear(); side.get_by_role('link', name=name, exact=True).click(); page.wait_for_timeout(60)
                 if again: assert page.get_by_test_id('loading').count() == 0, f'{name} loads again from nothing'
                 rest(); wrong += [f'{name}: twice {a}' for a in sorted(set(asked)) if asked.count(a) > 1]
-                assert not any(a.split()[1] in ('/me', '/members') for a in asked), (name, asked)
+                # Budget asks for the members again: the other Partner may have said who is the bride and who the groom (#64).
+                assert not any(a.split()[1] in (('/me',) if name == 'Budget' else ('/me', '/members')) for a in asked), (name, asked)
         assert not wrong, wrong
     check('loading: moving between pages asks once, and shows what is already here at once', clicked)
     def run_sheets():

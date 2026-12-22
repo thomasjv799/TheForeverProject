@@ -61,7 +61,7 @@ function SignedIn() {
         <Route path="events/:id" element={page(<EventDetail />, 'functions')} />
         <Route path="events/:id/programme" element={page(<Programme />, 'functions')} />
         <Route path="tasks" element={page(<TasksPage />, 'tasks', 'functions')} />
-        <Route path="budget" element={!mayRead('budget') && mayManageSources() ? page(<ContributionsPage />, 'sources') : page(<BudgetPage />, 'budget', 'vendors')} />
+        <Route path="budget" element={!mayRead('budget') && mayManageSources() ? page(<ContributionsPage />, 'sources') : page(<BudgetPage />, 'budget', 'vendors', 'members')} />
         <Route path="guests" element={page(<GuestsPage />, 'guests', 'guestSummary', 'functions', 'hotels')} />
         <Route path="logistics" element={page(<LogisticsPage />, 'guests', 'hotels', 'pickups')} />
         <Route path="checkin" element={page(<CheckIn />, 'functions')} />
