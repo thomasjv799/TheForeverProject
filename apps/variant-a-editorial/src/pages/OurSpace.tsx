@@ -224,21 +224,22 @@ export function Journey() {
         <div className="stack" style={{ alignItems: 'center', textAlign: 'center', padding: '24px 0 8px' }}>
           <Lily size={44} />
           <div className="eyebrow">Our Journey</div>
-          <h1 className="display" style={{ fontSize: 'clamp(44px, 8vw, 88px)' }}>{days.toLocaleString('en-IN')} days <span className="gold">together</span></h1>
-          <p className="mute" style={{ maxWidth: 560, fontSize: 18 }}>From a spilled coffee in Fort Kochi to a Wedding Mass in Poonthoppu. Scroll slowly.</p>
+          {/* The API doesn't know when a couple met, so api mode counts what they've saved instead (#46). */}
+          <h1 className="display" style={{ fontSize: 'clamp(44px, 8vw, 88px)' }}>{!usesApi ? <>{days.toLocaleString('en-IN')} days <span className="gold">together</span></> : memories.length ? <>{memories.length} {memories.length === 1 ? 'memory' : 'memories'} <span className="gold">so far</span></> : <>Your story <span className="gold">so far</span></>}</h1>
+          <p className="mute" style={{ maxWidth: 560, fontSize: 18 }}>{!usesApi ? 'From a spilled coffee in Fort Kochi to a Wedding Mass in Poonthoppu. Scroll slowly.' : memories.length ? `The first is from ${memories[0].date}. Scroll slowly.` : 'The moments that brought you here, oldest first.'}</p>
           <button className="btn primary" data-testid="add-memory" onClick={() => setEdit({ m: blankMemory(), isNew: true })}><Plus size={15} /> Add memory</button>
         </div>
         <div ref={ref} className="journey" data-testid="journey">
           <motion.div aria-hidden style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 2, background: 'var(--kasavu)', scaleY: reduce ? 1 : prog, transformOrigin: 'top', zIndex: 1 }} />
           {memories.map((m, i) => (
             <div key={m.id} className={`j-item ${i % 2 ? 'flip' : ''}`} data-testid="memory">
-              <InView className="j-text"><div className="stack" style={{ justifyContent: 'center', height: '100%', textAlign: i % 2 ? 'left' : 'right', alignItems: i % 2 ? 'flex-start' : 'flex-end' }}><div className="eyebrow">{m.date} · {m.place}</div><h2 className="display" style={{ fontSize: 42 }}>{m.title}</h2><p className="mute" style={{ maxWidth: 420, lineHeight: 1.65, fontSize: 17 }}>{m.story}</p><RowActions name={m.title} onEdit={() => setEdit({ m, isNew: false })} onDelete={() => setDel(m)} /></div></InView>
+              <InView className="j-text"><div className="stack" style={{ justifyContent: 'center', height: '100%', textAlign: i % 2 ? 'left' : 'right', alignItems: i % 2 ? 'flex-start' : 'flex-end' }}><div className="eyebrow">{[m.date, m.place].filter(Boolean).join(' · ')}</div><h2 className="display" style={{ fontSize: 42 }}>{m.title}</h2><p className="mute" style={{ maxWidth: 420, lineHeight: 1.65, fontSize: 17 }}>{m.story}</p><RowActions name={m.title} onEdit={() => setEdit({ m, isNew: false })} onDelete={() => setDel(m)} /></div></InView>
               <InView className="j-photo" delay={0.1}><Parallax speed={30} className="photo" style={{ aspectRatio: '4/3', borderRadius: 16 }}><div style={{ width: '100%', height: '100%', background: m.tint, display: 'grid', placeItems: 'center', position: 'relative' }}>{m.photo ? <img src={m.photo} alt={m.title} data-testid="memory-photo" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} /> : <span className="small mute">No photo yet</span>}</div></Parallax></InView>
             </div>
           ))}
           {memories.length === 0 && <Empty title="No memories yet" text="Add the first one: where you met, your first trip." />}
         </div>
-        <InView><div className="panel" style={{ maxWidth: 600, margin: '0 auto', textAlign: 'center' }}><div className="eyebrow">On this day · {onThisDay.year}</div><p className="display" style={{ fontSize: 26, marginTop: 8 }}>{onThisDay.text}</p></div></InView>
+        {!usesApi && <InView><div className="panel" style={{ maxWidth: 600, margin: '0 auto', textAlign: 'center' }}><div className="eyebrow">On this day · {onThisDay.year}</div><p className="display" style={{ fontSize: 26, marginTop: 8 }}>{onThisDay.text}</p></div></InView>}
         <InView><div className="stack" style={{ alignItems: 'center', textAlign: 'center', padding: '24px 0' }}><Arch size={44} /><div className="eyebrow">Next chapter</div><NextChapter /></div></InView>
       </div>
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit?.isNew ? 'Add a memory' : 'Edit memory'} label="Memory form"
@@ -274,8 +275,9 @@ export function Honeymoon() {
   const [newPack, setNewPack] = useState(''); const [newDoc, setNewDoc] = useState('');
   const [plan, setPlan] = useState<{ from: string; to: string; budget: string } | null>(null);
   // Who votes: the signed-in partner and the other one (api mode), else the wireframe's couple.
-  const me = trip.voters?.me ?? ME;
-  const partner = trip.voters ? trip.voters.partner : { id: 'helena' as MemberId, short: 'Helena' };
+  const viewer = useStore(s => s.viewer);
+  const me = trip.voters?.me ?? (usesApi ? viewer : ME);
+  const partner = trip.voters || usesApi ? trip.voters?.partner : { id: 'helena' as MemberId, short: 'Helena' };
   const research = trip.research.filter(r => kind === 'all' || r.kind === kind).sort((a, b) => score(b) - score(a));
   const dests = trip.research.filter(r => r.kind === 'destination' && r.status !== 'dropped');
   const days = [...trip.days].sort((a, b) => a.date.localeCompare(b.date));

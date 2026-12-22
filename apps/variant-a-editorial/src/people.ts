@@ -39,3 +39,5 @@ export function useCouple(): Couple {
 export const possessive = (c: Couple) => c.partner ? `${c.partner.short}'s` : "Your partner's";
 /** A sentence that starts with the partner's name: "Helena" or "Your partner". */
 export const Partner = (c: Couple) => c.partner?.short ?? 'Your partner';
+/** Any member's short name, from the workspace's own members (never the mock's list, #46); undefined for someone no longer in it. */
+export const shortName = (id: string) => useStore.getState().members.find(m => m.id === id)?.short;

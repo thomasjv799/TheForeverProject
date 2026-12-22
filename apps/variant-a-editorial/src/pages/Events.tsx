@@ -4,6 +4,7 @@ import { Printer, ArrowLeft, Plus, CalendarPlus, Copy, Heart, Pencil } from 'luc
 import { member, inr, fmtDate, daysUntil, todayISO, insights, type WeddingFunction } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
 import { useStore } from '../store';
+import { usesApi } from '../data/source';
 import { Page, PageHead, Bar, Chip, Tabs, Avatar, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule, Modal } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, useFunctions } from '../components/shared';
 import { useCouple } from '../people';
@@ -87,7 +88,7 @@ export function EventsPage() {
   const dayEv = events.filter(e => e.date === sel);
   return (
     <Page>
-      <PageHead title="Events & functions" sub="From the pre-marriage course in December to the Wedding Mass and reception on 30 January. Click a function for its run-sheet, guests, tasks and vendors.">
+      <PageHead title="Events & functions" sub={`${usesApi ? '' : 'From the pre-marriage course in December to the Wedding Mass and reception on 30 January. '}Click a function for its run-sheet, guests, tasks and vendors.`}>
         <button className="btn" onClick={() => setSubscribing(true)}><CalendarPlus size={14} /> Subscribe to calendar</button>
         {mayManage && <button className="btn" data-testid="add-function" onClick={() => setAdding(true)}><Plus size={14} /> Add function</button>}
         <button className="btn primary" onClick={() => setEditing('new')}><Plus size={14} /> Add event</button>

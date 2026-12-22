@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { isFunctionRow } from '@data/calendarApi';
 import { motion, useScroll, useTransform, useReducedMotion } from 'motion/react';
 import { Plus, Flame } from 'lucide-react';
-import { readiness, guestSummary as mockSummary, challenge, daysUntil, todayISO, fmtDate, fmtShort, inr, member, urgency } from '@mock';
+import { readiness as mockReadiness, guestSummary as mockSummary, challenge, daysUntil, todayISO, fmtDate, fmtShort, inr, urgency } from '@mock';
 import { usesApi } from '../data/source';
 import { useStore, useDuePayments } from '../store';
 import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } from '../components/ui';
@@ -67,6 +67,31 @@ function Hero() {
       <div className="hstack" style={{ justifyContent: 'center' }}>
         {n && <Chip tone="gold"><span className="dotc" style={{ background: 'var(--ok)' }} />Next: {n.name} {nextIn(daysUntil(n.date))} · {fmtDate(n.date)}</Chip>}
         <Link className="btn" to="/events">View all {functions.length} functions</Link>
+      </div>
+    </div>
+  );
+}
+
+/** How far along the plan is. Api mode counts the workspace's own tasks, guests and vendors, leaving out what has nothing
+ * to count yet (#46); there is no week-on-week change, as the API keeps no history. Mock mode shows the sample's figures. */
+function Readiness({ guests }: { guests: typeof NO_GUESTS }) {
+  const tasks = useStore(s => s.tasks); const vendors = useStore(s => s.vendors);
+  const looking = vendors.filter(v => v.status !== 'rejected');
+  const categories = new Set(looking.map(v => v.category)), booked = new Set(looking.filter(v => v.status === 'booked').map(v => v.category));
+  const done = tasks.filter(t => t.status === 'done').length;
+  const share = (n: number, of: number) => Math.floor((100 * n) / of);
+  const overall = !usesApi ? mockReadiness.overall : tasks.length ? share(done, tasks.length) : null;
+  const rows = !usesApi ? mockReadiness.modules.map(m => ({ ...m, text: `${m.pct}%` })) : [
+    { label: 'Guests replied', n: guests.invited - guests.pending, of: guests.invited },
+    { label: 'Vendor types booked', n: booked.size, of: categories.size },
+  ].filter(m => m.of > 0).map(m => ({ label: m.label, pct: share(m.n, m.of), text: `${m.n} of ${m.of}` }));
+  if (overall === null && !rows.length) return <p className="mute" data-testid="readiness" style={{ margin: 0 }}>Nothing to measure yet. Add tasks, guests or vendors and your progress shows here.</p>;
+  return (
+    <div className="hstack" style={{ gap: 32, flexWrap: 'nowrap' }} data-testid="readiness">
+      {overall !== null && <Ring pct={overall} size={148} stroke={12} />}
+      <div className="stack grow" style={{ gap: 12 }}>
+        {!usesApi ? <div className="small mute">Readiness · +{mockReadiness.change}% this week</div> : overall !== null && <div className="small mute">{done} of {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'} done</div>}
+        {rows.map(m => <div key={m.label} className="stack s"><div className="hstack small" style={{ justifyContent: 'space-between' }}><span>{m.label}</span><span className="mute">{m.text}</span></div><Bar pct={m.pct} tone={m.pct > 70 ? 'sage' : m.pct < 35 ? 'rose' : 'gold'} /></div>)}
       </div>
     </div>
   );
@@ -153,17 +178,11 @@ export default function Dashboard() {
       <section>
         <ScrollHeading title="Where we stand" />
         <div className="grid2" style={{ gap: 56, alignItems: 'center' }}>
-          <div className="hstack" style={{ gap: 32, flexWrap: 'nowrap' }}>
-            <Ring pct={readiness.overall} size={148} stroke={12} />
-            <div className="stack grow" style={{ gap: 12 }}>
-              <div className="small mute">Readiness · +{readiness.change}% this week</div>
-              {readiness.modules.map(m => <div key={m.label} className="stack s"><div className="hstack small" style={{ justifyContent: 'space-between' }}><span>{m.label}</span><span className="mute">{m.pct}%</span></div><Bar pct={m.pct} tone={m.pct > 70 ? 'sage' : m.pct < 35 ? 'rose' : 'gold'} /></div>)}
-            </div>
-          </div>
-          <div className="stack">
+          <Readiness guests={guestSummary} />
+          {ready.length > 0 && <div className="stack">
             <div className="eyebrow">By function</div>
             {ready.map(f => <div key={f.id} className="hstack" style={{ flexWrap: 'nowrap' }}><span style={{ width: 150 }} className="trunc">{f.name}</span><div className="grow"><Bar pct={f.readiness} tone="sage" /></div><span className="small mute num" style={{ width: 44, textAlign: 'right' }}>{f.readiness}%</span></div>)}
-          </div>
+          </div>}
         </div>
       </section>
 

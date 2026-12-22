@@ -82,7 +82,7 @@ export function Grooming() {
   const outfits = grooming.outfits.filter(x => x.owner === ME);
   return (
     <Page>
-      <PageHead eyebrow={`My space · you choose what ${c.partnerName} sees`} title="Grooming & prep" sub="Routines counted back from the wedding, appointments, and what you are wearing to Madhuram Vaikkal, the Mass and the reception." />
+      <PageHead eyebrow={`My space · you choose what ${c.partnerName} sees`} title="Grooming & prep" sub={usesApi ? 'Routines counted back from the wedding, and your appointments.' : 'Routines counted back from the wedding, appointments, and what you are wearing to Madhuram Vaikkal, the Mass and the reception.'} />
       <section data-testid="routines"><ScrollHeading title="Routines" aside={<button className="btn sm" data-testid="add-routine" onClick={() => setR({ id: uid('gr'), title: '', when: '', owner: ME, visibility: 'visible' })}><Plus size={15} /> Add routine</button>} />
         <div className="rows">{mine.map(x => <div key={x.id} className="row"><CheckBox on={!!x.done} label={`${x.title} done`} onChange={() => upsertGrooming('routines', { ...x, done: !x.done })} /><div className="grow"><b style={{ textDecoration: x.done ? 'line-through' : 'none' }}>{x.title}</b><div className="small mute">{x.when}</div></div><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('routines', { ...x, visibility: v }); say(toast(v, c.partnerName)); }} /><RowActions name={x.title} onEdit={() => setR(x)} onDelete={() => setDel({ k: 'routines', id: x.id, name: x.title })} /></div>)}
           {mine.length === 0 && <Empty title="No routines yet" text="Add the first one: a facial, a trim, a hair spa." />}</div></section>

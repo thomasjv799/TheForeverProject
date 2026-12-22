@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Trash2, MessageSquare } from 'lucide-react';
-import { member, urgency, daysUntil, fmtShort, todayISO } from '@mock';
+import { urgency, daysUntil, fmtShort, todayISO } from '@mock';
 import type { Activity, CalendarEvent, Task, MemberId } from '@mock';
 import { Avatar, Avatars, Chip, CheckBox, Field } from './ui';
 import { iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
 import { useStore, uid, CALENDAR_BEFORE, CALENDAR_AFTER } from '../store';
 import { loadedMonths } from '../dates';
 import { usesApi } from '../data/source';
+import { shortName } from '../people';
 import { isApiMember } from '@data/apiBase';
 
 /** Members the screens may offer as owners or attendees: in api mode, only those on the API. */
@@ -104,9 +105,9 @@ export function EventEditor({ event, onClose }: { event: CalendarEvent; onClose:
 /** A new appointment on `date`, for the viewer. */
 export const newEvent = (date: string): CalendarEvent => ({ id: uid('e'), title: '', date, who: [useStore.getState().viewer] });
 export const dateHuman = (d: string) => parseISO(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-export const whoNames = (ids: MemberId[]) => ids.map(i => member(i)?.short).join(' & ');
+export const whoNames = (ids: MemberId[]) => ids.map(shortName).filter(Boolean).join(' & ');
 
 /** One line of an activity feed: "Thomas, via Claude Desktop added 'Book the choir'" (#20). */
 export function ActivityRow({ a }: { a: Activity }) {
-  return <div className="row"><Avatar id={a.by} size="sm" /><span className="grow small"><b>{member(a.by)?.short ?? 'Someone'}</b>{a.via && <span className="mute">, via {a.via}</span>} {a.text}</span><span className="tiny mute">{a.ago}</span></div>;
+  return <div className="row"><Avatar id={a.by} size="sm" /><span className="grow small"><b>{shortName(a.by) ?? 'Someone'}</b>{a.via && <span className="mute">, via {a.via}</span>} {a.text}</span><span className="tiny mute">{a.ago}</span></div>;
 }

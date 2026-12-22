@@ -154,7 +154,7 @@ export default function GuestsPage() {
         <Link className="btn" to="/logistics">Logistics</Link>
         <button className="btn primary" data-testid="add-guest" onClick={add}><Plus size={15} /> Add guest</button>
       </PageHead>
-      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</span></div>}
+      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span>{usesApi ? <><b>You're viewing the bride's side.</b> A Family coordinator for that side sees only these guests, and not the budget.</> : <><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</>}</span></div>}
       {!coord && (
         <div className="grid4" style={{ gap: 24 }}>
           <div className="stat"><b data-testid="guests-invited">{guestSummary.invited}</b><span>invited</span></div><div className="stat"><b className="sage">{guestSummary.confirmed}</b><span>confirmed</span></div><div className="stat"><b className="rose">{guestSummary.declined}</b><span>declined</span></div><div className="stat"><b>{guestSummary.pending}</b><span>pending</span></div>
@@ -170,7 +170,7 @@ export default function GuestsPage() {
         <div className="banner sage" role="toolbar" aria-label="Bulk actions"><b>{sel.length} selected</b>
           <select className="select" aria-label="Invite to function" defaultValue="" onChange={e => { const f = guestFns.find(x => x.id === e.target.value); e.target.value = ''; if (f) invite(f); }}><option value="">Invite to function…</option>{guestFns.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
           <button className="btn sm" onClick={() => { tagGuests(sel, 'VIP'); say('Tagged VIP'); }}>Tag VIP</button>
-          <button className="btn sm" onClick={() => say('Exported CSV (mock)')}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
+          {!usesApi && <button className="btn sm" onClick={() => say('Exported CSV (mock)')}>Export</button>}<button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
         </div>
       )}
       {rows.length === 0 ? <Empty title="No guests match" text="Adjust the filters, add a guest or import a CSV." action={<button className="btn sm" onClick={add}>Add a guest</button>} /> : (
