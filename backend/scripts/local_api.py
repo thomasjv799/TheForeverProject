@@ -55,7 +55,7 @@ import uvicorn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from forever_api import budget, calendar, google, guests, journey, membership, myspace, sessions, shopping, tasks, vendors  # noqa: E402
+from forever_api import budget, calendar, decisions, google, guests, journey, membership, myspace, sessions, shopping, tasks, vendors  # noqa: E402
 from forever_api.config import GoogleConfig  # noqa: E402
 from forever_api.google import GoogleIdentity  # noqa: E402
 from forever_api.migrate import migrate  # noqa: E402
@@ -121,6 +121,7 @@ async def _join_as(conn: asyncpg.Connection, partner: membership.Caller, role: m
             await budget.update_source(conn, partner, source["id"], {"name": f"Secret {source['name']}"})
     await shopping.create_item(conn, partner, {"title": "Secret saree", "list": "Gifts"})
     await journey.create_memory(conn, partner, {"title": "Secret first date", "date": "2023-05-14"})
+    await decisions.create_decision(conn, partner, {"question": "Secret question?", "options": [{"label": "Secret option"}]})
     hers = "Mathew family" if role == "coordinator" else "Secret Mathew family"
     for name, side in ((hers, "bride"), ("Secret Kurian family", "groom")):
         home = await guests.create_household(conn, partner, {"name": name, "side": side})

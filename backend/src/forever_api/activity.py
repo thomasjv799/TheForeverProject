@@ -2,8 +2,8 @@
 and through which MCP client (#20), so the app can show "Thomas, via Claude
 Desktop". Recorded by the domain functions themselves, inside the change's
 transaction, so the app's changes and MCP's land alike: tasks, documents,
-shopping, memories, appointments, budget payments, guests and RSVPs, vendors
-and their payments.
+shopping, memories, decisions, appointments, budget payments, guests and RSVPs,
+vendors and their payments.
 
 An entry shows to whoever may see its item now (the same rules as the item:
 a shopping surprise's entries stay hidden from the partner it's hidden from,
@@ -73,6 +73,7 @@ def _seen_by(role: Role) -> str:
         # Partners-only areas, where every item is all partners' alike.
         "vendor": str(may_read(role, "vendors")).lower(),
         "vendor_payment": str(may_read(role, "vendors")).lower(),
+        "decision": str(may_read(role, "decisions")).lower(),
         "budget_payment": str(may_read(role, "budget")).lower(),
     }
     return " OR ".join(f"(a.object_type = '{kind}' AND {rule})" for kind, rule in rules.items())
