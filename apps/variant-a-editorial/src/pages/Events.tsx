@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Printer, ArrowLeft, Plus, CalendarPlus, Copy, Heart, Pencil } from 'lucide-react';
-import { member, inr, fmtDate, daysUntil, todayISO, insights, type WeddingFunction } from '@mock';
+import { RunSheet } from '../components/RunSheet';
+import { inr, fmtDate, daysUntil, todayISO, insights, type WeddingFunction } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
 import { useStore } from '../store';
-import { Page, PageHead, Bar, Chip, Tabs, Avatar, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule, Modal } from '../components/ui';
+import { usesApi } from '../data/source';
+import { Page, PageHead, Bar, Chip, Tabs, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule, Modal } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, useFunctions } from '../components/shared';
 import { useCouple } from '../people';
+import { clock12 } from '../lib';
 import { FunctionForm, useMayManageFunctions } from '../components/FunctionForm';
 
 const useSheet = (id?: string) => useStore(s => (id && s.runSheets[id]) || NO_ITEMS);
 const NO_ITEMS: never[] = [];
-const statusTone = { confirmed: 'sage', draft: 'gold', pending: '' } as const;
 
 /** "Subscribe to calendar" (#22): the viewer's private .ics link for Google
  * and Apple Calendar. The server keeps only a hash, so the link shows once,
@@ -63,7 +65,7 @@ function SubscribeToCalendar({ open, onClose }: { open: boolean; onClose: () => 
 const inDaysLabel = (date: string) => { const d = daysUntil(date); return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `in ${d} days`; };
 /** "in 12 days", "Today", "Done", or "Date not fixed yet". */
 const whenLabel = (f: WeddingFunction, done: string) => f.status === 'done' ? done : f.date ? inDaysLabel(f.date) : 'Date not fixed yet';
-const dateLine = (f: WeddingFunction) => f.date ? [fmtDate(f.date), f.time].filter(Boolean).join(' · ') : 'Date not fixed yet';
+const dateLine = (f: WeddingFunction) => f.date ? [fmtDate(f.date), clock12(f.time)].filter(Boolean).join(' · ') : 'Date not fixed yet';
 
 /** The wedding's mark on a function, or the partner's button to make it The wedding (#33). */
 function TheWedding({ f }: { f: WeddingFunction }) {
@@ -87,7 +89,7 @@ export function EventsPage() {
   const dayEv = events.filter(e => e.date === sel);
   return (
     <Page>
-      <PageHead title="Events & functions" sub="From the pre-marriage course in December to the Wedding Mass and reception on 30 January. Click a function for its run-sheet, guests, tasks and vendors.">
+      <PageHead title="Events & functions" sub={`${usesApi ? '' : 'From the pre-marriage course in December to the Wedding Mass and reception on 30 January. '}Click a function for its run-sheet, guests, tasks and vendors.`}>
         <button className="btn" onClick={() => setSubscribing(true)}><CalendarPlus size={14} /> Subscribe to calendar</button>
         {mayManage && <button className="btn" data-testid="add-function" onClick={() => setAdding(true)}><Plus size={14} /> Add function</button>}
         <button className="btn primary" onClick={() => setEditing('new')}><Plus size={14} /> Add event</button>
@@ -164,11 +166,7 @@ export function EventDetail() {
         <div className="stat"><b>{fv.length}</b><span>vendors</span></div>
       </div>
       <Tabs value={tab} onChange={setTab} options={[{ id: 'run', label: 'Run-sheet' }, { id: 'guests', label: 'Guests' }, { id: 'tasks', label: 'Tasks' }, { id: 'vendors', label: 'Vendors' }, { id: 'budget', label: 'Budget' }]} />
-      {tab === 'run' && (sheet.length ? (
-        <div className="scroll-x"><table className="table" data-testid="runsheet"><thead><tr><th>Time</th><th>Segment</th><th>Notes</th><th>Owner</th><th>Status</th></tr></thead><tbody>
-          {sheet.map(r => <tr key={r.time + r.segment}><td className="num" style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{r.time}</td><td>{r.segment}</td><td className="mute">{r.note}</td><td>{member(r.owner) ? <span className="hstack" style={{ gap: 6 }}><Avatar id={r.owner} size="sm" />{member(r.owner)?.short}</span> : r.owner}</td><td><Chip tone={statusTone[r.status]}>{r.status}</Chip></td></tr>)}
-        </tbody></table></div>
-      ) : <Empty title="No run-sheet yet" text="Add the first time slot to start the running order." />)}
+      {tab === 'run' && <RunSheet functionId={f.id} sheet={sheet} mayEdit={mayManage} />}
       {tab === 'guests' && !f.guestEvent && <Empty title="No guest list for this one" text="Guests aren't invited to this function. To take RSVPs, edit it and turn on “Guests are invited”." />}
       {tab === 'guests' && f.guestEvent && (
         <div className="grid4">
@@ -193,6 +191,7 @@ export function Programme() {
   const { id = 'wedding' } = useParams();
   const f = useFunctions().find(x => x.id === id); const nav = useNavigate();
   const sheet = useSheet(f?.id);
+  const tagline = useStore(s => s.workspace.tagline);
   if (!f) return null;
   return (
     <div className="page">
@@ -205,15 +204,15 @@ export function Programme() {
         <div style={{ letterSpacing: '.3em', fontSize: 13, textTransform: 'uppercase', color: '#8A6A2E', marginTop: 14 }}>{f.id === 'wedding' ? 'The Wedding Mass of' : 'The wedding of'}</div>
         <h1 style={{ fontWeight: 400, fontSize: 56, lineHeight: 1.05, margin: '14px 0 0' }}>{couple.names}</h1>
         <div style={{ fontSize: 30, marginTop: 24, color: '#8A6A2E' }}>{f.name}</div>
-        <div style={{ fontFamily: 'var(--font-ui)', fontSize: 14.5, color: 'var(--mute)', marginTop: 8 }}>{f.subtitle}<br />{f.date ? [dateHuman(f.date), f.time].filter(Boolean).join(' · ') : 'Date not fixed yet'}<br />{f.venue}</div>
+        <div style={{ fontFamily: 'var(--font-ui)', fontSize: 14.5, color: 'var(--mute)', marginTop: 8 }}>{f.subtitle && <>{f.subtitle}<br /></>}{f.date ? [dateHuman(f.date), clock12(f.time)].filter(Boolean).join(' · ') : 'Date not fixed yet'}<br />{f.venue}</div>
         <div className="cross-rule" style={{ margin: '34px 0 14px', fontFamily: 'var(--font-ui)', letterSpacing: '.25em', textTransform: 'uppercase', fontSize: 12.5 }}>Order of service</div>
         <div style={{ textAlign: 'left' }}>
-          {sheet.map(r => <div key={r.time + r.segment} className="p-row"><span style={{ fontWeight: 600, fontSize: 14.5 }}>{r.time}</span><div><b>{r.segment}</b><div style={{ fontSize: 14, color: 'var(--mute)' }}>{r.note}</div></div></div>)}
+          {sheet.map(r => <div key={r.id} className="p-row"><span style={{ fontWeight: 600, fontSize: 14.5 }}>{clock12(r.time)}</span><div><b>{r.segment}</b><div style={{ fontSize: 14, color: 'var(--mute)' }}>{r.note}</div></div></div>)}
         </div>
-        <div style={{ marginTop: 36, fontSize: 15 }}>Dress code · {f.dressCode}</div>
+        {f.dressCode !== '—' && <div style={{ marginTop: 36, fontSize: 15 }}>Dress code · {f.dressCode}</div>}
         <div className="swatches" style={{ justifyContent: 'center', marginTop: 10 }}>{f.swatches.map(s => <i key={s} style={{ background: s, width: 24, height: 24 }} />)}</div>
         <div className="kasavu-rule" style={{ margin: '30px auto 12px', width: 220 }} />
-        <div style={{ fontSize: 14, color: 'var(--mute)', fontFamily: 'var(--font-ui)' }}>With love and gratitude · Everything before forever.</div>
+        <div style={{ fontSize: 14, color: 'var(--mute)', fontFamily: 'var(--font-ui)' }}>{['With love and gratitude', tagline].filter(Boolean).join(' · ')}</div>
       </article>
     </div>
   );

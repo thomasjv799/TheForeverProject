@@ -5,7 +5,7 @@
 import { must, type Schemas } from '@api/client';
 import type { CalendarEvent, RunSheetItem, WeddingFunction, Workspace } from '@mock';
 import { workspace as mockWorkspace } from '@mock';
-import { api, memberId, slug } from './apiBase';
+import { api, isApiMember, memberId, slug } from './apiBase';
 
 const IST_MS = 5.5 * 3600e3;
 const istDate = (ms: number) => new Date(ms + IST_MS).toISOString().slice(0, 10);
@@ -45,7 +45,7 @@ export function functionFromApi(f: Schemas['WeddingFunction']): WeddingFunction 
 
 export function runSheetItemFromApi(i: Schemas['RunSheetItem']): RunSheetItem {
   return {
-    time: i.time ?? '', segment: i.segment ?? '', note: i.note ?? '',
+    id: i.id, position: i.position ?? 0, time: i.time ?? '', segment: i.segment ?? '', note: i.note ?? '',
     owner: i.ownerMemberId ? slug(i.ownerMemberId) : (i.ownerLabel ?? ''), status: i.status ?? 'draft',
   };
 }
@@ -81,6 +81,30 @@ export async function loadFunctions(): Promise<{ functions: WeddingFunction[]; r
     functions: list.map(functionFromApi),
     runSheets: Object.fromEntries(list.map((f, i) => [f.id, sheets[i].map(runSheetItemFromApi)])),
   };
+}
+
+export async function loadRunSheet(functionId: string): Promise<RunSheetItem[]> {
+  return (await must(api.GET('/functions/{functionId}/run-sheet', { params: { path: { functionId } } }))).map(runSheetItemFromApi);
+}
+
+/** Add or save a slot; its `time` is 'HH:MM' or ''. The owner is a member or free text, so the other is always cleared. */
+export async function saveRunSheetItem(functionId: string, i: RunSheetItem, isNew: boolean): Promise<RunSheetItem> {
+  const ofMember = isApiMember(i.owner);
+  const body: Schemas['RunSheetItemInput'] = {
+    time: i.time || null, segment: i.segment, note: i.note || null, status: i.status, position: i.position,
+    ownerMemberId: ofMember ? memberId(i.owner) : null, ownerLabel: ofMember ? null : i.owner || null,
+  };
+  return runSheetItemFromApi(isNew
+    ? await must(api.POST('/functions/{functionId}/run-sheet', { params: { path: { functionId } }, body: { ...body, segment: i.segment } }))
+    : await must(api.PATCH('/run-sheet-items/{itemId}', { params: { path: { itemId: i.id } }, body })));
+}
+
+export async function moveRunSheetItem(id: string, position: number): Promise<void> {
+  await must(api.PATCH('/run-sheet-items/{itemId}', { params: { path: { itemId: id } }, body: { position } }));
+}
+
+export async function deleteRunSheetItem(id: string): Promise<void> {
+  await must(api.DELETE('/run-sheet-items/{itemId}', { params: { path: { itemId: id } } }));
 }
 
 /** Appointments and functions between two dates, as the month calendar shows

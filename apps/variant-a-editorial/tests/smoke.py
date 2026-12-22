@@ -63,7 +63,7 @@ def check(name, fn):
     try:
         fn(); results['pass'] += 1; print('  ok  ', name)
     except Exception as e:  # noqa
-        results['fail'] += 1; failures.append((name, str(e).splitlines()[0][:300])); print('  FAIL', name, '->', str(e).splitlines()[0][:300])
+        results['fail'] += 1; failures.append((name, (str(e).splitlines() or [repr(e)])[0][:300])); print('  FAIL', name, '->', (str(e).splitlines() or [repr(e)])[0][:300])
 
 def port_open():
     with socket.socket() as s:
@@ -831,6 +831,151 @@ def shared_fixes_flow(browser):
             for path in reversed(made): api('DELETE', path)  # a household takes its guests with it
     left = [e for e in errors if 'Failed to load resource' not in e]  # the refusals above, which the browser logs
     assert not left, left
+    ctx.close()
+
+def planning_flow(browser):
+    """Both modes. Tasks belong to whoever adds them and unowned ones show on Home (#57); no page shows the mock couple's
+    content in api mode, even to a couple with other names (#46); a partner builds, reorders and prints a run-sheet
+    (#54). Leaves nothing behind in api mode."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp, on_api = int(time.time()), DATA_SOURCE == 'api'
+    made, tasks_before = [], set()
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def goto(path):
+        page.goto(BASE + path); settle(page); page.wait_for_timeout(500)
+    def week(i): return page.locator('section', has=page.get_by_role('heading', name='This week')).locator('.cols > div').nth(i)
+    def owners():
+        title, loose = f'Own task {stamp}', f'Loose task {stamp}'
+        goto('/tasks'); page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
+        page.get_by_test_id('task-row').filter(has_text=title).first.click()
+        due = page.evaluate("new Date(Date.now() + 2 * 864e5).toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'})") if on_api else '2026-12-10'
+        page.get_by_label('Due date').fill(due); page.wait_for_timeout(1200)
+        if on_api:
+            me = api('GET', '/me')['member']['id']
+            got = next(t for t in api('GET', '/tasks') if t['title'] == title)['owners']; assert got == [me], (got, me)
+            api('POST', '/tasks', data={'title': loose, 'due': due})
+        goto('/'); expect(week(0)).to_contain_text(title); expect(week(2)).not_to_contain_text(title)
+        if on_api: expect(week(2)).to_contain_text(loose)
+    def starters():
+        sent = []
+        def second_fails(r):
+            if r.request.method != 'POST': return r.continue_()
+            sent.append(1)
+            return r.fulfill(status=500, content_type='application/json', body='{"title":"Server down"}') if len(sent) == 2 else r.continue_()
+        page.route('**/api/v1/tasks', second_fails)
+        goto('/tasks'); page.get_by_role('button', name='Add to plan').last.click()
+        expect(page.locator('.toast')).to_contain_text('2 of 3 tasks added')
+        page.unroute('**/api/v1/tasks')
+        goto('/tasks'); page.get_by_role('button', name='Add to plan').last.click(); expect(page.locator('.toast')).to_have_text('3 tasks added')
+    PHRASES = ['Readiness ·', 'days together', 'spilled coffee', 'Fort Kochi', 'Munnar', 'On this day', 'pre-marriage course in December',
+               'on 30 January', "Helena's family side", '(Amma)', 'Madhuram Vaikkal', '(mock)']
+    def own_content():
+        def renamed(r):
+            res = r.fetch(); names = {'Thomas': 'Arun', 'Helena': 'Divya'}
+            r.fulfill(response=res, json=[{**m, 'name': names.get(m['name'], m['name']), 'short': names.get(m['name'], m['name']), 'initials': 'X'} for m in res.json()])
+        made.append(f"/memories/{api('POST', '/memories', data={'title': f'Met {stamp}', 'date': '2021-05'})['id']}")
+        for status in ('booked', 'quote'): made.append(f"/vendors/{api('POST', '/vendors', data={'name': f'{status} {stamp}', 'category': f'Type {stamp}', 'status': status})['id']}")
+        types = {v['category'] for v in api('GET', '/vendors') if v['status'] != 'rejected'}; booked = {v['category'] for v in api('GET', '/vendors') if v['status'] == 'booked'}
+        page.route('**/api/v1/members', renamed)
+        try:
+            for path in ('/', '/events', '/tasks', '/guests', '/journey', '/honeymoon', '/grooming', f"/events/{made[0].split('/')[-1]}"):
+                goto(path)
+                if path == '/guests':
+                    page.get_by_label('View as Family coordinator').check(); expect(page.get_by_test_id('coord-banner')).to_contain_text("bride's side")
+                text = page.locator('body').inner_text()
+                for w in PHRASES + ['Thomas', 'Helena']: assert w not in text, (path, w)
+                if path == '/':
+                    done, of = (len([t for t in api('GET', '/tasks') if t['status'] == 'done']), len(api('GET', '/tasks')))
+                    expect(page.get_by_test_id('readiness')).to_contain_text(f'{done} of {of} tasks done'); expect(page.get_by_test_id('readiness')).to_contain_text(f'{len(booked)} of {len(types)}'); assert '% this week' not in text, 'an invented trend'
+                    page.get_by_test_id('readiness').scroll_into_view_if_needed(); page.wait_for_timeout(1000); page.screenshot(path=str(SHOTS / 'planning-home.png'))
+                if path == '/journey': expect(page.get_by_role('heading', level=1)).to_have_text(re.compile(r'^\d+ memor(y|ies) so far$')); page.screenshot(path=str(SHOTS / 'planning-journey.png'))
+            expect(page.get_by_test_id('runsheet')).to_contain_text('Arun')
+        finally: page.unroute('**/api/v1/members')
+    fid = 'madhuram'
+    def slot(text): return page.get_by_test_id('slot').filter(has_text=text)
+    def order(): return [t.split('\n')[0] for t in page.locator('[data-testid=slot] .what').all_inner_texts()]
+    def fill(what, at='', owner=None, other=None, note=None, status=None):
+        dlg = page.get_by_role('dialog')
+        dlg.get_by_label('Segment').fill(what); dlg.get_by_label('Slot time').fill(at)
+        if owner is not None: dlg.get_by_label('Slot owner').select_option(label=owner)
+        if other is not None: dlg.get_by_label("Owner's name").fill(other)
+        if note is not None: dlg.get_by_label('Slot notes').fill(note)
+        if status is not None: dlg.get_by_label('Slot status').select_option(label=status)
+    def save(said):
+        page.get_by_test_id('save-slot').click(); expect(page.locator('.toast')).to_have_text(said); expect(page.get_by_role('dialog')).to_have_count(0)
+    def add(what, at='', **kw): page.get_by_test_id('add-slot').click(); fill(what, at, **kw); save('Slot added')
+    def build():
+        goto(f'/events/{fid}'); expect(page.get_by_test_id('print-programme')).to_have_count(0)
+        page.get_by_test_id('add-slot').click(); page.get_by_test_id('save-slot').click()
+        expect(page.get_by_role('dialog').get_by_role('alert')).to_be_visible(); page.get_by_role('button', name='Cancel').click()
+        add('Dinner', '19:30', owner='Someone else', other='The caterer', note='Veg counter first'); add('Blessing', '18:30', owner='Thomas', status='Confirmed')
+        add('Send-off'); add('Toast', '19:30'); add('Music', '19:30')
+        want = ['Blessing', 'Dinner', 'Toast', 'Music', 'Send-off']; assert order() == want, order()
+        expect(slot('Dinner')).to_contain_text('7:30 PM'); expect(slot('Dinner')).to_contain_text('The caterer'); expect(slot('Blessing')).to_contain_text('Thomas')
+        page.get_by_label('Move Music up').click(); expect(page.locator('[data-testid=slot] .what').nth(2)).to_contain_text('Music')
+        page.get_by_label('Move Music up').click(); expect(page.locator('[data-testid=slot] .what').nth(1)).to_contain_text('Music')
+        expect(page.get_by_label('Move Blessing up')).to_have_count(0)
+        goto(f'/events/{fid}'); assert order() == ['Blessing', 'Music', 'Dinner', 'Toast', 'Send-off'], order()
+        page.screenshot(path=str(SHOTS / f'planning-runsheet-{DATA_SOURCE}.png'))
+    def change():
+        # A member's slot becomes someone else's, and the other way round; a new time moves it.
+        page.get_by_label('Edit Blessing').click(); fill('Blessing', '18:30', owner='Someone else', other='The priest'); save('Slot saved')
+        page.get_by_label('Edit Dinner').click(); expect(page.get_by_label("Owner's name")).to_have_value('The caterer')
+        fill('Late dinner', '20:15', owner='Thomas'); save('Slot saved')
+        page.get_by_label('Delete Toast').click(); page.get_by_test_id('confirm-yes').click(); expect(page.locator('.toast')).to_have_text('Slot deleted')
+        goto(f'/events/{fid}'); assert order() == ['Blessing', 'Music', 'Late dinner', 'Send-off'], order()
+        expect(slot('Blessing')).to_contain_text('The priest'); expect(slot('Late dinner')).to_contain_text('Thomas'); expect(slot('Late dinner')).to_contain_text('Veg counter first')
+    def failed():
+        page.route('**/api/v1/**', lambda r: r.fulfill(status=500, content_type='application/json', body='{"title":"Server down"}') if r.request.method != 'GET' else r.continue_())
+        page.get_by_test_id('add-slot').click(); fill('Keep me', '21:00'); page.get_by_test_id('save-slot').click()
+        expect(page.locator('.toast')).to_contain_text("Couldn't save"); expect(page.get_by_label('Segment')).to_have_value('Keep me')
+        page.get_by_role('button', name='Cancel').click(); expect(slot('Keep me')).to_have_count(0)
+        expect(page.locator('.toast')).to_have_count(0); page.get_by_label('Delete Music').click(); page.get_by_test_id('confirm-yes').click()
+        expect(page.locator('.toast')).to_contain_text("Couldn't save"); expect(slot('Music')).to_have_count(1)
+        page.unroute('**/api/v1/**')
+    def printed():
+        page.get_by_test_id('print-programme').click(); page.wait_for_url('**/programme')
+        rows = page.get_by_test_id('programme').locator('.p-row'); expect(rows).to_have_count(4)
+        assert [t.split('\n')[0] for t in rows.all_inner_texts()][:3] == ['6:30 PM', '7:30 PM', '8:15 PM'], rows.all_inner_texts()
+        if on_api: expect(page.get_by_test_id('programme')).not_to_contain_text('Dress code')
+        page.wait_for_timeout(500); page.screenshot(path=str(SHOTS / f'planning-programme-{DATA_SOURCE}.png'), full_page=True)
+    def narrow():
+        for width in (390, 360):
+            page.set_viewport_size({'width': width, 'height': 844}); goto(f'/events/{fid}')
+            assert page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 0, width
+            for b in page.get_by_test_id('runsheet').get_by_role('button').all():
+                box = b.bounding_box(); assert box['x'] >= 0 and box['x'] + box['width'] <= width, (width, box)
+            page.get_by_test_id('runsheet').scroll_into_view_if_needed(); page.screenshot(path=str(SHOTS / f'planning-runsheet-{width}.png'), full_page=True)
+            page.get_by_label('Edit Late dinner').click(); page.wait_for_timeout(300); page.screenshot(path=str(SHOTS / f'planning-slot-form-{width}.png'))
+            page.get_by_role('button', name='Cancel').click()
+        page.set_viewport_size(DESKTOP)
+    def sample():  # mock mode: the sample's "1:15 PM" times sort with ones picked in the form
+        goto('/events/reception'); add('Speeches', '13:20'); assert order()[1:4] == ['Cake cutting and toast', 'Speeches', 'Wedding lunch (sadya-style + biryani)'], order()
+    try:
+        if on_api:
+            tasks_before = {t['id'] for t in api('GET', '/tasks')}
+            fid = api('POST', '/functions', data={'name': f'Slots {stamp}', 'date': '2027-02-21', 'time': '18:00'})['id']; made.append(f'/functions/{fid}')
+        check('planning: a task belongs to whoever adds it, and unowned ones show in This week (#57)', owners)
+        if on_api: check('planning: the starter checklist says how many tasks were saved (#57)', starters)
+        check('planning: a run-sheet is built and reordered, and keeps its order (#54)', build)
+        check('planning: slots are edited and deleted (#54)', change)
+        if on_api:
+            check('planning: a failed slot save keeps the form, and a failed delete keeps the slot (#54)', failed)
+            errors[:] = [e for e in errors if '500' not in e]  # the failures made above
+        else: check('planning: new slots sort among the sample ones (#54)', sample)
+        if not on_api: goto(f'/events/{fid}')
+        check('planning: the order of service prints those slots (#54)', printed)
+        check('planning: every run-sheet control is on screen at 390 and 360 wide (#54)', narrow)
+        if on_api: check("planning: a couple with other names sees none of the mock couple's content (#46)", own_content)
+    finally:
+        if on_api:
+            for path in made: api('DELETE', path)
+            for t in api('GET', '/tasks'):
+                if t['id'] not in tasks_before: api('DELETE', f"/tasks/{t['id']}")
+    assert not errors, errors
     ctx.close()
 
 def guests_flow(browser):
@@ -2383,6 +2528,7 @@ def main():
                 print('Quick add'); quick_add_flow(browser)
                 print('Functions'); functions_flow(browser)
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
+                print('Planning'); planning_flow(browser)
                 print('Today on the API'); today_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
@@ -2402,6 +2548,7 @@ def main():
                 print('Quick add'); quick_add_flow(browser)
                 print('Functions'); functions_flow(browser)
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
+                print('Planning'); planning_flow(browser)
                 print('Mobile interactions'); mobile_checks(browser)
             browser.close()
     finally:

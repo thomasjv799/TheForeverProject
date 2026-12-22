@@ -16,6 +16,7 @@ import type {
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
 import { pickFile, prettySize } from './images';
+import { sameTime, sortSheet } from './lib';
 import * as tasksApi from '@data/tasksApi';
 import * as calendarApi from '@data/calendarApi';
 import * as budgetApi from '@data/budgetApi';
@@ -74,7 +75,7 @@ export interface State {
   onboarded: boolean;
   tasks: Task[];
   events: CalendarEvent[];
-  /** Wedding functions and their run-sheets (by function id), and the workspace: read-only here. */
+  /** Wedding functions and their run-sheets (by function id, in `sortSheet` order), and the workspace. */
   functions: WeddingFunction[];
   runSheets: Record<string, RunSheetItem[]>;
   workspace: Workspace;
@@ -176,9 +177,15 @@ export interface State {
   createFunction: (name: string, fields?: Omit<calendarApi.FunctionFields, 'name'>) => Promise<WeddingFunction | null>;
   updateFunction: (id: string, fields: calendarApi.FunctionFields) => Promise<boolean>;
   deleteFunction: (id: string) => Promise<boolean>;
+  /** Run-sheet slots (#54). Each resolves once saved, to whether it was; a failure has been explained. A new slot, or one
+   * given another time, goes last among those at its time. */
+  saveSlot: (functionId: string, item: RunSheetItem, isNew: boolean) => Promise<boolean>;
+  deleteSlot: (functionId: string, id: string) => Promise<boolean>;
+  /** Moves a slot up (-1) or down (+1) among those at the same time; its time decides the rest. */
+  moveSlot: (functionId: string, id: string, by: -1 | 1) => Promise<boolean>;
   toggleTask: (id: string) => void;
   patchTask: (id: string, p: Partial<Task>) => void;
-  /** Resolves once saved, to whether it was; a failure has been explained. */
+  /** The viewer's own unless `owners` says otherwise. Resolves once saved, to whether it was; a failure has been explained. */
   addTask: (t: Partial<Task> & { title: string }) => Promise<boolean>;
   deleteTask: (id: string) => void;
   addSubtask: (id: string, title: string) => void;
@@ -347,7 +354,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
 /** Slices that, in api mode, live on the server and never in this browser. */
 const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
-const READ_ONLY = ['runSheets', 'members'];
+const READ_ONLY = ['members'];
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
@@ -474,6 +481,16 @@ function guestWrite(write: () => Promise<unknown>) {
     .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadGuests(); });
 }
 
+/** Changes a function's run-sheet, then shows the server's copy of it (a failure says why). Resolves to whether it was saved. */
+async function slotWrite(fid: string, write: (sheet: RunSheetItem[]) => Promise<RunSheetItem[]>): Promise<boolean> {
+  const show = (sheet: RunSheetItem[]) => useStore.setState(s => ({ runSheets: { ...s.runSheets, [fid]: sortSheet(sheet) } }));
+  let saved = true;
+  try { show(await write(useStore.getState().runSheets[fid] ?? [])); }
+  catch (e) { saved = false; useStore.getState().say(`Couldn't save the run-sheet: ${(e as Error).message}`); }
+  if (usesApi) try { show(await calendarApi.loadRunSheet(fid)); } catch { /* what's shown stays until the next load */ }
+  return saved;
+}
+
 function calendarFailed(e: unknown) {
   useStore.getState().say((e as Error).message || 'Something went wrong');
   void useStore.getState().loadCalendar();
@@ -585,6 +602,7 @@ export const useStore = create<State>()(
           if (usesApi) await calendarApi.deleteFunction(id);
           set(s => ({
             functions: s.functions.filter(f => f.id !== id),
+            runSheets: Object.fromEntries(Object.entries(s.runSheets).filter(([f]) => f !== id)),
             // What the API unlinks or deletes with it; api mode reloads these.
             ...(!usesApi && {
               events: s.events.filter(e => !(e.functionId === id && e.id === id)).map(e => unlinked(e, id)),
@@ -597,6 +615,28 @@ export const useStore = create<State>()(
           return true;
         } catch (e) { get().say(`Couldn't remove the function: ${(e as Error).message}`); return false; }
       },
+      saveSlot: (fid, item, isNew) => slotWrite(fid, async sheet => {
+        const before = sheet.find(x => x.id === item.id);
+        const others = sheet.filter(x => x.id !== item.id && sameTime(x, item));
+        const position = before && sameTime(before, item) ? before.position : Math.max(-1, ...others.map(x => x.position)) + 1;
+        const slot = { ...item, position };
+        const saved = usesApi ? await calendarApi.saveRunSheetItem(fid, slot, isNew) : slot;
+        return [...sheet.filter(x => x.id !== item.id), saved];
+      }),
+      deleteSlot: (fid, id) => slotWrite(fid, async sheet => {
+        if (usesApi) await calendarApi.deleteRunSheetItem(id);
+        return sheet.filter(x => x.id !== id);
+      }),
+      moveSlot: (fid, id, by) => slotWrite(fid, async sheet => {
+        const slot = sheet.find(x => x.id === id);
+        const group = slot ? sheet.filter(x => sameTime(x, slot)) : [];
+        const from = group.findIndex(x => x.id === id), to = from + by;
+        if (from < 0 || to < 0 || to >= group.length) return sheet;
+        group.splice(to, 0, ...group.splice(from, 1));
+        // Positions may tie (they start at 0), so the whole group is numbered.
+        if (usesApi) for (const [i, x] of group.entries()) if (x.position !== i) await calendarApi.moveRunSheetItem(x.id, i);
+        return sheet.map(x => { const i = group.findIndex(g => g.id === x.id); return i < 0 ? x : { ...x, position: i }; });
+      }),
       toggleTask: id => {
         const t = get().tasks.find(x => x.id === id);
         if (t) get().patchTask(id, { status: t.status === 'done' ? 'todo' : 'done' });
@@ -612,7 +652,7 @@ export const useStore = create<State>()(
       },
       addTask: async t => {
         if (usesApi) {
-          try { const saved = await tasksApi.createTask(t); set(s => ({ tasks: [saved, ...s.tasks] })); return true; }
+          try { const saved = await tasksApi.createTask({ owners: [get().viewer], ...t }); set(s => ({ tasks: [saved, ...s.tasks] })); return true; }
           catch (e) { apiFailed(e); return false; }
         }
         set(s => ({

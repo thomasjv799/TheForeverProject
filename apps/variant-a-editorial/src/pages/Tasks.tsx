@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
-import { member, todayISO } from '@mock';
+import { todayISO } from '@mock';
 import { starterDue } from '../dates';
 import type { Task, MemberId } from '@mock';
 import { starterChecklist } from '../data/extra';
@@ -9,7 +9,8 @@ import { Page, PageHead, Seg, Chip, Drawer, Avatars, Avatar, CheckBox, Vis, Fiel
 import { Confirm } from '../components/forms';
 import { Trash2 } from 'lucide-react';
 import { TaskRow, MonthCalendar, dueLabel, useFunctions, offerable } from '../components/shared';
-import { useCouple } from '../people';
+import { useCouple, shortName } from '../people';
+import { parseISO } from '../lib';
 
 type View = 'list' | 'board' | 'event' | 'calendar';
 const buckets: Task['bucket'][] = ['6+ months', '3-6 months', '1-3 months', 'Final month', 'Wedding week'];
@@ -41,7 +42,7 @@ function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void })
       </div>
       <div>
         <div className="eyebrow">Comments</div>
-        <div className="rows">{t.comments.map((c, i) => <div className="row" key={i} style={{ alignItems: 'flex-start' }}><Avatar id={c.by} size="sm" /><div className="grow"><div className="small"><b>{member(c.by)?.short}</b> <span className="mute">{c.ago}</span></div><div>{c.text.split(/(@\w+)/g).map((p, k) => p.startsWith('@') ? <span key={k} style={{ color: 'var(--rose)', fontWeight: 500 }}>{p}</span> : p)}</div></div></div>)}{t.comments.length === 0 && <div className="small mute" style={{ padding: '10px 0' }}>No comments yet.</div>}</div>
+        <div className="rows">{t.comments.map((c, i) => <div className="row" key={i} style={{ alignItems: 'flex-start' }}><Avatar id={c.by} size="sm" /><div className="grow"><div className="small"><b>{shortName(c.by) ?? 'Someone'}</b> <span className="mute">{c.ago}</span></div><div>{c.text.split(/(@\w+)/g).map((p, k) => p.startsWith('@') ? <span key={k} style={{ color: 'var(--rose)', fontWeight: 500 }}>{p}</span> : p)}</div></div></div>)}{t.comments.length === 0 && <div className="small mute" style={{ padding: '10px 0' }}>No comments yet.</div>}</div>
         <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (comment.trim()) { addComment(t.id, comment.trim()); setComment(''); say('Comment added'); } }}><input className="input" placeholder={couple.partner ? `Write a comment, @mention ${couple.partner.short}` : 'Write a comment'} aria-label="Write a comment" value={comment} onChange={e => setComment(e.target.value)} /><button className="btn sm" type="submit">Post</button></form>
       </div>
       <div>
@@ -63,12 +64,22 @@ export default function TasksPage() {
   const [open, setOpen] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [day, setDay] = useState<string>(todayISO);
+  const [adding, setAdding] = useState(false);
+  /** Adds a starter bucket one task at a time, and says how many were really saved (addTask has said why for the rest). */
+  const addStarters = async (b: (typeof starterChecklist)[number]) => {
+    setAdding(true);
+    const due = starterDue(b.bucket, workspace.weddingDate);
+    let saved = 0;
+    for (const title of b.items) if (await addTask({ title, bucket: b.bucket as Task['bucket'], due })) saved++;
+    setAdding(false);
+    if (saved) say(saved === b.items.length ? `${saved} tasks added` : `${saved} of ${b.items.length} tasks added. The rest weren't saved.`);
+  };
   const modules = useMemo(() => Array.from(new Set(tasks.map(t => t.module))), [tasks]);
   const list = tasks.filter(t => (owner === 'all' || t.owners.includes(owner)) && (fn === 'all' || t.functionId === fn || (fn === 'none' && !t.functionId)) && (mod === 'all' || t.module === mod));
   const move = (t: Task, dir: number) => { const i = cols.findIndex(c => c.id === t.status); const n = cols[Math.min(2, Math.max(0, i + dir))]; patchTask(t.id, { status: n.id }); };
   return (
     <Page>
-      <PageHead title="Tasks" sub="Everything on the way to 30 January, grouped the way you will feel it: months out, final month, wedding week.">
+      <PageHead title="Tasks" sub={`Everything on the way to ${workspace.weddingDate ? parseISO(workspace.weddingDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : 'the wedding'}, grouped the way you will feel it: months out, final month, wedding week.`}>
         <Seg value={view} onChange={setView} label="View" options={[{ id: 'list', label: 'List' }, { id: 'board', label: 'Board' }, { id: 'event', label: 'By event' }, { id: 'calendar', label: 'Calendar' }]} />
       </PageHead>
       <div className="hstack" style={{ gap: 8 }} aria-label="Filters">
@@ -124,7 +135,7 @@ export default function TasksPage() {
         <p className="mute small" style={{ marginBottom: 8 }}>Suggested tasks by how far out you are. Add a bucket to your plan in one click.</p>
         <div className="grid3" style={{ gap: 24 }}>
           {starterChecklist.map(b => (
-            <div key={b.bucket} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{b.bucket}</b><button className="btn sm" onClick={() => { const due = starterDue(b.bucket, workspace.weddingDate); b.items.forEach(i => addTask({ title: i, bucket: b.bucket as Task['bucket'], due })); say(`${b.items.length} tasks added`); }}>Add to plan</button></div>{b.items.map(i => <div key={i} className="small mute">· {i}</div>)}</div>
+            <div key={b.bucket} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{b.bucket}</b><button className="btn sm" disabled={adding} onClick={() => void addStarters(b)}>Add to plan</button></div>{b.items.map(i => <div key={i} className="small mute">· {i}</div>)}</div>
           ))}
         </div>
       </section>

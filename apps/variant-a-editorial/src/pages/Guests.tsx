@@ -171,7 +171,7 @@ export default function GuestsPage() {
         <Link className="btn" to="/logistics">Logistics</Link>
         <button className="btn primary" data-testid="add-guest" onClick={add}><Plus size={15} /> Add guest</button>
       </PageHead>
-      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</span></div>}
+      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span>{usesApi ? <><b>You're viewing the bride's side.</b> A Family coordinator for that side sees only these guests, and not the budget.</> : <><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</>}</span></div>}
       {!coord && (
         <div className="grid4" style={{ gap: 24 }}>
           <div className="stat"><b data-testid="guests-invited">{guestSummary.invited}</b><span>invited</span></div><div className="stat"><b className="sage">{guestSummary.confirmed}</b><span>confirmed</span></div><div className="stat"><b className="rose">{guestSummary.declined}</b><span>declined</span></div><div className="stat"><b>{guestSummary.pending}</b><span>pending</span></div>

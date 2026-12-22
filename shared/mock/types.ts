@@ -60,7 +60,8 @@ export interface CalendarEvent {
   functionId?: ID;
 }
 
-export interface RunSheetItem { time: string; segment: string; note: string; owner: MemberId | string; status: 'confirmed' | 'draft' | 'pending'; }
+/** Slots run in time order, untimed ones last; `position` orders those at the same time. */
+export interface RunSheetItem { id: ID; position: number; time: string; segment: string; note: string; owner: MemberId | string; status: 'confirmed' | 'draft' | 'pending'; }
 
 export interface Task {
   id: ID;

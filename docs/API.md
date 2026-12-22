@@ -92,7 +92,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `Guest.accommodation.nights: '28–31 Jan'` | `checkIn`, `checkOut` dates | Dates are ISO (story 40). |
 | `Guest.side` editable | Read-only, from the household | A household has one side. |
 | `Guest.rsvp` only per guest | Also `PUT /households/{id}/rsvp/{functionId}` and `Household.rsvp` (`mixed` when guests differ) | RSVPs per function per household (story 37). |
-| `runSheets: Record<functionId, item[]>`, items without ids | `RunSheetItem { id, functionId, position, … }` from `/functions/{id}/run-sheet` | Items are edited and reordered one at a time. |
+| `runSheets: Record<functionId, item[]>`, items without ids | `RunSheetItem { id, functionId, position, … }` from `/functions/{id}/run-sheet` | Items are edited and reordered one at a time. The mock's items have `id` and `position` too since #54. |
 | `grooming { routines[], appointments[] }` (`GroomingRoutine`, `Appointment`) | One `GroomingItem` with `kind: routine \| appointment` | One list, one route. |
 | `Memory.photo`, `weeklyPhotos[].url` as URLs | `FileRef`, written via `photoFileId` / `PUT /me/challenge/photos/{week}` | Real uploads with access checks. |
 | Top-level `activity: { by, text, ago }[]` | `ActivityEntry { actorId, verb, object, change, at }` | Structured, so it can be filtered by access. |
