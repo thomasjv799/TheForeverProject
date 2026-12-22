@@ -130,6 +130,11 @@ async def unlink(conn: asyncpg.Connection, member_id: str) -> bool:
         return await conn.fetchval("DELETE FROM slack_links WHERE member_id = $1 RETURNING true", member_id) is not None
 
 
+async def last_asked_on(conn: asyncpg.Connection, caller: Caller) -> date | None:
+    """The day the bot last asked them about, if it has."""
+    return await conn.fetchval("SELECT last_asked_on FROM slack_links WHERE member_id = $1", caller.member_id)
+
+
 # ── Slack's side ─────────────────────────────────────────────────────────────
 
 async def claim_event(conn: asyncpg.Connection, event_id: str) -> bool:
@@ -156,6 +161,12 @@ async def member_for(conn: asyncpg.Connection, team_id: str, slack_user_id: str)
         "SELECT m.* FROM slack_links l JOIN members m ON m.id = l.member_id WHERE l.team_id = $1 AND l.slack_user_id = $2",
         team_id, slack_user_id,
     ))
+
+
+async def unlink_account(conn: asyncpg.Connection, team_id: str, slack_user_id: str) -> bool:
+    """Forget a Slack account from its own side, whoever it's linked to and whatever their role."""
+    member_id = await conn.fetchval("SELECT member_id FROM slack_links WHERE team_id = $1 AND slack_user_id = $2", team_id, slack_user_id)
+    return member_id is not None and await unlink(conn, member_id)
 
 
 async def redeem_code(conn: asyncpg.Connection, code: str, message: DirectMessage) -> int:

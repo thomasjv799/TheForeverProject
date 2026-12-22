@@ -193,7 +193,7 @@ async def _fake_slack_and_model(_method: str, url: str, _headers, body: str | No
         return 200, {"ok": True}
     if url == checkins.MODEL_URL:
         said = re.search(r"another (\d+) ml", json.loads(json.loads(body or "{}")["messages"][1]["content"])["message"])
-        read = {"understood": said is not None, "day": "today", "rules": [], "weightKg": None, "note": None,
+        read = {"understood": said is not None, "day": "unsaid", "rules": [], "weightKg": None, "note": None,
                 "water": {"how": "add", "ml": int(said[1])} if said else {"how": "none", "ml": 0}}
         return 200, {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(read)}}]}
     return 404, {"error": "not_found"}

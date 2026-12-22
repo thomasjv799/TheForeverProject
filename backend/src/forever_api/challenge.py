@@ -305,7 +305,8 @@ async def get_day(conn: asyncpg.Connection, caller: Caller, d: date) -> dict[str
 
 async def log_day(conn: asyncpg.Connection, caller: Caller, d: date, fields: dict[str, Any]) -> dict[str, Any]:
     """Fields left out keep their values. `addWaterMl` and `addNote` (the check-in
-    and MCP, #64) add to what's there, inside the lock, so two at once both count."""
+    and MCP, #64) add to what's there, inside the lock, so two at once both count.
+    `waterAtLeastMl` (the check-in's "met the target") never lowers it."""
     await _ensure(conn, caller)
     async with conn.transaction():
         loaded = await _load(conn, await _locked(conn, caller))
@@ -321,6 +322,7 @@ async def log_day(conn: asyncpg.Connection, caller: Caller, d: date, fields: dic
         before = json.loads(old["done"]) if old else {}
         kept = {k: v for k, v in {**before, **done}.items() if k in checks}  # water counts by the amount
         water_ml = fields.get("waterMl", old["water_ml"] if old else 0) + fields.get("addWaterMl", 0)
+        water_ml = max(water_ml, fields.get("waterAtLeastMl", 0))
         note = fields["note"] if "note" in fields else (old["note"] if old else None)
         if fields.get("addNote"):
             note = f"{note}\n{fields['addNote']}" if note else fields["addNote"]
@@ -344,7 +346,7 @@ async def started(conn: asyncpg.Connection, caller: Caller) -> bool:
 @dataclass(frozen=True)
 class Standing:
     """How one day of a challenge stands, for the check-in (#64)."""
-    number: int                  # its day of the challenge, 1-based
+    number: int                  # its day of the run it belongs to, 1-based
     length: int
     rules: list[dict[str, Any]]  # those in force that day
     log: dict[str, Any]          # as GET /me/challenge/days/{date}
@@ -360,11 +362,15 @@ async def standings(conn: asyncpg.Connection, caller: Caller, *dates: date) -> d
     loaded = await _loaded_of(conn, caller.workspace_id, caller.member_id)
     if loaded is None:
         return {}
+    statuses = loaded.days.statuses
+    # A Hard challenge starts again the day after each of these.
+    broken = [d for d, s in statuses.items() if s in ("partial", "missed")] if loaded.row["mode"] == "Hard" else []
     out = {}
     for d in dates:
-        if d <= loaded.today and d in loaded.days.statuses:
+        if d <= loaded.today and d in statuses:
             in_force = {r.id for r in _in_force([_rule(r) for r in loaded.rules], d)}
-            number = (d - (loaded.days.start if d >= loaded.days.start else loaded.row["start_date"])).days + 1
+            run_start = max((b + timedelta(days=1) for b in broken if b < d), default=loaded.row["start_date"])
+            number = (d - run_start).days + 1
             out[d] = Standing(number, loaded.row["length"], [_rule_json(r) for r in loaded.rules if r["id"] in in_force], _day_json(loaded, d))
     return out
 

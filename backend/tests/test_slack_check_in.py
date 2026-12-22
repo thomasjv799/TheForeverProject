@@ -25,7 +25,7 @@ SECRET = "signing-secret"
 CONFIG = CheckinsConfig("xoxb-test", SECRET, "or-test")
 EVENTS = "/api/v1/slack/events"
 CHALLENGE = "/api/v1/me/challenge"
-NOTHING = {"understood": True, "day": "today", "rules": [], "water": {"how": "none", "ml": 0}, "weightKg": None, "note": None}
+NOTHING = {"understood": True, "day": "unsaid", "rules": [], "water": {"how": "none", "ml": 0}, "weightKg": None, "note": None}
 
 
 class FakeSlackAndModel:
@@ -333,6 +333,28 @@ def test_an_unlinked_person_gets_instructions_and_nothing_else(thomas, fake):
     assert fake.asked == []
 
 
+def test_a_partner_who_stops_being_one_is_unlinked(thomas, helena, fake, migrated_database_url):
+    link(helena, user="U2", channel="D2")
+    helena.post("/api/v1/me/slack/code")
+    member = helena.get("/api/v1/me").json()["member"]["id"]
+
+    assert thomas.patch(f"/api/v1/members/{member}", json={"role": "helper"}).status_code == 200
+
+    assert query(migrated_database_url, "SELECT 1 FROM slack_links UNION ALL SELECT 1 FROM slack_link_codes") == []
+    link(thomas, user="U2", channel="D2")  # the account is free again
+    assert thomas.get("/api/v1/me/slack").json()["link"] is not None
+
+
+def test_stop_unlinks_whatever_the_role(linked, helena, fake, migrated_database_url):
+    link(helena, user="U2", channel="D2")
+    query(migrated_database_url, "UPDATE members SET role = 'helper' WHERE id = (SELECT member_id FROM slack_links WHERE slack_user_id = 'U2')")
+
+    say(linked, "stop", user="U2", channel="D2")
+
+    assert fake.said[-1] == ("D2", checkins.STOPPED)
+    assert [r["slack_user_id"] for r in query(migrated_database_url, "SELECT slack_user_id FROM slack_links")] == ["U1"]
+
+
 def test_stop_unlinks_and_help_explains(linked, fake):
     say(linked, "Help!")
     assert fake.last() == checkins.HELP
@@ -389,6 +411,25 @@ def test_two_glasses_at_once_both_count(linked, migrated_database_url):
     assert day(linked)["waterMl"] == 1500
 
 
+@pytest.mark.parametrize("before, after, said", [(3200, 3200, "3.2 L"), (500, 2500, "2.5 L")])
+def test_meeting_the_water_target_never_lowers_what_was_logged(linked, fake, before, after, said):
+    linked.put(f"{CHALLENGE}/days/{day(linked)['date']}", json={"waterMl": before})
+    fake.answers = [{**NOTHING, "water": {"how": "target", "ml": 0}}]
+
+    say(linked, "drank all my water")
+
+    assert day(linked)["waterMl"] == after and f"Water: {said} in all" in fake.last()
+
+
+def test_a_total_the_person_gives_replaces_the_water(linked, fake):
+    linked.put(f"{CHALLENGE}/days/{day(linked)['date']}", json={"waterMl": 3200})
+    fake.answers = [{**NOTHING, "day": "today", "water": {"how": "set", "ml": 2000}}]
+
+    say(linked, "2 litres in all today, I counted wrong")
+
+    assert day(linked)["waterMl"] == 2000
+
+
 def test_yesterday_and_a_finished_day(linked, fake):
     rules = rules_of(linked)
     fake.answers = [{**NOTHING, "day": "yesterday", "water": {"how": "set", "ml": 2500},
@@ -437,6 +478,9 @@ def test_the_model_gets_the_message_rules_and_water_and_nothing_else(linked, fak
     NOTHING,
     {**NOTHING, "rules": [{"id": "made-up", "done": True}]},
     {**NOTHING, "water": {"how": "add", "ml": 10001}},
+    {**NOTHING, "water": {"how": "none", "ml": 500}, "weightKg": 70},  # the amount can't just be dropped
+    {**NOTHING, "water": {"how": "add", "ml": 0}, "weightKg": 70},
+    {**NOTHING, "water": {"how": "target", "ml": 500}, "weightKg": 70},
     {**NOTHING, "water": {"how": "set", "ml": -1}},
     {**NOTHING, "water": {"how": "set", "ml": "500"}},
     {**NOTHING, "weightKg": 5000},
@@ -604,6 +648,72 @@ def test_each_partner_is_asked_once_at_their_hour_about_their_own_rules(linked, 
     his, hers = fake.said[0][1], fake.said[1][1]
     assert "day 4 of 75" in his and "Read ten pages" in his and "Drink 2.5 L of water (1 L so far)" in his and "Walk" not in his
     assert "Read ten pages" not in hers and "Walk 30 minutes" in hers
+
+
+@pytest.fixture
+def the_next_morning(linked, fake, monkeypatch):
+    """Thomas was asked at 9 pm last night; `answer` sends a message at 8 this morning."""
+    monkeypatch.setattr(checkins, "DAY_ENDS_AT", datetime.timedelta(hours=4))
+    settings, now = linked.app.state.settings_for(None), datetime.datetime.now(IST)
+    assert asyncio.run(checkins.run(settings, now.replace(hour=21, minute=0) - datetime.timedelta(days=1))) == 1
+
+    def answer(text, read):
+        fake.answers = [read]
+        message = slack.DirectMessage(f"Ev{next(ids)}", "T1", "U1", "D1", text)
+        asyncio.run(checkins.on_message(settings, message, now.replace(hour=8, minute=0)))
+        url, today = f"{CHALLENGE}/days/", now.date()
+        return linked.get(f"{url}{today - datetime.timedelta(days=1)}").json(), linked.get(f"{url}{today}").json()
+
+    return answer
+
+
+def test_a_morning_answer_that_names_no_day_logs_nothing_and_asks_which(linked, fake, the_next_morning):
+    walk, sleep = (rules_of(linked)[label] for label in ("Walk 30 minutes", "Sleep by 11 pm"))
+    read = {**NOTHING, "rules": [{"id": walk, "done": True}, {"id": sleep, "done": True}]}
+
+    yesterday, today = the_next_morning("walked, and asleep by 11", read)
+
+    assert not any([*yesterday["done"].values(), *today["done"].values()])
+    for d in (yesterday, today):
+        assert checkins._said(datetime.date.fromisoformat(d["date"])) in fake.last()
+    assert "whole message again" in fake.last()
+
+    yesterday, today = the_next_morning("yesterday: walked, and asleep by 11", {**read, "day": "yesterday"})
+    assert yesterday["done"][walk] and yesterday["done"][sleep] and not any(today["done"].values())
+
+    yesterday, today = the_next_morning("walked today", {**NOTHING, "day": "today", "rules": [{"id": walk, "done": True}]})
+    assert today["done"][walk]
+
+
+def test_a_message_about_nothing_still_open_from_yesterday_is_for_today(linked, fake, the_next_morning):
+    """Sleep is nearly always still open at 9 pm; that mustn't question every glass of water the next day."""
+    date = datetime.datetime.now(IST).date() - datetime.timedelta(days=1)
+    glass = {**NOTHING, "water": {"how": "add", "ml": 500}}
+    assert [d["waterMl"] for d in the_next_morning("another 500 ml", glass)] == [0, 0]  # yesterday's water is open
+    assert "yesterday" in fake.last()
+
+    linked.put(f"{CHALLENGE}/days/{date}", json={"waterMl": 2500})
+
+    assert [d["waterMl"] for d in the_next_morning("another 500 ml", glass)] == [2500, 500]
+
+
+def test_an_unusable_morning_answer_is_unclear_whichever_day_it_was(linked, fake, the_next_morning):
+    the_next_morning("hmm", NOTHING)
+    assert fake.last().startswith("I'm not sure what to log")
+
+
+def test_a_hard_challenge_counts_a_day_in_the_run_it_belongs_to(linked, fake):
+    """Asked at 1 am about the evening before, which by then has restarted the challenge."""
+    today = datetime.datetime.now(IST).date()
+    linked.patch(CHALLENGE, json={"startDate": str(today - datetime.timedelta(days=40)), "length": 30, "mode": "Hard"})
+    everything = {"done": {i: True for i in rules_of(linked).values()}, "waterMl": 2500}
+    for back in (2, 3):  # after the miss four days ago
+        linked.put(f"{CHALLENGE}/days/{today - datetime.timedelta(days=back)}", json=everything)
+    settings = linked.app.state.settings_for(None)
+    at = datetime.datetime.now(IST).replace(hour=21) - datetime.timedelta(days=1)
+
+    assert asyncio.run(checkins.run(settings, at)) == 1
+    assert "It's day 3 of 30." in fake.last()
 
 
 def test_nobody_is_asked_when_all_is_done_or_it_is_not_a_challenge_day(linked, fake, migrated_database_url):

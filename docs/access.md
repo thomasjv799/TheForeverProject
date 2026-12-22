@@ -65,7 +65,7 @@ My space (`mySpace` for your own, `partnerStatus` for the other partner's) is Fo
 | The other partner | **read** for `visible` goals, habits and grooming items; **status** over all of them, `private` included, through `GET /partner/status`; nothing of the Journal |
 | Coordinator, helper | none (403), whatever the visibility |
 
-The Slack check-in (`/me/slack`, #64) is part of the owner's own My space: each Partner sees, changes and unlinks only their own link, and neither the other partner nor anyone else is told about it.
+The Slack check-in (`/me/slack`, #64) is part of the owner's own My space: each Partner sees, changes and unlinks only their own link, and neither the other partner nor anyone else is told about it. A Partner who stops being one is unlinked.
 
 What `status` shows per area:
 

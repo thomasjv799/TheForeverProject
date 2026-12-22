@@ -60,10 +60,11 @@ It has two scopes: `im:history` to receive what people write to the bot, and `ch
 
 ## What it does
 
-- **Linking.** `link CODE` in a direct message links that Slack account to the Partner who made the code. A code works once, for 15 minutes, and only its hash is stored. One Slack account can't be linked to both Partners. `stop` unlinks, and `help` explains.
+- **Linking.** `link CODE` in a direct message links that Slack account to the Partner who made the code. A code works once, for 15 minutes, and only its hash is stored. One Slack account can't be linked to both Partners. `stop` unlinks, and `help` explains. A Partner whose role changes is unlinked too.
 - **Asking.** At the Partner's hour (9 PM to begin with, India time) it asks about the day and lists the rules still to do. It doesn't ask on a day outside the challenge, or when everything is done.
 - **The day ends at 4 AM.** Before that, "today" is the evening just gone, both for the question and for answers. The reply always names the date. "Yesterday" could mean either evening then, so the bot asks which. The app and MCP go by the calendar day.
-- **Answering.** "Another 500 ml" adds to the day's water, and "2 litres today" sets it. A note is saved only if the person asks for one, in their own words, below any note already there. "Yesterday" logs yesterday.
+- **Answering the next morning.** If a message names no day, the last question was about yesterday, and the message is about something still to log for that day, the bot logs nothing and asks which day it was. Otherwise a message with no day is for today.
+- **Answering.** "Another 500 ml" adds to the day's water, and "2 litres today" sets it. "Did everything" brings the water up to its target and never lowers it. A note is saved only if the person asks for one, in their own words, below any note already there. "Yesterday" logs yesterday.
 - **Unclear answers log nothing.** The bot says so and asks again. The same goes for a model that fails or takes over 18 seconds.
 - **Someone who hasn't linked** gets linking instructions, and their message goes nowhere.
 
@@ -71,7 +72,7 @@ It has two scopes: `im:history` to receive what people write to the bot, and `ch
 
 The message, the ids and labels of the rules in force that day, the water logged so far, and the water target. It never gets a name, a Slack id, a weight or note already logged, the Journal, or anything of the other Partner's.
 
-Its answer is JSON in a fixed shape, and the server checks all of it: only the sender's own rule ids, amounts within limits, and a note only if those words are in the message. If one part doesn't check out, nothing is logged. The bot's replies are written by the server from what was saved, so nothing the model writes is ever sent to anyone. A message that tries to give the model orders can therefore do no more than log the sender's own day.
+Its answer is JSON in a fixed shape, and the server checks all of it: only the sender's own rule ids, amounts within limits that agree with what's to be done with them, and a note only if those words are in the message. If one part doesn't check out, nothing is logged. The bot's replies are written by the server from what was saved, so nothing the model writes is ever sent to anyone. A message that tries to give the model orders can therefore do no more than log the sender's own day.
 
 ### The model
 

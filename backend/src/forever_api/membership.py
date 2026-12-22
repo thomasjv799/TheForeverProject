@@ -426,6 +426,10 @@ async def update_member(
             # shared, still on the sheet, and their personal Target goes.
             columns |= {"target": None}
             await conn.execute("UPDATE budget_categories SET owner_id = NULL WHERE owner_id = $1", member_id)
+            # The Slack check-in is too (#64). It imports Caller from here, so import it at call time.
+            from forever_api import slack
+
+            await slack.unlink(conn, member_id)
         if role != "partner" and "scope" in changes:
             scope = changes["scope"]
             await require_functions(conn, workspace_id, scope.get("functionIds", []))
