@@ -114,6 +114,10 @@ def visit_all(browser, label, viewport):
         check(f'{label} {r}', go)
     ctx.close()
 
+def show_list(page):
+    """Tasks opens on the board (#64); the list is a click away, and a reload is back on the board."""
+    page.get_by_role('tab', name='List', exact=True).click()
+
 def tasks_flow(browser):
     """One task end to end through the screens: add, open, edit, tick, subtask, comment, reload, delete.
     The reload proves where it was saved: localStorage in mock mode, the API in api mode."""
@@ -127,7 +131,7 @@ def tasks_flow(browser):
     def open_detail():
         row().first.click(); expect(detail()).to_be_visible()
     def add():
-        page.goto(BASE + '/tasks'); settle(page)
+        page.goto(BASE + '/tasks'); settle(page); show_list(page)
         page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
         expect(row()).to_have_count(1)
     check('tasks: add a task', add)
@@ -147,7 +151,7 @@ def tasks_flow(browser):
         page.keyboard.press('Escape')
     check('tasks: edit, done, subtask, comment', edit)
     def saved():
-        page.reload(); settle(page); page.wait_for_timeout(800)
+        page.reload(); settle(page); show_list(page); page.wait_for_timeout(800)
         open_detail()
         expect(detail().get_by_label('Due date')).to_have_value('2027-01-25')
         expect(detail().get_by_role('button', name='Reopen task')).to_be_visible()
@@ -158,11 +162,131 @@ def tasks_flow(browser):
         detail().get_by_role('button', name='Delete task').click()
         page.get_by_test_id('confirm-yes').click()
         expect(row()).to_have_count(0)
-        page.wait_for_timeout(800); page.reload(); settle(page); page.wait_for_timeout(800)
+        page.wait_for_timeout(800); page.reload(); settle(page); show_list(page); page.wait_for_timeout(800)
         expect(row()).to_have_count(0)
     check('tasks: delete', delete)
     assert not errors, errors
     ctx.close()
+
+def board_flow(browser):
+    """Both modes (#64). Tasks opens on the board; a card is moved by mouse, keyboard, its Move button and touch, and stays
+    moved; a move that can't be saved goes back and says so; a swipe still scrolls. Leaves nothing behind in api mode."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp, on_api, made = int(time.time()), DATA_SOURCE == 'api', []
+    name = lambda what: f'Board {what} {stamp}'
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def saved(what): return next(t for t in api('GET', '/tasks') if t['title'] == name(what))
+    def goto(p=page): p.goto(BASE + '/tasks'); settle(p); p.wait_for_timeout(500)
+    def col(id, p=page): return p.get_by_test_id(f'task-col-{id}')
+    def card(what, p=page): return p.locator('[data-task-card]').filter(has_text=name(what))
+    def titles(id): return page.get_by_test_id(f'task-col-{id}').locator('.tk-title').all_inner_texts()
+    def add(to, what):
+        page.get_by_role('button', name=f'Add task to {to}').click(); box = page.get_by_label(f'Task to add to {to}')
+        box.fill(name(what)); box.press('Enter'); expect(box).to_have_value(''); box.press('Escape')
+        if on_api: made.append(saved(what)['id'])
+    def toast(text, p=page): expect(p.locator('.toast')).to_contain_text(text)
+    def drag(what, to, drop=True):
+        card(what).scroll_into_view_if_needed(); a, b = card(what).bounding_box(), col(to).bounding_box()
+        y = a['y'] + 40; page.mouse.move(a['x'] + 60, y); page.mouse.down(); page.mouse.move(a['x'] + 90, y + 5, steps=4)
+        page.mouse.move(b['x'] + b['width'] / 2, y, steps=15); page.wait_for_timeout(150)
+        if drop: page.mouse.up(); page.wait_for_timeout(100)  # dnd-kit ignores clicks for the moment after a drop
+    def opens():
+        goto(); expect(page.get_by_role('tab', name='Board')).to_have_attribute('aria-selected', 'true')
+        expect(page.get_by_test_id('board')).to_be_visible(); expect(page.get_by_test_id('task-row')).to_have_count(0)
+        for t in ('List', 'By event', 'Calendar', 'Board'): page.get_by_role('tab', name=t, exact=True).click()
+        expect(page.get_by_test_id('board')).to_be_visible()
+    check('board: Tasks opens on it, and the other views stay', opens)
+    def adds():
+        add('Doing', 'one'); expect(col('doing')).to_contain_text(name('one')); expect(page.get_by_role('button', name='Add task to Doing')).to_be_focused()
+        assert titles('doing')[-1] == name('one'), titles('doing')  # undated goes last
+        if on_api: assert (saved('one')['status'], saved('one').get('due')) == ('doing', None), saved('one')
+        card('one').get_by_role('button', name=name('one'), exact=True).click(); d = page.get_by_role('dialog', name='Task detail'); expect(d.get_by_label('Status')).to_have_value('doing')
+        d.get_by_label('Due date').fill('2020-01-01'); page.wait_for_timeout(1200); page.keyboard.press('Escape'); expect(d).to_have_count(0)
+        assert titles('doing')[0] == name('one'), titles('doing'); expect(card('one')).to_contain_text('d overdue')
+    check('board: adds a task in a column, sorted by due date', adds)
+    def mouse():
+        drag('one', 'done', drop=False); expect(col('done')).to_have_class(re.compile(r'\bover\b')); page.screenshot(path=str(SHOTS / f'tasks-board-drag-{DATA_SOURCE}.png')); page.mouse.up()
+        toast('Moved to Done'); expect(card('one')).to_have_attribute('data-status', 'done'); assert titles('done')[0] == name('one'), titles('done')
+        expect(page.get_by_role('dialog')).to_have_count(0)
+        page.reload(); settle(page); page.wait_for_timeout(500); expect(card('one')).to_have_attribute('data-status', 'done')
+        if on_api: assert saved('one')['completedAt']
+        drag('one', 'done'); page.wait_for_timeout(700); expect(card('one')).to_have_attribute('data-status', 'done')
+    check('board: a card dragged to Done stays there, first', mouse)
+    def keyboard():
+        grip = card('one').get_by_role('button', name=f'Drag {name("one")}'); live = page.locator('[id^=DndLiveRegion]')
+        grip.focus(); page.keyboard.press('Space'); expect(live).to_contain_text(f'{name("one")}, in Done'); page.wait_for_timeout(100)
+        page.keyboard.press('ArrowLeft'); expect(live).to_contain_text('is over Doing'); page.wait_for_timeout(100)
+        page.keyboard.press('ArrowLeft'); expect(live).to_contain_text('is over To do'); page.wait_for_timeout(100)
+        page.keyboard.press('Escape'); expect(live).to_contain_text('stays in Done'); expect(card('one')).to_have_attribute('data-status', 'done'); page.wait_for_timeout(300)
+        grip.focus(); page.keyboard.press('Space'); page.wait_for_timeout(100); page.keyboard.press('ArrowLeft'); expect(live).to_contain_text('is over Doing'); page.wait_for_timeout(100); page.keyboard.press('Space')
+        expect(card('one')).to_have_attribute('data-status', 'doing'); toast('Moved to Doing'); page.wait_for_timeout(400)
+        assert page.evaluate('document.activeElement.closest("[data-task-card]")?.innerText.includes(%s)' % json.dumps(name('one'))), 'focus was lost'
+        move = card('one').get_by_role('button', name=f'Move {name("one")}'); move.focus(); page.keyboard.press('Enter'); expect(move).to_have_attribute('aria-expanded', 'true')
+        card('one').get_by_role('button', name='To do', exact=True).press('Enter'); expect(card('one')).to_have_attribute('data-status', 'todo'); expect(move).to_be_focused(); toast('Moved to To do')
+    check('board: moves from the keyboard, by the handle and by the Move button', keyboard)
+    def back():
+        down = lambda r: r.abort() if r.request.method in ('PATCH', 'GET') else r.continue_()
+        page.route(re.compile('/api/v1/tasks'), down)
+        try:
+            drag('one', 'done'); expect(card('one')).to_have_attribute('data-status', 'done')
+            expect(card('one')).to_have_attribute('data-status', 'todo'); toast("so it's back in To do"); page.wait_for_timeout(500); toast("so it's back in To do")
+        finally: page.unroute(re.compile('/api/v1/tasks'), down)
+        assert saved('one')['status'] == 'todo'
+        drag('one', 'doing'); toast('Moved to Doing'); assert saved('one')['status'] == 'doing'
+    if on_api: check('board: a move that is not saved goes back and says so, even offline', back)
+    def filtered():
+        fn = page.get_by_label('Filter by event'); fn.select_option(index=1); label = fn.locator('option').nth(1).inner_text()
+        add('To do', 'two'); expect(card('two')).to_contain_text(label)
+        drag('two', 'doing'); toast('Moved to Doing'); expect(card('two')).to_have_attribute('data-status', 'doing'); expect(card('one')).to_have_count(0)
+        assert all(label in t for t in page.locator('[data-task-card]').all_inner_texts())
+        fn.select_option('all'); expect(card('two')).to_have_count(1)
+    check('board: keeps to the filters while adding and moving', filtered)
+    def recent():
+        for i in range(6): add('Done', f'done {i}')
+        assert titles('done') == [name(f'done {i}') for i in (5, 4, 3, 2, 1)], titles('done')
+        n = int(page.get_by_test_id('task-count-done').inner_text()); page.get_by_role('button', name=f'Show all {n}').click(); assert len(titles('done')) == n
+        page.get_by_role('button', name='Show recent only').click(); assert len(titles('done')) == 5
+    check('board: Done shows the latest five, then all', recent)
+    def shots():
+        for theme in ('light', 'dark'):
+            page.evaluate("t => document.documentElement.dataset.theme = t", theme); page.wait_for_timeout(300); page.screenshot(path=str(SHOTS / f'tasks-board-{theme}-{DATA_SOURCE}.png'), full_page=True)
+        bad = [e for e in errors if 'Failed to load resource' not in e]; assert not bad, bad
+    check('board: no errors, light and dark', shots)
+    state = ctx.storage_state()
+    phone = browser.new_context(viewport=MOBILE, has_touch=True, is_mobile=True, device_scale_factor=2, storage_state=state); m = phone.new_page(); cdp = phone.new_cdp_session(m)
+    m.on('pageerror', lambda e: errors.append(f'pageerror: {e}'))
+    def touch(kind, x=0, y=0): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': x, 'y': y}]})
+    def swipe(x, y, dx, dy):
+        touch('touchStart', x, y)
+        for i in range(1, 11): touch('touchMove', x + dx * i / 10, y + dy * i / 10); m.wait_for_timeout(16)
+        touch('touchEnd'); m.wait_for_timeout(700)
+    scrolled = lambda: m.evaluate("[document.querySelector('[data-testid=board]').scrollLeft, scrollY]")
+    def swipes():
+        goto(m); m.get_by_test_id('board').scroll_into_view_if_needed(); m.evaluate("scrollTo(0, document.querySelector('[data-testid=board]').getBoundingClientRect().top + scrollY - 160)"); m.wait_for_timeout(300)
+        before = scrolled(); swipe(150, 500, 0, -250); down = scrolled(); assert down[1] > before[1] + 100, (before, down)
+        doing, statuses = m.get_by_role('button', name=re.compile('^Doing')), "Array.from(document.querySelectorAll('[data-task-card]'), e => e.dataset.taskCard + e.dataset.status).sort().join()"
+        was = m.evaluate(statuses); swipe(300, 400, -220, 0); assert scrolled()[0] > 150, scrolled(); expect(doing).to_have_attribute('aria-current', 'true')
+        assert m.evaluate(statuses) == was; expect(m.get_by_role('dialog')).to_have_count(0)
+        h = m.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'); assert h <= 2, f'horizontal overflow {h}px'
+        m.get_by_role('button', name=re.compile('^Done')).click(); m.wait_for_timeout(700); expect(m.get_by_role('button', name=re.compile('^Done'))).to_have_attribute('aria-current', 'true')
+    check('mobile board: a swipe scrolls the page and the columns, and moves no card', swipes)
+    def held():
+        goto(m); doing = m.get_by_role('button', name=re.compile('^Doing')); doing.click(); m.wait_for_timeout(700)
+        c = card('two', m); c.evaluate("e => scrollTo(0, e.getBoundingClientRect().top + scrollY - 300)"); m.wait_for_timeout(300); b = c.bounding_box(); x, y = b['x'] + 120, b['y'] + 40
+        touch('touchStart', x, y); m.wait_for_timeout(350)
+        for i in range(1, 13): touch('touchMove', x + (375 - x) * i / 12, y); m.wait_for_timeout(16)
+        expect(col('done', m)).to_have_class(re.compile(r'\bover\b')); m.wait_for_timeout(300); m.screenshot(path=str(SHOTS / f'mobile-tasks-board-drag-{DATA_SOURCE}.png'))
+        touch('touchEnd'); expect(c).to_have_attribute('data-status', 'done'); toast('Moved to Done', m)
+        if on_api: assert saved('two')['status'] == 'done'
+        goto(m); m.screenshot(path=str(SHOTS / f'mobile-tasks-board-{DATA_SOURCE}.png'))
+        bad = [e for e in errors if 'Failed to load resource' not in e]; assert not bad, bad
+    check('mobile board: a card held, then dragged, moves', held)
+    if on_api:
+        for id in {*made, *(t['id'] for t in api('GET', '/tasks') if t['title'].startswith('Board ') and t['title'].endswith(str(stamp)))}: api('DELETE', f'/tasks/{id}')
+    phone.close(); ctx.close()
 
 def calendar_feed_flow(browser):
     """Api mode only (#22). Subscribe to calendar makes the viewer's private link;
@@ -317,7 +441,7 @@ def today_flow(browser):
         make('/tasks', title=task, due=day(-6)); make('/functions', name=fn, date=day(3)); make('/me/habits', title=habit, cadence='daily', startDate=day(-30))
         page.clock.set_fixed_time(now)
         def counts():
-            goto('/tasks'); expect(page.get_by_test_id('task-row').filter(has_text=task)).to_contain_text('6d overdue')
+            goto('/tasks'); show_list(page); expect(page.get_by_test_id('task-row').filter(has_text=task)).to_contain_text('6d overdue')
             goto('/events'); expect(page.get_by_test_id('timeline').locator('.tl-item', has_text=fn)).to_contain_text(re.compile('in 3 days', re.I))
             nxt = min((f for f in api('GET', '/functions').json() if f['status'] == 'upcoming' and f['date']), key=lambda f: f['date'])
             left = (datetime.fromisoformat(nxt['date']).date() - today).days
@@ -924,7 +1048,7 @@ def loading_flow(browser):
         task = api('POST', '/tasks', data={'title': f'Load task {stamp}'}); made.append(f"/tasks/{task['id']}")
         page.goto(BASE + '/tasks'); settle(page); page.wait_for_timeout(1600)
         side = page.get_by_role('navigation', name='Our space'); side.get_by_role('link', name='Documents', exact=True).click(); rest()
-        on_hold('**/api/v1/tasks'); side.get_by_role('link', name='Tasks', exact=True).click()
+        on_hold('**/api/v1/tasks'); side.get_by_role('link', name='Tasks', exact=True).click(); show_list(page)
         row = page.get_by_test_id('task-row').filter(has_text=f'Load task {stamp}'); expect(row).to_be_visible()
         page.wait_for_timeout(300); assert held, 'the list was not refreshed'
         old = {r: r.fetch() for r in held}  # answered before the edit, arrives after it
@@ -1027,7 +1151,7 @@ def role_flow(browser):
             edits = page.get_by_role('button', name=re.compile('^(Edit function|Add a slot)$')); expect(edits).to_have_count(2 if route.startswith('/events/') and not helper else 0)
     check(f'{AS_ROLE}: only their pages and actions are offered', menus)
     def tasks():
-        page.goto(BASE + '/tasks'); settle(page); refused.clear()
+        page.goto(BASE + '/tasks'); settle(page); show_list(page); refused.clear()
         shown = page.get_by_test_id('task-row').all_inner_texts(); assert len(shown) == (1 if helper else 2), shown
         row = page.get_by_test_id('task-row').filter(has_text='Collect the flowers'); row.click()
         d = page.get_by_role('dialog', name='Task detail'); expect(d).to_be_visible()
@@ -1038,13 +1162,24 @@ def role_flow(browser):
         d.get_by_role('button', name='Mark done').click(); expect(d.get_by_role('button', name='Reopen task')).to_be_visible(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(700)
         assert next(t for t in api('GET', '/tasks') if t['title'] == 'Collect the flowers')['status'] == 'done'; assert not refused, refused
     check(f'{AS_ROLE}: their tasks work', tasks)
+    def board():
+        page.goto(BASE + '/tasks'); settle(page); refused.clear()
+        expect(page.get_by_test_id('board')).to_be_visible(); expect(page.get_by_role('button', name=re.compile('^Add task to '))).to_have_count(0 if helper else 3)
+        card = page.locator('[data-task-card]').filter(has_text='Collect the flowers'); expect(card).to_have_attribute('data-status', 'done')
+        card.get_by_role('button', name='Move Collect the flowers').click(); card.get_by_role('button', name='Doing', exact=True).click()
+        expect(page.locator('.toast')).to_have_text('Moved to Doing'); expect(card).to_have_attribute('data-status', 'doing')
+        assert next(t for t in api('GET', '/tasks') if t['title'] == 'Collect the flowers')['status'] == 'doing'; assert not refused, refused
+        if not helper:
+            page.get_by_role('button', name='Add task to Doing').click(); box = page.get_by_label('Task to add to Doing'); box.fill(f'Board {stamp}'); box.press('Enter')
+            expect(page.get_by_test_id('task-col-doing')).to_contain_text(f'Board {stamp}'); assert not refused, refused
+    check(f'{AS_ROLE}: moves their tasks on the board' + ('' if helper else ', and adds one'), board)
     def adds_tasks():
-        page.goto(BASE + '/tasks'); settle(page); refused.clear(); before = len(api('GET', '/tasks'))
+        page.goto(BASE + '/tasks'); settle(page); show_list(page); refused.clear(); before = len(api('GET', '/tasks'))
         page.get_by_label('New task title').fill(f'Role task {stamp}'); page.get_by_role('button', name='Add', exact=True).last.click(); expect(page.get_by_test_id('task-row').filter(has_text=f'Role task {stamp}')).to_have_count(1)
         page.get_by_role('button', name='Quick add', exact=True).click(); page.get_by_role('menuitem', name='Task').click()
         dlg = page.get_by_role('dialog', name='Quick add · Task'); dlg.get_by_label('Title').fill(f'Role quick {stamp}'); dlg.get_by_role('button', name='Add task').click(); expect(dlg).to_have_count(0)
         page.get_by_role('button', name='Add to plan').first.click(); expect(page.locator('.toast')).to_contain_text(re.compile(r'^\d+ tasks added'))
-        page.reload(); settle(page); expect(page.get_by_test_id('task-row').filter(has_text='Role ')).to_have_count(2)
+        page.reload(); settle(page); show_list(page); expect(page.get_by_test_id('task-row').filter(has_text='Role ')).to_have_count(2)
         assert len(api('GET', '/tasks')) > before + 2, 'the starter tasks were not saved'; assert not refused, refused
     if not helper: check('coordinator: adds tasks three ways', adds_tasks)
     def feed():
@@ -1150,7 +1285,7 @@ def planning_flow(browser):
     def week(i): return page.locator('section', has=page.get_by_role('heading', name='This week')).locator('.cols > div').nth(i)
     def owners():
         title, loose = f'Own task {stamp}', f'Loose task {stamp}'
-        goto('/tasks'); page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
+        goto('/tasks'); show_list(page); page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
         page.get_by_test_id('task-row').filter(has_text=title).first.click()
         due = page.evaluate("new Date(Date.now() + 2 * 864e5).toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'})") if on_api else '2026-12-10'
         page.get_by_label('Due date').fill(due); page.wait_for_timeout(1200)
@@ -1392,7 +1527,7 @@ def form_errors_flow(browser):
                 page.wait_for_function("([title, slice, key]) => JSON.parse(localStorage.getItem('tfp-variant-a-v2')).state[slice].some(x => (x.name ?? x.title) === title && x[key] === 450000)",
                                        arg=[name('amount'), where[1:], 'quote' if where == '/vendors' else 'price'], timeout=5000)
     def task_title():
-        title = name('task'); goto('/tasks')
+        title = name('task'); goto('/tasks'); show_list(page)
         page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
         page.get_by_test_id('task-row').filter(has_text=title).click(); dlg = page.get_by_role('dialog', name='Task detail'); box = dlg.get_by_label('Task title')
         titles = lambda: [json.loads(d)['title'] for m, p, d in sent if m == 'PATCH' and p.startswith('/tasks/') and 'title' in json.loads(d)]
@@ -3260,6 +3395,7 @@ def main():
                 print('Signed out, mobile 390x844'); signed_out_flow(browser, 'mobile', MOBILE)
             elif DATA_SOURCE == 'api':
                 print('Tasks on the API'); tasks_flow(browser)
+                print('Tasks board'); board_flow(browser)
                 print('Calendar on the API'); calendar_flow(browser)
                 print('Quick add'); quick_add_flow(browser)
                 print('Functions'); functions_flow(browser)
@@ -3285,6 +3421,7 @@ def main():
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)
                 print('Interactions'); interactions(browser)
                 print('Tasks'); tasks_flow(browser)
+                print('Tasks board'); board_flow(browser)
                 print('Quick add'); quick_add_flow(browser)
                 print('Functions'); functions_flow(browser)
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)

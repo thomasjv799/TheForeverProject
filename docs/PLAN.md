@@ -32,7 +32,7 @@ Last updated: 7 Dec 2026
 | 1 | Onboarding | `Onboarding` (step 3, desktop), `OnboardingMobile` (plan ready) | Partial: only 2 of 6 steps drawn |
 | 2 | Dashboard | `Main` (light), `DashboardDark`, `DashboardMobile` | Done, revised once |
 | 3 | Events | `Events` (timeline, Sangeet run-sheet, Feb calendar) | Done |
-| 4 | Tasks | `Tasks` (grouped list + detail panel) | Done: list view only (Board, By event, Calendar views not drawn) |
+| 4 | Tasks | `Tasks` (grouped list + detail panel) | Done: list view only (By event and Calendar views not drawn). In the app, Tasks opens on a board: To do, Doing, Done, sorted by due date (#64) |
 | 5 | Budget | `Budget` (editable sheet) | Done, rebuilt on Thomas's Sheets template |
 | 6 | Guests | `Guests` (table, drawer, coordinator-view toggle) | Done: CSV import dialog not drawn |
 | 7 | Guest logistics | `Logistics` (rooms + transport), `CheckinMobile` | Done |
@@ -149,7 +149,7 @@ The budget uses Thomas's real (Kerala) sample; the rest of the mockups use the s
 
 **Fill gaps in existing screens:**
 - Onboarding steps 1, 2, 4, 5, 6 (desktop + mobile).
-- Tasks: Board, By event and Calendar views.
+- Tasks: By event and Calendar views.
 - Guests: CSV/contacts import with duplicate detection.
 - Vendors: vendor detail (contacts, Instagram, quotes, contract, payment schedule linked to Budget).
 - Forever Challenge: desktop progress view, setup flow (length, mode, rules, doctor note).
