@@ -46,6 +46,7 @@ The contract is three documents:
 | My space | `/me/challenge` (rules, days, weekly photos), `/me/grooming`, `/me/goals`, `/me/habits`, `/me/journal`, `/partner/status`, `/partner/goals`, `/partner/habits`, `/partner/grooming` (the other partner's Visible items) |
 | Journey | `/memories` |
 | Honeymoon | `/trip`, `/trip/research` (+ votes), `/trip/days`, `/trip/packing`, `/trip/documents` |
+| Decisions | `/decisions` (Partners only; options, the chosen one, who decided, when, why and a linked item) |
 
 The Google OAuth redirect URI is `{origin}/api/v1/auth/google/callback`; the credentials setup (#2) must register exactly that path.
 
@@ -108,6 +109,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `ShoppingItem.photo`, `receipt.url` (URLs or data URLs) | `photo`, `receipt.file` as `FileRef`; written via `photoFileId`, `receiptFileId` | Upload first, then attach (story 18). |
 | `ShoppingItem.hiddenFrom: MemberId` | `hiddenFrom` + `hiddenUntil` | Surprise until a reveal date. |
 | `Trip.packing { mine, partner, shared }` with full partner items | `packing { shared, mine, partner: { packed, total } }` | The other partner's personal list is status only. |
+| `Decision.link { type, id }` | `Decision.link { type, id, label }` | The server names the item, so the page needn't load every vendor, task and budget line. |
 | `Visibility: private \| summary \| shared` | `shared \| private` on Our space items; `visible \| private` (`MySpaceVisibility`) on My space items; status is a separate schema, not a value | Status-only must not be a flag a client could ignore. |
 | `RunSheetItem.owner: MemberId \| string` | `ownerMemberId` or `ownerLabel` | Separates members from free text. |
 
@@ -121,4 +123,4 @@ In the mock or the old draft, but out of scope for #1 or not named in it. They s
 
 - `presence`, `notifications`: real-time collaboration and notifications are out of scope.
 - `insights`, `ai`: the AI assistant backend is out of scope. When it comes, it reads Our space only.
-- `boards` (Inspiration), `decisions`, `search` (⌘K), `homeSpace` (Life after the wedding), grooming `outfits`, `readiness.change`, `onThisDay`, `palette`.
+- `boards` (Inspiration), `search` (⌘K), `homeSpace` (Life after the wedding), grooming `outfits`, `readiness.change`, `onThisDay`, `palette`.

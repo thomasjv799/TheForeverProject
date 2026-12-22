@@ -847,7 +847,7 @@ def loading_flow(browser):
         r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
         return r.json() if r.status != 204 else None
     pages = {'Home': '/', 'Tasks': '/tasks', 'Guests': '/guests', 'Events': '/events', 'Vendors': '/vendors', 'Budget': '/budget', 'Guest logistics': '/logistics', 'Check-in': '/checkin',
-             'Documents': '/documents', 'Shopping': '/shopping', 'Our Journey': '/journey', 'Honeymoon': '/honeymoon', 'Forever Challenge': '/challenge', 'Grooming': '/grooming',
+             'Documents': '/documents', 'Shopping': '/shopping', 'Our Journey': '/journey', 'Honeymoon': '/honeymoon', 'Decisions': '/decisions', 'Forever Challenge': '/challenge', 'Grooming': '/grooming',
              'Goals & habits': '/goals', 'Private journal': '/journal', 'Members & settings': '/members'}
     most = {'Home': 12, 'Tasks': 4, 'Guests': 6, 'Events': 4, 'Vendors': 5}
     def rest(): page.wait_for_load_state('networkidle'); page.wait_for_timeout(500)
@@ -896,7 +896,7 @@ def loading_flow(browser):
         expect(page.get_by_test_id('countdown')).to_be_visible()
     check('loading: something shows while /me is on its way', me_first)
     empties = ['No guests match', 'No hotels yet', 'No tasks match', 'Nothing here', 'Nothing due this week', 'Nothing planned for this day', 'Nothing to measure yet', 'A quiet day', 'No categories yet',
-               'Set your wedding date', 'Mark one of your functions', 'No apps connected', 'No memories yet', 'No days planned', 'Nothing bought yet', 'not found', 'No run-sheet yet', 'takes RSVPs', 'No one found', 'Not started', '0 functions', '0 households']
+               'Set your wedding date', 'Mark one of your functions', 'No apps connected', 'No memories yet', 'No decisions logged', 'No days planned', 'Nothing bought yet', 'not found', 'No run-sheet yet', 'takes RSVPs', 'No one found', 'Not started', '0 functions', '0 households']
     def waits():
         for name, path in {**pages, 'a function': f"/events/{api('GET', '/functions')[0]['id']}"}.items():
             on_hold('**/api/v1/**', but='/api/v1/me')
@@ -979,7 +979,7 @@ def role_flow(browser):
     mine = ['/', '/events', '/tasks', '/members', '/settings'] + ([] if helper else ['/guests', '/logistics', '/checkin', '/budget'])
     # Named in the workspace, and never theirs to see: the couple's My space included.
     secrets = ['Secret', 'Swim twice a week', 'Write my vows']
-    never = ['/budget', '/vendors', '/documents', '/shopping', '/memories', '/trip', '/me/challenge', '/me/goals', '/me/habits', '/me/journal', '/me/grooming', '/partner', '/invites'] + (['/guests', '/hotels', '/pickups', '/checkin'] if helper else [])
+    never = ['/budget', '/vendors', '/documents', '/shopping', '/memories', '/trip', '/decisions', '/me/challenge', '/me/goals', '/me/habits', '/me/journal', '/me/grooming', '/partner', '/invites'] + (['/guests', '/hotels', '/pickups', '/checkin'] if helper else [])
     # A coordinator's part of the budget: their side's source and its contributions, never the sheet around them.
     theirs = () if helper else ('/budget/sources', '/budget/contributions')
     def outside(): return [a for a in asked if not a.startswith(theirs) and any(a == n or a.startswith((n + '/', n + '?')) for n in never)]
@@ -1902,6 +1902,7 @@ def mobile_fit(browser):
             home = add('/households', name=name, side='bride'); add('/guests', name=name, householdId=home)
             vendor = add('/vendors', name=name, category='Decor'); add('/tasks', title=name, functionId=fid)
             add('/shopping', title=name, list='Gifts'); add('/budget/sources', name=name); add('/memories', title=name, date='2023-05-14')
+            add('/decisions', question=name, options=[{'label': name}], chosenIndex=0, link={'type': 'vendor', 'id': vendor})
             add('/me/grooming', kind='appointment', title=name, date='2027-01-27', time='17:00', place='Alappuzha')
             add('/me/grooming', kind='routine', title=name, when='Weekly'); add('/me/habits', title=name, cadence='daily'); add('/me/journal', text=name)
             add('/me/goals', title=name, period='date', current=80, target=75, unit='kg', startDate='2026-12-01', targetDate='2027-01-20', milestones=[{'label': name, 'date': '2027-01-01', 'done': False}])
@@ -2224,23 +2225,6 @@ def interactions(browser):
         ed.get_by_role('button', name='Save').click()
         expect(page.locator('[data-testid=day-event]', has_text='moved to lunch')).to_be_visible()
     check('calendar: click day, edit event', cal)
-    def decisions():
-        page.goto(BASE + '/decisions'); settle(page)
-        n = page.locator('[data-testid=decision-card]').count()
-        page.get_by_test_id('add-decision').click()
-        page.get_by_label('Question', exact=True).fill('Which choir?')
-        page.get_by_label('Option 1', exact=True).fill('St. Cecilia'); page.get_by_label('Option 2', exact=True).fill('Youth choir')
-        page.get_by_label('Reason').fill('Familiar hymns')
-        page.get_by_test_id('save-decision').click()
-        expect(page.locator('[data-testid=decision-card]')).to_have_count(n + 1)
-        card = page.locator('[data-testid=decision-card]', has_text='Which choir?')
-        card.get_by_label('Edit Which choir?').click()
-        page.get_by_label('Question', exact=True).fill('Which choir sings?')
-        page.get_by_test_id('save-decision').click()
-        expect(page.locator('[data-testid=decision-card]', has_text='Which choir sings?')).to_be_visible()
-        page.get_by_label('Delete Which choir sings?').click(); page.get_by_test_id('confirm-yes').click()
-        expect(page.locator('[data-testid=decision-card]')).to_have_count(n)
-    check('decisions: add, edit, delete', decisions)
     def subscribe():
         page.goto(BASE + '/events'); settle(page)
         page.get_by_role('button', name='Subscribe to calendar').click()
@@ -2540,22 +2524,117 @@ def interactions(browser):
     assert not errors, errors
     ctx.close()
 
+def decisions_flow(browser):
+    """Both modes (#64). A decision stays open until one of its options is chosen, then moves to the log with its date, who
+    decided and why; its link opens the item; the form says what to fix and keeps what was typed when a save fails."""
+    errors, made, stamp, API = [], [], int(time.time()), DATA_SOURCE == 'api'
+    ctx, page = new_page(browser, DESKTOP, errors)
+    question, vendor = f'Which caterer {stamp}?', f'Smoke caterer {stamp}' if API else 'Grace Caterers'
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def card(within=''): return page.locator(f'{within} [data-testid=decision-card]').filter(has_text=question)
+    if API: made.append(('/vendors', api('POST', '/vendors', data={'name': vendor, 'category': 'Catering'})['id']))
+    form = page.get_by_role('dialog', name='Decision form')
+    def save(): page.get_by_test_id('save-decision').click()
+    def edit(): page.get_by_label(f'Edit {question}', exact=True).click(); expect(form).to_be_visible()
+    def log_open():
+        page.goto(BASE + '/decisions'); settle(page); page.get_by_test_id('add-decision').click()
+        for name in ('Thomas', 'Helena'): expect(form.get_by_role('button', name=name, exact=True)).to_have_attribute('aria-pressed', 'false')
+        expect(form.get_by_label('Still open')).to_be_checked(); expect(form.get_by_label('Decision date')).to_have_count(0)
+        save(); expect(form.get_by_role('alert')).to_have_text('Write the question you’re deciding.'); expect(form.get_by_label('Question', exact=True)).to_be_focused()
+        form.get_by_label('Question', exact=True).fill(f'  {question} ')
+        form.get_by_label('Option 1', exact=True).fill('Grace'); form.get_by_label('Option 2', exact=True).fill('Royal Feast')
+        form.get_by_role('button', name='Add option').click()  # left empty: dropped, not saved
+        save(); expect(form).to_have_count(0); expect(card('[data-testid=open-decisions]')).to_have_count(1)
+        expect(card().get_by_role('listitem')).to_have_text(['Grace', 'Royal Feast'])
+    check('decisions: a question with options is logged as open', log_open)
+    def decide():
+        page.reload(); settle(page); page.get_by_label(f'Choose: {question}').click()
+        expect(form.get_by_label('Chosen option 1')).to_be_focused(); expect(form.get_by_label('Still open')).to_be_checked()
+        form.get_by_label('Chosen option 2').check(); expect(form.get_by_label('Decision date')).not_to_have_value('')
+        form.get_by_label('Decision date').fill(''); form.get_by_label('Option 1', exact=True).fill(' ')
+        form.get_by_label('Linked to').select_option(label='Vendor'); save()
+        expect(form.get_by_role('alert')).to_have_text(['Write this option, or remove it.', 'Pick the day you decided.', 'Pick one, or choose Nothing.'])
+        form.get_by_label('Option 1', exact=True).fill('Grace Caterers'); form.get_by_label('Decision date').fill('2090-11-02'); save()
+        expect(form.get_by_text('Pick today or an earlier day.')).to_be_visible(); form.get_by_label('Decision date').fill('2026-11-02')
+        form.get_by_label('Still open').check(); expect(form.get_by_label('Decision date')).to_have_count(0)
+        form.get_by_label('Chosen option 2').check(); expect(form.get_by_label('Decision date')).to_have_value('2026-11-02')
+        form.get_by_role('button', name='Helena', exact=True).click(); form.get_by_label('Reason').fill('The appam won the tasting.')
+        form.get_by_label('Which vendor').select_option(label=vendor); save(); expect(form).to_have_count(0)
+        page.reload(); settle(page); row = card('[data-testid=made-decisions]'); expect(row).to_have_count(1)
+        for text in ('2 Nov 2026', 'Decided by Helena', 'The appam won the tasting.', vendor): expect(row).to_contain_text(text)
+        expect(row.locator('li.chosen')).to_contain_text('Royal Feast'); expect(row.get_by_role('listitem').first).to_have_text('Grace Caterers')
+        row.get_by_test_id('decision-link').click(); page.wait_for_url('**/vendors/*'); expect(page.get_by_role('heading', level=1)).to_contain_text(vendor)
+    check('decisions: choosing an option logs who, when and why, and links to the vendor', decide)
+    def reopen():
+        page.goto(BASE + '/decisions'); settle(page); edit(); form.get_by_label('Remove option 2').click()
+        expect(form.get_by_label('Still open')).to_be_checked(); save(); expect(form).to_have_count(0)
+        page.reload(); settle(page); expect(card('[data-testid=open-decisions]')).to_have_count(1); expect(card().locator('li.chosen')).to_have_count(0); expect(card()).not_to_contain_text('2026')
+    check('decisions: removing the chosen option reopens it', reopen)
+    def keyboard():
+        page.set_viewport_size(MOBILE); edit(); form.get_by_role('button', name='Add option').focus(); page.keyboard.press('Enter'); expect(form.get_by_label('Option 2', exact=True)).to_be_focused()
+        page.keyboard.type('Taj'); form.get_by_label('Remove option 2').focus(); page.keyboard.press('Enter'); expect(form.get_by_label('Remove option 1')).to_be_focused()
+        page.keyboard.press('Enter'); expect(form.get_by_role('button', name='Add option')).to_be_focused(); page.keyboard.press('Enter'); page.keyboard.type('Grace Caterers')
+        page.wait_for_timeout(400); box = form.locator('.dec-pick').first.bounding_box(); assert round(box['width']) >= 44 and round(box['height']) >= 44, box
+        page.mouse.click(box['x'] + 4, box['y'] + 4); expect(form.get_by_label('Chosen option 1')).to_be_checked()
+        form.get_by_role('button', name='Cancel').click(); expect(form).to_have_count(0); page.set_viewport_size(DESKTOP)
+    check('decisions: adding and removing options keeps the keyboard in the form, and the choice is easy to tap', keyboard)
+    def links():
+        page.goto(BASE + '/decisions'); settle(page)
+        ids = {}
+        if API:
+            for kind, path, body in (('Task', '/tasks', {'title': f'Smoke linked task {stamp}'}), ('Budget line', '/budget/categories', {'name': f'Smoke line {stamp}', 'budget': 5000})):
+                made.append((path, api('POST', path, data=body)['id'])); ids[kind] = list(body.values())[0]
+            page.reload(); settle(page)
+        else: ids = {'Task': 'Finalise reception lunch menu', 'Budget line': 'Photography'}
+        for kind, which in (('Task', 'Which task'), ('Budget line', 'Which budget line')):
+            page.goto(BASE + '/decisions'); settle(page); edit(); form.get_by_label('Linked to').select_option(label=kind); form.get_by_label(which).select_option(label=ids[kind]); save(); expect(form).to_have_count(0)
+            card().get_by_test_id('decision-link').click()
+            if kind == 'Task': expect(page.get_by_role('dialog', name='Task detail')).to_contain_text(ids[kind]); page.keyboard.press('Escape'); expect(page).to_have_url(BASE + '/tasks'); page.reload(); settle(page); expect(page.get_by_role('dialog', name='Task detail')).to_have_count(0)
+            else: expect(page.locator('[data-row^="cat-"] td.sel')).to_contain_text(ids[kind])
+        if API:
+            path, i = made.pop(); api('DELETE', f'{path}/{i}'); page.goto(BASE + '/decisions'); settle(page); expect(card()).to_have_count(1); expect(card().get_by_test_id('decision-link')).to_have_count(0)
+    check('decisions: a task link opens the task, a budget link its line, and a deleted item is no link', links)
+    def failed():
+        page.goto(BASE + '/decisions'); settle(page); page.route('**/api/v1/decisions**', lambda r: r.fulfill(status=503, content_type='application/problem+json', body='{"title":"Server down","status":503}') if r.request.method == 'PATCH' else r.continue_())
+        edit(); form.get_by_label('Reason').fill('Typed and kept'); save(); expect(page.locator('.toast')).to_contain_text('Server down')
+        expect(form.get_by_label('Reason')).to_have_value('Typed and kept'); page.unroute('**/api/v1/decisions**'); save(); expect(form).to_have_count(0); expect(card()).to_contain_text('Typed and kept'); errors.clear()
+    if API: check('decisions: a failed save keeps the form and what was typed', failed)
+    def meanwhile():
+        page.goto(BASE + '/decisions'); settle(page); edit(); form.get_by_label('Option 1', exact=True).fill('Reworded')
+        now = next(d for d in api('GET', '/decisions') if d['question'] == question)
+        theirs = api('PATCH', f"/decisions/{now['id']}", data={'options': [*now['options'], {'label': 'Taj'}], 'chosenIndex': len(now['options'])})
+        save(); expect(page.locator('.toast')).to_contain_text('This decision was changed. Open it again to see the latest.'); expect(form.get_by_label('Option 1', exact=True)).to_have_value('Reworded')
+        assert next(d for d in api('GET', '/decisions') if d['id'] == now['id']) == theirs
+        form.get_by_role('button', name='Cancel').click(); expect(card('[data-testid=made-decisions]').locator('li.chosen')).to_contain_text('Taj')
+        edit(); form.get_by_label('Option 1', exact=True).fill('Reworded'); save(); expect(form).to_have_count(0); expect(card().locator('li.chosen')).to_contain_text('Taj'); expect(card()).to_contain_text('Reworded')
+        gone = api('POST', '/decisions', data={'question': f'Gone {stamp}?'}); page.reload(); settle(page)
+        page.get_by_label(f'Add options: Gone {stamp}?').click(); expect(form.get_by_label('Option 1', exact=True)).to_be_focused(); page.keyboard.type('A'); api('DELETE', f"/decisions/{gone['id']}")
+        save(); expect(page.locator('.toast')).to_contain_text('This decision was deleted'); expect(form).to_have_count(0); expect(page.get_by_text(f'Gone {stamp}?')).to_have_count(0); errors.clear()
+    if API: check('decisions: an edit made before the other Partner\'s changes nothing and says so; a deleted one closes the form', meanwhile)
+    def delete():
+        page.goto(BASE + '/decisions'); settle(page); page.get_by_label(f'Delete {question}', exact=True).click(); page.get_by_test_id('confirm-yes').click(); expect(card()).to_have_count(0)
+        page.wait_for_load_state('networkidle'); page.reload(); settle(page); expect(card()).to_have_count(0); assert not errors, errors
+    check('decisions: delete', delete)
+    for path, i in reversed(made): api('DELETE', f'{path}/{i}')
+    ctx.close()
+
 def coming_soon_flow(browser):
-    """Api mode only (#32). Inspiration, Decisions and Life after the wedding are Coming-soon modules: a "Soon"
+    """Api mode only (#32). Inspiration and Life after the wedding are Coming-soon modules: a "Soon"
     tag in the navigation and a placeholder page, never the mock couple's data. The AI assistant, notifications
     and search buttons aren't rendered, and Cmd/Ctrl+K does nothing."""
     errors = []
-    modules = [('/inspiration', 'Inspiration', 'Church decor'), ('/decisions', 'Decisions', 'Which caterer?'),
-               ('/after', 'Life after the wedding', 'Electricity')]
+    modules = [('/inspiration', 'Inspiration', 'Church decor'), ('/after', 'Life after the wedding', 'Electricity')]
     ctx, page = new_page(browser, TABLET, errors)
     def tablet_tags():
         page.goto(BASE + '/'); settle(page)
         nav = page.get_by_role('complementary', name='Sidebar')
         for _, name, _ in modules:
             expect(nav.locator(f'[data-module="{name}"]').get_by_test_id('soon-tag')).to_be_visible()
-        expect(nav.get_by_test_id('soon-tag')).to_have_count(3)
+        expect(nav.get_by_test_id('soon-tag')).to_have_count(2)
         nav.screenshot(path=str(SHOTS / 'tablet-coming-soon-nav.png'))
-    check('coming soon: tablet\'s collapsed sidebar still shows the three "Soon" tags', tablet_tags)
+    check('coming soon: tablet\'s collapsed sidebar still shows the two "Soon" tags', tablet_tags)
     ctx.close()
     for label, viewport in [('desktop', DESKTOP), ('mobile', MOBILE)]:
         ctx, page = new_page(browser, viewport, errors)
@@ -2568,7 +2647,7 @@ def coming_soon_flow(browser):
                 nav = page.get_by_role('complementary', name='Sidebar')
             for _, name, _ in modules:
                 expect(nav.locator(f'[data-module="{name}"]').get_by_test_id('soon-tag')).to_have_text('Soon')
-            expect(nav.get_by_test_id('soon-tag')).to_have_count(3)
+            expect(nav.get_by_test_id('soon-tag')).to_have_count(2)
             expect(nav.get_by_text('AI assistant')).to_have_count(0)
             if label == 'desktop':
                 link = nav.locator('[data-module="Life after the wedding"]')
@@ -2579,7 +2658,7 @@ def coming_soon_flow(browser):
                 text = link.locator('.nav-label').bounding_box()
                 assert tag['x'] >= text['x'] + text['width'] + 4, f'the tag covers the label {tag} {text}'
             if label == 'mobile': page.keyboard.press('Escape')
-        check(f'coming soon: {label} nav tags the three modules "Soon" and drops the assistant', tags)
+        check(f'coming soon: {label} nav tags the two modules "Soon" and drops the assistant', tags)
         def pages(page=page, label=label):
             for path, name, mock_text in modules:
                 errors.clear()
@@ -3279,11 +3358,13 @@ def main():
                 print('My space fixes'); myspace_fixes_flow(browser)
                 print('Mobile fit'); mobile_fit(browser)
                 print('Our Journey and the honeymoon on the API'); journey_flow(browser)
+                print('Decisions on the API'); decisions_flow(browser)
                 print('Coming-soon modules'); coming_soon_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)
                 print('Interactions'); interactions(browser)
+                print('Decisions'); decisions_flow(browser)
                 print('Tasks'); tasks_flow(browser)
                 print('Quick add'); quick_add_flow(browser)
                 print('Functions'); functions_flow(browser)

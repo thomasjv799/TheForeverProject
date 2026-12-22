@@ -167,6 +167,18 @@ Every read recomputes these from the logs and today's date in India; nothing is 
 | **packing_item** | `id`, `item`, `owner_id`, `packed` | → member. `owner_id` null = shared list; set = that partner's personal list. The wire's `list` (`shared`, `mine`) is derived from it; setting `list` moves the item to the shared list or the caller's own. |
 | **trip_document** | `id`, `name`, `done`, `file_id` | → file (optional). |
 
+## Decisions
+
+| Entity | Fields | Relationships |
+|---|---|---|
+| **decision** | `id`, `question`, `chosen_option_id` (null while open), `date` (null while open), `reason`, `vendor_id`, `function_id`, `task_id`, `budget_category_id`, `created_by`, `updated_at` | Has options and deciders. At most one of the four item ids is set: the wire's `link { type, id, label }`. Deleting the item clears it. |
+| **decision_option** | `id`, `decision_id`, `position`, `label` | → decision. `decision.chosen_option_id` names one of these; it has no foreign key, because the backup loads tables in foreign-key order and can't load a cycle. |
+| **decision_decider** | `decision_id`, `member_id` | → decision, → member (a Partner when added; stays if their role changes). |
+
+- A decision with a chosen option always has a date: the one given, else the day it was chosen. Choosing another option without a date sets today's; reopening clears it.
+- Removing the chosen option reopens the decision. Options keep their ids when edited or reordered.
+- An edit may say which `updated_at` it started from; if the decision has changed since, it is refused (409), so an old list of options can't remove one the other Partner added.
+
 ## Not modelled yet
 
 These appear in `docs/API.md` or `shared/mock` but are out of scope for #1 (see its Out of Scope) or not named in it. They stay in the mock for design work and get tables when their ticket comes:
@@ -174,4 +186,4 @@ These appear in `docs/API.md` or `shared/mock` but are out of scope for #1 (see 
 - `presence`, `notification`: real-time and notifications are out of scope.
 - `insight`, `ai`: the AI assistant backend is out of scope.
 - Budget `payment` and `vendor_payment` aren't linked yet; PLAN's backlog asks for a payment schedule linked to Budget.
-- `board`, `image`, `reaction` (Inspiration), `decision` (Decisions), `search`, `homeSpace` (Life after the wedding), `outfit plans` (Grooming's outfit tab; covered by shopping items for now).
+- `board`, `image`, `reaction` (Inspiration), `search`, `homeSpace` (Life after the wedding), `outfit plans` (Grooming's outfit tab; covered by shopping items for now).

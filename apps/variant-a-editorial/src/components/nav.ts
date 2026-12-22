@@ -18,7 +18,6 @@ const asSeen = (n: NavItem): NavItem => n.to === '/budget' && !mayRead('budget')
  */
 export const comingSoon: Record<string, string> = {
   '/inspiration': 'Mood boards for each function: save images, caption them and react to each other\'s picks, so you can agree on a look.',
-  '/decisions': 'A record of the big choices you make together: the options, what you chose, who decided and why.',
   '/after': 'A home space for after the wedding: household bills, savings goals, dates to remember and setting up your home.',
 };
 const soon = (n: NavItem): NavItem => (usesApi && n.to in comingSoon ? { ...n, soon: true } : n);
@@ -35,7 +34,7 @@ export const ourNav: NavItem[] = ([
   { to: '/documents', area: 'documents', label: 'Documents', icon: FolderOpen },
   { to: '/shopping', area: 'shopping', label: 'Shopping', icon: ShoppingBag },
   { to: '/inspiration', area: 'journey', label: 'Inspiration', icon: Sparkles },
-  { to: '/decisions', area: 'journey', label: 'Decisions', icon: Scale },
+  { to: '/decisions', area: 'decisions', label: 'Decisions', icon: Scale },
   { to: '/journey', area: 'journey', label: 'Our Journey', icon: Heart },
   { to: '/honeymoon', area: 'honeymoon', label: 'Honeymoon', icon: Plane },
 ] as NavItem[]).map(soon);

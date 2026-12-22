@@ -89,7 +89,7 @@ def test_a_client_connects_and_sees_tools_with_annotations_and_schemas(thomas):
     assert {"list_tasks", "get_task", "add_task", "update_task", "set_task_done", "add_subtask", "set_subtask_done",
             "comment_on_task", "delete_task", "list_my_goals", "get_partner_status", "upload_file", "create_upload_link",
             "get_upload", "list_documents", "add_document", "list_shopping", "add_shopping_item", "update_shopping_item",
-            "attach_shopping_file", "list_memories", "add_memory", "set_memory_photo", "list_functions", "get_calendar",
+            "attach_shopping_file", "list_memories", "add_memory", "set_memory_photo", "list_decisions", "add_decision", "list_functions", "get_calendar",
             "add_appointment", "get_budget", "record_budget_payment", "find_guests", "get_guest_summary", "add_guest",
             "set_rsvp", "list_vendors", "add_vendor", "update_vendor", "add_vendor_payment",
             "mark_vendor_payment_paid"} == set(tools)
@@ -119,7 +119,7 @@ def test_a_token_lists_only_the_tools_its_scopes_allow(thomas):
 
     names = mcp(thomas, [READ], steps)
 
-    assert names == {"list_tasks", "get_task", "list_documents", "list_shopping", "list_memories", "list_functions",
+    assert names == {"list_tasks", "get_task", "list_documents", "list_shopping", "list_memories", "list_decisions", "list_functions",
                      "get_calendar", "get_budget", "find_guests", "get_guest_summary", "list_vendors"}
 
 
@@ -703,12 +703,41 @@ def test_vendors_and_their_payments(thomas, helena):
     assert feed == [("paid", "vendor_payment"), ("created", "vendor_payment"), ("moved", "vendor"), ("created", "vendor")]
 
 
+def test_decisions_are_logged_and_listed(thomas, helena):
+    vendor = made(thomas.post("/api/v1/vendors", json={"name": "Grace Caterers", "category": "Catering"}))
+
+    async def steps(s):
+        return [await s.call_tool(name, args) for name, args in [
+            ("add_decision", {"question": "Which caterer?", "options": ["Malabar Feast", " Grace Caterers "], "chosen": "Grace Caterers",
+                              "deciders": ["me", "Helena"], "date": "2026-05-02", "reason": "The appam.",
+                              "link": {"type": "vendor", "id": vendor["id"]}}),
+            ("add_decision", {"question": "Live music or a DJ?"}),
+            ("add_decision", {"question": "Q", "options": ["A"], "chosen": "B"}),
+            ("add_decision", {"question": "Q", "options": ["A", "A"]}),
+            ("add_decision", {"question": "Q", "options": ["A"], "date": "2026-05-02"}),
+            ("add_decision", {"question": "Q", "link": {"type": "vendor", "id": "nope"}}),
+            ("list_decisions", {}),
+        ]]
+
+    caterer, music, *bad, listed = mcp(thomas, [READ, WRITE], steps)
+
+    made_ = caterer.structured_content
+    assert made_["options"][1] == {"id": made_["chosenOptionId"], "label": "Grace Caterers"}
+    assert len(made_["deciders"]) == 2 and made_["date"] == "2026-05-02" and made_["link"]["label"] == "Grace Caterers"
+    assert music.structured_content["chosenOptionId"] is None and music.structured_content["reason"] == ""
+    for result, word in zip(bad, ("chosen", "same", "date", "link"), strict=True):
+        assert result.is_error and word in text(result), text(result)
+    assert [d["question"] for d in listed.structured_content["decisions"]] == ["Live music or a DJ?", "Which caterer?"]
+    assert {e["object"]["type"] for e in helena.get("/api/v1/activity").json()} == {"decision", "vendor"}
+
+
 def test_a_helper_reaches_no_partners_only_module(thomas, jerin):
     made(thomas.post("/api/v1/vendors", json={"name": "Lens & Light", "category": "Photography"}))
 
     async def steps(s):
         return [await s.call_tool(name, args) for name, args in [
             ("get_budget", {}), ("list_vendors", {}), ("list_documents", {}), ("list_shopping", {}), ("list_memories", {}),
+            ("list_decisions", {}), ("add_decision", {"question": "X?"}),
             ("find_guests", {}), ("add_vendor", {"name": "X", "category": "Y"}), ("add_appointment", {"title": "X", "date": "2027-01-01"}),
         ]]
 

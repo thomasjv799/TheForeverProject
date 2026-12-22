@@ -75,6 +75,8 @@ tags:
     description: Our Journey memories.
   - name: Honeymoon
     description: Research with votes, the decided trip, days, packing and travel documents.
+  - name: Decisions
+    description: What the Partners weighed, chose and why; Partners only.
 
 paths:
   /health:
@@ -3174,6 +3176,83 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ─────────────────────────── Decisions ──────────────────────────
+  /decisions:
+    get:
+      tags: [Decisions]
+      operationId: listDecisions
+      summary: "Decisions: open ones first, then the made ones, latest date first"
+      responses:
+        '200':
+          description: Decisions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Decision' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Decisions]
+      operationId: createDecision
+      summary: Log a decision, made or still open
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/DecisionInput'
+                - required: [question]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /decisions/{decisionId}:
+    parameters: [{ $ref: '#/components/parameters/decisionId' }]
+    patch:
+      tags: [Decisions]
+      operationId: updateDecision
+      summary: Edit a decision, choose an option or reopen it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/DecisionInput'
+                - type: object
+                  properties:
+                    ifUpdatedAt:
+                      type: string
+                      format: date-time
+                      description: >-
+                        The `updatedAt` this edit started from. If the decision has changed since, nothing is saved (409).
+                        Send it with `options`, `deciders`, a choice or a date: a list from before the other Partner's edit would remove their option.
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: '`/problems/decision-changed`: it has changed since `ifUpdatedAt`.', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    delete:
+      tags: [Decisions]
+      operationId: deleteDecision
+      summary: Delete a decision and its options
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     session:
@@ -3214,6 +3293,7 @@ components:
     dayId: { name: dayId, in: path, required: true, schema: { type: string } }
     packingId: { name: packingId, in: path, required: true, schema: { type: string } }
     tripDocumentId: { name: tripDocumentId, in: path, required: true, schema: { type: string } }
+    decisionId: { name: decisionId, in: path, required: true, schema: { type: string } }
     date: { name: date, in: path, required: true, schema: { type: string, format: date } }
 
   responses:
@@ -3408,7 +3488,7 @@ components:
           type: object
           description: Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md.
           propertyNames:
-            enum: [workspace, members, functions, runSheets, calendar, tasks, budget, contributions, guests, logistics, checkin, vendors, documents, shopping, journey, honeymoon, mySpace, partnerStatus]
+            enum: [workspace, members, functions, runSheets, calendar, tasks, budget, contributions, guests, logistics, checkin, vendors, documents, shopping, journey, honeymoon, decisions, mySpace, partnerStatus]
           additionalProperties: { type: string, enum: [full, scoped, read, status, none] }
 
     # ── home ──
@@ -3448,7 +3528,7 @@ components:
           type: object
           required: [type, id, label]
           properties:
-            type: { type: string, description: 'task, document, shopping_item, memory, event, budget_payment, guest, household, vendor or vendor_payment.' }
+            type: { type: string, description: 'task, document, shopping_item, memory, decision, event, budget_payment, guest, household, vendor or vendor_payment.' }
             id: { type: string }
             label: { type: string }
         change:
@@ -4531,3 +4611,67 @@ components:
         name: { type: string }
         done: { type: boolean }
         fileId: { type: [string, 'null'], writeOnly: true }
+
+    # ── decisions ──
+    Decision:
+      type: object
+      required: [id, question, options, chosenOptionId, deciders, date, reason, link, createdBy, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        question: { type: string }
+        options: { type: array, items: { $ref: '#/components/schemas/DecisionOption' }, description: 'In the order they were given.' }
+        chosenOptionId: { type: [string, 'null'], description: 'The option the couple chose; null while the decision is open.' }
+        deciders: { type: array, items: { type: string }, description: 'Member ids of the Partners who decide it. One whose role has changed since stays, as the record of who decided.' }
+        date: { type: [string, 'null'], format: date, description: 'The day it was decided; null while open.' }
+        reason: { type: string }
+        link:
+          description: What the decision is about. Null when nothing is linked, when the item has been deleted, and when it is a task the caller may not see (the other Partner's private one).
+          oneOf: [{ $ref: '#/components/schemas/DecisionLink' }, { type: 'null' }]
+        createdBy: { type: [string, 'null'], description: 'Who logged it.' }
+        updatedAt: { type: string, format: date-time, description: 'When it last changed; send it back as `ifUpdatedAt`.' }
+    DecisionOption:
+      type: object
+      required: [id, label]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        label: { type: string }
+    DecisionLink:
+      type: object
+      required: [type, id, label]
+      properties:
+        type: { $ref: '#/components/schemas/DecisionLinkType' }
+        id: { type: string }
+        label: { type: string, description: 'The item''s name or title as it is now.' }
+    DecisionLinkType: { type: string, enum: [vendor, function, task, budgetCategory] }
+    DecisionInput:
+      type: object
+      properties:
+        question: { type: string, minLength: 1, maxLength: 300, description: 'Trimmed; not blank.' }
+        options:
+          type: array
+          maxItems: 20
+          description: >-
+            The whole list, in order. An option with an `id` keeps it (its label may change), one without is new, and
+            one left out is removed. Removing the chosen option reopens the decision.
+          items:
+            type: object
+            required: [label]
+            properties:
+              id: { type: string }
+              label: { type: string, minLength: 1, maxLength: 300, description: 'Trimmed; not blank.' }
+        chosenOptionId: { type: [string, 'null'], description: 'One of the decision''s options, by id; null reopens it. Not with `chosenIndex`.' }
+        chosenIndex: { type: integer, minimum: 0, description: 'The chosen one''s place in the `options` sent with it, from 0: for choosing an option that has no id yet.' }
+        deciders: { type: array, items: { type: string }, description: 'Member ids; Partners, or those who already are its deciders.' }
+        date: { type: [string, 'null'], format: date, description: 'Only with a chosen option. Left out or null, choosing an option, or another one, gets today''s date (Asia/Kolkata); reopening clears it.' }
+        reason: { type: string, maxLength: 5000 }
+        link:
+          description: >-
+            An item of this workspace the caller may see; null unlinks. A new link replaces the one there, also when that
+            is the other Partner's private task, which reads as null to the caller.
+          oneOf:
+            - type: object
+              required: [type, id]
+              properties:
+                type: { $ref: '#/components/schemas/DecisionLinkType' }
+                id: { type: string }
+            - { type: 'null' }

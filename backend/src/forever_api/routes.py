@@ -15,9 +15,9 @@ import asyncpg
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from forever_api import access, activity, budget, calendar, calendar_feed, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
+from forever_api import access, activity, budget, calendar, calendar_feed, challenge, db, decisions, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
@@ -1626,6 +1626,72 @@ async def update_memory(memoryId: str, body: MemoryInput, request: Request, call
 async def delete_memory(memoryId: str, caller: CurrentCaller, conn: Conn, store: Store):
     _journey_area(caller, write=True)
     if not await journey.delete_memory(conn, store, caller, memoryId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+# ── Decisions (#64) ──────────────────────────────────────────────────────────
+
+Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class DecisionOptionInput(BaseModel):
+    id: str | None = None
+    label: Label
+
+
+class DecisionLinkInput(BaseModel):
+    type: Literal["vendor", "function", "task", "budgetCategory"]
+    id: str
+
+
+class DecisionInput(BaseModel):
+    question: Label | None = None
+    options: list[DecisionOptionInput] | None = Field(default=None, max_length=20)
+    chosenOptionId: str | None = None
+    chosenIndex: int | None = Field(default=None, ge=0)
+    deciders: list[str] | None = Field(default=None, max_length=10)
+    date: datetime.date | None = None
+    reason: str | None = Field(default=None, max_length=5000)
+    link: DecisionLinkInput | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"chosenOptionId", "date", "link"})
+
+
+class DecisionEdit(DecisionInput):
+    ifUpdatedAt: AwareDatetime | None = None
+
+
+def _decisions_area(caller: Caller, write: bool = False) -> None:
+    """Partners only (docs/access.md)."""
+    _require((access.may_edit if write else access.may_read)(caller.role, "decisions"))
+
+
+@private.get("/decisions")
+async def list_decisions(caller: CurrentCaller, conn: Conn):
+    _decisions_area(caller)
+    return await decisions.list_decisions(conn, caller)
+
+
+@private.post("/decisions", status_code=201)
+async def create_decision(body: DecisionInput, caller: CurrentCaller, conn: Conn):
+    _decisions_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "question")
+    return await decisions.create_decision(conn, caller, fields)
+
+
+@private.patch("/decisions/{decisionId}")
+async def update_decision(decisionId: str, body: DecisionEdit, caller: CurrentCaller, conn: Conn):
+    _decisions_area(caller, write=True)
+    return _found(await decisions.update_decision(conn, caller, decisionId, body.fields()))
+
+
+@private.delete("/decisions/{decisionId}", status_code=204)
+async def delete_decision(decisionId: str, caller: CurrentCaller, conn: Conn):
+    _decisions_area(caller, write=True)
+    if not await decisions.delete_decision(conn, caller, decisionId):
         raise not_found()
     return Response(status_code=204)
 

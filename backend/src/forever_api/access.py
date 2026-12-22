@@ -16,7 +16,7 @@ Level = Literal["full", "scoped", "read", "status", "none"]
 AREAS = (
     "workspace", "members", "functions", "runSheets", "calendar", "tasks", "budget",
     "contributions", "guests", "logistics", "checkin", "vendors", "documents",
-    "shopping", "journey", "honeymoon", "mySpace", "partnerStatus",
+    "shopping", "journey", "honeymoon", "decisions", "mySpace", "partnerStatus",
 )
 
 
@@ -426,6 +426,14 @@ def journey_visible(role: Role) -> str:
     if not may_read(role, "journey"):
         return _NOTHING
     return "m.workspace_id = $1 AND $2::text IS NOT NULL"
+
+
+def decisions_visible(role: Role) -> str:
+    """SQL over `d` (decisions), with $1 the workspace and $2 the member: both
+    partners', nobody else's."""
+    if not may_read(role, "decisions"):
+        return _NOTHING
+    return "d.workspace_id = $1 AND $2::text IS NOT NULL"
 
 
 def honeymoon_visible(role: Role) -> str:

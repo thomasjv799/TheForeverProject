@@ -347,11 +347,13 @@ export const memories: T.Memory[] = [
 ];
 export const onThisDay = { year: 2023, text: 'Your first trip together, to Munnar. Helena got lost looking for the tea museum.' };
 
+const options = (id: string, ...labels: string[]) => labels.map((label, i) => ({ id: `${id}-${i + 1}`, label }));
 export const decisions: T.Decision[] = [
-  { id: 'dc1', question: 'Where do we hold the wedding Mass?', options: ["Helena's parish (St. Francis Assisi, Poonthoppu)", "Thomas's home parish"], chosen: 0, decidedBy: ['thomas', 'helena'], date: '2026-06-01', reason: "Tradition is the bride's parish, and the auditorium is next door.", linked: 'Vendor · St. Francis Assisi Church' },
-  { id: 'dc2', question: 'Which caterer?', options: ['Grace Caterers', 'Royal Feast Kochi'], chosen: 0, decidedBy: ['helena'], date: '2026-10-11', reason: '₹1L cheaper and the fish curry was better at tasting.', linked: 'Vendor · Grace Caterers' },
-  { id: 'dc3', question: 'Guest cut-off for the reception', options: ['450', '600', '800'], chosen: 1, decidedBy: ['thomas', 'helena'], date: '2026-11-20', reason: "Appa's six families added; no plus-ones for colleagues.", linked: 'Guests' },
-  { id: 'dc4', question: 'Reception lunch style', options: ['Sit-down sadya', 'Buffet with biryani', 'Both'], chosen: 2, decidedBy: ['thomas', 'helena'], date: '2026-11-28', reason: 'Elders prefer the sadya; younger guests want biryani.', linked: 'Event · Reception' },
+  { id: 'dc5', question: 'Who photographs the wedding?', options: options('dc5', 'Lumière Studio', 'Backwater Frames'), chosenOptionId: null, deciders: ['thomas', 'helena'], date: null, reason: '', link: { type: 'budgetCategory', id: 'c4' } },
+  { id: 'dc1', question: 'Where do we hold the wedding Mass?', options: options('dc1', "Helena's parish (St. Francis Assisi, Poonthoppu)", "Thomas's home parish"), chosenOptionId: 'dc1-1', deciders: ['thomas', 'helena'], date: '2026-06-01', reason: "Tradition is the bride's parish, and the auditorium is next door.", link: { type: 'vendor', id: 'v1' } },
+  { id: 'dc2', question: 'Which caterer?', options: options('dc2', 'Grace Caterers', 'Royal Feast Kochi'), chosenOptionId: 'dc2-1', deciders: ['helena'], date: '2026-10-11', reason: '₹1L cheaper and the fish curry was better at tasting.', link: { type: 'vendor', id: 'v3' } },
+  { id: 'dc3', question: 'Guest cut-off for the reception', options: options('dc3', '450', '600', '800'), chosenOptionId: 'dc3-2', deciders: ['thomas', 'helena'], date: '2026-11-20', reason: "Appa's six families added; no plus-ones for colleagues.", link: null },
+  { id: 'dc4', question: 'Reception lunch style', options: options('dc4', 'Sit-down sadya', 'Buffet with biryani', 'Both'), chosenOptionId: 'dc4-3', deciders: ['thomas', 'helena'], date: '2026-11-28', reason: 'Elders prefer the sadya; younger guests want biryani.', link: { type: 'function', id: 'reception' } },
 ];
 
 export const trip: T.Trip = {

@@ -17,7 +17,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 OPENAPI = ROOT / "docs" / "openapi.yaml"
 TARGET = ROOT / "backend" / "src" / "forever_api" / "mcp_schemas.py"
-NAMES = ("Task", "Goal", "PartnerStatus", "FileRef", "Document", "ShoppingItem", "Memory", "WeddingFunction", "CalendarEntry",
+NAMES = ("Task", "Goal", "PartnerStatus", "FileRef", "Document", "ShoppingItem", "Memory", "Decision", "WeddingFunction", "CalendarEntry",
          "CalendarEvent", "Budget", "Payment", "Guest", "GuestSummary", "Vendor", "VendorPayment")
 
 

@@ -34,6 +34,10 @@ def seeded(api, google, migrated_database_url):
     home = made(thomas.post("/api/v1/households", json={"name": "The Kurians", "side": "bride"}))
     made(thomas.post("/api/v1/guests", json={"name": "Annamma Kurian", "householdId": home["id"]}))
     made(thomas.post("/api/v1/files", files={"file": ("menu.pdf", b"%PDF-1.7 appam and stew", "application/pdf")}))
+    made(thomas.post("/api/v1/decisions", json={
+        "question": "Which florist?", "options": [{"label": "Rose & Co"}, {"label": "Our aunt"}], "chosenIndex": 1,
+        "deciders": [thomas.get("/api/v1/me").json()["member"]["id"]], "link": {"type": "budgetCategory", "id": line["id"]},
+    }))
     made(thomas.post("/api/v1/me/journal", json={"text": "Booked the church today."}))
     made(thomas.post("/api/v1/me/goals", json={"title": "Run 5 km", "period": "week", "current": 2.5, "target": 5}))
     rules = thomas.get("/api/v1/me/challenge").json()["rules"]
