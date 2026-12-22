@@ -10,7 +10,7 @@ import asyncio
 import datetime
 import html
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -45,7 +45,9 @@ _DAYS_COLUMN: dict[AlertKind, str] = {
 }
 
 TEST_EVERY_SECONDS = 60
-RETRY_AFTER_SECONDS = 1.0
+# One email's tries: how long each may take, and the waits between them.
+ANSWER_WITHIN_SECONDS = 10.0
+RETRY_AFTER_SECONDS = (1.0, 5.0)
 
 
 # ── What a member chose ──────────────────────────────────────────────────────
@@ -125,6 +127,7 @@ class Due:
     due: datetime.date
     lead: int  # the chosen number of days it has reached
     detail: str | None = None
+    date: str = ""  # which of a shopping item's dates: "trial", "pickup"
     amount: int | None = None
     vendor_id: str | None = None
 
@@ -150,32 +153,31 @@ def _due_sql(role: Role) -> str:
     return f"""
 WITH dated AS (
   SELECT 'task' AS kind, 3 AS rank, t.id, t.title, t.due, NULL::text AS detail, NULL::bigint AS amount,
-         NULL::text AS vendor_id, {tasks_alerted(role)} AS theirs
+         NULL::text AS vendor_id, '' AS date, 0 AS n, {tasks_alerted(role)} AS theirs
     FROM tasks t WHERE {tasks_visible(role)} AND t.status <> 'done' AND t.due {until}
   UNION ALL
-  SELECT 'vendor_payment', 2, p.id, v.name, p.due, p.instalment, p.amount, v.id, true
+  SELECT 'vendor_payment', 2, p.id, v.name, p.due, p.instalment, p.amount, v.id, '', 0, true
     FROM vendor_payments p JOIN vendors v ON v.id = p.vendor_id
    WHERE {vendor_payments_visible(role)} AND p.paid_on IS NULL AND v.status <> 'rejected' AND p.due {until}
   UNION ALL
-  SELECT 'function', 1, f.id, f.name, f.date, f.venue, NULL, NULL, true
+  SELECT 'function', 1, f.id, f.name, f.date, f.venue, NULL, NULL, '', 0, true
     FROM functions f WHERE {functions_visible(role)} AND f.date {until}
   UNION ALL
-  -- An item's dates that fall together are one alert. A bought one still has a rental to return.
-  SELECT 'shopping', 4, s.id, s.title, x.due, string_agg(x.label, ' and ' ORDER BY x.n), NULL, NULL, true
+  -- Each of an item's dates counts by itself. A bought one still has a rental to return.
+  SELECT 'shopping', 4, s.id, s.title, x.due, x.label, NULL, NULL, x.label, x.n, true
     FROM shopping_items s
    CROSS JOIN LATERAL (VALUES (1, 'trial', s.trial_date, s.stage <> 'ready'), (2, 'pickup', s.pickup_date, s.stage <> 'ready'),
                               (3, 'rental pickup', s.rental_pickup, s.stage <> 'ready'), (4, 'rental return', s.rental_return, true)
                       ) AS x (n, label, due, open)
    WHERE {shopping_visible(role)} AND x.open AND x.due {until}
-   GROUP BY s.id, s.title, x.due
 )
 SELECT d.*, own.days AS own_days,
        (SELECT max(a.sent_on) FROM alerts_sent a
-         WHERE a.member_id = $2 AND a.kind = d.kind AND a.item_id = d.id AND a.due = d.due) AS last_sent
+         WHERE a.member_id = $2 AND a.kind = d.kind AND a.item_id = d.id AND a.date = d.date AND a.due = d.due) AS last_sent
   FROM dated d
   LEFT JOIN alert_items own ON own.member_id = $2 AND own.kind = d.kind AND own.item_id = d.id
  WHERE d.theirs OR own.days IS NOT NULL
- ORDER BY d.due, d.rank, d.title, d.id"""
+ ORDER BY d.due, d.rank, d.title, d.id, d.n"""
 
 
 async def due_for(conn: asyncpg.Connection, caller: Caller, days: dict[AlertKind, list[int]], today: datetime.date) -> list[Due]:
@@ -185,7 +187,7 @@ async def due_for(conn: asyncpg.Connection, caller: Caller, days: dict[AlertKind
         chosen = r["own_days"] if r["own_days"] is not None else days[r["kind"]]
         lead = reached(chosen, r["due"], today, r["last_sent"])
         if lead is not None:
-            found.append(Due(r["kind"], r["id"], r["title"], r["due"], lead, r["detail"], r["amount"], r["vendor_id"]))
+            found.append(Due(r["kind"], r["id"], r["title"], r["due"], lead, r["detail"], r["date"], r["amount"], r["vendor_id"]))
     return found
 
 
@@ -256,9 +258,22 @@ def _page(heading: str, body: str, origin: str | None) -> str:
     )
 
 
+def _together(items: list[Due]) -> list[Due]:
+    """One shopping item's dates that fall on the same day, as one: "trial and pickup"."""
+    joined: list[Due] = []
+    for item in items:
+        last = joined[-1] if joined else None
+        if last and item.date and (last.kind, last.id, last.due) == (item.kind, item.id, item.due):
+            joined[-1] = replace(last, detail=f"{last.detail} and {item.detail}")
+        else:
+            joined.append(item)
+    return joined
+
+
 def digest(items: list[Due], today: datetime.date, origin: str | None) -> Email:
     """One email for everything due. The subject names nothing, since it shows on a
     locked phone. The same items give the same email, which a retry relies on."""
+    items = _together(items)
     count = "1 date" if len(items) == 1 else f"{len(items)} dates"
     first = _when(items[0].due, today)
     subject = f"{count} coming up, {first}" if len(items) == 1 else f"{count} coming up, the first {first}"
@@ -302,10 +317,14 @@ class EmailFailed(Exception):
         self.reason = reason
 
 
+# Resend's 409 while an earlier request with the same key is still being handled.
+IN_PROGRESS = "concurrent_idempotent_requests"
+
+
 async def send(fetch_json: FetchJson, config: AlertsConfig, to: str, email: Email, key: str) -> None:
     """Hand one email to Resend. The same `key` within 24 hours sends nothing
-    more, whatever happened to the answer the first time, so a passing fault
-    gets a second try."""
+    more, whatever happened to the answer the first time, so a passing fault or a
+    lost answer is tried again. Never waits long: others are next in line."""
     headers = {
         "Authorization": f"Bearer {config.resend_api_key}",
         "Content-Type": "application/json",
@@ -314,11 +333,11 @@ async def send(fetch_json: FetchJson, config: AlertsConfig, to: str, email: Emai
     }
     payload = json.dumps({"from": config.sender, "to": [to], "subject": email.subject, "html": email.html, "text": email.text})
     failed = EmailFailed(0, "unreachable")
-    for attempt in range(2):
-        if attempt:
-            await asyncio.sleep(RETRY_AFTER_SECONDS)
+    for wait in (0.0, *RETRY_AFTER_SECONDS):
+        if wait:
+            await asyncio.sleep(wait)
         try:
-            status, body = await fetch_json("POST", RESEND_URL, headers, payload)
+            status, body = await asyncio.wait_for(fetch_json("POST", RESEND_URL, headers, payload), ANSWER_WITHIN_SECONDS)
         except Exception as exc:  # no answer at all; its type is all that is safe to log
             failed = EmailFailed(0, type(exc).__name__)
             continue
@@ -326,8 +345,10 @@ async def send(fetch_json: FetchJson, config: AlertsConfig, to: str, email: Emai
             return
         name = body.get("name") if isinstance(body, dict) else None
         failed = EmailFailed(status, name if isinstance(name, str) else "unknown")
-        if status != 429 and status < 500:
+        if status != 429 and status < 500 and failed.reason != IN_PROGRESS:
             break
+    if failed.reason == IN_PROGRESS:
+        return  # Resend has this very email from a try whose answer was lost
     raise failed
 
 
@@ -358,11 +379,12 @@ async def send_test(conn: asyncpg.Connection, settings: Settings, caller: Caller
 async def _record(settings: Settings, member_id: str, items: list[Due], today: datetime.date) -> None:
     async with db.connect(settings.database_url) as conn:
         await conn.execute(
-            "INSERT INTO alerts_sent (member_id, kind, item_id, due, lead, sent_on)"
-            " SELECT $1, x.kind, x.item_id, x.due, x.lead, $6"
-            "   FROM unnest($2::text[], $3::text[], $4::date[], $5::integer[]) AS x (kind, item_id, due, lead)"
+            "INSERT INTO alerts_sent (member_id, kind, item_id, date, due, lead, sent_on)"
+            " SELECT $1, x.kind, x.item_id, x.date, x.due, x.lead, $7"
+            "   FROM unnest($2::text[], $3::text[], $4::text[], $5::date[], $6::integer[]) AS x (kind, item_id, date, due, lead)"
             " ON CONFLICT DO NOTHING",
-            member_id, [i.kind for i in items], [i.id for i in items], [i.due for i in items], [i.lead for i in items], today,
+            member_id, [i.kind for i in items], [i.id for i in items], [i.date for i in items],
+            [i.due for i in items], [i.lead for i in items], today,
         )
 
 

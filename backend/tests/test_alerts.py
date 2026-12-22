@@ -26,6 +26,11 @@ def day(n: int) -> str:
     return (TODAY + dt.timedelta(days=n)).isoformat()
 
 
+LOST = "sent, but the answer never arrived"
+HANGS = "no answer at all"
+IN_PROGRESS = (409, {"name": "concurrent_idempotent_requests"})
+
+
 class FakeResend:
     """Accepts emails like Resend: the same key sends nothing more."""
 
@@ -34,7 +39,7 @@ class FakeResend:
         self.calls: list[tuple[dict, dict]] = []  # headers, body
         self.sent: list[dict] = []
         self.keys: dict[str, str] = {}
-        self.answers: dict[str, list] = {}  # by address: (status, body) or an exception, each once
+        self.answers: dict[str, list] = {}  # by address, each once: (status, body), an exception, LOST or HANGS
 
     async def fetch_json(self, method, url, headers, body):
         if url != "https://api.resend.com/emails":
@@ -45,6 +50,12 @@ class FakeResend:
         waiting = self.answers.get(email["to"][0])
         if waiting:
             answer = waiting.pop(0)
+            if answer == HANGS:
+                await asyncio.sleep(60)
+            if answer == LOST:
+                self.keys[key] = body
+                self.sent.append(email)
+                raise OSError("reset")
             if isinstance(answer, Exception):
                 raise answer
             return answer
@@ -70,7 +81,7 @@ def settings_overrides(resend):
 
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
-    monkeypatch.setattr(alerts, "RETRY_AFTER_SECONDS", 0)
+    monkeypatch.setattr(alerts, "RETRY_AFTER_SECONDS", (0, 0))
 
 
 @pytest.fixture
@@ -373,6 +384,16 @@ def test_two_dates_of_one_item_alert_separately(thomas, morning, resend):
     assert "trial" in resend.sent[0]["text"] and "pickup" in resend.sent[1]["text"]
 
 
+def test_a_date_added_to_a_day_already_alerted_is_still_told(thomas, morning, resend):
+    item = shop(thomas, "Saree", trialDate=day(5))
+    turn_on(thomas, shopping=[7])
+    assert morning() == 1
+
+    ok(thomas.patch(f"/api/v1/shopping/{item}", json={"pickupDate": day(5)}))
+    assert [morning(1), morning(2)] == [1, 0]
+    assert "Shopping · pickup" in resend.sent[1]["text"]
+
+
 # ── Only what each member may see ────────────────────────────────────────────
 
 def test_a_task_alerts_its_owners_and_the_partners_when_nobody_owns_it(thomas, helena, amma, jerin, wedding, morning, resend):
@@ -492,6 +513,29 @@ def test_a_passing_fault_is_tried_again_with_the_same_key(thomas, morning, resen
     assert morning() == 1
     assert len(resend.calls) == 2 and resend.calls[0] == resend.calls[1]
     assert len(resend.sent) == 1
+
+
+@pytest.mark.parametrize("answers", [[LOST], [LOST, IN_PROGRESS], [LOST, IN_PROGRESS, IN_PROGRESS]])
+def test_a_lost_answer_never_sends_the_same_alert_again(thomas, morning, resend, answers):
+    task(thomas, "Book the choir", 7)
+    turn_on(thomas, task=[7])
+    resend.answers["thomas@example.com"] = list(answers)
+
+    assert [morning(), morning(1)] == [1, 0]
+    assert len(resend.sent) == 1
+
+
+def test_a_request_that_hangs_is_given_up_and_the_rest_still_hear(thomas, helena, morning, resend, monkeypatch):
+    monkeypatch.setattr(alerts, "ANSWER_WITHIN_SECONDS", 0.02)
+    task(thomas, "Book the choir", 7)
+    for browser in (thomas, helena):
+        turn_on(browser, task=[7])
+    first = min(("thomas", thomas), ("helena", helena), key=lambda who: me(who[1]))[0]  # they go by member id
+    resend.answers[f"{first}@example.com"] = [HANGS] * 3
+
+    assert morning() == 1
+    assert resend.to(f"{first}@example.com") == []
+    assert morning(1) == 1
 
 
 def test_an_email_sent_but_not_recorded_is_not_sent_again_that_day(thomas, morning, resend, monkeypatch, migrated_database_url):

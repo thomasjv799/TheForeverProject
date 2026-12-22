@@ -33,7 +33,7 @@ Each member's own. A member with no `alert_preferences` row has the defaults (`f
 |---|---|---|
 | **alert_preferences** | `member_id`, `enabled` (default false), `task_days[]`, `vendor_payment_days[]`, `function_days[]`, `shopping_days[]`, `test_sent_at` | → member, at most one each. Days ahead: 0 to 90, at most five, empty for none. `test_sent_at` limits test emails to one a minute. |
 | **alert_item** | `member_id`, `kind` (`task`, `vendor_payment`, `function`, `shopping`), `item_id`, `days[]` | → member. Days that replace the kind's for one item. `item_id` has no foreign key (four tables); a row left by a deleted item matches nothing. |
-| **alert_sent** | `member_id`, `kind`, `item_id`, `due`, `lead` (the number of days it had reached), `sent_on` | → member. Unique per member, item, date and lead; written only once the email service accepted the email. A moved date alerts again. |
+| **alert_sent** | `member_id`, `kind`, `item_id`, `date` (which of a shopping item's dates, such as `trial`; empty for the rest), `due`, `lead` (the number of days it had reached), `sent_on` | → member. Unique per member, item, date and lead; written only once the email service has the email. A moved date alerts again. |
 
 All three are deleted with the member.
 

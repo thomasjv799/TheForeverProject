@@ -36,9 +36,10 @@ CREATE TABLE alerts_sent (
     member_id  text NOT NULL REFERENCES members (id) ON DELETE CASCADE,
     kind       text NOT NULL,
     item_id    text NOT NULL,
+    date       text NOT NULL DEFAULT '',  -- which of a shopping item's dates, e.g. 'trial'
     due        date NOT NULL,
     lead       integer NOT NULL,
     sent_on    date NOT NULL,  -- the day in India
     created_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (member_id, kind, item_id, due, lead)
+    PRIMARY KEY (member_id, kind, item_id, date, due, lead)
 );
