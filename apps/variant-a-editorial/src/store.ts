@@ -63,6 +63,12 @@ export interface State {
   /** Step 5 of Onboarding (#39): where the other Partner is; inviting them by email, or cancelling that invite.
    * invitePartner throws a sentence the screen can show. */
   loadPartnerState: () => Promise<onboardingApi.PartnerState>;
+  /** Invites not yet accepted, for Partners (#49); null until loaded. In api mode only the server keeps them. */
+  invites: onboardingApi.Invite[] | null;
+  /** Resolves false if they couldn't be loaded, so the screen can offer a retry. */
+  loadInvites: () => Promise<boolean>;
+  /** Invites someone in any role; throws a sentence the screen can show. */
+  invite: (i: onboardingApi.InviteInput) => Promise<void>;
   invitePartner: (email: string) => Promise<onboardingApi.PartnerInvite>;
   revokeInvite: (id: string) => Promise<void>;
   onboarded: boolean;
@@ -275,6 +281,7 @@ const initial = () => ({
   theme: 'light' as const,
   viewer: 'thomas' as MemberId,
   members: usesApi ? [] : seedMembers,
+  invites: (usesApi ? null : []) as onboardingApi.Invite[] | null,
   onboarded: false,
   // In api mode, tasks come only from the API (App loads them), never the seed.
   tasks: usesApi ? [] : seedTasks,
@@ -338,7 +345,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'regSteps', 'regDocs'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['runSheets', 'members'];
 
@@ -515,9 +522,17 @@ export const useStore = create<State>()(
         try { return await onboardingApi.partnerState(me); } catch { return { kind: 'none' }; }
       },
       invitePartner: async email => usesApi ? onboardingApi.invitePartner(email) : { id: uid('inv'), email },
+      loadInvites: async () => {
+        if (!usesApi) return true;
+        try { set({ invites: await onboardingApi.loadInvites() }); return true; } catch { return false; }
+      },
+      invite: async i => {
+        const made = usesApi ? await onboardingApi.invite(i) : { ...i, id: uid('inv') };
+        set(s => ({ invites: [...(s.invites ?? []), made] }));
+      },
       revokeInvite: async id => {
-        if (!usesApi) return;
-        try { await onboardingApi.revokeInvite(id); } catch { throw new Error("Couldn't cancel that invite. Try again."); }
+        if (usesApi) { try { await onboardingApi.revokeInvite(id); } catch { throw new Error("Couldn't cancel that invite. Try again."); } }
+        set(s => ({ invites: s.invites && s.invites.filter(i => i.id !== id) }));
       },
       loadTasks: async () => {
         if (!usesApi) return;
