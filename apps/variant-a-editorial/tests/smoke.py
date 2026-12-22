@@ -1134,9 +1134,9 @@ def myspace_fixes_flow(browser):
     def weight():
         open_page('/challenge'); form = page.get_by_test_id('weight-form'); field = form.get_by_label("Today's weight (kg)"); save = form.get_by_role('button')
         if on_api:
-            fail('**/me/challenge/days/*', 'PUT'); field.fill('70.5'); save.click()
+            fail('**/me/challenge/days/*', 'PUT'); fail('**/me/challenge', 'GET'); field.fill('70.5'); save.click()  # offline: the reload fails too
             expect(form.get_by_role('alert')).to_be_visible(); expect(field).to_have_value('70.5'); expect(page.locator('.toast', has_text='saved')).to_have_count(0)
-            page.unroute('**/me/challenge/days/*')
+            page.wait_for_timeout(500); expect(save).to_be_enabled(); page.unroute('**/me/challenge/days/*'); page.unroute('**/me/challenge')
             errors[:] = [e for e in errors if '500' not in e]
         field.fill('70.5'); save.click(); expect(page.locator('.toast')).to_have_text('Weight saved')
         if on_api: assert log()['weightKg'] == 70.5, log()
@@ -1177,12 +1177,13 @@ def myspace_fixes_flow(browser):
             save.click(); expect(dialog).to_have_count(0)
         open_page('/goals'); page.get_by_test_id('add-goal').click()
         expect(page.get_by_label('Period', exact=True)).to_have_count(0 if on_api else 1)
-        for label, v in (('Goal title', title), ('Current', '80'), ('Target', '75'), ('Unit', 'kg')): dialog.get_by_label(label, exact=True).fill(v)
+        for label, v in (('Goal title', title), ('Target', '')): dialog.get_by_label(label, exact=True).fill(v)  # as Onboarding makes one
         if on_api:
             fail('**/me/goals', 'POST'); save.click(); expect(dialog.get_by_role('alert')).to_be_visible()
             expect(page.get_by_label('Goal title')).to_have_value(title); page.unroute('**/me/goals')
             errors[:] = [e for e in errors if '500' not in e]
-        save.click(); expect(dialog).to_have_count(0); assert bar() == '0', bar()
+        save.click(); expect(dialog).to_have_count(0); expect(row).to_contain_text('No target set')
+        edit(Current='80', Target='75', Unit='kg'); assert bar() == '0', bar()
         edit(Current='78'); assert bar() == '40', bar()
         edit(Target='85'); assert bar() == '0', bar()  # gaining now, and it went down
         edit(Current='82.5'); assert bar() == '50', bar()
@@ -2282,6 +2283,7 @@ def invited_flow(browser):
         page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
         goals = [g for g in api('GET', '/me/goals').json() if not g.get('shared')]
         assert sorted((g['title'], g['visibility']) for g in goals) == [('Mindfulness', 'visible'), ('Skin', 'visible')], goals
+        assert all(g['target'] is None for g in goals), goals  # their own first target starts them (#52)
         me = api('GET', '/me').json()
         assert me['onboarding'] is None and me['personalOnboardedAt'], me
     check('invited partner step 2: each pick is a Visible goal, then Finish records her personal steps', prep)

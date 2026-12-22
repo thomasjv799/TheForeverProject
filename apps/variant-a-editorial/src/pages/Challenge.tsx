@@ -111,7 +111,7 @@ function WeightForm({ saved }: { saved: number | null }) {
     <form className="stack s" style={{ marginTop: 16 }} data-testid="weight-form" onSubmit={e => { e.preventDefault(); save(); }}>
       <div className="hstack" style={{ alignItems: 'flex-end' }}>
         <Field label="Today's weight (kg)"><input className="input num" style={{ width: 140 }} type="number" inputMode="decimal" step="0.1" min="1" max="499" value={text} onChange={e => setDraft(e.target.value)} /></Field>
-        <button type="submit" className="btn" disabled={busy || kg === saved}>{busy ? 'Saving…' : 'Save weight'}</button>
+        <button type="submit" className="btn" disabled={busy || draft === null}>{busy ? 'Saving…' : 'Save weight'}</button>
       </div>
       {error && <p className="small rose" role="alert">{error}</p>}
       <p className="small mute"><Lock size={12} style={{ verticalAlign: -1 }} /> Private. {Partner(couple)} never sees your weight.</p>

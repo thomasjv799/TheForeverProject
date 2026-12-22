@@ -225,6 +225,13 @@ def test_a_goal_starts_when_it_first_gets_a_target(thomas):
         assert edited["startValue"] == edited["current"] == change.get("current", 2)
 
 
+def test_a_goal_picked_in_onboarding_becomes_a_weight_goal_at_zero(thomas, helena):
+    goal = add_goal(helena, title="Fitness", current=0, target=None)
+    edited = helena.patch(f"{GOALS}/{goal['id']}", json={"current": 80, "target": 75, "unit": "kg", "startValue": None}).json()
+    assert edited["startValue"] == 80
+    assert thomas.get(STATUS).json()["goals"] == {"done": 0, "total": 1, "progress": 0.0}
+
+
 @pytest.mark.parametrize("start, target, current, done, progress", [
     (80, 75, 80, 0, 0.0), (80, 75, 78, 0, 0.4), (80, 75, 75, 1, 1.0), (80, 75, 74, 1, 1.0), (80, 75, 82, 0, 0.0),
     (75, 75, 76, 0, 0.0), (50, 55, 50, 0, 0.0), (50, 55, 52, 0, 0.4), (50, 55, 56, 1, 1.0),
