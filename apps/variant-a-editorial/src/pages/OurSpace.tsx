@@ -10,7 +10,7 @@ import { journeyPhotoTints } from '../data/extra';
 import { usesApi } from '../data/source';
 import { useStore, uid } from '../store';
 import { useCouple, Partner } from '../people';
-import { Page, PageHead, Chip, Bar, Seg, Avatar, Avatars, CheckBox, Modal, Drawer, Field, RupeesField, ScrollHeading, InView, Parallax, Empty, Tabs, Arch, Lily, useSaving } from '../components/ui';
+import { Page, PageHead, Chip, Bar, Seg, Avatar, CheckBox, Modal, Drawer, Field, RupeesField, ScrollHeading, InView, Parallax, Empty, Tabs, Arch, Lily, useSaving } from '../components/ui';
 import { Confirm, ImageField, FileField, Toggle2, RowActions } from '../components/forms';
 import { useFunctions } from '../components/shared';
 import { dayMonth, rupees, NOT_RUPEES, webLink, NOT_A_LINK } from '../lib';
