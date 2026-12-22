@@ -17,7 +17,7 @@ const LINKS: Record<DecisionLinkType, { name: string; which: string; slice: Slic
   vendor: { name: 'Vendor', which: 'Which vendor', slice: 'vendors', to: id => `/vendors/${id}` },
   function: { name: 'Function', which: 'Which function', slice: 'functions', to: id => `/events/${id}` },
   task: { name: 'Task', which: 'Which task', slice: 'tasks', to: id => `/tasks?task=${id}` },
-  budgetCategory: { name: 'Budget line', which: 'Which budget line', slice: 'budget', to: id => `/budget?view=sheet&line=${id}` },
+  budgetCategory: { name: 'Budget line', which: 'Which budget line', slice: 'budget', to: id => `/budget?view=sheet&at=${id}` },
 };
 const linkTypes = Object.keys(LINKS) as DecisionLinkType[];
 

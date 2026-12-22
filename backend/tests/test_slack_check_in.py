@@ -650,6 +650,23 @@ def test_each_partner_is_asked_once_at_their_hour_about_their_own_rules(linked, 
     assert "Read ten pages" not in hers and "Walk 30 minutes" in hers
 
 
+def test_a_message_slack_never_answers_does_not_cost_the_next_person_theirs(linked, helena, fake, monkeypatch):
+    helena.get(CHALLENGE)
+    link(helena, user="U2", channel="D2")
+    fake.said.clear()
+    monkeypatch.setattr(slack, "POST_WITHIN_SECONDS", 0.05)
+    tried = []
+
+    async def first_hangs(method, url, headers, body):
+        tried.append(json.loads(body)["channel"])
+        if len(tried) == 1:
+            await asyncio.sleep(60)
+        return await fake.fetch_json(method, url, headers, body)
+
+    assert ask(linked, 21, fetch_json=first_hangs) == 1
+    assert sorted(tried) == ["D1", "D2"] and [channel for channel, _ in fake.said] == tried[1:]
+
+
 @pytest.fixture
 def the_next_morning(linked, fake, monkeypatch):
     """Thomas was asked at 9 pm last night; `answer` sends a message at 8 this morning."""

@@ -46,6 +46,11 @@ Worker serves the privacy policy at `/privacy` (`forever_api/site_pages.py`).
      list in the `WORKSPACE_CREATORS` secret.
    - Variable: `PROD_GOOGLE_REDIRECT_URI` =
      `https://forever-api-prod.thomasjvarghese49.workers.dev/api/v1/auth/google/callback`.
+   - Optional features (#64), off while unset. Email alerts: the secret
+     `PROD_RESEND_API_KEY` and the variable `PROD_ALERTS_FROM`
+     (`backend/README.md`). The Slack check-in: `PROD_SLACK_BOT_TOKEN`,
+     `PROD_SLACK_SIGNING_SECRET` and `PROD_OPENROUTER_API_KEY`
+     (`docs/slack-check-in.md`).
    - Optionally add a `prod` environment with required reviewers, so a tag
      waits for your click.
 3. **Google OAuth.** In Google Cloud → Credentials, add that redirect URI to

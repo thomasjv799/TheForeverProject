@@ -63,8 +63,8 @@ function SheetView({ views }: { views: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [newCol, setNewCol] = useState('');
   const [renaming, setRenaming] = useState<{ key: string; label: string } | null>(null);
-  const line = useSearchParams()[0].get('line');  // /budget?view=sheet&line=<id> goes to that line (a decision's link)
-  const [sel, setSel] = useState<{ rid: string; col: number }>({ rid: 'cat-' + (line ?? categories[0]?.id), col: line ? 0 : 1 });
+  const at = useSearchParams()[0].get('at');  // /budget?view=sheet&at=<id> goes to that line (a decision's link); `line` is the dashboard's pick
+  const [sel, setSel] = useState<{ rid: string; col: number }>({ rid: 'cat-' + (at ?? categories[0]?.id), col: at ? 0 : 1 });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [delCat, setDelCat] = useState<BudgetCategory | null>(null);
@@ -173,7 +173,7 @@ function SheetView({ views }: { views: ReactNode }) {
   const addr = `${letter(selCol)}${sheetNo(selRow.id)}`;
 
   const focusCell = (rid: string, col: number) => requestAnimationFrame(() => (wrapRef.current?.querySelector(`[data-cell="${rid}:${cols[col]?.key}"]`) as HTMLElement | null)?.focus());
-  useEffect(() => { if (line) focusCell('cat-' + line, 0); }, [line]);
+  useEffect(() => { if (at) focusCell('cat-' + at, 0); }, [at]);
   const move = (dr: number, dc: number) => {
     const i = navRows.findIndex(r => r.id === selRow.id);
     const ni = Math.min(navRows.length - 1, Math.max(0, i + dr)); const nc = Math.min(cols.length - 1, Math.max(0, selCol + dc));

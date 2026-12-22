@@ -982,6 +982,8 @@ def budget_dashboard_flow(browser):
             page.get_by_role('tab', name='Sheet', exact=True).click(); expect(page.get_by_test_id('budget-sheet')).to_be_visible(); expect(page.get_by_test_id('budget-headline')).to_have_count(0)
             page.go_back(); expect(page.get_by_test_id('budget-headline')).to_be_visible()
             page.get_by_role('link', name='Edit sources').click(); expect(page.get_by_label('New source name')).to_be_in_viewport()
+            # With a line picked too: the pick stays in the address, and mustn't pull the sheet to that line.
+            open_it(); line(T).click(); page.get_by_role('link', name='Edit sources').click(); page.wait_for_timeout(500); expect(page.get_by_label('New source name')).to_be_in_viewport()
         check('budget dashboard: the sheet, Targets and Sources are a click away (#64)', views)
         def phone():
             for width in (390, 360):

@@ -4,6 +4,7 @@ account belongs to. What is said in those messages is checkins.py's.
 Setting the Slack app up: docs/slack-check-in.md.
 """
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -25,6 +26,9 @@ from forever_api.oauth import hash_secret
 from forever_api.problems import Problem, not_found
 
 POST_MESSAGE_URL = "https://slack.com/api/chat.postMessage"
+# So one request that hangs doesn't cost the next person their question, and a reply
+# still fits in the time after a model call (docs/slack-check-in.md).
+POST_WITHIN_SECONDS = 8
 MAX_AGE_SECONDS = 5 * 60  # an older request may be a replay
 CODE_LIFETIME = timedelta(minutes=15)
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # nothing that reads as something else
@@ -92,7 +96,7 @@ async def post_message(config: CheckinsConfig, fetch_json: FetchJson, channel_id
         "mrkdwn": False, "unfurl_links": False, "unfurl_media": False,
     }
     headers = {"Authorization": f"Bearer {config.slack_bot_token}", "Content-Type": "application/json; charset=utf-8"}
-    status, answer = await fetch_json("POST", POST_MESSAGE_URL, headers, json.dumps(body))
+    status, answer = await asyncio.wait_for(fetch_json("POST", POST_MESSAGE_URL, headers, json.dumps(body)), POST_WITHIN_SECONDS)
     # Slack answers 200 to a refusal too, with ok: false.
     if status != 200 or not isinstance(answer, dict) or answer.get("ok") is not True:
         reason = answer.get("error") if isinstance(answer, dict) else None
