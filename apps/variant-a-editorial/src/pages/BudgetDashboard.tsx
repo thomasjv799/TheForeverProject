@@ -104,26 +104,27 @@ export function BudgetDashboard({ views }: { views: ReactNode }) {
   const tip = useTip();
   const [params, setParams] = useSearchParams();
   const partSwitch = useRef<HTMLDivElement>(null);
+  // A pick can add the filters above, or lengthen a panel: what was pressed stays under the pointer. `pressed` lasts
+  // one click, and `anchor` is the one that made a pick.
+  const pressed = useRef<{ el: Element; top: number } | null>(null), anchor = useRef<typeof pressed.current>(null);
 
   const partners = members.filter(m => m.role === 'owner');
   const inUrl = params.get('part');
   const part: Part | 'all' = inUrl === 'shared' ? 'shared' : partners.find(m => m.id === inUrl)?.id ?? 'all';
   const lineId = params.get('line'), sourceId = params.get('source') === NONE ? NO_SOURCE : params.get('source');
   /** One call for everything a pick changes: each starts from the address as it was drawn. */
-  const pick = (p: { part?: Part | 'all'; line?: string | null; source?: string | null }) => setParams(was => {
+  const pick = (p: { part?: Part | 'all'; line?: string | null; source?: string | null }) => { anchor.current = pressed.current; setParams(was => {
     const next = new URLSearchParams(was);
     const put = (key: string, v: string | null) => v === null ? next.delete(key) : next.set(key, v);
     if (p.part !== undefined) put('part', p.part === 'all' ? null : p.part);
     if (p.line !== undefined) put('line', p.line);
     if (p.source !== undefined) put('source', p.source === NO_SOURCE ? NONE : p.source);
     return next;
-  }, { replace: true });
+  }, { replace: true }); };
   const setLine = (id: string | null) => pick({ line: id });
-  // A pick can add the filters above, or lengthen a panel: what was pressed stays under the pointer.
-  const pressed = useRef<{ el: Element; top: number } | null>(null);
   const press = (e: MouseEvent) => { const el = (e.target as Element).closest('button'); pressed.current = el && { el, top: el.getBoundingClientRect().top }; };
   useLayoutEffect(() => {
-    const was = pressed.current; pressed.current = null;
+    const was = anchor.current; anchor.current = null;
     const by = was?.el.isConnected ? was.el.getBoundingClientRect().top - was.top : 0;
     if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: 'instant' });
   }, [params]);
@@ -183,7 +184,7 @@ export function BudgetDashboard({ views }: { views: ReactNode }) {
         <p className="sr" role="status">{chips.length > 0 && `Filtered by ${chips.map(c => c[0]).join(', ')}: ${count(shown.length, 'line')}, ${inr(now.planned)} planned, ${inr(now.paid)} paid.`}</p>
       </div>
 
-      <div className="bd-body" onClickCapture={press}>
+      <div className="bd-body" onClickCapture={press} onClick={() => { pressed.current = null; }}>
       {chips.length > 0 && <div className="bd-chips" data-testid="budget-filters">
         {chips.map(([label, remove]) => <button key={label} type="button" className="chip btnlike" aria-label={`Remove filter: ${label}`} onClick={e => off(e, remove)}><span>{label}</span> <X size={14} /></button>)}
         <button type="button" className="btn sm ghost" onClick={e => off(e, clear)}>Clear</button>

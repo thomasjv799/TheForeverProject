@@ -662,7 +662,8 @@ def budget_dashboard_flow(browser):
             expect(page.get_by_test_id('budget-tip')).to_be_visible(); page.keyboard.press('Escape'); expect(page.get_by_test_id('budget-tip')).to_have_count(0)
             page.get_by_role('button', name='Show as table').click()
             row = page.get_by_role('region', name='Budget lines as a table').get_by_role('row').filter(has_text=H); expect(row).to_contain_text('₹70,000' if not on_api else '₹75,000')
-            page.get_by_role('button', name='Show as chart').click()
+            page.evaluate('scrollTo(0, 0)'); switch.get_by_role('tab').nth(1).click(); page.wait_for_timeout(300); assert page.evaluate('scrollY') == 0, 'the part switch moved the page'
+            switch.get_by_role('tab', name='Combined').click(); page.get_by_role('button', name='Show as chart').click()
         check('budget dashboard: exact figures on hover, on keyboard focus and as a table (#64)', exact)
         def views():
             page.get_by_role('tab', name='Sheet', exact=True).click(); expect(page.get_by_test_id('budget-sheet')).to_be_visible(); expect(page.get_by_test_id('budget-headline')).to_have_count(0)

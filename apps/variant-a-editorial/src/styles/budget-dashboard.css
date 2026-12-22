@@ -140,7 +140,6 @@
   .bd-head .note .btn { min-height: 44px; margin: 4px 0 0; display: flex; }
   .bd-switch { width: 100%; } .bd-switch .word { display: none; } .bd-switch .seg { width: 100%; flex-wrap: nowrap; } .bd-switch .seg button { flex: 1; padding: 8px 6px; }
   .bd .seg button, .bd-link, .bd-chips .chip, .bd-chips .btn { min-height: 44px; }
-  .bd-chips { top: 65px; }
   .bd-line { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; }
   .bd-line .bd-bullet { grid-row: 2; grid-column: 1 / -1; }
   .bd-bullet .gridline { top: -4px; bottom: -4px; }
@@ -149,6 +148,8 @@
   .bd-axis .plot { display: block; }
   .bd-axis i:first-child { transform: none; } .bd-axis i:last-child { transform: translateX(-100%); }
 }
+/* The top bar is lower from here down (app.css). */
+@media (max-width: 640px) { .bd-chips { top: 65px; } }
 /* These two go by the room they have: the side menu and the two columns make the window's width a poor guide. */
 @container (max-width: 860px) {
   .bd-head dl { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
