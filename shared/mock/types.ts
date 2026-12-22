@@ -257,6 +257,11 @@ export interface CalendarFeed { createdAt: string; lastFetchedAt: string | null;
 export interface SlackCheckin { available: boolean; link: { askHour: number; linkedAt: string } | null; }
 /** A one-time code to link Slack with: the person sends `message` to the bot before `expiresAt`. Shown only when it's made. */
 export interface SlackCode { code: string; message: string; expiresAt: string; }
+/** A member's email alerts (#64): how many days before a date of each kind, and other days for single items. */
+export type AlertKind = 'task' | 'vendor_payment' | 'function' | 'shopping';
+export type AlertDays = Record<AlertKind, number[]>;
+/** `available`: the server is set up to send. `kinds`: what the member's role can be alerted about. */
+export interface Alerts { available: boolean; email: string; kinds: AlertKind[]; enabled: boolean; days: AlertDays; items: { kind: AlertKind; itemId: ID; days: number[] }[]; }
 export interface Insight { scope: 'events' | 'budget' | 'guests' | 'tasks'; severity: 'info' | 'warn'; text: string; }
 export interface AISuggestion { prompt: string; answer: string; tasks?: { title: string; owner: MemberId; due: ISODate }[]; draft?: { to: string; channel: string; body: string }; }
 

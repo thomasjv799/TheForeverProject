@@ -13,6 +13,7 @@ import { useStore, uid } from '../store';
 import { Page, PageHead, Chip, ScrollHeading, Empty, Field, RupeesField, Drawer, Popover, useSaving } from '../components/ui';
 import { rupees, NOT_RUPEES } from '../lib';
 import { Confirm } from '../components/forms';
+import { AlertBell } from '../components/AlertMe';
 
 const cols: { id: Vendor['status']; label: string }[] = [{ id: 'researching', label: 'Researching' }, { id: 'contacted', label: 'Contacted' }, { id: 'quote', label: 'Quote received' }, { id: 'booked', label: 'Booked' }, { id: 'rejected', label: 'Rejected' }];
 const CATS = ['Church', 'Venue', 'Catering', 'Church decor', 'Photography', 'Music', 'Cake', 'Transport', 'Stationery', 'Other'];
@@ -203,8 +204,9 @@ function Instalments({ v }: { v: Vendor }) {
   return (
     <div className="stack">
       <div className="rows" data-testid="instalments">{(v.payments ?? []).map(p => (
-        <div key={p.id} className="row"><span className="grow">{p.instalment ?? 'Instalment'} <span className="tiny mute">· due {p.due}</span></span><span className="num">{inr(p.amount)}</span>
+        <div key={p.id} className="row wrap-m"><span className="grow">{p.instalment ?? 'Instalment'} <span className="tiny mute">· due {p.due}</span></span><span className="num">{inr(p.amount)}</span>
           <button type="button" role="switch" aria-checked={!!p.paidOn} aria-label={`Paid ${p.instalment ?? 'instalment'}`} className={`btn sm ${p.paidOn ? 'primary' : ''}`} onClick={() => setVendorPaymentPaid(v.id, p.id, p.paidOn ? null : today)}>{p.paidOn ? `Paid ${p.paidOn}` : 'Mark paid'}</button>
+          {!p.paidOn && <AlertBell kind="vendor_payment" id={p.id} title={p.instalment ?? 'instalment'} due={p.due} />}
           <button type="button" className="icon-btn sm bare" aria-label={`Remove ${p.instalment ?? 'instalment'}`} onClick={() => deleteVendorPayment(v.id, p.id)}><Trash2 size={15} /></button></div>
       ))}</div>
       <div className="grid2" style={{ gap: 12 }}><div className="stat"><b>{inr(v.paid ?? 0)}</b><span>paid</span></div><div className="stat"><b>{inr(v.balance ?? 0)}</b><span>balance</span></div></div>
@@ -238,7 +240,7 @@ export function VendorDetail() {
             <div className="rows" style={{ marginTop: 12 }}><div className="row"><span className="mute" style={{ width: 130 }}>Inclusions</span><span>{v.inclusions ?? 'Not recorded'}</span></div><div className="row"><span className="mute" style={{ width: 130 }}>Deliverables</span><span>{v.deliverables ?? 'Not recorded'}</span></div><div className="row"><span className="mute" style={{ width: 130 }}>Next step</span><span>{v.nextStep || 'None set'}</span></div></div>
           </section>
           <section><ScrollHeading title="Payment schedule" />
-            {usesApi ? <Instalments v={v} /> : sched.length ? <div className="rows">{sched.map(s => <div key={s.label} className="row"><span className="grow">{s.label}</span><span className="num">{inr(s.amount)}</span><Chip tone={s.done ? 'sage' : ''}>{s.done ? 'Paid' : 'Due'}</Chip></div>)}<div className="small mute" style={{ paddingTop: 10 }}>Linked to the Budget sheet.</div></div> : <Empty title="No quote yet" text="Add a quote to see a payment schedule." action={<button className="btn sm" onClick={() => setEdit(true)}>Add a quote</button>} />}
+            {usesApi ? <Instalments v={v} /> : sched.length ? <div className="rows">{sched.map(s => <div key={s.label} className="row wrap-m"><span className="grow">{s.label}</span><span className="num">{inr(s.amount)}</span><Chip tone={s.done ? 'sage' : ''}>{s.done ? 'Paid' : 'Due'}</Chip>{!s.done && <AlertBell kind="vendor_payment" id={`${v.id}:${s.label}`} title={s.label} />}</div>)}<div className="small mute" style={{ paddingTop: 10 }}>Linked to the Budget sheet.</div></div> : <Empty title="No quote yet" text="Add a quote to see a payment schedule." action={<button className="btn sm" onClick={() => setEdit(true)}>Add a quote</button>} />}
           </section>
         </div>
         <div className="stack l">

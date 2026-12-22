@@ -35,19 +35,24 @@ _log_to_console()
 
 
 async def js_fetch_json(method: str, url: str, headers: Mapping[str, str], body: str | None) -> tuple[int, Any]:
-    """Outbound HTTP through the runtime's fetch: Python can't open sockets here."""
-    from js import Object, fetch
+    """Outbound HTTP through the runtime's fetch: Python can't open sockets here.
+    A caller that stops waiting (asyncio.wait_for) ends the request too."""
+    from js import AbortController, Object, fetch
     from pyodide.ffi import to_js
 
-    init: dict[str, Any] = {"method": method, "headers": dict(headers)}
+    control = AbortController.new()
+    init: dict[str, Any] = {"method": method, "headers": dict(headers), "signal": control.signal}
     if body is not None:
         init["body"] = body
-    response = await fetch(url, to_js(init, dict_converter=Object.fromEntries))
     try:
-        data = (await response.json()).to_py()
-    except Exception:  # not JSON (an HTML error page, say)
-        data = None
-    return response.status, data
+        response = await fetch(url, to_js(init, dict_converter=Object.fromEntries))
+        try:
+            data = (await response.json()).to_py()
+        except Exception:  # not JSON (an HTML error page, say)
+            data = None
+        return response.status, data
+    finally:
+        control.abort()  # nothing is left to stop unless the wait was given up
 
 
 def finish_later(work: Coroutine[Any, Any, None]) -> None:
@@ -167,7 +172,7 @@ class Default(WorkerEntrypoint):
         the first is the controller, whose `cron` says which one fired."""
         cron = getattr(event[0], "cron", None) if event else None
         if cron == jobs.HOURLY_CRON:
-            failed = await jobs.hourly(settings_from(self.env))
+            failed = await jobs.hourly(settings_from(self.env), jobs.scheduled_at(getattr(event[0], "scheduledTime", None)))
             if failed:
                 raise RuntimeError(f"hourly jobs failed: {', '.join(failed)}")  # the cron run shows as failed too
             return

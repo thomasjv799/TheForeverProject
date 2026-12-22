@@ -8,6 +8,7 @@ import { starterChecklist } from '../data/extra';
 import { useStore } from '../store';
 import { Page, PageHead, Seg, Chip, Drawer, Avatar, CheckBox, Vis, Field, Empty, ScrollHeading } from '../components/ui';
 import { Confirm } from '../components/forms';
+import { TaskAlert } from '../components/AlertMe';
 import { Trash2 } from 'lucide-react';
 import { TaskRow, MonthCalendar, dueLabel, useFunctions, offerable } from '../components/shared';
 import { TaskBoard, statuses as cols } from '../components/TaskBoard';
@@ -55,6 +56,7 @@ function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void })
         {!mayPlan ? <Field label="Due"><span>{dueLabel(t.due)}</span></Field> : <Field label="Due"><input type="date" className="input" aria-label="Due date" value={t.due} onChange={e => patchTask(t.id, { due: e.target.value })} /></Field>}
       </div>
       <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Owners</span><div className="hstack">{offerable(members).filter(m => mayPlan || t.owners.includes(m.id)).map(m => <Chip key={m.id} on={t.owners.includes(m.id)} onClick={!mayPlan ? undefined : () => patchTask(t.id, { owners: t.owners.includes(m.id) ? t.owners.filter(o => o !== m.id) : [...t.owners, m.id] })}>{m.short}</Chip>)}</div></div>
+      <TaskAlert key={`alert-${t.id}`} t={t} />
       <div>
         <div className="eyebrow">Subtasks · {t.subtasks.filter(s => s.done).length}/{t.subtasks.length}</div>
         <div className="rows">{t.subtasks.map((s, i) => <div className="row" key={i} style={{ minHeight: 40 }}><CheckBox on={s.done} label={`Subtask ${s.title}`} onChange={() => toggleSubtask(t.id, i)} /><span style={{ textDecoration: s.done ? 'line-through' : 'none' }} className="grow">{s.title}</span></div>)}</div>

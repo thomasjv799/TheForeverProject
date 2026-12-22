@@ -183,6 +183,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's email alerts, and whether this server can send any
+         * @description Once a day, around 08:00 IST, each member who turned alerts on gets
+         *     one email with the dated items that have come within a number of days
+         *     they chose. Nothing is sent on a day with nothing to say. An item
+         *     appears once for each number of days it reaches; if a morning was
+         *     missed, the next one catches up, once. Members who never saved
+         *     anything get the defaults, turned off.
+         *
+         *     An email holds only what the caller may see (docs/access.md): tasks
+         *     they own (Partners also get tasks nobody owns), and, for Partners,
+         *     instalments to vendors and shopping dates. Done tasks, paid
+         *     instalments, instalments of rejected vendors, and trial and pickup
+         *     dates of bought items are left out. My space is never included.
+         */
+        get: operations["getAlerts"];
+        /**
+         * Turn the caller's alerts on or off and choose the days ahead
+         * @description Replaces what was saved. Allowed before the server can send, so the choice is ready when it can.
+         */
+        put: operations["saveAlerts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/alerts/items/{kind}/{alertItemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["AlertKind"];
+                /** @description The id of the task, instalment, function or shopping item. */
+                alertItemId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose other days ahead for one item
+         * @description Used instead of the days for its kind, for the caller only. An empty
+         *     list means no alerts for this item. On a task the caller can see but
+         *     doesn't own, it adds alerts they wouldn't otherwise get.
+         */
+        put: operations["setItemAlert"];
+        post?: never;
+        /** Go back to the usual days for one item */
+        delete: operations["clearItemAlert"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/alerts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test email to the caller's own address
+         * @description At most one a minute for each member. Works whether or not their alerts are on.
+         */
+        post: operations["sendTestAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace": {
         parameters: {
             query?: never;
@@ -2500,6 +2582,42 @@ export interface components {
              */
             url: string;
         };
+        /** @enum {string} */
+        AlertKind: "task" | "vendor_payment" | "function" | "shopping";
+        /** @description How many days before the date to be alerted; 0 is the day itself. Returned without repeats, furthest first. Empty: no alerts. */
+        AlertDays: number[];
+        /** @description The days ahead for each AlertKind. */
+        AlertDaysByKind: {
+            task: components["schemas"]["AlertDays"];
+            vendor_payment: components["schemas"]["AlertDays"];
+            function: components["schemas"]["AlertDays"];
+            shopping: components["schemas"]["AlertDays"];
+        };
+        AlertsInput: {
+            /** @description Off until the member turns it on. */
+            enabled: boolean;
+            days: components["schemas"]["AlertDaysByKind"];
+        };
+        Alerts: {
+            /** @description Whether this server is set up to send email. When false, nothing is sent. */
+            available: boolean;
+            /** @description Where the caller's alerts go: the address they sign in with. */
+            email: string;
+            /** @description The kinds the caller's role can be alerted about; days saved for others have no effect. */
+            kinds: components["schemas"]["AlertKind"][];
+            enabled: boolean;
+            days: components["schemas"]["AlertDaysByKind"];
+            /** @description The items the caller chose other days for. */
+            items: components["schemas"]["ItemAlert"][];
+        };
+        ItemAlertInput: {
+            days: components["schemas"]["AlertDays"];
+        };
+        ItemAlert: {
+            kind: components["schemas"]["AlertKind"];
+            itemId: string;
+            days: components["schemas"]["AlertDays"];
+        };
         WeddingFunction: components["schemas"]["WeddingFunctionInput"] & {
             id: components["schemas"]["Id"];
             /** @description Heads invited, over the guests the caller may see (guest functions only). */
@@ -3518,7 +3636,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description A dependency is down, or sign-in isn't configured on this server. */
+        /** @description A dependency is down, or sign-in or email isn't configured on this server. */
         Unavailable: {
             headers: {
                 [name: string]: unknown;
@@ -3832,6 +3950,140 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's alerts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    saveAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertsInput"];
+            };
+        };
+        responses: {
+            /** @description The alerts as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    setItemAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["AlertKind"];
+                /** @description The id of the task, instalment, function or shopping item. */
+                alertItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemAlertInput"];
+            };
+        };
+        responses: {
+            /** @description The item's days, as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemAlert"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    clearItemAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["AlertKind"];
+                /** @description The id of the task, instalment, function or shopping item. */
+                alertItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item follows its kind again (also when it already did). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    sendTestAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Handed to the email service. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description The email service refused it or didn't answer (`/problems/email-failed`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: components["responses"]["Unavailable"];
         };
     };
     getWorkspace: {

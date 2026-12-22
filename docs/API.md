@@ -23,6 +23,7 @@ The contract is three documents:
 - **Invite-only.** A first sign-in joins the workspace a pending invite is for. Without one, only an email on the server's `WORKSPACE_CREATORS` list gets a new workspace; anyone else is signed in with no workspace, and every member route answers 403 `/problems/invite-only` (401 still means signed out).
 - **Rate limited.** Sign-in, writes and calendar-feed fetches may return 429 `/problems/rate-limited` with `Retry-After`, counted per client IP.
 - **A calendar feed for Google and Apple Calendar.** Each member can make one private `.ics` link (`POST /me/calendar-feed`) and paste it into Google Calendar (Other calendars → From URL) or Apple Calendar (File → New Calendar Subscription). It holds what `GET /calendar` gives them, from 60 days ago to 60 days after the wedding (a year ahead while there's no wedding date). It's one-way, and only a hash of its token is stored, so the URL is shown once; making a new link replaces the old one.
+- **Email alerts, off until asked for (#64).** Each member can turn on one email a day, around 08:00 IST, about dated tasks, instalments to vendors, functions and shopping, and choose how many days ahead for each kind (`PUT /me/alerts`) or for one item (`PUT /me/alerts/items/{kind}/{id}`). An email holds only what the member may see. `available` in `GET /me/alerts` says whether the server is set up to send.
 - **Also an MCP server.** `/mcp` serves the same data, under the same access rules, to Claude Desktop and other MCP clients, with OAuth scopes on top. Its tools, scopes and limits are in [`api/mcp.md`](api/mcp.md), not in `openapi.yaml`.
 - **A Slack check-in for the Forever Challenge (#64).** A Partner links their own Slack account with a one-time code (`POST /me/slack/code`, sent to the bot as `link CODE`), and the bot asks about their day in a direct message at their hour (`PATCH /me/slack`). `POST /slack/events` is for Slack only: it has no session and checks Slack's signature. What is sent to the language model, and how to set it up, are in [`slack-check-in.md`](slack-check-in.md).
 - **Unexpected errors** are 500 `/problems/internal` with no details; the details are in the server's logs.
@@ -32,7 +33,7 @@ The contract is three documents:
 | Module | Routes (under `/api/v1`) |
 |---|---|
 | Health | `/health` (no session) |
-| Auth | `/auth/google/start`, `/auth/google/callback`, `/auth/signout`, `/me`, `/me/connections` (MCP clients the caller connected) |
+| Auth | `/auth/google/start`, `/auth/google/callback`, `/auth/signout`, `/me`, `/me/connections` (MCP clients the caller connected), `/me/alerts` (the caller's email alerts, `/items/{kind}/{id}` for one item, `/test`) |
 | Workspace, members, invites | `/workspace`, `/members`, `/invites` |
 | Home | `/home`, `/activity` |
 | Functions, calendar, run-sheets | `/functions`, `/functions/{id}/run-sheet`, `/run-sheet-items/{id}`, `/calendar`, `/events`, `/me/calendar-feed` (the caller's private feed link) and `/calendar/feed/{token}.ics` (the feed itself, no session) |
@@ -128,6 +129,6 @@ Not named in #1's module list, but kept because the wireframes already use them 
 
 In the mock or the old draft, but out of scope for #1 or not named in it. They stay in the mock for design work:
 
-- `presence`, `notifications`: real-time collaboration and notifications are out of scope.
+- `presence`, `notifications`: real-time collaboration and in-app notifications are out of scope (email alerts are `/me/alerts`).
 - `insights`, `ai`: the AI assistant backend is out of scope. When it comes, it reads Our space only.
 - `boards` (Inspiration), `search` (⌘K), `homeSpace` (Life after the wedding), grooming `outfits`, `readiness.change`, `onThisDay`, `palette`.

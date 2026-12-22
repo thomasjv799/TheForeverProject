@@ -6,12 +6,12 @@ import {
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
   functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions, budgetTargets as seedTargets, sources as seedSources,
-  hotels as seedHotels, transport as seedTransport, connections as seedConnections, members as seedMembers, todayISO,
+  hotels as seedHotels, transport as seedTransport, connections as seedConnections, alerts as seedAlerts, members as seedMembers, todayISO,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, SlackCheckin, SlackCode, Member, WeddingSide,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Alerts, AlertDays, AlertKind, SlackCheckin, SlackCode, Member, WeddingSide,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -31,6 +31,7 @@ import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
 import * as slackApi from '@data/slackApi';
+import * as alertsApi from '@data/alertsApi';
 import * as onboardingApi from '@data/onboardingApi';
 import { edited, loadMembers as fetchMembers, setWeddingSide as sendWeddingSide, slug, writing } from '@data/apiBase';
 import { ApiProblem, type Schemas } from '@api/client';
@@ -172,6 +173,14 @@ export interface State {
   makeSlackCode: () => Promise<SlackCode>;
   setSlackHour: (askHour: number) => Promise<void>;
   unlinkSlack: () => Promise<void>;
+  /** Email alerts by whose they are (#64); read the viewer's with `myAlerts`. */
+  alerts: Record<string, Alerts>;
+  /** Shows at once, and comes back if it couldn't be saved. `said` is the word once it is. */
+  saveAlerts: (enabled: boolean, days: AlertDays, said: string) => void;
+  /** Other days for one item, or null for the usual ones: shows at once, and comes back if it couldn't be saved. */
+  setItemAlert: (kind: AlertKind, itemId: string, days: number[] | null) => void;
+  /** Rejects with what to say. */
+  sendTestAlert: () => Promise<void>;
   permissions: Record<MemberId, Record<string, boolean>>;
   homeSetup: typeof homeSpace.setup;
   docs: Doc[];
@@ -363,6 +372,7 @@ const initial = () => ({
   connections: usesApi ? [] : seedConnections,
   calendarFeed: undefined,
   slack: undefined,
+  alerts: usesApi ? { me: { ...seedAlerts.thomas, available: false, email: '' } } : seedAlerts,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
@@ -389,7 +399,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'decisions', 'activity', 'connections', 'calendarFeed', 'slack', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'decisions', 'activity', 'connections', 'calendarFeed', 'alerts', 'slack', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
@@ -440,6 +450,19 @@ const safeStorage = createJSONStorage<Partial<State>>(() => ({
   removeItem: k => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 }), { replacer: (_k, v) => (typeof v === 'string' && v.startsWith('blob:') ? undefined : v) });
 
+/** The viewer's own email alerts: all there is in API mode, one of the two Partners' in the demo. */
+const alertsKey = (s: State) => usesApi ? 'me' : s.viewer;
+export const myAlerts = (s: State) => s.alerts[alertsKey(s)];
+const withAlerts = (s: State, p: Partial<Alerts>) => ({ alerts: { ...s.alerts, [alertsKey(s)]: { ...myAlerts(s), ...p } } });
+let alertWrites: Promise<unknown> = Promise.resolve(), alertsWaiting = 0, alertsRefused = false;
+/** Saves one change to the alerts after the ones before it, so the last choice is the one kept. What
+ * the server has comes back only when none is waiting, or it would undo what was chosen meanwhile. */
+function writeAlerts(write: () => Promise<unknown>, said?: string) {
+  alertsWaiting++;
+  alertWrites = alertWrites.then(write)
+    .then(() => { if (said) useStore.getState().say(said); }, e => { alertsRefused = true; useStore.getState().say(`Couldn't save the alert: ${(e as Error).message}`); })
+    .then(() => { if (--alertsWaiting === 0 && alertsRefused) { alertsRefused = false; return reload('alerts'); } });
+}
 /** Shows a message; a failure stays up longer, as it has to be read. */
 function show(text: string, failed?: string) {
   failing = failed;
@@ -1248,6 +1271,15 @@ export const useStore = create<State>()(
         if (usesApi) await slackApi.unlinkSlack();
         set(s => ({ slack: { available: s.slack?.available ?? true, link: null } }));
       },
+      saveAlerts: (enabled, days, said) => {
+        set(s => withAlerts(s, { enabled, days }));
+        if (usesApi) writeAlerts(() => alertsApi.saveAlerts(enabled, days), said); else get().say(said);
+      },
+      setItemAlert: (kind, itemId, days) => {
+        set(s => withAlerts(s, { items: [...myAlerts(s).items.filter(i => !(i.kind === kind && i.itemId === itemId)), ...(days ? [{ kind, itemId, days }] : [])] }));
+        if (usesApi) writeAlerts(() => alertsApi.setItemAlert(kind, itemId, days));
+      },
+      sendTestAlert: async () => { if (usesApi) await alertsApi.sendTestAlert(); },
       loadJourney: () => reload('memories'),
       saveMemory: async (m, isNew) => {
         if (!usesApi) { get().upsert('memories', m); return; }
@@ -1410,6 +1442,7 @@ const SLICES: Record<Exclude<Slice, `${string}:${string}`>, [name: string, area:
   }],
   activity: ['the activity', 'workspace', async () => ({ activity: await connectionsApi.loadActivity() })],
   connections: ['connected apps', 'workspace', async () => ({ connections: await connectionsApi.loadConnections() })],
+  alerts: ['your email alerts', 'workspace', async () => ({ alerts: { me: await alertsApi.loadAlerts() } })],
   memories: ['Our Journey', 'journey', async () => ({ memories: await journeyApi.loadMemories() })],
   decisions: ['the decisions', 'decisions', async () => ({ decisions: await decisionsApi.loadDecisions() })],
   trip: ['the honeymoon', 'honeymoon', async () => {

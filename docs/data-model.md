@@ -25,6 +25,18 @@ The SQL dialect (Postgres or D1/SQLite) is chosen in #4; nothing here depends on
 | **invite** | `id`, `workspace_id`, `email`, `role`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `invited_by`, `revoked_at`, `accepted_at` | → workspace, → member (`invited_by`, null once that member is removed). Unique pending invite per email per workspace. Accepted when that email signs in with Google. |
 | **activity** | `id`, `workspace_id`, `actor_id`, `verb`, `object_type`, `object_id`, `label`, `field`, `from_value`, `to_value`, `via`, `at` | → member by id, with no foreign key, so entries outlive a removed member. Written by the server inside each change's transaction (tasks, documents, shopping, memories, appointments, budget payments, guests and RSVPs, vendors and their payments; #20). `via` names the MCP client the change came through. Shown to a member if they may see the object now, or made the change. |
 
+## Email alerts (#64)
+
+Each member's own. A member with no `alert_preferences` row has the defaults (`forever_api.alerts.DEFAULT_DAYS`), turned off.
+
+| Entity | Fields | Relationships |
+|---|---|---|
+| **alert_preferences** | `member_id`, `enabled` (default false), `task_days[]`, `vendor_payment_days[]`, `function_days[]`, `shopping_days[]`, `test_sent_at` | → member, at most one each. Days ahead: 0 to 90, at most five, empty for none. `test_sent_at` limits test emails to one a minute. |
+| **alert_item** | `member_id`, `kind` (`task`, `vendor_payment`, `function`, `shopping`), `item_id`, `days[]` | → member. Days that replace the kind's for one item. `item_id` has no foreign key (four tables); a row left by a deleted item matches nothing. |
+| **alert_sent** | `member_id`, `kind`, `item_id`, `date` (which of a shopping item's dates, such as `trial`; empty for the rest), `due`, `lead` (the number of days it had reached), `sent_on` | → member. Unique per member, item, date and lead; written only once the email service has the email. A moved date alerts again. |
+
+All three are deleted with the member.
+
 ## MCP connections (#20)
 
 See [`api/mcp.md`](api/mcp.md). Codes, tokens and link secrets are stored only as SHA-256 hashes.

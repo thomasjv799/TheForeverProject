@@ -262,6 +262,103 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  # Email alerts (#64)
+  /me/alerts:
+    get:
+      tags: [Auth]
+      operationId: getAlerts
+      summary: The caller's email alerts, and whether this server can send any
+      description: |
+        Once a day, around 08:00 IST, each member who turned alerts on gets
+        one email with the dated items that have come within a number of days
+        they chose. Nothing is sent on a day with nothing to say. An item
+        appears once for each number of days it reaches; if a morning was
+        missed, the next one catches up, once. Members who never saved
+        anything get the defaults, turned off.
+
+        An email holds only what the caller may see (docs/access.md): tasks
+        they own (Partners also get tasks nobody owns), and, for Partners,
+        instalments to vendors and shopping dates. Done tasks, paid
+        instalments, instalments of rejected vendors, and trial and pickup
+        dates of bought items are left out. My space is never included.
+      responses:
+        '200':
+          description: The caller's alerts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alerts' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Auth]
+      operationId: saveAlerts
+      summary: Turn the caller's alerts on or off and choose the days ahead
+      description: Replaces what was saved. Allowed before the server can send, so the choice is ready when it can.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertsInput' }
+      responses:
+        '200':
+          description: The alerts as saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alerts' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /me/alerts/items/{kind}/{alertItemId}:
+    parameters:
+      - { name: kind, in: path, required: true, schema: { $ref: '#/components/schemas/AlertKind' } }
+      - { name: alertItemId, in: path, required: true, description: 'The id of the task, instalment, function or shopping item.', schema: { type: string } }
+    put:
+      tags: [Auth]
+      operationId: setItemAlert
+      summary: Choose other days ahead for one item
+      description: |
+        Used instead of the days for its kind, for the caller only. An empty
+        list means no alerts for this item. On a task the caller can see but
+        doesn't own, it adds alerts they wouldn't otherwise get.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemAlertInput' }
+      responses:
+        '200':
+          description: The item's days, as saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemAlert' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Auth]
+      operationId: clearItemAlert
+      summary: Go back to the usual days for one item
+      responses:
+        '204': { description: 'The item follows its kind again (also when it already did).' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /me/alerts/test:
+    post:
+      tags: [Auth]
+      operationId: sendTestAlert
+      summary: Send a test email to the caller's own address
+      description: At most one a minute for each member. Works whether or not their alerts are on.
+      responses:
+        '204': { description: 'Handed to the email service.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: The email service refused it or didn't answer (`/problems/email-failed`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   # ─────────────────────────── Workspace ──────────────────────────
   /workspace:
     get:
@@ -3429,7 +3526,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     Unavailable:
-      description: A dependency is down, or sign-in isn't configured on this server.
+      description: A dependency is down, or sign-in or email isn't configured on this server.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -3668,6 +3765,62 @@ components:
           required: [url]
           properties:
             url: { type: string, format: uri, description: 'The https feed URL to paste into Google or Apple Calendar. Given only once.' }
+
+    # ── email alerts (#64) ──
+    AlertKind: { type: string, enum: [task, vendor_payment, function, shopping] }
+    AlertDays:
+      type: array
+      description: >-
+        How many days before the date to be alerted; 0 is the day itself.
+        Returned without repeats, furthest first. Empty: no alerts.
+      maxItems: 5
+      items: { type: integer, minimum: 0, maximum: 90 }
+    AlertDaysByKind:
+      type: object
+      description: The days ahead for each AlertKind.
+      additionalProperties: false
+      required: [task, vendor_payment, function, shopping]
+      properties:
+        task: { $ref: '#/components/schemas/AlertDays' }
+        vendor_payment: { $ref: '#/components/schemas/AlertDays' }
+        function: { $ref: '#/components/schemas/AlertDays' }
+        shopping: { $ref: '#/components/schemas/AlertDays' }
+    AlertsInput:
+      type: object
+      additionalProperties: false
+      required: [enabled, days]
+      properties:
+        enabled: { type: boolean, description: 'Off until the member turns it on.' }
+        days: { $ref: '#/components/schemas/AlertDaysByKind' }
+    Alerts:
+      type: object
+      required: [available, email, kinds, enabled, days, items]
+      properties:
+        available: { type: boolean, description: 'Whether this server is set up to send email. When false, nothing is sent.' }
+        email: { type: string, description: 'Where the caller''s alerts go: the address they sign in with.' }
+        kinds:
+          type: array
+          description: The kinds the caller's role can be alerted about; days saved for others have no effect.
+          items: { $ref: '#/components/schemas/AlertKind' }
+        enabled: { type: boolean }
+        days: { $ref: '#/components/schemas/AlertDaysByKind' }
+        items:
+          type: array
+          description: The items the caller chose other days for.
+          items: { $ref: '#/components/schemas/ItemAlert' }
+    ItemAlertInput:
+      type: object
+      additionalProperties: false
+      required: [days]
+      properties:
+        days: { $ref: '#/components/schemas/AlertDays' }
+    ItemAlert:
+      type: object
+      required: [kind, itemId, days]
+      properties:
+        kind: { $ref: '#/components/schemas/AlertKind' }
+        itemId: { type: string }
+        days: { $ref: '#/components/schemas/AlertDays' }
 
     # ── functions ──
     WeddingFunction:

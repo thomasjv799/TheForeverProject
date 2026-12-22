@@ -30,6 +30,13 @@ def test_a_failing_job_is_reported_and_the_next_still_runs():
     assert [(t.hour, t.minute) for t in ran] == [(8, 0)]  # India's time
 
 
+def test_a_cron_goes_by_the_time_it_was_due():
+    due = datetime.datetime(2026, 12, 22, 2, 30, tzinfo=datetime.UTC)
+
+    assert jobs.scheduled_at(due.timestamp() * 1000) == due
+    assert jobs.scheduled_at(None) is None  # then the clock decides
+
+
 def test_nothing_runs_or_touches_the_database_until_it_is_set_up():
     assert asyncio.run(jobs.hourly(SETTINGS)) == []
 

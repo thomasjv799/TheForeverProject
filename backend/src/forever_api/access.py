@@ -482,3 +482,31 @@ def files_visible(role: Role) -> str:
      OR (f.owner_type = 'memory' AND EXISTS (SELECT 1 FROM memories m WHERE m.id = f.owner_id AND {journey_visible(role)}))
      OR (f.owner_type = 'trip_document'
          AND EXISTS (SELECT 1 FROM trip_documents t WHERE t.id = f.owner_id AND {honeymoon_visible(role)})))"""
+
+
+# ── Email alerts (#64) ───────────────────────────────────────────────────────
+# An alert is about something the member can see, by the area's own rule.
+
+AlertKind = Literal["task", "vendor_payment", "function", "shopping"]
+_ALERT_AREA: dict[AlertKind, str] = {
+    "task": "tasks", "vendor_payment": "vendors", "function": "functions", "shopping": "shopping",
+}
+
+
+def alert_kinds(role: Role) -> list[AlertKind]:
+    """What a role can be alerted about: the areas it reads."""
+    return [kind for kind, area in _ALERT_AREA.items() if may_read(role, area)]
+
+
+def vendor_payments_visible(role: Role) -> str:
+    """SQL over `v` (the payment's vendor), with $1 the workspace and $2 the member."""
+    if not may_read(role, "vendors"):
+        return _NOTHING
+    return "v.workspace_id = $1 AND $2::text IS NOT NULL"
+
+
+def tasks_alerted(role: Role) -> str:
+    """SQL over `tasks t`: of the tasks the member sees, those that are theirs
+    to be reminded of. One nobody owns is the Partners'."""
+    unowned = " OR NOT EXISTS (SELECT 1 FROM task_owners o WHERE o.task_id = t.id)" if role == "partner" else ""
+    return f"({task_owned_by('$2')}{unowned})"

@@ -10,7 +10,7 @@ import { usesApi } from './data/source';
 
 export type Slice = 'members' | 'workspace' | 'functions' | 'events' | 'tasks' | 'budget' | 'sources' | 'guests' | 'guestSummary' | 'hotels' | 'pickups'
   | 'vendors' | 'vendorSummary' | 'shopping' | 'documents' | 'challenge' | 'grooming' | 'goals' | 'habits' | 'journal'
-  | 'partnerStatus' | 'partnerGoals' | 'partnerGrooming' | 'activity' | 'connections' | 'memories' | 'trip' | 'decisions' | `sheet:${string}` | `checkin:${string}`;
+  | 'partnerStatus' | 'partnerGoals' | 'partnerGrooming' | 'activity' | 'connections' | 'alerts' | 'memories' | 'trip' | 'decisions' | `sheet:${string}` | `checkin:${string}`;
 
 /** How the store fills its slices; store.ts hands it over with `connect`. */
 interface Source {

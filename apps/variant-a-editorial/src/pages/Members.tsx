@@ -9,6 +9,7 @@ import { usesApi } from '../data/source';
 import { Page, PageHead, Chip, Avatar, ScrollHeading, Seg, Bar, CheckBox, Field, Modal } from '../components/ui';
 import { Confirm } from '../components/forms';
 import { SlackCheckinSection } from '../components/SlackCheckin';
+import { EmailAlerts } from '../components/EmailAlerts';
 import { useCouple } from '../people';
 import type { Invite, InviteInput } from '@data/onboardingApi';
 import { useState } from 'react';
@@ -127,7 +128,6 @@ export default function MembersPage() {
   const isPartner = useCouple().me?.role === 'owner';
   const set = useStore(s => s.set);
   const [sel, setSel] = useState<MemberId>('amma');
-  const [notif, setNotif] = useState({ email: true, digest: true, quiet: false });
   return (
     <Page>
       <PageHead title="Members & settings" sub="Who can see what. Owners see everything in Our space; family members see only their slice." />
@@ -139,6 +139,7 @@ export default function MembersPage() {
         <div className="grid4" style={{ gap: 0 }}>{permissionModules.map(mod => <div key={mod} className="row" style={{ borderRight: '1px solid var(--line)', padding: '12px 16px' }}><span className="grow">{mod}</span>
           <button role="switch" aria-checked={permissions[sel][mod]} aria-label={`${member(sel)?.short} can access ${mod}`} onClick={() => set({ permissions: { ...permissions, [sel]: { ...permissions[sel], [mod]: !permissions[sel][mod] } } })} style={{ width: 46, height: 26, borderRadius: 13, border: 0, background: permissions[sel][mod] ? 'var(--sage)' : 'var(--line-strong)', position: 'relative', transition: 'background .2s' }}><span style={{ position: 'absolute', top: 3, left: permissions[sel][mod] ? 23 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .2s' }} /></button></div>)}</div>
       </section>}
+      <EmailAlerts />
       <ConnectedApps />
       {isPartner && <SlackCheckinSection />}
       <section className="split">
@@ -146,8 +147,7 @@ export default function MembersPage() {
         <div className="stack l"><ScrollHeading title="Settings" />
           <div className="stack s"><span className="eyebrow">Theme</span><Seg value={theme} onChange={t => set({ theme: t })} label="Theme" options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} /></div>
           <div className="stack s"><span className="eyebrow">Wedding details</span><div className="small" data-testid="wedding-details">{details}</div></div>
-          {/* Nothing saves the notification settings, exports data or resets a real workspace, so api mode leaves them out (#48). */}
-          {!usesApi && <div className="stack s"><span className="eyebrow">Notifications</span>{([['email', 'Email updates'], ['digest', 'Weekly digest'], ['quiet', 'Quiet hours 10 PM to 7 AM']] as const).map(([k, l]) => <label key={k} className="hstack" style={{ cursor: 'pointer' }}><input type="checkbox" checked={notif[k]} onChange={e => setNotif({ ...notif, [k]: e.target.checked })} /> {l}</label>)}</div>}
+          {/* Nothing exports data or resets a real workspace, so api mode leaves them out (#48). */}
           {isPartner && <div className="stack s"><span className="eyebrow">My space</span><div className="small">New goals, habits and grooming items start Visible to your partner, read-only. Make any of them Private and your partner sees only that it counts towards your progress. Your journal is never shown, and family and helpers see none of My space.</div></div>}
           {!usesApi && <div className="stack s"><span className="eyebrow">Viewing as (demo)</span><Seg value={viewer} onChange={v => set({ viewer: v })} options={[{ id: 'thomas', label: 'Thomas' }, { id: 'helena', label: 'Helena' }]} /></div>}
           {!usesApi && <div className="hstack"><button className="btn" onClick={() => say('Export started (mock)')}><Download size={14} /> Export data</button><button className="btn" onClick={() => { useStore.getState().resetAll(); say('Demo data reset'); }}><RotateCcw size={14} /> Reset demo data</button></div>}
