@@ -119,7 +119,10 @@ def test_removing_the_chosen_option_reopens_it(thomas):
 def test_a_date_goes_with_a_choice(thomas):
     refused(thomas.post(DECISIONS, json={"question": "Open?", "date": "2026-05-02"}), "date")
     logged = decision(thomas, chosenIndex=0, date="2026-05-02")
-    assert edit(thomas, logged, chosenOptionId=logged["options"][1]["id"])["date"] == "2026-05-02"
+    first, second = (o["id"] for o in logged["options"])
+    assert edit(thomas, logged, chosenOptionId=first, reason="Same choice")["date"] == "2026-05-02"
+    assert edit(thomas, logged, chosenOptionId=second)["date"] == today().isoformat()  # another choice, made today
+    assert edit(thomas, logged, chosenOptionId=first, date="2026-05-02")["date"] == "2026-05-02"
     assert edit(thomas, logged, date=None)["date"] == today().isoformat()
     assert edit(thomas, logged, chosenOptionId=None)["date"] is None
 

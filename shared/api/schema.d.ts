@@ -3356,7 +3356,7 @@ export interface components {
             deciders?: string[];
             /**
              * Format: date
-             * @description Only with a chosen option. Left out or null, a decision being made gets today's date (Asia/Kolkata); reopening clears it.
+             * @description Only with a chosen option. Left out or null, choosing an option, or another one, gets today's date (Asia/Kolkata); reopening clears it.
              */
             date?: string | null;
             reason?: string;

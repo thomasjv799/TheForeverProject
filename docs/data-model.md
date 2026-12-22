@@ -175,7 +175,7 @@ Every read recomputes these from the logs and today's date in India; nothing is 
 | **decision_option** | `id`, `decision_id`, `position`, `label` | → decision. `decision.chosen_option_id` names one of these; it has no foreign key, because the backup loads tables in foreign-key order and can't load a cycle. |
 | **decision_decider** | `decision_id`, `member_id` | → decision, → member (Partners). |
 
-- A decision with a chosen option always has a date: the one given, else the day it was chosen. Choosing another option keeps it; reopening clears it.
+- A decision with a chosen option always has a date: the one given, else the day it was chosen. Choosing another option without a date sets today's; reopening clears it.
 - Removing the chosen option reopens the decision. Options keep their ids when edited or reordered.
 
 ## Not modelled yet

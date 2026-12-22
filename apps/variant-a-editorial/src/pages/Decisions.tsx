@@ -115,7 +115,12 @@ function DecisionForm({ edit, setEdit }: { edit: Editing | null; setEdit: (e: Ed
     catch (e) { say((e as Error).message); }
   });
   const d = edit?.d;
-  const choose = (id: string | null) => put({ chosenOptionId: id, date: id === null ? null : d?.date ?? todayISO() });
+  /** Another choice is made today, unless a date was typed; going back to the saved one brings its date back. */
+  const choose = (id: string | null) => {
+    const was = edit?.before;
+    const typed = d?.date !== was?.date ? d?.date : null;
+    put({ chosenOptionId: id, date: id === null ? null : id === was?.chosenOptionId ? was.date : typed ?? todayISO() });
+  };
   return (
     <Drawer open={!!edit} onClose={() => setEdit(null)} wide title={edit?.before ? 'Edit decision' : 'Log a decision'} label="Decision form"
       foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-decision" disabled={busy} onClick={save}>{edit.before ? 'Save changes' : 'Save decision'}</button></>}>

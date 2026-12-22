@@ -157,9 +157,10 @@ async def _write(conn: asyncpg.Connection, caller: Caller, row: asyncpg.Record, 
         chosen = None  # its option was removed: open again
     if chosen is None and fields.get("date") is not None:
         raise _bad("A decision gets its date when an option is chosen")
-    # A date exactly while there is a choice.
+    # A date exactly while there is a choice: the one sent, else the one it has while the choice stands, else today.
+    kept = row["date"] if chosen == row["chosen_option_id"] and "date" not in fields else None
+    fields["date"] = None if chosen is None else fields.get("date") or kept or await ist_today(conn)
     fields["chosenOptionId"] = chosen
-    fields["date"] = None if chosen is None else fields.get("date") or (None if "date" in fields else row["date"]) or await ist_today(conn)
     if deciders is not None:
         await _set_deciders(conn, caller, row["id"], deciders)
     await update_row(conn, "decisions", DECISION_FIELDS, row["id"], fields)

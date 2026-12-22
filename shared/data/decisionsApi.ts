@@ -21,11 +21,13 @@ export async function saveDecision(d: Decision, before?: Decision): Promise<Deci
   const body: Schemas['DecisionInput'] = {};
   if (d.question !== before?.question) body.question = d.question;
   if (!same(d.options, before?.options ?? [])) body.options = d.options.map(o => saved.has(o.id) ? { id: o.id, label: o.label } : { label: o.label });
-  if (d.chosenOptionId !== (before?.chosenOptionId ?? null)) {
+  const chose = d.chosenOptionId !== (before?.chosenOptionId ?? null);
+  if (chose) {
     if (d.chosenOptionId === null || saved.has(d.chosenOptionId)) body.chosenOptionId = d.chosenOptionId;
     else body.chosenIndex = d.options.findIndex(o => o.id === d.chosenOptionId);
   }
-  if (d.chosenOptionId !== null && d.date !== before?.date) body.date = d.date;
+  // With another choice the date goes too, even if unchanged: without one the server puts today's.
+  if (d.chosenOptionId !== null && (chose || d.date !== before?.date)) body.date = d.date;
   if (!same(d.deciders, before?.deciders ?? [])) body.deciders = d.deciders.map(memberId);
   if (d.reason !== (before?.reason ?? '')) body.reason = d.reason;
   if (!same(target(d.link), target(before?.link ?? null))) body.link = target(d.link);

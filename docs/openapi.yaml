@@ -4650,7 +4650,7 @@ components:
         chosenOptionId: { type: [string, 'null'], description: 'One of the decision''s options, by id; null reopens it. Not with `chosenIndex`.' }
         chosenIndex: { type: integer, minimum: 0, description: 'The chosen one''s place in the `options` sent with it, from 0: for choosing an option that has no id yet.' }
         deciders: { type: array, items: { type: string }, description: 'Member ids; Partners only.' }
-        date: { type: [string, 'null'], format: date, description: 'Only with a chosen option. Left out or null, a decision being made gets today''s date (Asia/Kolkata); reopening clears it.' }
+        date: { type: [string, 'null'], format: date, description: 'Only with a chosen option. Left out or null, choosing an option, or another one, gets today''s date (Asia/Kolkata); reopening clears it.' }
         reason: { type: string, maxLength: 5000 }
         link:
           description: An item of this workspace the caller may see; null unlinks.
