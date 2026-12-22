@@ -21,7 +21,12 @@ const KINDS: Record<AlertKind, [name: string, partner: string, other: string]> =
 export function EmailAlerts() {
   const ref = useRef<HTMLElement>(null);
   const { hash } = useLocation();
-  useEffect(() => { if (hash === '#email-alerts') ref.current?.scrollIntoView(); }, [hash]);
+  // After the page has opened: opening one scrolls to the top, and what's above this fills in.
+  useEffect(() => {
+    if (hash !== '#email-alerts') return;
+    const t = setTimeout(() => ref.current?.scrollIntoView(), 500);
+    return () => clearTimeout(t);
+  }, [hash]);
   return <section ref={ref} id="email-alerts" data-testid="email-alerts" style={{ scrollMarginTop: 80 }}><ScrollHeading title="Email alerts" /><Needs slices={['alerts']}><Settings /></Needs></section>;
 }
 

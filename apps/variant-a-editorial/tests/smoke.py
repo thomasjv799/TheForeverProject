@@ -1049,6 +1049,10 @@ def alerts_flow(browser):
         pick.select_option('usual'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(300)
         if on_api: assert api('GET', '/me/alerts')['items'] == []
     check('alerts: one task takes days of its own, none, or the usual ones again', one_task)
+    def mock_instalment():
+        page.goto(BASE + '/vendors/v4'); settle(page); bells = page.get_by_role('button', name=re.compile('^Email alert for')); before = bells.count(); assert before
+        bells.last.click(); pick = page.get_by_role('combobox', name='Email alert for Final settlement'); pick.select_option('own'); fits('instalment', page.get_by_test_id('alert-me'))
+        pick.select_option('off'); expect(page.get_by_role('button', name='Email alert for Final settlement, off')).to_be_visible(); page.keyboard.press('Escape'); expect(pick).to_have_count(0)
     def one_instalment():
         v = api('POST', '/vendors', data={'name': f'Alert florist {stamp}', 'category': 'Flowers'}); made.append(f"/vendors/{v['id']}")
         for n, paid in (('Advance', '2026-12-01'), ('Balance', None)): api('POST', f"/vendors/{v['id']}/payments", data={'instalment': n, 'amount': 40000, 'due': '2027-01-20', 'paidOn': paid})
@@ -1057,7 +1061,14 @@ def alerts_flow(browser):
         pick.select_option('off'); page.keyboard.press('Escape'); expect(pick).to_have_count(0)
         expect(page.get_by_role('button', name='Email alert for Balance, off')).to_be_visible(); page.wait_for_timeout(700)
         assert [(i['kind'], i['days']) for i in api('GET', '/me/alerts')['items']] == [('vendor_payment', [])]
-    if on_api: check('alerts: an unpaid instalment has a bell of its own', one_instalment)
+    check('alerts: an unpaid instalment has a bell of its own', one_instalment if on_api else mock_instalment)
+    def leads_there():
+        if on_api: api('PUT', '/me/alerts', data={'enabled': False, 'days': {'task': [7, 1], 'vendor_payment': [14, 7, 1], 'function': [7, 1], 'shopping': [7, 1]}})
+        else: members(); section.get_by_role('switch').click(); save.click(); expect(save).to_be_disabled(); page.wait_for_timeout(400)
+        page.goto(BASE + '/tasks'); settle(page); page.get_by_test_id('task-row').filter(has_text=f'Alert task {stamp}' if on_api else 'Finalise reception lunch menu').first.click()
+        page.get_by_role('dialog', name='Task detail').get_by_role('link', name='Turn them on').click(); page.wait_for_url('**/members#email-alerts'); page.wait_for_timeout(1500)
+        top = section.bounding_box()['y']; assert 0 <= top < 300, top
+    check('alerts: off, a task links to where they are turned on', leads_there)
     if on_api:
         for path in made: page.request.delete(BASE + '/api/v1' + path)
         api('PUT', '/me/alerts', data={'enabled': False, 'days': {'task': [7, 1], 'vendor_payment': [14, 7, 1], 'function': [7, 1], 'shopping': [7, 1]}})
