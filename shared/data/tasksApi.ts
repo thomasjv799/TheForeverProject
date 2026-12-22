@@ -65,8 +65,9 @@ export async function createTask(p: Partial<Task> & { title: string }): Promise<
   return fromApi(await must(api.POST('/tasks', { body: { ...toApi(p), title: p.title } })));
 }
 
+/** Outlives the page, so an edit made just before leaving or reloading is still saved. */
 export async function updateTask(id: string, p: Partial<Task>): Promise<Task> {
-  return fromApi(await must(api.PATCH('/tasks/{taskId}', { params: { path: { taskId: id } }, body: toApi(p) })));
+  return fromApi(await must(api.PATCH('/tasks/{taskId}', { params: { path: { taskId: id } }, body: toApi(p), keepalive: true })));
 }
 
 export async function deleteTask(id: string): Promise<void> {
