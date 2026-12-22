@@ -6,7 +6,7 @@ import type { Slice } from './loads';
 import Dashboard from './pages/Dashboard';
 import { EventsPage, EventDetail, Programme } from './pages/Events';
 import TasksPage from './pages/Tasks';
-import BudgetPage from './pages/Budget';
+import BudgetPage, { ContributionsPage } from './pages/Budget';
 import GuestsPage from './pages/Guests';
 import LogisticsPage, { CheckIn } from './pages/Logistics';
 import VendorsPage, { VendorDetail } from './pages/Vendors';
@@ -20,6 +20,7 @@ import SignIn, { InviteOnly } from './pages/SignIn';
 import { useSession } from './session';
 import ComingSoon from './pages/ComingSoon';
 import { usesApi } from './data/source';
+import { mayRead, mayManageSources } from './store';
 
 /** Signed out, any route shows the sign-in screen at its own address, so signing in returns there (#30). */
 export default function App() {
@@ -60,7 +61,7 @@ function SignedIn() {
         <Route path="events/:id" element={page(<EventDetail />, 'functions')} />
         <Route path="events/:id/programme" element={page(<Programme />, 'functions')} />
         <Route path="tasks" element={page(<TasksPage />, 'tasks', 'functions')} />
-        <Route path="budget" element={page(<BudgetPage />, 'budget', 'vendors')} />
+        <Route path="budget" element={!mayRead('budget') && mayManageSources() ? page(<ContributionsPage />, 'sources') : page(<BudgetPage />, 'budget', 'vendors')} />
         <Route path="guests" element={page(<GuestsPage />, 'guests', 'guestSummary', 'functions', 'hotels')} />
         <Route path="logistics" element={page(<LogisticsPage />, 'guests', 'hotels', 'pickups')} />
         <Route path="checkin" element={page(<CheckIn />, 'functions')} />

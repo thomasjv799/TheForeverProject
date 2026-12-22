@@ -91,6 +91,8 @@ export interface State {
   budgetTargets: BudgetTargets;
   /** In api mode, the server's totals from the last load (null in mock mode, where the page adds up). */
   budgetTotals: budgetApi.Sheet['totals'] | null;
+  /** What each source pledged and has paid, for a Coordinator, who has no `budgetTotals`; null until loaded. */
+  sourceTotals: Record<string, budgetApi.SourceTotals> | null;
   paidPayments: Record<string, boolean>;
   guests: Guest[];
   hotels: Hotel[];
@@ -313,6 +315,7 @@ const initial = () => ({
   contributions: usesApi ? [] : seedContributions,
   budgetTargets: usesApi ? { combined: null, personal: {} } : seedTargets,
   budgetTotals: null as budgetApi.Sheet['totals'] | null,
+  sourceTotals: null as Record<string, budgetApi.SourceTotals> | null,
   paidPayments: {} as Record<string, boolean>,
   guests: usesApi ? [] : seedGuests,
   hotels: usesApi ? [] : seedHotels,
@@ -363,7 +366,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['members'];
 
@@ -833,9 +836,11 @@ export const useStore = create<State>()(
       moveSource: (id, by) => {
         const list = [...get().sources]; const from = list.findIndex(x => x.id === id); const to = from + by;
         if (from < 0 || to < 0 || to >= list.length) return;
+        const other = list[to].id;
         list.splice(to, 0, ...list.splice(from, 1));
         set({ sources: list });
-        budgetWrite(() => budgetApi.patchSource(id, { position: to }));
+        // A Coordinator's list leaves sources out, so its places aren't the server's.
+        budgetWrite(() => mayRead('budget') ? budgetApi.patchSource(id, { position: to }) : budgetApi.moveSourcePast(id, other, by));
       },
       removeSource: id => {
         const s = get(); const source = s.sources.find(x => x.id === id);
@@ -874,7 +879,7 @@ export const useStore = create<State>()(
           return budgetApi.writesFailed() === failedBefore;
         };
       },
-      loadBudget: () => reload('budget'),
+      loadBudget: () => reload('budget', 'sources'),
       inviteGuests: async (ids, fid) => {
         // Fresh from the server first: the other partner may have recorded a reply since this page loaded.
         if (usesApi) set({ guests: await guestsApi.loadGuests() });
@@ -1245,6 +1250,12 @@ const SLICES: Record<Exclude<Slice, `${string}:${string}`>, [name: string, area:
     if (budgetApi.writesStarted() !== before) return null;
     return { categories: b.categories, columns: b.columns, sources: b.sources, contributions: b.contributions, budgetTargets: b.targets, budgetTotals: b.totals };
   }],
+  // A Coordinator's part of it: their sides' sources, with nothing else from the sheet.
+  sources: ['the contributions', 'contributions', async () => {
+    const before = budgetApi.writesStarted();
+    const got = await budgetApi.loadSources();
+    return budgetApi.writesStarted() === before ? got : null;
+  }],
   guests: ['guests', 'guests', async () => ({ guests: await guestsApi.loadGuests() })],
   guestSummary: ['guests', 'guests', async () => ({ guestSummary: await guestsApi.loadSummary() })],
   hotels: ['hotels', 'logistics', async () => ({ hotels: await logisticsApi.loadHotels() })],
@@ -1287,12 +1298,17 @@ const withPartner = (items: Partial<myspaceApi.PartnerItems> | undefined) => (s:
 
 /** Whether the viewer's role lets them read an area of the workspace (docs/access.md, Me.can); mock mode is a Partner's. */
 export const mayRead = (area: string) => !usesApi || !['none', undefined].includes(useSession.getState().me?.can[area]);
+/** Whether they may change what they see of an area. Only for functions and run-sheets: `scoped` means less elsewhere
+ * (a Coordinator can't change appointments, a Helper only ticks tasks). */
+export const mayChange = (area: 'functions' | 'runSheets') => !usesApi || ['full', 'scoped'].includes(useSession.getState().me?.can[area] ?? '');
 
 /** Whose guests the viewer may add: a Coordinator's are on their sides. */
 export const mySides = (): Guest['side'][] => {
   const m = useSession.getState().me?.member;
   return m?.role === 'coordinator' ? m.scope?.sides ?? [] : m?.role === 'helper' ? [] : ['bride', 'groom', 'friends'];
 };
+/** Whether the viewer has a source to manage: only the two families' sources belong to a side. */
+export const mayManageSources = () => mayRead('contributions') && mySides().some(s => s !== 'friends');
 /** Whether the viewer sees the whole function. A Coordinator gets the others only as labels for RSVP columns. */
 export const inMyScope = (f: { id: string }) => {
   const m = useSession.getState().me?.member;
