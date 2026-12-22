@@ -97,7 +97,7 @@ export default function TasksPage() {
   const modules = useMemo(() => Array.from(new Set(tasks.map(t => t.module))), [tasks]);
   const list = tasks.filter(t => (owner === 'all' || t.owners.includes(owner)) && (fn === 'all' || t.functionId === fn || (fn === 'none' && !t.functionId)) && (mod === 'all' || t.module === mod));
   const filtered = owner !== 'all' || fn !== 'all' || mod !== 'all';
-  /** A task added on the board matches the filters, so it shows where it was added. A Coordinator keeps it theirs, or they couldn't see it. */
+  /** An added task matches the filters, so it shows where it was added. A Coordinator keeps it theirs, or they couldn't see it. */
   const added: Partial<Task> = {
     ...(owner !== 'all' && { owners: isPartner || owner === viewer ? [owner] : [viewer, owner] }),
     ...(fn !== 'all' && fn !== 'none' && { functionId: fn }), ...(mod !== 'all' && { module: mod }),
@@ -112,7 +112,7 @@ export default function TasksPage() {
         <select className="select" style={{ width: 'auto' }} aria-label="Filter by event" value={fn} onChange={e => setFn(e.target.value)}><option value="all">All events</option>{functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}<option value="none">No event</option></select>
         <select className="select" style={{ width: 'auto' }} aria-label="Filter by module" value={mod} onChange={e => setMod(e.target.value)}><option value="all">All modules</option>{modules.map(m => <option key={m}>{m}</option>)}</select>
         <span className="spacer" />
-        {mayPlan && <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (newTitle.trim()) void addTask({ title: newTitle.trim() }).then(ok => { if (ok) { setNewTitle(''); say('Task added'); } }); }}><input className="input" style={{ width: 220 }} aria-label="New task title" placeholder="New task" value={newTitle} onChange={e => setNewTitle(e.target.value)} /><button className="btn primary" type="submit"><Plus size={14} /> Add</button></form>}
+        {mayPlan && <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); const title = newTitle.trim(); if (title) void addTask({ ...added, title }).then(ok => { if (ok) { setNewTitle(now => now.trim() === title ? '' : now); say('Task added'); } }); }}><input className="input" style={{ width: 220 }} aria-label="New task title" placeholder="New task" value={newTitle} onChange={e => setNewTitle(e.target.value)} /><button className="btn primary" type="submit"><Plus size={14} /> Add</button></form>}
       </div>
 
       {view === 'list' && (

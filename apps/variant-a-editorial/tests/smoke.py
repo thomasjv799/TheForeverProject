@@ -189,7 +189,7 @@ def board_flow(browser):
         if on_api: made.append(saved(what)['id'])
     def toast(text, p=page): expect(p.locator('.toast')).to_contain_text(text)
     def drag(what, to, drop=True):
-        card(what).scroll_into_view_if_needed(); a, b = card(what).bounding_box(), col(to).bounding_box()
+        card(what).evaluate("e => e.scrollIntoView({block: 'center'})"); a, b = card(what).bounding_box(), col(to).bounding_box()
         y = a['y'] + 40; page.mouse.move(a['x'] + 60, y); page.mouse.down(); page.mouse.move(a['x'] + 90, y + 5, steps=4)
         page.mouse.move(b['x'] + b['width'] / 2, y, steps=15); page.wait_for_timeout(150)
         if drop: page.mouse.up(); page.wait_for_timeout(100)  # dnd-kit ignores clicks for the moment after a drop
@@ -237,11 +237,54 @@ def board_flow(browser):
         assert saved('one')['status'] == 'todo'
         drag('one', 'doing'); toast('Moved to Doing'); assert saved('one')['status'] == 'doing'
     if on_api: check('board: a move that is not saved goes back and says so, even offline', back)
+    def told():
+        """The failure outlasts the next card's success, the focus stays on the card that went back, and a retry replaces it."""
+        add('To do', 'alpha'); add('To do', 'beta'); lost = f"**/api/v1/tasks/{saved('alpha')['id']}"
+        page.route(lost, lambda r: r.abort() if r.request.method == 'PATCH' else r.continue_())
+        by_keys = lambda what: (card(what).get_by_role('button', name=f'Move {name(what)}').press('Enter'), card(what).get_by_role('button', name='Doing', exact=True).press('Enter'))
+        by_keys('alpha'); toast("so it's back in To do. Check your connection"); expect(card('alpha')).to_have_attribute('data-status', 'todo'); expect(card('alpha').locator('[data-move]')).to_be_focused()
+        with page.expect_response(lambda r: r.request.method == 'PATCH'): by_keys('beta')
+        page.wait_for_timeout(1500); toast(f'Couldn\'t move “{name("alpha")}”'); assert saved('beta')['status'] == 'doing'
+        page.unroute(lost); by_keys('alpha'); toast('Moved to Doing'); assert saved('alpha')['status'] == 'doing'
+    if on_api: check('board: a failed move is still told after the next one is saved, and keeps the focus', told)
+    def leaves():
+        drag('one', 'todo'); page.reload(); settle(page); page.wait_for_timeout(600)
+        assert saved('one')['status'] == 'todo'; page.reload(); settle(page); expect(card('one')).to_have_attribute('data-status', 'todo'); drag('one', 'doing'); toast('Moved to Doing')
+    if on_api: check('board: a card dropped just before a reload is saved', leaves)
+    def slow():
+        def late(r):
+            if r.request.method == 'POST': time.sleep(1.2)
+            r.continue_()
+        page.route('**/api/v1/tasks', late)
+        try:
+            page.get_by_role('button', name='Add task to Doing').click(); box = page.get_by_label('Task to add to Doing')
+            box.fill(name('first')); box.press('Enter'); box.fill(name('second')); expect(card('first')).to_have_count(1); expect(box).to_have_value(name('second'))
+            box.press('Enter'); box.fill(name('third')); box.press('Enter'); expect(card('third')).to_have_count(1); expect(card('second')).to_have_count(1); expect(box).to_have_value('')
+            box.fill(name('fourth')); box.press('Enter'); box.press('Escape'); expect(card('fourth')).to_have_count(1); page.wait_for_timeout(200); expect(box).to_have_count(0)
+        finally: page.unroute('**/api/v1/tasks', late)
+    if on_api: check('board: tasks typed while one saves are kept, and Escape stays closed', slow)
+    def outside():
+        page.evaluate('scrollTo(0, 0)'); add('To do', 'stay'); was = card('stay').get_attribute('data-status'); drag('stay', 'doing', drop=False); expect(col('doing')).to_have_class(re.compile(r'\bover\b'))
+        b = page.get_by_test_id('board').bounding_box(); page.mouse.move(b['x'] + b['width'] / 2, b['y'] - 30, steps=8); page.wait_for_timeout(150); page.mouse.up(); page.wait_for_timeout(700)
+        expect(card('stay')).to_have_attribute('data-status', was)
+    check('board: a card let go outside it stays put', outside)
+    def long():
+        """In a column taller than the screen: its name stays in view, and a card moved by keyboard is scrolled to."""
+        page.set_viewport_size({'width': 1440, 'height': 420}); page.evaluate('scrollTo(0, 0)')
+        try:
+            c = card('stay'); c.evaluate("e => scrollTo(0, e.getBoundingClientRect().top + scrollY - 200)"); page.wait_for_timeout(200)
+            head, bar = col('todo').locator('.tk-head').bounding_box(), page.locator('.topbar').bounding_box(); assert head['y'] >= bar['height'] - 1, (head, bar)
+            c.get_by_role('button', name=f'Move {name("stay")}').press('Enter'); c.get_by_role('button', name='Done', exact=True).press('Enter'); expect(c).to_have_attribute('data-status', 'done'); page.wait_for_timeout(200)
+            b = c.bounding_box(); assert bar['height'] + head['height'] <= b['y'] and b['y'] + b['height'] <= 420, (b, bar, head); expect(c.locator('[data-move]')).to_be_focused()
+        finally: page.set_viewport_size(DESKTOP)
+    check('board: a long column keeps its name, and a card moved by keyboard stays in view', long)
     def filtered():
         fn = page.get_by_label('Filter by event'); fn.select_option(index=1); label = fn.locator('option').nth(1).inner_text()
         add('To do', 'two'); expect(card('two')).to_contain_text(label)
         drag('two', 'doing'); toast('Moved to Doing'); expect(card('two')).to_have_attribute('data-status', 'doing'); expect(card('one')).to_have_count(0)
         assert all(label in t for t in page.locator('[data-task-card]').all_inner_texts())
+        top = page.get_by_label('New task title'); top.fill(name('top')); top.press('Enter'); expect(top).to_have_value(''); expect(card('top')).to_contain_text(label)
+        if on_api: made.append(saved('top')['id'])
         fn.select_option('all'); expect(card('two')).to_have_count(1)
     check('board: keeps to the filters while adding and moving', filtered)
     def recent():
