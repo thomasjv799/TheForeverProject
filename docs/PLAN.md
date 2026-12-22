@@ -33,7 +33,7 @@ Last updated: 7 Dec 2026
 | 2 | Dashboard | `Main` (light), `DashboardDark`, `DashboardMobile` | Done, revised once |
 | 3 | Events | `Events` (timeline, Sangeet run-sheet, Feb calendar) | Done |
 | 4 | Tasks | `Tasks` (grouped list + detail panel) | Done: list view only (Board, By event, Calendar views not drawn) |
-| 5 | Budget | `Budget` (editable sheet) | Done, rebuilt on Thomas's Sheets template |
+| 5 | Budget | `Budget` (editable sheet) | Done, rebuilt on Thomas's Sheets template. Variant A opens on a dashboard (#64), with the sheet a click away |
 | 6 | Guests | `Guests` (table, drawer, coordinator-view toggle) | Done: CSV import dialog not drawn |
 | 7 | Guest logistics | `Logistics` (rooms + transport), `CheckinMobile` | Done |
 | 8 | Vendors | `Vendors` (kanban + summary by category) | Done: vendor detail page not drawn |

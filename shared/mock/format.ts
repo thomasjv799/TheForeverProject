@@ -4,8 +4,8 @@ import type { MemberId } from './types';
 
 /** ₹ with Indian grouping: 995000 -> "₹9,95,000". */
 export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
-/** Compact lakh form: 995000 -> "₹9.95L". */
-export const lakh = (n: number) => n >= 100000 ? '₹' + (n / 100000).toFixed(n % 100000 ? 2 : 0).replace(/\.?0+$/, '') + 'L' : inr(n);
+/** Compact lakh form: 995000 -> "₹9.95L", 5000000 -> "₹50L". */
+export const lakh = (n: number) => n >= 100000 ? '₹' + Number((n / 100000).toFixed(2)) + 'L' : inr(n);
 
 const parse = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
 let clock = () => workspace.today;

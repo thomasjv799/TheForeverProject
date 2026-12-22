@@ -149,8 +149,8 @@ export function BudgetDashboard({ views }: { views: ReactNode }) {
 
       <Headline f={now} target={target} tip={tip.on}
         aim={picked ? `on ${count(shown.length, 'line')}` : part === 'shared' ? 'on the lines you share'
-          : part === 'all' ? <>against a Target of <TargetField label="Combined Target" value={budgetTargets.combined} onSave={v => saveTarget({ combined: v })} /></>
-          : part === viewer ? <>against my Target of <TargetField label="My personal Target" value={target} onSave={v => saveTarget({ personal: v })} /></>
+          : part === 'all' ? <>{target === null ? 'no Target yet' : 'against a Target of'} <TargetField label="Combined Target" value={budgetTargets.combined} onSave={v => saveTarget({ combined: v })} /></>
+          : part === viewer ? <>{target === null ? 'no personal Target yet' : 'against my Target of'} <TargetField label="My personal Target" value={target} onSave={v => saveTarget({ personal: v })} /></>
           : target === null ? 'no personal Target set' : `against a Target of ${inr(target)}`}
         paidNote={source && source.id !== NO_SOURCE ? `${inr(paidBy(shown, source.id))} from ${source.name}` : source ? `${inr(paidBy(shown, NO_SOURCE))} with no source` : undefined} />
 
@@ -199,7 +199,7 @@ function Headline({ f, target, aim, paidNote, tip }: { f: Figures; target: numbe
       {max > 0 && <div className="bd-rail" role="img" tabIndex={0} aria-label={rows.map(([k, v]) => `${k} ${v}`).join(', ')} {...tip('Against the plan', rows)}>
         <Bullet big f={f} max={max} marker={target === null ? undefined : { at: target, label: `Target ${lakh(target)}` }} />
       </div>}
-      <p className="bd-verdict" data-testid="head-target">{gap === null ? ' ' : gap < 0 ? <span className="bd-warn"><TriangleAlert size={15} aria-hidden /> The plan is {inr(-gap)} over the Target</span> : gap === 0 ? 'The plan uses the whole Target' : <>{inr(gap)} of the Target is still to plan</>}</p>
+      {gap !== null && <p className="bd-verdict" data-testid="head-target">{gap < 0 ? <span className="bd-warn"><TriangleAlert size={15} aria-hidden /> The plan is {inr(-gap)} over the Target</span> : gap === 0 ? 'The plan uses the whole Target' : <>{inr(gap)} of the Target is still to plan</>}</p>}
     </section>
   );
 }
@@ -210,7 +210,8 @@ function Lines({ lines, picked, onPick, tip, partName, colour, none }: { lines: 
   const [all, setAll] = useState(false);
   const [table, setTable] = useState(false);
   const sorted = [...lines].sort((a, b) => b.planned - a.planned || b.committed - a.committed);
-  const list = all ? sorted : sorted.slice(0, FIRST);
+  // The picked line always shows, however small.
+  const list = all ? sorted : sorted.filter((l, i) => i < FIRST || l.id === picked);
   const axis = ticks(Math.max(0, ...lines.map(l => Math.max(l.planned, l.committed, l.paid))));
   const max = axis[axis.length - 1];
   return (
@@ -249,7 +250,6 @@ function Lines({ lines, picked, onPick, tip, partName, colour, none }: { lines: 
 /* ---------- parts ---------- */
 function Parts({ lines, parts, partners, picked, onPick, tip, partName, colour }: { lines: Line[]; parts: Part[]; partners: Member[]; picked: Part | 'all'; onPick: (p: Part | 'all') => void; tip: TipOn; partName: (p: Part) => string; colour: (p: Part) => string }) {
   const all = sum(lines);
-  const amount = Math.max(all.planned, all.committed) >= CRORE ? lakh : inr;
   const rows = parts.map(p => ({ p, f: sum(lines.filter(l => l.part === p)), n: lines.filter(l => l.part === p).length }));
   const mark = (p: Part) => picked === 'all' ? '' : picked === p ? 'on' : 'off';
   const rowTip = ({ p, f, n }: (typeof rows)[number]) => tip(partName(p), [['Planned', inr(f.planned)], ['Committed', inr(f.committed)], ['Paid', inr(f.paid)], ['Left', leftText(f.left)], ['Share of the plan', percent(f.planned, all.planned) || 'none'], ['Lines', String(n)]]);
@@ -258,7 +258,7 @@ function Parts({ lines, parts, partners, picked, onPick, tip, partName, colour }
       {all.planned > 0 && <div className="bd-stack" aria-hidden>
         {rows.filter(r => r.f.planned > 0).map(r => <i key={r.p} className={`${colour(r.p)} ${mark(r.p)}`} style={{ flexGrow: r.f.planned }} onClick={() => onPick(picked === r.p ? 'all' : r.p)} {...rowTip(r)} />)}
       </div>}
-      <div className="bd-parts">
+      <div className={`bd-parts ${Math.max(all.planned, all.committed, all.paid) >= CRORE ? 'long' : ''}`}>
         <div className="head" aria-hidden><span /><span>Planned</span><span>Committed</span><span>Paid</span></div>
         {rows.map(r => {
           const m = partners.find(x => x.id === r.p);
@@ -266,11 +266,11 @@ function Parts({ lines, parts, partners, picked, onPick, tip, partName, colour }
             <button key={r.p} type="button" className={mark(r.p)} data-testid={`part-${r.p}`} aria-pressed={picked === r.p} onClick={() => onPick(picked === r.p ? 'all' : r.p)}
               aria-label={`${partName(r.p)}: planned ${inr(r.f.planned)}, committed ${inr(r.f.committed)}, paid ${inr(r.f.paid)}`} {...rowTip(r)}>
               <span className="name"><i className={`bd-key ${colour(r.p)}`} aria-hidden /><span>{partName(r.p)}<small>{[m && whose(m, partners) !== `${m.short}'s` && m.short, percent(r.f.planned, all.planned)].filter(Boolean).join(' · ')}</small></span></span>
-              <span>{amount(r.f.planned)}</span><span>{amount(r.f.committed)}</span><span>{amount(r.f.paid)}</span>
+              <span>{inr(r.f.planned)}</span><span>{inr(r.f.committed)}</span><span>{inr(r.f.paid)}</span>
             </button>
           );
         })}
-        <div className="total" data-testid="part-total"><span>Combined</span><span>{amount(all.planned)}</span><span>{amount(all.committed)}</span><span>{amount(all.paid)}</span></div>
+        <div className="total" data-testid="part-total"><span>Combined</span><span>{inr(all.planned)}</span><span>{inr(all.committed)}</span><span>{inr(all.paid)}</span></div>
       </div>
     </Panel>
   );
@@ -287,7 +287,7 @@ function Payers({ sources, pledges, lines, scoped, planned, picked, onPick, tip 
   const pledged = rows.reduce((a, r) => a + (r.pledged ?? 0), 0);
   return (
     <Panel id="payers" title="Who pays" aside={<Link className="bd-link" to="/budget?view=sheet#sources">Edit sources</Link>}
-      sub={scoped ? 'Paid is for what is picked; a pledge is for the whole wedding' : pledged === 0 ? 'No pledges yet' : pledged < planned ? `${inr(pledged)} pledged, ${inr(planned - pledged)} short of what's planned` : `${inr(pledged)} pledged, enough for everything planned`}>
+      sub={scoped ? 'Paid is for what is picked; a pledge is for the whole wedding' : pledged === 0 ? 'No pledges yet' : planned === 0 ? `${inr(pledged)} pledged` : pledged < planned ? `${inr(pledged)} pledged, ${inr(planned - pledged)} short of what's planned` : `${inr(pledged)} pledged, enough for everything planned`}>
       {rows.length === 0 ? <p className="bd-none">No sources yet. Add where the money comes from on the sheet.</p> : <>
         <Legend items={[['planned', 'Pledged'], ['paid', 'Paid']]} />
         <div className={`bd-lines ${picked !== undefined ? 'has-pick' : ''}`}>

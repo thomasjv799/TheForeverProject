@@ -38,7 +38,7 @@
 .bd-head .note { color: var(--mute); font-size: 14.5px; line-height: 1.4; margin-top: 2px; }
 .bd-head .note .btn { padding: 2px 10px; min-height: 30px; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .bd-rail { padding: 34px 0 6px; border-radius: 6px; }
-.bd-verdict { color: var(--mute); font-size: 14.5px; min-height: 22px; }
+.bd-verdict { color: var(--mute); font-size: 14.5px; }
 
 /* ---------- bullet bars ---------- */
 .bd-bullet { position: relative; display: block; height: 18px; }
@@ -99,6 +99,7 @@
 .bd-stack .one { background: var(--bd-one); } .bd-stack .two { background: var(--bd-two); } .bd-stack .shared { background: var(--bd-shared); }
 .bd-stack .off { opacity: .35; } .bd-stack i:hover { opacity: 1; filter: brightness(1.07); }
 .bd-parts > * { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, minmax(74px, auto)); column-gap: 12px; align-items: center; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.bd-parts.long > * { grid-template-columns: minmax(0, 1fr) repeat(3, 98px); column-gap: 8px; }
 .bd-parts > * > span:not(:first-child) { text-align: right; }
 .bd-parts .head { color: var(--mute); font-size: 13px; padding: 2px 0 6px; }
 .bd-parts button { min-height: 56px; transition: opacity .2s, background .15s; }
@@ -142,4 +143,5 @@
   .bd-axis .plot { display: block; }
   .bd-axis i:first-child { transform: none; } .bd-axis i:last-child { transform: translateX(-100%); }
   .bd-parts > * { grid-template-columns: minmax(0, 1fr) 66px 66px 58px; column-gap: 8px; font-size: 13.5px; }
+  .bd-parts.long > * { grid-template-columns: minmax(0, 1fr) repeat(3, 84px); column-gap: 6px; font-size: 12.5px; }
 }
