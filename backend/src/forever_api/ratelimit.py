@@ -26,6 +26,8 @@ MCP_IP = "mcp-ip"
 # Calendar-feed fetches (#22), per client IP: the feed needs no session, so
 # this is what stops made-up tokens spending database queries.
 FEED = "feed"
+# The pages behind links in alert emails (#64): no session either, so opening one counts as a feed fetch does.
+ALERT_PAGES = "/api/v1/alerts/"
 # Every bucket counts per minute (the Workers bindings allow 10 s or 60 s).
 WINDOW_SECONDS = 60
 
@@ -69,6 +71,8 @@ def bucket_and_key(request: Request, api_prefix: str, unsafe_methods: frozenset[
     if path == "/mcp":
         return None
     if path.startswith(f"{api_prefix}/calendar/feed/"):
+        return FEED, client_ip(request)
+    if path.startswith(ALERT_PAGES) and request.method not in unsafe_methods:
         return FEED, client_ip(request)
     if request.method in unsafe_methods:
         return WRITE, client_ip(request)

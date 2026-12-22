@@ -4,12 +4,17 @@ Once a day, at 08:00 in India, each member who turned alerts on gets one email
 with the dated items that have come within a number of days they chose. What it
 holds is gathered as that member, with the API's own visibility rules
 (access.py). Off until asked for, and nothing is sent on a day with nothing due.
+
+A Partner's also go to the people they added who confirmed
+(alert_recipients.py), each with an email of their own, less any surprise.
 """
 
 import asyncio
 import datetime
 import html
 import json
+import re
+import unicodedata
 from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlsplit
@@ -22,6 +27,8 @@ from forever_api.access import (
     Role,
     alert_kinds,
     functions_visible,
+    may_add_alert_recipients,
+    shopping_surprise,
     shopping_visible,
     tasks_alerted,
     tasks_visible,
@@ -69,18 +76,27 @@ async def get_alerts(conn: asyncpg.Connection, settings: Settings, caller: Calle
         "email": row["email"],
         "kinds": alert_kinds(caller.role),
         "enabled": bool(row["enabled"]),
+        "toSelf": _to_self(caller.role, row["to_self"]),
         "days": {kind: list(row[column]) if chosen else DEFAULT_DAYS[kind] for kind, column in _DAYS_COLUMN.items()},
         "items": [_item_json(r) for r in items],
     }
 
 
-async def save_alerts(conn: asyncpg.Connection, caller: Caller, enabled: bool, days: dict[AlertKind, list[int]]) -> None:
+def _to_self(role: Role, chosen: bool | None) -> bool:
+    """Whether the member's own address gets them: only a Partner can say no."""
+    return chosen is not False or not may_add_alert_recipients(role)
+
+
+async def save_alerts(conn: asyncpg.Connection, caller: Caller, enabled: bool, days: dict[AlertKind, list[int]],
+                      to_self: bool | None = None) -> None:
+    """`to_self` None leaves it as it was."""
     columns = list(_DAYS_COLUMN.values())
     await conn.execute(
-        f"INSERT INTO alert_preferences (member_id, enabled, {', '.join(columns)}) VALUES ($1, $2, $3, $4, $5, $6)"
-        " ON CONFLICT (member_id) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now(), "
+        f"INSERT INTO alert_preferences AS p (member_id, enabled, {', '.join(columns)}, to_self)"
+        " VALUES ($1, $2, $3, $4, $5, $6, coalesce($7, true))"
+        " ON CONFLICT (member_id) DO UPDATE SET enabled = EXCLUDED.enabled, to_self = coalesce($7, p.to_self), updated_at = now(), "
         + ", ".join(f"{c} = EXCLUDED.{c}" for c in columns),
-        caller.member_id, enabled, *(tidy(days[kind]) for kind in _DAYS_COLUMN),
+        caller.member_id, enabled, *(tidy(days[kind]) for kind in _DAYS_COLUMN), to_self,
     )
 
 
@@ -132,6 +148,19 @@ class Due:
     vendor_id: str | None = None
 
 
+@dataclass(frozen=True)
+class Dated:
+    """A dated item the member may be alerted about, due or not: what each of
+    the addresses their alerts go to is picked from."""
+    item: Due  # its `lead` isn't known yet
+    days: list[int]
+    surprise: bool
+    last_sent: dict[str, datetime.date]  # by recipient id, OWN for the member's own address
+
+
+OWN = ""
+
+
 def reached(days: list[int], due: datetime.date, today: datetime.date, last_sent: datetime.date | None) -> int | None:
     """The chosen number of days this date has come within since the last alert
     about it, or None if there's nothing new. After a missed morning that may be
@@ -153,42 +182,64 @@ def _due_sql(role: Role) -> str:
     return f"""
 WITH dated AS (
   SELECT 'task' AS kind, 3 AS rank, t.id, t.title, t.due, NULL::text AS detail, NULL::bigint AS amount,
-         NULL::text AS vendor_id, '' AS date, 0 AS n, {tasks_alerted(role)} AS theirs
+         NULL::text AS vendor_id, '' AS date, 0 AS n, {tasks_alerted(role)} AS theirs,
+         false AS surprise
     FROM tasks t WHERE {tasks_visible(role)} AND t.status <> 'done' AND t.due {until}
   UNION ALL
-  SELECT 'vendor_payment', 2, p.id, v.name, p.due, p.instalment, p.amount, v.id, '', 0, true
+  SELECT 'vendor_payment', 2, p.id, v.name, p.due, p.instalment, p.amount, v.id, '', 0, true, false
     FROM vendor_payments p JOIN vendors v ON v.id = p.vendor_id
    WHERE {vendor_payments_visible(role)} AND p.paid_on IS NULL AND v.status <> 'rejected' AND p.due {until}
   UNION ALL
-  SELECT 'function', 1, f.id, f.name, f.date, f.venue, NULL, NULL, '', 0, true
+  SELECT 'function', 1, f.id, f.name, f.date, f.venue, NULL, NULL, '', 0, true, false
     FROM functions f WHERE {functions_visible(role)} AND f.date {until}
   UNION ALL
   -- Each of an item's dates counts by itself. A bought one still has a rental to return.
-  SELECT 'shopping', 4, s.id, s.title, x.due, x.label, NULL, NULL, x.label, x.n, true
+  SELECT 'shopping', 4, s.id, s.title, x.due, x.label, NULL, NULL, x.label, x.n, true, {shopping_surprise()}
     FROM shopping_items s
    CROSS JOIN LATERAL (VALUES (1, 'trial', s.trial_date, s.stage <> 'ready'), (2, 'pickup', s.pickup_date, s.stage <> 'ready'),
                               (3, 'rental pickup', s.rental_pickup, s.stage <> 'ready'), (4, 'rental return', s.rental_return, true)
                       ) AS x (n, label, due, open)
    WHERE {shopping_visible(role)} AND x.open AND x.due {until}
+), sent AS (
+  SELECT kind, item_id, date, due, json_object_agg(coalesce(recipient_id, '{OWN}'), last)::text AS last_sent
+    FROM (SELECT recipient_id, kind, item_id, date, due, max(sent_on) AS last FROM alerts_sent
+           WHERE member_id = $2 AND due >= $3 GROUP BY 1, 2, 3, 4, 5) a
+   GROUP BY 1, 2, 3, 4
 )
-SELECT d.*, own.days AS own_days,
-       (SELECT max(a.sent_on) FROM alerts_sent a
-         WHERE a.member_id = $2 AND a.kind = d.kind AND a.item_id = d.id AND a.date = d.date AND a.due = d.due) AS last_sent
+SELECT d.*, own.days AS own_days, sent.last_sent
   FROM dated d
   LEFT JOIN alert_items own ON own.member_id = $2 AND own.kind = d.kind AND own.item_id = d.id
+  LEFT JOIN sent ON sent.kind = d.kind AND sent.item_id = d.id AND sent.date = d.date AND sent.due = d.due
  WHERE d.theirs OR own.days IS NOT NULL
  ORDER BY d.due, d.rank, d.title, d.id, d.n"""
 
 
-async def due_for(conn: asyncpg.Connection, caller: Caller, days: dict[AlertKind, list[int]], today: datetime.date) -> list[Due]:
-    """What the member's email on `today` holds, soonest first."""
+async def dated(conn: asyncpg.Connection, caller: Caller, days: dict[AlertKind, list[int]], today: datetime.date) -> list[Dated]:
+    """Everything the member may be alerted about from `today` on, soonest first."""
+    return [
+        Dated(
+            Due(r["kind"], r["id"], r["title"], r["due"], 0, r["detail"], r["date"], r["amount"], r["vendor_id"]),
+            list(r["own_days"]) if r["own_days"] is not None else days[r["kind"]], r["surprise"],
+            {to: datetime.date.fromisoformat(day) for to, day in json.loads(r["last_sent"] or "{}").items()},
+        )
+        for r in await conn.fetch(_due_sql(caller.role), caller.workspace_id, caller.member_id, today)
+    ]
+
+
+def due_for(items: list[Dated], to: str, today: datetime.date) -> list[Due]:
+    """What one address's email on `today` holds: OWN, or an added recipient's
+    id. A surprise is for the member's own address alone."""
     found = []
-    for r in await conn.fetch(_due_sql(caller.role), caller.workspace_id, caller.member_id, today):
-        chosen = r["own_days"] if r["own_days"] is not None else days[r["kind"]]
-        lead = reached(chosen, r["due"], today, r["last_sent"])
-        if lead is not None:
-            found.append(Due(r["kind"], r["id"], r["title"], r["due"], lead, r["detail"], r["date"], r["amount"], r["vendor_id"]))
+    for d in items:
+        lead = reached(d.days, d.item.due, today, d.last_sent.get(to))
+        if lead is not None and (to == OWN or not d.surprise):
+            found.append(replace(d.item, lead=lead))
     return found
+
+
+def days_of(row: asyncpg.Record) -> dict[AlertKind, list[int]]:
+    """The days in a row of alert_preferences."""
+    return {kind: list(row[column]) for kind, column in _DAYS_COLUMN.items()}
 
 
 # ── The email ────────────────────────────────────────────────────────────────
@@ -221,6 +272,26 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
+MAX_NAME = 60
+# What an address or a link is made of.
+LINK_CHARACTERS = frozenset("<>@/\\:")
+# Joiners that Malayalam and other Indian names are spelled with.
+_JOINERS = "\u200c\u200d"
+_DOTS = re.compile(r"([.\u3002\uff0e\uff61])(?=\S)")
+
+
+def is_control(char: str) -> bool:
+    """Not text: control characters, and marks that reorder or hide what's around them."""
+    return unicodedata.category(char) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") and char not in _JOINERS
+
+
+def plain_name(name: str) -> str:
+    """A name someone typed, as an email may show it: one short line that no
+    mail app turns into a link ("www.win.example" gets spaces, "K.M.Joseph" too)."""
+    text = "".join(" " if is_control(c) or c in LINK_CHARACTERS else c for c in name)
+    return _one_line(_DOTS.sub(r"\1 ", _one_line(text)))[:MAX_NAME].strip()
+
+
 def _about(item: Due) -> str:
     """The line under the title: what it is, with what the member typed as they typed it."""
     parts = {
@@ -241,20 +312,32 @@ class Email:
     subject: str
     html: str
     text: str
+    headers: dict[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class Added:
+    """Someone a Partner added, as their email needs them."""
+    whose: str  # the Partner's name
+    unsubscribe: str  # the link that stops the emails, without signing in
 
 
 _FOOT = "You turned these emails on in The Forever Project."
 
 
-def _page(heading: str, body: str, origin: str | None) -> str:
-    """`body` is HTML already. Styles are inline: many mail apps drop the rest."""
-    change = f' <a href="{html.escape(origin)}/members" style="color:#6E675F">Change or stop them</a>.' if origin else ""
+def _change(origin: str | None) -> str:
+    link = f' <a href="{html.escape(origin)}/members" style="color:#6E675F">Change or stop them</a>.' if origin else ""
+    return _FOOT + link
+
+
+def page(heading: str, body: str, foot: str) -> str:
+    """`body` and `foot` are HTML already. Styles are inline: many mail apps drop the rest."""
     return (
         '<!doctype html><html lang="en"><body style="margin:0;background:#FBF8F3;color:#1F1D1A;'
         'font-family:Inter,-apple-system,\'Segoe UI\',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">'
         '<div style="max-width:560px;margin:0 auto;padding:32px 20px">'
         f"<h1 style=\"font-family:'Playfair Display',Georgia,serif;font-weight:500;font-size:28px;line-height:1.2;margin:0 0 16px\">{html.escape(heading)}</h1>"
-        f'{body}<p style="margin:24px 0 0;font-size:13px;color:#6E675F">{_FOOT}{change}</p></div></body></html>'
+        f'{body}<p style="margin:24px 0 0;font-size:13px;color:#6E675F">{foot}</p></div></body></html>'
     )
 
 
@@ -270,8 +353,10 @@ def _together(items: list[Due]) -> list[Due]:
     return joined
 
 
-def digest(items: list[Due], today: datetime.date, origin: str | None) -> Email:
-    """One email for everything due. The subject names nothing, since it shows on a
+def digest(items: list[Due], today: datetime.date, origin: str | None, name: str = "", added: Added | None = None) -> Email:
+    """One email for everything due, to `name`: the member, or someone they
+    `added`, who is told whose alerts these are and gets no links into the app
+    (they may have no place in it). The subject names nothing, since it shows on a
     locked phone. The same items give the same email, which a retry relies on."""
     items = _together(items)
     count = "1 date" if len(items) == 1 else f"{len(items)} dates"
@@ -282,27 +367,37 @@ def digest(items: list[Due], today: datetime.date, origin: str | None) -> Email:
     for item in items:
         title, about = _one_line(item.title), _about(item)
         when = f"{_when(item.due, today)}, {item.due:%a} {item.due.day} {item.due:%b %Y}"
-        name = html.escape(title)
-        if origin:
-            name = f'<a href="{html.escape(origin + _path(item))}" style="color:#1F1D1A">{name}</a>'
+        label = html.escape(title)
+        if origin and not added:
+            label = f'<a href="{html.escape(origin + _path(item))}" style="color:#1F1D1A">{label}</a>'
         rows.append(
             '<div style="padding:14px 0;border-top:1px solid #E7E0D5">'
-            f'<div style="font-weight:600;overflow-wrap:anywhere">{name}</div>'
+            f'<div style="font-weight:600;overflow-wrap:anywhere">{label}</div>'
             f'<div style="font-size:14px;color:#6E675F;overflow-wrap:anywhere">{html.escape(about)}</div>'
             f'<div style="font-size:14px;color:#1F1D1A">{when[0].upper()}{when[1:]}</div></div>'
         )
         lines.append(f"- {title}\n  {about}\n  {when[0].upper()}{when[1:]}")
-    text = f"{heading}\n\n" + "\n\n".join(lines) + f"\n\n{_FOOT}"
+    hello = f"Hi {plain_name(name)}," if plain_name(name) else ""
+    opening = [line for line in (hello, f"These are {added.whose}'s alerts from The Forever Project." if added else "") if line]
+    body = "".join(f'<p style="margin:0 0 16px">{html.escape(line)}</p>' for line in opening) + "".join(rows)
+    text = "\n\n".join([heading, *opening, *lines]) + "\n\n"
+    if added:
+        why = f"{added.whose} added you to these emails, and you confirmed."
+        foot = f'{html.escape(why)} <a href="{html.escape(added.unsubscribe)}" style="color:#6E675F">Unsubscribe</a>.'
+        return Email(subject, page(heading, body, foot), f"{text}{why}\nUnsubscribe: {added.unsubscribe}\n",
+                     # One click in the mail app itself (RFC 8058).
+                     {"List-Unsubscribe": f"<{added.unsubscribe}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"})
+    text += _FOOT
     if origin:
         text += f"\nOpen the app: {origin}\nChange or stop these emails: {origin}/members"
-    return Email(subject, _page(heading, "".join(rows), origin), text + "\n")
+    return Email(subject, page(heading, body, _change(origin)), text + "\n")
 
 
 def sample(origin: str | None) -> Email:
     """The email "Send me a test" sends."""
     said = "This is a test. Alerts from The Forever Project reach you at this address, once a day at around 8 AM when something is due."
     link = f"\n{origin}\n" if origin else "\n"
-    return Email("Test: your email alerts work", _page("Your email alerts work", f'<p style="margin:0">{said}</p>', origin), f"{said}\n{link}")
+    return Email("Test: your email alerts work", page("Your email alerts work", f'<p style="margin:0">{said}</p>', _change(origin)), f"{said}\n{link}")
 
 
 # ── Sending ──────────────────────────────────────────────────────────────────
@@ -331,7 +426,10 @@ async def send(fetch_json: FetchJson, config: AlertsConfig, to: str, email: Emai
         "Idempotency-Key": key,
         "User-Agent": "forever-api",  # Resend refuses requests without one, and Workers send none
     }
-    payload = json.dumps({"from": config.sender, "to": [to], "subject": email.subject, "html": email.html, "text": email.text})
+    content: dict[str, Any] = {"from": config.sender, "to": [to], "subject": email.subject, "html": email.html, "text": email.text}
+    if email.headers:
+        content["headers"] = email.headers
+    payload = json.dumps(content)
     failed = EmailFailed(0, "unreachable")
     for wait in (0.0, *RETRY_AFTER_SECONDS):
         if wait:
@@ -376,62 +474,116 @@ async def send_test(conn: asyncpg.Connection, settings: Settings, caller: Caller
 
 # ── The daily run ────────────────────────────────────────────────────────────
 
-async def _record(settings: Settings, member_id: str, items: list[Due], today: datetime.date) -> None:
+# SQL over `alert_recipients r`: gets the alerts now.
+RECEIVING = "r.confirmed_at IS NOT NULL AND r.unsubscribed_at IS NULL AND NOT r.paused"
+# How many of one member's addresses are sent to at once, so one that hangs doesn't hold up the rest.
+AT_ONCE = 3
+
+
+def unsubscribe_link(origin: str, token: str) -> str:
+    return f"{origin}/api/v1/alerts/unsubscribe/{token}"
+
+
+async def mark_sent(conn: asyncpg.Connection, member_id: str, to: str, items: list[Due], day: datetime.date) -> None:
+    """Remember that these were told on `day`. Nothing to remember for a recipient removed meanwhile."""
+    await conn.execute(
+        "INSERT INTO alerts_sent (member_id, recipient_id, kind, item_id, date, due, lead, sent_on)"
+        " SELECT $1, $2, x.kind, x.item_id, x.date, x.due, x.lead, $8"
+        "   FROM unnest($3::text[], $4::text[], $5::text[], $6::date[], $7::integer[]) AS x (kind, item_id, date, due, lead)"
+        "  WHERE $2::text IS NULL OR EXISTS (SELECT 1 FROM alert_recipients WHERE id = $2)"
+        " ON CONFLICT DO NOTHING",
+        member_id, to or None, [i.kind for i in items], [i.id for i in items], [i.date for i in items],
+        [i.due for i in items], [i.lead for i in items], day,
+    )
+
+
+async def _record(settings: Settings, member_id: str, to: str, items: list[Due], today: datetime.date) -> None:
     async with db.connect(settings.database_url) as conn:
-        await conn.execute(
-            "INSERT INTO alerts_sent (member_id, kind, item_id, date, due, lead, sent_on)"
-            " SELECT $1, x.kind, x.item_id, x.date, x.due, x.lead, $7"
-            "   FROM unnest($2::text[], $3::text[], $4::text[], $5::date[], $6::integer[]) AS x (kind, item_id, date, due, lead)"
-            " ON CONFLICT DO NOTHING",
-            member_id, [i.kind for i in items], [i.id for i in items], [i.date for i in items],
-            [i.due for i in items], [i.lead for i in items], today,
-        )
+        await mark_sent(conn, member_id, to, items, today)
 
 
-async def _alert(settings: Settings, row: asyncpg.Record, today: datetime.date) -> bool:
-    """One member's email, if anything is due. True if it was sent."""
+async def _deliver(settings: Settings, row: asyncpg.Record, to: str, items: list[Due], today: datetime.date) -> bool:
+    """One address's email. True if it was sent."""
     assert settings.alerts is not None and settings.fetch_json is not None
-    caller = Caller(row["user_id"], row["id"], row["workspace_id"], row["role"])
-    async with db.connect(settings.database_url) as conn:
-        items = await due_for(conn, caller, {kind: list(row[column]) for kind, column in _DAYS_COLUMN.items()}, today)
-    if not items:
-        return False
+    origin, address = app_origin(settings), row["email"]
+    if to == OWN:
+        name = row["short"] or (row["name"].split() or [""])[0]
+        email, key = digest(items, today, origin, name), f"alerts/{row['id']}/{today.isoformat()}"
+    else:
+        assert origin is not None  # `run` leaves them out without one: their email must have its unsubscribe link
+        async with db.connect(settings.database_url) as conn:  # as late as can be: unsubscribing stops the emails at once
+            r = await conn.fetchrow(f"SELECT name, email, unsubscribe_token FROM alert_recipients r WHERE r.id = $1 AND {RECEIVING}", to)
+        if r is None:
+            return False
+        address = r["email"]
+        email = digest(items, today, origin, r["name"], Added(plain_name(row["name"]), unsubscribe_link(origin, r["unsubscribe_token"])))
+        key = f"alerts/{row['id']}/{to}/{today.isoformat()}"
     try:
-        await send(settings.fetch_json, settings.alerts, row["email"], digest(items, today, app_origin(settings)),
-                   f"alerts/{caller.member_id}/{today.isoformat()}")
+        await send(settings.fetch_json, settings.alerts, address, email, key)
     except EmailFailed as exc:
         # Today's email went out, but recording it failed, and something has changed since.
         if (exc.status, exc.reason) != (409, "invalid_idempotent_request"):
             raise
     try:
-        await _record(settings, caller.member_id, items, today)
+        await _record(settings, row["id"], to, items, today)
     except Exception:  # sent but not recorded is sent again tomorrow, so it's worth a second try
-        await _record(settings, caller.member_id, items, today)
+        await _record(settings, row["id"], to, items, today)
     return True
+
+
+def _log_failed(exc: Exception) -> None:
+    if isinstance(exc, EmailFailed):
+        logs.failure("alert_email_failed", exc, status=exc.status, reason=exc.reason)
+    else:
+        logs.failure("alert_email_failed", exc)
+
+
+async def _alert(settings: Settings, row: asyncpg.Record, today: datetime.date) -> int:
+    """One member's emails, to each address that has something due and hasn't
+    had today's. How many were sent: one that fails is logged, and leaves the others be."""
+    caller = Caller(row["user_id"], row["id"], row["workspace_id"], row["role"])
+    waiting = [] if row["own_sent"] or not _to_self(caller.role, row["to_self"]) else [OWN]
+    if may_add_alert_recipients(caller.role) and app_origin(settings) is not None:
+        waiting += row["recipients"]
+    if not waiting:
+        return 0
+    async with db.connect(settings.database_url) as conn:
+        items = await dated(conn, caller, days_of(row), today)
+    turns = asyncio.Semaphore(AT_ONCE)
+
+    async def one(to: str, due: list[Due]) -> bool:
+        async with turns:
+            try:
+                return await _deliver(settings, row, to, due, today)
+            except Exception as exc:
+                _log_failed(exc)
+                return False
+    return sum(await asyncio.gather(*(one(to, due) for to in waiting if (due := due_for(items, to, today)))))
 
 
 async def run(settings: Settings, now: datetime.datetime) -> int:
     """The hourly job (forever_api.jobs). Returns how many emails it sent.
 
     Every other hour, and while alerts aren't set up, it leaves without a
-    query: each one counts against Hyperdrive's daily quota (#19). One member's
-    failure is logged, and their items wait for tomorrow's email.
+    query: each one counts against Hyperdrive's daily quota (#19). One
+    address's failure is logged, and its items wait for tomorrow's email.
     """
     if now.hour != SEND_HOUR or settings.alerts is None or settings.fetch_json is None:
         return 0
     today = now.date()
     async with db.connect(settings.database_url) as conn:
         members = await conn.fetch(
-            "SELECT m.id, m.user_id, m.workspace_id, m.role, u.email, p.*"
+            "SELECT m.id, m.user_id, m.workspace_id, m.role, m.name, m.short, u.email, p.*,"
+            "       EXISTS (SELECT 1 FROM alerts_sent a WHERE a.member_id = m.id AND a.recipient_id IS NULL AND a.sent_on = $1) AS own_sent,"
+            f"      ARRAY(SELECT r.id FROM alert_recipients r WHERE r.member_id = m.id AND {RECEIVING}"
+            "                AND NOT EXISTS (SELECT 1 FROM alerts_sent a WHERE a.recipient_id = r.id AND a.sent_on = $1)"
+            "              ORDER BY r.created_at, r.id) AS recipients"
             "  FROM alert_preferences p JOIN members m ON m.id = p.member_id JOIN users u ON u.id = m.user_id"
-            " WHERE p.enabled AND NOT EXISTS (SELECT 1 FROM alerts_sent a WHERE a.member_id = m.id AND a.sent_on = $1)"
-            " ORDER BY m.id", today)
+            " WHERE p.enabled ORDER BY m.id", today)
     sent = 0
     for row in members:
         try:
             sent += await _alert(settings, row, today)
-        except EmailFailed as exc:
-            logs.failure("alert_email_failed", exc, status=exc.status, reason=exc.reason)
         except Exception as exc:
-            logs.failure("alert_email_failed", exc)
+            _log_failed(exc)
     return sent

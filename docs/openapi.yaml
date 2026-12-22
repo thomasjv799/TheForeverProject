@@ -356,6 +356,187 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /me/alerts/recipients:
+    post:
+      tags: [Auth]
+      operationId: addAlertRecipient
+      summary: Add someone to the caller's alerts, and email them to ask
+      description: |
+        Partners only; at most five. They get one confirmation email, which
+        says who added them and nothing of the plan, and no alerts until they
+        confirm from it (the link works for 7 days). From then on they get the
+        same dates as the Partner, in an email of their own, except shopping
+        items hidden from anyone. What came up before they confirmed isn't
+        repeated to them.
+
+        They are added even if the email couldn't be sent, or this server
+        isn't set up to send: `confirmBy` is then null, and it can be asked
+        for again. Confirmation emails are limited, also across removing and
+        adding again: one each 10 minutes from the caller to one address, 4 a day to one
+        address and 15 a day from the workspace. Past that nothing is added (429).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertRecipientInput' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertRecipient' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >-
+            The caller's own address (`/problems/own-address`), one on the list
+            already (`/problems/duplicate-recipient`), or a sixth
+            (`/problems/recipient-limit`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /me/alerts/recipients/{recipientId}:
+    parameters:
+      - { name: recipientId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Auth]
+      operationId: updateAlertRecipient
+      summary: Change someone's name or address, or pause them
+      description: >-
+        A new address has to confirm before it gets anything, and is emailed
+        to ask, within the same limits as adding one. After a pause, alerts
+        start again from now: what came up meanwhile isn't repeated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertRecipientPatch' }
+      responses:
+        '200':
+          description: As saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertRecipient' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Auth]
+      operationId: removeAlertRecipient
+      summary: Take someone off the caller's alerts, at once
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /me/alerts/recipients/{recipientId}/confirmation:
+    parameters:
+      - { name: recipientId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Auth]
+      operationId: askAlertRecipientAgain
+      summary: Send another confirmation email
+      description: >-
+        For someone who hasn't confirmed, or who unsubscribed and wants the
+        alerts back. Its link replaces the one before. The limits are the same
+        as for adding someone, except that one that couldn't be sent may be
+        tried again at once.
+      responses:
+        '200':
+          description: Handed to the email service.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertRecipient' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: They get the alerts already, or are paused (`/problems/already-confirmed`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: The email service refused it or didn't answer (`/problems/email-failed`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alerts/confirm/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' } }
+    get:
+      tags: [Auth]
+      operationId: showAlertConfirmation
+      summary: The page behind the link in a confirmation email
+      description: No session. It only shows a button, since mail scanners open links by themselves. Counted per client IP.
+      security: []
+      responses:
+        '200':
+          description: The page, with a button that posts to the same URL.
+          content:
+            text/html:
+              schema: { type: string }
+        '410':
+          description: The link is unknown, has expired or was used; the page doesn't say which.
+          content:
+            text/html:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [Auth]
+      operationId: confirmAlerts
+      summary: Confirm the address, once
+      security: []
+      responses:
+        '200':
+          description: Confirmed; alerts come from now on.
+          content:
+            text/html:
+              schema: { type: string }
+        '410':
+          description: The link is unknown, has expired or was used; the page doesn't say which.
+          content:
+            text/html:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /alerts/unsubscribe/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' } }
+    get:
+      tags: [Auth]
+      operationId: showAlertUnsubscribe
+      summary: The page behind the unsubscribe link in an added recipient's alerts
+      description: No session. It only shows a button. Counted per client IP.
+      security: []
+      responses:
+        '200':
+          description: The page, with a button that posts to the same URL; or that there is nothing to stop.
+          content:
+            text/html:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [Auth]
+      operationId: unsubscribeFromAlerts
+      summary: Stop an added recipient's alerts at once
+      description: >-
+        Also what a mail app's own Unsubscribe button sends (RFC 8058), from
+        any origin; the body is ignored. The answer is the same for an unknown or used link.
+      security: []
+      responses:
+        '200':
+          description: Nothing more is sent.
+          content:
+            text/html:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   # ─────────────────────────── Workspace ──────────────────────────
   /workspace:
@@ -3608,14 +3789,19 @@ components:
       additionalProperties: false
       required: [enabled, days]
       properties:
-        enabled: { type: boolean, description: 'Off until the member turns it on.' }
+        enabled: { type: boolean, description: 'Off until the member turns it on. Off, nobody they added gets any either.' }
         days: { $ref: '#/components/schemas/AlertDaysByKind' }
+        toSelf:
+          type: boolean
+          description: >-
+            Whether the caller's own address gets the alerts too. Left out, it
+            stays as it was. Only a Partner may say no (403).
     Alerts:
       type: object
-      required: [available, email, kinds, enabled, days, items]
+      required: [available, email, kinds, enabled, days, toSelf, items, recipients]
       properties:
         available: { type: boolean, description: 'Whether this server is set up to send email. When false, nothing is sent.' }
-        email: { type: string, description: 'Where the caller''s alerts go: the address they sign in with.' }
+        email: { type: string, description: 'The caller''s own address: the one they sign in with.' }
         kinds:
           type: array
           description: The kinds the caller's role can be alerted about; days saved for others have no effect.
@@ -3626,6 +3812,46 @@ components:
           type: array
           description: The items the caller chose other days for.
           items: { $ref: '#/components/schemas/ItemAlert' }
+        toSelf: { type: boolean, description: 'Whether the caller''s own address gets the alerts. Always true for Coordinators and Helpers.' }
+        recipients:
+          type: array
+          description: Who else gets them, in the order they were added. Partners only; empty for everyone else.
+          maxItems: 5
+          items: { $ref: '#/components/schemas/AlertRecipient' }
+    AlertRecipientInput:
+      type: object
+      additionalProperties: false
+      required: [name, email]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, description: 'Used in the greeting. No links, and none of < > @ / \ :' }
+        email: { type: string, maxLength: 254, description: 'One plain address, kept in lower case.' }
+    AlertRecipientPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        email: { type: string, maxLength: 254 }
+        paused: { type: boolean }
+    AlertRecipient:
+      type: object
+      required: [id, name, email, state, paused, confirmBy]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        state:
+          type: string
+          enum: [waiting, receiving, paused, unsubscribed]
+          description: >-
+            `waiting` for them to confirm. Only `receiving` gets alerts.
+            `unsubscribed` gets them again only by confirming again.
+        paused: { type: boolean }
+        confirmBy:
+          type: [string, 'null']
+          format: date-time
+          description: >-
+            Until when the link in the latest confirmation email works. Null if
+            none is out: they confirmed, or the email couldn't be sent.
     ItemAlertInput:
       type: object
       additionalProperties: false

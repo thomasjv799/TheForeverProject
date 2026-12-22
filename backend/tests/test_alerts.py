@@ -171,7 +171,7 @@ def rows(database_url, sql, *args):
 
 def test_alerts_are_off_with_sensible_days_until_a_member_turns_them_on(thomas):
     assert ok(thomas.get(ALERTS)) == {
-        "available": True, "email": "thomas@example.com", "enabled": False,
+        "available": True, "email": "thomas@example.com", "enabled": False, "toSelf": True, "recipients": [],
         "kinds": ["task", "vendor_payment", "function", "shopping"],
         "days": {"task": [7, 1], "vendor_payment": [14, 7, 1], "function": [7, 1], "shopping": [7, 1]},
         "items": [],
@@ -265,6 +265,7 @@ def test_one_email_holds_everything_due_soonest_first(thomas, morning, resend):
     assert "Payment · Advance · ₹9,95,000" in text
     assert "Shopping · trial" in text
     assert "Tomorrow, " in text and "In 14 days, " in text
+    assert text.startswith("4 dates coming up\n\nHi Thomas,\n\n") and "headers" not in email
     for path in ("/tasks", f"/vendors/{vendor}", f"/events/{fn}", "/shopping", "/members"):
         assert f'href="https://forever.example{path}"' in email["html"]
 
