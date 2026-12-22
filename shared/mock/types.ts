@@ -236,6 +236,11 @@ export type McpScope = 'workspace:read' | 'workspace:write' | 'myspace' | 'files
 export interface Connection { id: ID; clientName: string; scopes: McpScope[]; connectedAt: string; lastUsedAt: string | null; }
 /** A member's private calendar feed link (#22). `url` is only there right after it's made: the server keeps just a hash. */
 export interface CalendarFeed { createdAt: string; lastFetchedAt: string | null; url?: string; }
+/** A member's email alerts (#64): how many days before a date of each kind, and other days for single items. */
+export type AlertKind = 'task' | 'vendor_payment' | 'function' | 'shopping';
+export type AlertDays = Record<AlertKind, number[]>;
+/** `available`: the server is set up to send. `kinds`: what the member's role can be alerted about. */
+export interface Alerts { available: boolean; email: string; kinds: AlertKind[]; enabled: boolean; days: AlertDays; items: { kind: AlertKind; itemId: ID; days: number[] }[]; }
 export interface Insight { scope: 'events' | 'budget' | 'guests' | 'tasks'; severity: 'info' | 'warn'; text: string; }
 export interface AISuggestion { prompt: string; answer: string; tasks?: { title: string; owner: MemberId; due: ISODate }[]; draft?: { to: string; channel: string; body: string }; }
 

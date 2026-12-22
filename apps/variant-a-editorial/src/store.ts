@@ -6,12 +6,12 @@ import {
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
   functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions, budgetTargets as seedTargets, sources as seedSources,
-  hotels as seedHotels, transport as seedTransport, connections as seedConnections, members as seedMembers, todayISO,
+  hotels as seedHotels, transport as seedTransport, connections as seedConnections, alerts as seedAlerts, members as seedMembers, todayISO,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Member,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Alerts, AlertDays, AlertKind, Member,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -29,6 +29,7 @@ import * as myspaceApi from '@data/myspaceApi';
 import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
+import * as alertsApi from '@data/alertsApi';
 import * as onboardingApi from '@data/onboardingApi';
 import { edited, loadMembers as fetchMembers, slug, writing } from '@data/apiBase';
 import type { Schemas } from '@api/client';
@@ -157,6 +158,12 @@ export interface State {
   loadCalendarFeed: () => Promise<boolean>;
   makeCalendarFeed: () => Promise<void>;
   revokeCalendarFeed: () => Promise<void>;
+  /** The viewer's email alerts (#64). Saving and sending a test reject with what to say. */
+  alerts: Alerts;
+  saveAlerts: (enabled: boolean, days: AlertDays) => Promise<void>;
+  /** Other days for one item, or null for the usual ones: shows at once, and comes back if it couldn't be saved. */
+  setItemAlert: (kind: AlertKind, itemId: string, days: number[] | null) => void;
+  sendTestAlert: () => Promise<void>;
   permissions: Record<MemberId, Record<string, boolean>>;
   homeSetup: typeof homeSpace.setup;
   docs: Doc[];
@@ -344,6 +351,7 @@ const initial = () => ({
   activity: usesApi ? [] : seedActivity,
   connections: usesApi ? [] : seedConnections,
   calendarFeed: undefined,
+  alerts: usesApi ? { ...seedAlerts, available: false, email: '' } : seedAlerts,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
@@ -366,7 +374,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'alerts', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['members'];
 
@@ -416,6 +424,7 @@ const safeStorage = createJSONStorage<Partial<State>>(() => ({
   removeItem: k => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 }), { replacer: (_k, v) => (typeof v === 'string' && v.startsWith('blob:') ? undefined : v) });
 
+let alertWrites: Promise<unknown> = Promise.resolve();
 /** An API call failed: say why, then reload so the screen shows what's saved. */
 function apiFailed(e: unknown) {
   useStore.getState().say((e as Error).message || 'Something went wrong');
@@ -1134,6 +1143,19 @@ export const useStore = create<State>()(
         set({ calendarFeed: null });
         get().say('Calendar link revoked');
       },
+      saveAlerts: async (enabled, days) => {
+        if (!usesApi) { set(s => ({ alerts: { ...s.alerts, enabled, days } })); return; }
+        const saved = await alertsApi.saveAlerts(enabled, days);
+        set({ alerts: saved });
+      },
+      setItemAlert: (kind, itemId, days) => {
+        set(s => ({ alerts: { ...s.alerts, items: [...s.alerts.items.filter(i => !(i.kind === kind && i.itemId === itemId)), ...(days ? [{ kind, itemId, days }] : [])] } }));
+        if (!usesApi) return;
+        // One at a time, so the last choice is the one kept.
+        alertWrites = alertWrites.then(() => alertsApi.setItemAlert(kind, itemId, days))
+          .catch(e => { get().say(`Couldn't save the alert: ${(e as Error).message}`); return reload('alerts'); });
+      },
+      sendTestAlert: async () => { if (usesApi) await alertsApi.sendTestAlert(); },
       loadJourney: () => reload('memories'),
       saveMemory: async (m, isNew) => {
         if (!usesApi) { get().upsert('memories', m); return; }
@@ -1286,6 +1308,7 @@ const SLICES: Record<Exclude<Slice, `${string}:${string}`>, [name: string, area:
   }],
   activity: ['the activity', 'workspace', async () => ({ activity: await connectionsApi.loadActivity() })],
   connections: ['connected apps', 'workspace', async () => ({ connections: await connectionsApi.loadConnections() })],
+  alerts: ['your email alerts', 'workspace', async () => ({ alerts: await alertsApi.loadAlerts() })],
   memories: ['Our Journey', 'journey', async () => ({ memories: await journeyApi.loadMemories() })],
   trip: ['the honeymoon', 'honeymoon', async () => {
     const other = otherPartner();

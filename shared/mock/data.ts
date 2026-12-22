@@ -390,6 +390,11 @@ export const activity: T.Activity[] = [
 export const connections: T.Connection[] = [
   { id: 'cn1', clientName: 'Claude Desktop', scopes: ['workspace:read', 'workspace:write', 'myspace', 'files:write'], connectedAt: '2026-12-03T19:20:00+05:30', lastUsedAt: '2026-12-16T21:05:00+05:30' },
 ];
+/** The viewer's email alerts (#64), as the API gives them before anything is saved. */
+export const alerts: T.Alerts = {
+  available: true, email: 'thomas@example.com', enabled: false, kinds: ['task', 'vendor_payment', 'function', 'shopping'],
+  days: { task: [7, 1], vendor_payment: [14, 7, 1], function: [7, 1], shopping: [7, 1] }, items: [],
+};
 export const presence = { member: 'helena' as T.MemberId, module: 'Budget' };
 export const insights: T.Insight[] = [
   { scope: 'events', severity: 'warn', text: 'Baptism certificates are overdue, and the banns need them before 10 Jan.' },
