@@ -33,17 +33,19 @@ function WeightChart({ pts, length }: { pts: { day: number; kg: number }[]; leng
   );
 }
 
-function WaterStepper({ ml, onChange, disabled }: { ml: number; onChange: (n: number) => void; disabled?: boolean }) {
+const addWater = (ml: number) => (d: DayLog) => ({ waterMl: Math.max(0, d.waterMl + ml) });
+
+function WaterStepper({ ml, onAdd }: { ml: number; onAdd: (ml: number) => void }) {
   return (
     <div className="row" style={{ minHeight: 76 }} data-testid="water-row">
       <Droplets size={22} className="accent" />
       <div className="grow"><b>Water · {(TARGET / 1000).toFixed(1)} L</b> <Chip tone="solid"><Lock size={12} /> Mandatory</Chip>
         <div className="small mute" data-testid="water">{(ml / 1000).toFixed(2)} L so far{ml >= TARGET ? ' · target reached' : ''}</div>
         <div className="bar" style={{ marginTop: 8, maxWidth: 300 }}><i style={{ width: `${Math.min(100, (ml / TARGET) * 100)}%`, background: 'var(--thomas)' }} /></div></div>
-      {!disabled && <div className="hstack" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        <button type="button" className="icon-btn" aria-label="Remove 250 ml water" onClick={() => onChange(Math.max(0, ml - 250))}><Minus size={16} /></button>
-        <button type="button" className="btn" onClick={() => onChange(ml + 250)} aria-label="Add 250 ml water"><Plus size={16} /> 250 ml</button>
-      </div>}
+      <div className="hstack" style={{ gap: 6, flexWrap: 'nowrap' }}>
+        <button type="button" className="icon-btn" aria-label="Remove 250 ml water" onClick={() => onAdd(-250)}><Minus size={16} /></button>
+        <button type="button" className="btn" onClick={() => onAdd(250)} aria-label="Add 250 ml water"><Plus size={16} /> 250 ml</button>
+      </div>
     </div>
   );
 }
@@ -68,7 +70,7 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
                   const v = d.done[r.id];
                   return (
                     <div key={r.id} className="row" data-testid="day-rule">
-                      {editable ? <CheckBox on={!!v} label={`${r.label} on this day`} onChange={() => patchDay(d.date, { done: { ...d.done, [r.id]: !v } })} />
+                      {editable ? <CheckBox on={!!v} label={`${r.label} on this day`} onChange={() => patchDay(d.date, x => ({ done: { [r.id]: !x.done[r.id] } }))} />
                         : <span className={`dotc`} style={{ width: 14, height: 14, background: v ? 'var(--sage)' : v === false ? 'var(--rose)' : 'var(--line-strong)' }} aria-hidden />}
                       <div className="grow"><b>{r.label}</b>{r.mandatory && <span className="tiny mute"> · mandatory</span>}</div>
                       {!editable && <span className="small mute">{v ? 'Done' : v === false ? 'Missed' : 'Not tracked'}</span>}
@@ -76,11 +78,11 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
                   );
                 })}
               </div>
-              {editable ? <WaterStepper ml={d.waterMl} onChange={n => patchDay(d.date, { waterMl: n })} /> : (
+              {editable ? <WaterStepper ml={d.waterMl} onAdd={ml => patchDay(d.date, addWater(ml))} /> : (
                 <div className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>Water</b><span className="small mute num">{d.waterMl} ml of {TARGET} ml</span></div><div className="bar"><i style={{ width: `${Math.min(100, (d.waterMl / TARGET) * 100)}%`, background: 'var(--thomas)' }} /></div></div>
               )}
               {editable
-                ? <Field label="Note for today"><textarea className="textarea" aria-label="Day note" placeholder="How did today go?" value={d.note ?? ''} onChange={e => patchDay(d.date, { note: e.target.value }, false)} onBlur={() => commitDay(d.date)} /></Field>
+                ? <Field label="Note for today"><textarea className="textarea" aria-label="Day note" maxLength={2000} placeholder="How did today go?" value={d.note ?? ''} onChange={e => patchDay(d.date, () => ({ note: e.target.value }), false)} onBlur={() => commitDay(d.date)} /></Field>
                 : <div className="stack s"><span className="eyebrow">Note</span><p>{d.note || <span className="mute">No note for this day.</span>}</p></div>}
               <p className="small mute"><Lock size={12} style={{ verticalAlign: -1 }} /> Private. {Partner(couple)} sees only your daily status.</p>
             </>
@@ -93,7 +95,7 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
 
 export default function ChallengePage() {
   const couple = useCouple();
-  const { chal, nudged, say, patchDay, setChallengeMode, addRule, patchRule, commitRule, removeRule, setWeeklyPhoto, partnerStatus } = useStore();
+  const { chal, nudged, say, patchDay, commitDay, setChallengeMode, addRule, patchRule, commitRule, removeRule, setWeeklyPhoto, partnerStatus } = useStore();
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [nl, setNl] = useState(''); const [nd, setNd] = useState('');
@@ -112,7 +114,7 @@ export default function ChallengePage() {
   const done = checks.filter(r => today.done[r.id]).length + (waterDone ? 1 : 0);
   const total = chal.rules.length;
   const mandatory = chal.rules.filter(r => r.mandatory); const custom = chal.rules.filter(r => !r.mandatory);
-  const tick = (id: string) => patchDay(today.date, { done: { ...today.done, [id]: !today.done[id] } });
+  const tick = (id: string) => patchDay(today.date, d => ({ done: { [id]: !d.done[id] } }));
   const thisWeek = [...chal.weeklyPhotos].filter(w => w.date <= todayISO()).pop();
   const addCustom = () => { if (!nl.trim()) return; addRule(nl.trim(), nd.trim()); setNl(''); setNd(''); say('Rule added'); };
   const ruleRow = (r: (typeof chal.rules)[number]) => (
@@ -150,7 +152,7 @@ export default function ChallengePage() {
           <ScrollHeading title="Today's check-in" aside={<div className="hstack"><span className="small mute" data-testid="done-count">{done}/{total} done</span><button type="button" className={`btn sm ${edit ? 'primary' : ''}`} data-testid="edit-rules" aria-pressed={edit} onClick={() => setEdit(e => !e)}><Pencil size={14} /> {edit ? 'Done editing' : 'Edit rules'}</button></div>} />
           <div className="eyebrow" style={{ margin: '16px 0 0' }}>For everyone · cannot be changed</div>
           <div className="rows">
-            {mandatory.map(r => r.kind === 'water' ? <WaterStepper key={r.id} ml={today.waterMl} onChange={n => patchDay(today.date, { waterMl: n })} /> : ruleRow(r))}
+            {mandatory.map(r => r.kind === 'water' ? <WaterStepper key={r.id} ml={today.waterMl} onAdd={ml => patchDay(today.date, addWater(ml))} /> : ruleRow(r))}
           </div>
           <div className="eyebrow" style={{ margin: '24px 0 0' }}>Your own rules{edit ? ' · edit, rename or remove' : ''}</div>
           <div className="rows">
@@ -224,7 +226,7 @@ export default function ChallengePage() {
       </section>
 
       <section><ScrollHeading title="Weight" /><div style={{ maxWidth: 720, marginTop: 8 }}><WeightChart pts={weights} length={chal.log.length} /></div></section>
-      <DayPanel date={open} onClose={() => setOpen(null)} />
+      <DayPanel date={open} onClose={() => { if (open) commitDay(open); setOpen(null); }} />
     </Page>
   );
 }

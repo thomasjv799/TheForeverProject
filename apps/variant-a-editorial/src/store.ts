@@ -36,10 +36,11 @@ import { useSession } from './session';
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
 type Reaction = 'heart' | 'maybe' | 'no';
+export type ChallengeDay = DayLog & { weightKg?: number | null };
 export interface ChallengeState {
   mode: 'Flexible' | 'Steady' | 'Hard';
   rules: ChallengeRule[];
-  log: (DayLog & { weightKg?: number })[];
+  log: ChallengeDay[];
   weeklyPhotos: { week: number; date: string; url?: string; uploaded: boolean }[];
   /** What the server computes from the logs (fixed in mock mode). */
   name: string; day: number; length: number; startDate: string; endDate: string;
@@ -228,9 +229,12 @@ export interface State {
   patchRule: (id: string, p: Partial<ChallengeRule>) => void;
   commitRule: (id: string) => void;
   removeRule: (id: string) => void;
-  /** save false: shown only, until commitDay (a note being typed). */
-  patchDay: (date: string, p: Partial<DayLog>, save?: boolean) => void;
+  /** Changes a day from its latest values, so fast taps add up; `done` takes only the rules that changed.
+   * save false: shown only, until commitDay (a note being typed). */
+  patchDay: (date: string, change: (d: ChallengeDay) => DayEdit, save?: boolean) => void;
   commitDay: (date: string) => void;
+  /** Today's weight, or null to clear it. Rejects if it wasn't saved. */
+  logWeight: (kg: number | null) => Promise<void>;
   setWeeklyPhoto: (week: number, url: string | undefined) => void;
   // grooming
   upsertGrooming: <K extends keyof GroomingState>(k: K, item: GroomingState[K][number]) => void;
@@ -425,12 +429,51 @@ function own<T extends { owner: string }>(x: T): T {
   return x.owner === 'both' ? x : { ...x, owner: useStore.getState().viewer };
 }
 
+/** Goes up when a write to the challenge starts and when it ends: a read that spans either is out of date (#51). */
+let challengeWrites = 0;
+
 /** A My space write in api mode: afterwards (or on failure, after saying so),
  * everything is read back, since the server computes statuses and streaks. */
 function mySpaceWrite(write: () => Promise<unknown>) {
+  challengeWrites++;
   write().catch(e => useStore.getState().say((e as Error).message || 'Something went wrong'))
-    .finally(() => void useStore.getState().loadMySpace());
+    .finally(() => { challengeWrites++; void useStore.getState().loadMySpace(); });
 }
+
+export type DayEdit = Partial<Pick<ChallengeDay, 'done' | 'waterMl' | 'note' | 'weightKg'>>;
+const withEdit = <D extends DayEdit>(d: D, p: DayEdit): D => ({ ...d, ...p, ...(p.done && { done: { ...d.done, ...p.done } }) });
+/** Api mode: what each day shows that the server hasn't confirmed. One save runs at a time per day; edits made
+ * meanwhile wait and go together in the next. */
+const dayEdits = new Map<string, { sending: DayEdit; waiting: DayEdit; now?: Promise<void>; next?: Promise<void> }>();
+
+function editDay(date: string, p: DayEdit) {
+  const e = dayEdits.get(date) ?? { sending: {}, waiting: {} };
+  e.waiting = withEdit(e.waiting, p);
+  dayEdits.set(date, e);
+}
+
+/** Save a day's waiting edits. Rejects if they weren't saved. */
+function sendDay(date: string): Promise<void> {
+  const e = dayEdits.get(date);
+  if (!e || (!e.next && !Object.keys(e.waiting).length)) return Promise.resolve();
+  return e.next ??= (e.now ?? Promise.resolve()).catch(() => undefined).then(() => {
+    e.next = undefined; e.sending = e.waiting; e.waiting = {};
+    challengeWrites++;
+    return e.now = myspaceApi.logDay(date, e.sending).then(() => undefined, err => {
+      if (e.sending.note !== undefined) e.waiting = { note: e.sending.note, ...e.waiting };  // never lose what was written
+      throw err;
+    }).finally(() => {
+      e.sending = {}; challengeWrites++;
+      if (!e.next) void useStore.getState().loadMySpace();
+    });
+  });
+}
+
+/** The log as read, with the edits still on their way on top. */
+const withDayEdits = (c: ChallengeState): ChallengeState => ({ ...c, log: c.log.map(d => {
+  const e = dayEdits.get(d.date);
+  return e ? withEdit(withEdit(d, e.sending), e.waiting) : d;
+}) });
 
 /** A honeymoon write in api mode: afterwards (or on failure, after saying so),
  * the trip is read back, since the server sums what's booked and counts the
@@ -920,13 +963,21 @@ export const useStore = create<State>()(
         set(s => ({ chal: { ...s.chal, rules: s.chal.rules.filter(r => r.id !== id || r.mandatory) } }));
         if (usesApi) mySpaceWrite(() => myspaceApi.deleteRule(id));
       },
-      patchDay: (date, p, save = true) => {
-        set(s => ({ chal: { ...s.chal, log: s.chal.log.map(d => d.date === date ? { ...d, ...p } : d) } }));
-        if (usesApi && save) mySpaceWrite(() => myspaceApi.logDay(date, { done: p.done, waterMl: p.waterMl, note: p.note }));
+      patchDay: (date, change, save = true) => {
+        const day = get().chal.log.find(d => d.date === date);
+        if (!day) return;
+        const p = change(day);
+        set(s => ({ chal: { ...s.chal, log: s.chal.log.map(d => d.date === date ? withEdit(d, p) : d) } }));
+        if (usesApi) editDay(date, p);
+        if (save) get().commitDay(date);
       },
       commitDay: date => {
-        const d = get().chal.log.find(x => x.date === date);
-        if (usesApi && d) mySpaceWrite(() => myspaceApi.logDay(date, { note: d.note ?? '' }));
+        if (usesApi) sendDay(date).catch(e => get().say((e as Error).message || 'Something went wrong'));
+      },
+      logWeight: async kg => {
+        const date = todayISO();
+        get().patchDay(date, () => ({ weightKg: kg }), false);
+        if (usesApi) await sendDay(date);
       },
       setWeeklyPhoto: (week, url) => {
         set(s => ({ chal: { ...s.chal, weeklyPhotos: s.chal.weeklyPhotos.map(w => w.week === week ? { ...w, url, uploaded: !!url } : w) } }));
@@ -934,11 +985,13 @@ export const useStore = create<State>()(
       },
       loadMySpace: async () => {
         if (!usesApi) return;
+        const writes = challengeWrites;
         try {
           const [c, grooming, goals, habits, journal] = await Promise.all([
             myspaceApi.loadChallenge(), myspaceApi.loadGrooming(get().viewer), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
           ]);
-          set(s => ({ chal: challengeFromApi(c), grooming: { ...grooming, outfits: s.grooming.outfits }, goals: goals.map(own), habits: habits.map(own), journal }));
+          // A challenge read before the latest write is dropped: every write is followed by a read of its own.
+          set(s => ({ chal: writes === challengeWrites ? withDayEdits(challengeFromApi(c)) : s.chal, grooming: { ...grooming, outfits: s.grooming.outfits }, goals: goals.map(own), habits: habits.map(own), journal }));
         } catch (e) { get().say(`Couldn't load My space: ${(e as Error).message}`); }
         myspaceApi.loadPartner().then(
           p => set({ partnerStatus: p?.status ?? null, partnerItems: p?.items ?? null }),
