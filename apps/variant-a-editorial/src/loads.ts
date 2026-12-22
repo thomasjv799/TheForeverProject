@@ -33,13 +33,14 @@ const mark = (s: Slice, status: Status) => useLoads.setState({ [s]: status });
 export const markReady = (s: Slice) => mark(s, 'ready');
 const isReady = (s: Slice) => useLoads.getState()[s] === 'ready';
 
-interface Run { promise: Promise<void>; at: number; pending: boolean }
+/** `edits`: how many edits there had been when it was asked for. */
+interface Run { promise: Promise<void>; at: number; edits: number; pending: boolean }
 const runs = new Map<Slice, Run>();
 /** A page mounts twice while the one before it fades out; that is one visit, not two. */
 const SAME_VISIT = 1500;
 
 function start(s: Slice, afterWrite: boolean): Promise<void> {
-  const run: Run = { promise: Promise.resolve(), at: performance.now(), pending: true };
+  const run: Run = { promise: Promise.resolve(), at: performance.now(), edits: changes(), pending: true };
   runs.set(s, run);
   run.promise = load(s, run, afterWrite).finally(() => { run.pending = false; });
   return run.promise;
@@ -56,10 +57,10 @@ async function load(s: Slice, run: Run, afterWrite: boolean): Promise<void> {
       const before = changes(), clean = !source.busy();
       const show = await source.fetch(s);
       if (newer()) return newer()!;
-      // An answer from before an edit would undo it on screen; after a write, its own reload is the answer.
+      // An answer from before an edit would undo it on screen: keep what's there, or ask again.
       const edited = !clean || source.busy() || changes() !== before;
       if (had && (!show || (edited && !afterWrite))) return;
-      if (tries < 3 && (!show || (edited && !afterWrite))) continue;
+      if (tries < (afterWrite ? 2 : 3) && (!show || edited)) continue;
       if (!show) throw new Error('Try again.');
       show(); mark(s, 'ready');
       return;
@@ -76,8 +77,9 @@ async function load(s: Slice, run: Run, afterWrite: boolean): Promise<void> {
 export function ensure(s: Slice): Promise<void> {
   if (!usesApi || !source.allowed(s)) return Promise.resolve();
   const run = runs.get(s);
-  if (run?.pending) return run.promise;
-  if (isReady(s) && (source.busy() || (run && performance.now() - run.at < SAME_VISIT))) return Promise.resolve();
+  // One asked for before an edit isn't shared: it may not have it.
+  if (run && run.edits === changes() && (run.pending || (isReady(s) && performance.now() - run.at < SAME_VISIT))) return run.pending ? run.promise : Promise.resolve();
+  if (isReady(s) && source.busy()) return Promise.resolve();
   return start(s, false);
 }
 

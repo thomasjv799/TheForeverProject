@@ -533,7 +533,7 @@ function PrepPicks({ footer, creating, recordPersonalSteps, goals, weddingDate, 
     for (const g of goals) if (!picks.some(p => p.id === g.id)) deleteGoal(g.id);
     const today = todayISO(), by = targetDay(weddingDate);
     for (const p of picks.filter(x => !x.id)) {
-      const goal: Goal = { id: uid('gl'), owner: useStore.getState().viewer, title: p.title, current: 0, target: 10, unit: '', visibility: 'visible', startDate: today, targetDate: by, period: '', milestones: [] };
+      const goal: Goal = { id: uid('gl'), owner: useStore.getState().viewer, title: p.title, current: 0, target: null, unit: '', visibility: 'visible', startDate: today, targetDate: by, period: '', milestones: [] };
       try { await saveGoal(goal, true); }
       catch (e) { say(`Couldn't add ${p.title}: ${(e as Error).message}`); return false; }
       // Saved now: a retry after a later failure mustn't add it twice.

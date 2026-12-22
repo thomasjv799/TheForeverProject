@@ -119,6 +119,13 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                          'current': {'type': 'number', 'default': 0},
                          'target': {'type': ['number', 'null'],
                                     'description': 'Null for goals tracked by milestones only.'},
+                         'startValue': {'type': ['number', 'null'],
+                                        'description': 'Where `current` was when the goal was set, so progress runs '
+                                                       'from here to `target`, down as well as up.\n'
+                                                       'Left out, it becomes `current` when the goal first gets a '
+                                                       'target, and then stays put while `current`\n'
+                                                       'changes. Null for goals without a target and for goals made '
+                                                       'before it was kept.\n'},
                          'unit': {'type': ['string', 'null']},
                          'shared': {'type': 'boolean',
                                     'description': 'A Shared goal both partners see and edit in full. Ignores '
@@ -181,17 +188,22 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                   'goals': {'oneOf': [{'type': 'object',
                                                        'required': ['done', 'total', 'progress'],
                                                        'properties': {'done': {'type': 'integer',
-                                                                               'description': 'Goals at or past '
-                                                                                              'target, or with every '
-                                                                                              'milestone done.'},
+                                                                               'description': 'Goals that reached '
+                                                                                              'their target (a lower '
+                                                                                              'one by going down), or '
+                                                                                              'with every milestone '
+                                                                                              'done.'},
                                                                       'total': {'type': 'integer', 'minimum': 1},
                                                                       'progress': {'type': 'number',
                                                                                    'minimum': 0,
                                                                                    'maximum': 1,
-                                                                                   'description': 'Average per-goal '
-                                                                                                  'progress, two '
+                                                                                   'description': 'Average progress of '
+                                                                                                  'the goals it can be '
+                                                                                                  'told for, two '
                                                                                                   'decimals; drives '
-                                                                                                  'the ring.'}}},
+                                                                                                  'the ring. Rules: '
+                                                                                                  'docs/data-model.md, '
+                                                                                                  '"Goal progress".'}}},
                                                       {'type': 'null'}]},
                                   'habits': {'oneOf': [{'type': 'object',
                                                         'required': ['doneToday', 'total'],

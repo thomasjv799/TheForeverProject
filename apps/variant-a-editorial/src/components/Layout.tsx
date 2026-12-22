@@ -270,7 +270,7 @@ export default function Layout() {
       <div className="main">
         <header className="topbar" role="banner">
           <span className="crumb">{titleFor(loc.pathname)}</span>
-          {my && <Chip tone="plum">My space · private</Chip>}
+          {my && <Chip tone="plum"><span><span className="hide-m">My space · </span>private</span></Chip>}
           {showMockOnlyTools && <button type="button" className="search" onClick={() => setS({ searchOpen: true })} aria-label="Open search" style={{ cursor: 'text', textAlign: 'left' }}><Search size={15} /><span className="grow">Search</span><span className="kbd"><Command size={10} style={{ verticalAlign: -1 }} /> K</span></button>}
           <span className="spacer" />
           <HeaderCountdown />
