@@ -87,7 +87,8 @@ export default function Dashboard() {
   const me = c.viewer, other = c.partner?.id;
   const mine = week.filter(t => t.owners.length === 1 && t.owners[0] === me);
   const hers = week.filter(t => t.owners.length === 1 && !!other && t.owners[0] === other);
-  const shared = week.filter(t => t.owners.includes(me) && !!other && t.owners.includes(other));
+  // Everything else either partner has a hand in, and tasks nobody owns yet (#57).
+  const shared = week.filter(t => !mine.includes(t) && !hers.includes(t) && (!t.owners.length || t.owners.includes(me) || (!!other && t.owners.includes(other))));
   const partnerStatus = useStore(s => s.partnerStatus);
   // The other partner's challenge as status only: the server's numbers in api mode, the mock's otherwise.
   const theirs = usesApi ? partnerStatus?.challenge : challenge.partnerSummary;

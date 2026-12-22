@@ -63,6 +63,16 @@ export default function TasksPage() {
   const [open, setOpen] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [day, setDay] = useState<string>(todayISO);
+  const [adding, setAdding] = useState(false);
+  /** Adds a starter bucket one task at a time, and says how many were really saved (addTask has said why for the rest). */
+  const addStarters = async (b: (typeof starterChecklist)[number]) => {
+    setAdding(true);
+    const due = starterDue(b.bucket, workspace.weddingDate);
+    let saved = 0;
+    for (const title of b.items) if (await addTask({ title, bucket: b.bucket as Task['bucket'], due })) saved++;
+    setAdding(false);
+    if (saved) say(saved === b.items.length ? `${saved} tasks added` : `${saved} of ${b.items.length} tasks added. The rest weren't saved.`);
+  };
   const modules = useMemo(() => Array.from(new Set(tasks.map(t => t.module))), [tasks]);
   const list = tasks.filter(t => (owner === 'all' || t.owners.includes(owner)) && (fn === 'all' || t.functionId === fn || (fn === 'none' && !t.functionId)) && (mod === 'all' || t.module === mod));
   const move = (t: Task, dir: number) => { const i = cols.findIndex(c => c.id === t.status); const n = cols[Math.min(2, Math.max(0, i + dir))]; patchTask(t.id, { status: n.id }); };
@@ -124,7 +134,7 @@ export default function TasksPage() {
         <p className="mute small" style={{ marginBottom: 8 }}>Suggested tasks by how far out you are. Add a bucket to your plan in one click.</p>
         <div className="grid3" style={{ gap: 24 }}>
           {starterChecklist.map(b => (
-            <div key={b.bucket} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{b.bucket}</b><button className="btn sm" onClick={() => { const due = starterDue(b.bucket, workspace.weddingDate); b.items.forEach(i => addTask({ title: i, bucket: b.bucket as Task['bucket'], due })); say(`${b.items.length} tasks added`); }}>Add to plan</button></div>{b.items.map(i => <div key={i} className="small mute">· {i}</div>)}</div>
+            <div key={b.bucket} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{b.bucket}</b><button className="btn sm" disabled={adding} onClick={() => void addStarters(b)}>Add to plan</button></div>{b.items.map(i => <div key={i} className="small mute">· {i}</div>)}</div>
           ))}
         </div>
       </section>

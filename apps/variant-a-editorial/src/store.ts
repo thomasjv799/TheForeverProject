@@ -172,7 +172,7 @@ export interface State {
   deleteFunction: (id: string) => Promise<boolean>;
   toggleTask: (id: string) => void;
   patchTask: (id: string, p: Partial<Task>) => void;
-  /** Resolves once saved, to whether it was; a failure has been explained. */
+  /** The viewer's own unless `owners` says otherwise. Resolves once saved, to whether it was; a failure has been explained. */
   addTask: (t: Partial<Task> & { title: string }) => Promise<boolean>;
   deleteTask: (id: string) => void;
   addSubtask: (id: string, title: string) => void;
@@ -597,7 +597,7 @@ export const useStore = create<State>()(
       },
       addTask: async t => {
         if (usesApi) {
-          try { const saved = await tasksApi.createTask(t); set(s => ({ tasks: [saved, ...s.tasks] })); return true; }
+          try { const saved = await tasksApi.createTask({ owners: [get().viewer], ...t }); set(s => ({ tasks: [saved, ...s.tasks] })); return true; }
           catch (e) { apiFailed(e); return false; }
         }
         set(s => ({
