@@ -49,6 +49,7 @@ What each role may see and change, area by area. The server enforces every line 
 | Shopping (`shopping`) | full, except items with `hiddenFrom` = them until `hiddenUntil` (none); only who added an item makes it a surprise | none | none |
 | Our Journey (`journey`) | full | none | none |
 | Honeymoon research, votes, trip, days, shared packing, documents (`honeymoon`) | full | none | none |
+| Decisions (`decisions`) | full; a link to the other Partner's `private` task reads as no link | none | none |
 | Honeymoon personal packing | own list: full; other partner's list: **status** (`packed/total`) | none | none |
 | Files | follow the item the file is attached to; unattached files: uploader only | same | same |
 
