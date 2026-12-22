@@ -93,6 +93,32 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
   );
 }
 
+/** Today's weight, saved on its own; an empty field clears it. */
+function WeightForm({ saved }: { saved: number | null }) {
+  const couple = useCouple();
+  const { logWeight, say } = useStore();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const text = draft ?? (saved === null ? '' : String(saved));
+  const kg = text === '' ? null : Math.round(Number(text) * 10) / 10;
+  const save = () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    logWeight(kg).then(() => { setDraft(null); say(kg === null ? 'Weight cleared' : 'Weight saved'); }, e => setError((e as Error).message || "Couldn't save it. Try again."))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="stack s" style={{ marginTop: 16 }} data-testid="weight-form" onSubmit={e => { e.preventDefault(); save(); }}>
+      <div className="hstack" style={{ alignItems: 'flex-end' }}>
+        <Field label="Today's weight (kg)"><input className="input num" style={{ width: 140 }} type="number" inputMode="decimal" step="0.1" min="1" max="499" value={text} onChange={e => setDraft(e.target.value)} /></Field>
+        <button type="submit" className="btn" disabled={busy || kg === saved}>{busy ? 'Saving…' : 'Save weight'}</button>
+      </div>
+      {error && <p className="small rose" role="alert">{error}</p>}
+      <p className="small mute"><Lock size={12} style={{ verticalAlign: -1 }} /> Private. {Partner(couple)} never sees your weight.</p>
+    </form>
+  );
+}
+
 export default function ChallengePage() {
   const couple = useCouple();
   const { chal, nudged, say, patchDay, commitDay, setChallengeMode, addRule, patchRule, commitRule, removeRule, setWeeklyPhoto, partnerStatus } = useStore();
@@ -108,7 +134,7 @@ export default function ChallengePage() {
   const herDone = usesApi ? hers?.doneToday ?? 0 : challenge.partnerSummary.done;
   const herTotal = usesApi ? hers?.totalToday ?? 0 : challenge.partnerSummary.total;
   const coupleStreak = usesApi ? hers?.jointStreak ?? 0 : chal.streak;
-  const weights = usesApi ? chal.log.flatMap((d, i) => d.weightKg ? [{ day: i + 1, kg: d.weightKg }] : []) : challenge.weightKg;
+  const weights = chal.log.flatMap((d, i) => d.weightKg ? [{ day: i + 1, kg: d.weightKg }] : []);
   const waterDone = today.waterMl >= TARGET;
   const checks = chal.rules.filter(r => r.kind === 'check');
   const done = checks.filter(r => today.done[r.id]).length + (waterDone ? 1 : 0);
@@ -135,7 +161,7 @@ export default function ChallengePage() {
   );
   return (
     <Page>
-      <PageHead eyebrow="My space · private to you" title={<>Forever Challenge · Day {dayNo} <span className="mute">of {usesApi ? chal.length : chal.log.length}</span></>} sub={usesApi ? `Ends ${fmtDate(chal.endDate)}.` : `Ends ${fmtDate(challenge.endDate)}, three weeks before the Wedding Mass.`}>
+      <PageHead eyebrow="My space · private to you" title={<>Forever Challenge · Day {dayNo} <span className="mute">of {usesApi ? chal.length : chal.log.length}</span></>} sub={usesApi || chal.endDate !== challenge.endDate ? `Ends ${fmtDate(chal.endDate)}.` : `Ends ${fmtDate(challenge.endDate)}, three weeks before the Wedding Mass.`}>
         <Chip tone="gold" >{chal.mode}{chal.mode === 'Steady' ? ` · ${chal.graceLeft} grace days left` : ''}</Chip>
         <Link to="/challenge/setup" className="btn">Setup</Link>
       </PageHead>
@@ -171,10 +197,10 @@ export default function ChallengePage() {
         </section>
         <section className="stack l">
           <div><ScrollHeading title="Couple" />
-            <div className="hstack" style={{ gap: 28, flexWrap: 'nowrap' }}>
+            <div className="hstack" style={{ gap: 28 }}>
               <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(done / total) * 100} size={96} stroke={9} color="var(--thomas)" label={`${done}/${total}`} /><span className="small">{couple.me?.short ?? 'You'}</span></div>
               <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={herTotal ? (herDone / herTotal) * 100 : 0} size={96} stroke={9} color="var(--helena)" label={herTotal ? `${herDone}/${herTotal}` : '–'} /><span className="small">{Partner(couple)}</span></div>
-              <div className="stack s"><div className="small"><Flame size={15} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> {usesApi ? 'Together' : 'Streak'} <b>{coupleStreak}</b></div><button className="btn sm" disabled={nudged} onClick={() => { useStore.setState({ nudged: true }); say(`Nudge sent to ${couple.partnerName}`); }}><Bell size={14} /> {nudged ? 'Nudged' : `Nudge ${couple.partnerName}`}</button></div>
+              <div className="stack s"><div className="small"><Flame size={15} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> {usesApi ? 'Together' : 'Streak'} <b>{coupleStreak}</b></div>{/* Notifications aren't built, so there is nothing to send (#32). */}{!usesApi && <button className="btn sm" disabled={nudged} onClick={() => { useStore.setState({ nudged: true }); say(`Nudge sent to ${couple.partnerName}`); }}><Bell size={14} /> {nudged ? 'Nudged' : `Nudge ${couple.partnerName}`}</button>}</div>
             </div>
             <p className="small mute" style={{ marginTop: 10 }}><Lock size={12} style={{ verticalAlign: -1 }} /> You see {couple.partnerName === 'your partner' ? "your partner's" : `${couple.partnerName}'s`} status only, never their rules, notes or photos.</p>
           </div>
@@ -225,7 +251,7 @@ export default function ChallengePage() {
         </div>
       </section>
 
-      <section><ScrollHeading title="Weight" /><div style={{ maxWidth: 720, marginTop: 8 }}><WeightChart pts={weights} length={chal.log.length} /></div></section>
+      <section><ScrollHeading title="Weight" /><div style={{ maxWidth: 720, marginTop: 8 }}><WeightChart pts={weights} length={chal.log.length} /><WeightForm saved={today.weightKg ?? null} /></div></section>
       <DayPanel date={open} onClose={() => { if (open) commitDay(open); setOpen(null); }} />
     </Page>
   );
@@ -233,9 +259,20 @@ export default function ChallengePage() {
 
 export function ChallengeSetup() {
   const couple = useCouple();
-  const { chal, say, setChallengeMode, addRule } = useStore();
-  const [len, setLen] = useState(chal.log.length); const [preset, setPreset] = useState('gentle'); const [doc, setDoc] = useState(false);
-  const p = challengePresets.find(x => x.id === preset)!;
+  const { chal, say, saveChallenge } = useStore();
+  // Only what's changed here; the rest follows the challenge, which may load after this opens.
+  const [plan, setPlan] = useState<{ length?: number; startDate?: string; mode?: typeof chal.mode }>({});
+  const [preset, setPreset] = useState(''); const [doc, setDoc] = useState(false);
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const { length, startDate, mode } = { length: usesApi ? chal.length : chal.log.length, startDate: chal.startDate, mode: chal.mode, ...plan };
+  const lengths = [...new Set([30, 45, 60, 75, length])].filter(n => n > 0).sort((a, b) => a - b);
+  const newRules = (challengePresets.find(x => x.id === preset)?.rules ?? []).filter(r => !chal.rules.some(x => x.label === r));
+  const save = () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    saveChallenge(plan, newRules).then(() => { setPlan({}); setPreset(''); say(`${length}-day ${mode} challenge saved`); }, e => setError((e as Error).message || "Couldn't save it. Try again."))
+      .finally(() => setBusy(false));
+  };
   const mandatory = chal.rules.filter(r => r.mandatory);
   return (
     <Page>
@@ -243,17 +280,19 @@ export function ChallengeSetup() {
       <PageHead title="Set up your Forever Challenge" sub={`Pick a length, a mode and any rules of your own. Three rules are mandatory for everyone. Only you see the details; ${Partner(couple)} sees how many you completed.`} />
       <div className="split">
         <div className="stack l">
-          <Field label="Length"><div className="hstack"><Seg value={String(len)} onChange={v => setLen(Number(v))} label="Length" options={[{ id: '30', label: '30 days' }, { id: '45', label: '45 days' }, { id: '60', label: '60 days' }, { id: '75', label: '75 days' }]} /></div></Field>
-          <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Mode</span><Seg value={chal.mode} onChange={setChallengeMode} label="Mode" options={MODES.map(m => ({ id: m, label: m }))} /><p className="small mute">{challenge.modeHelp[chal.mode]}</p></div>
+          <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Length</span><div><Seg value={String(length)} onChange={v => setPlan({ ...plan, length: Number(v) })} label="Length" options={lengths.map(n => ({ id: String(n), label: `${n} days` }))} /></div><p className="small mute">Changing the length keeps your start date and logs, and moves the end date.</p></div>
+          <Field label="Start date"><input className="input" style={{ maxWidth: 220 }} type="date" required value={startDate} onChange={e => setPlan({ ...plan, startDate: e.target.value })} /></Field>
+          <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Mode</span><Seg value={mode} onChange={m => setPlan({ ...plan, mode: m })} label="Mode" options={MODES.map(m => ({ id: m, label: m }))} /><p className="small mute">{challenge.modeHelp[mode]}</p></div>
           <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Mandatory rules · for everyone</span>
             <div className="rows">{mandatory.map(r => <div key={r.id} className="row" style={{ minHeight: 52 }}><Lock size={16} className="mute" /><b className="grow">{r.label}</b><span className="small mute">{r.detail}</span></div>)}</div></div>
-          <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Add rules from a preset</span><div className="grid3" style={{ gap: 12 }}>{challengePresets.map(c => <button key={c.id} type="button" className={`opt ${preset === c.id ? 'on' : ''}`} onClick={() => setPreset(c.id)}><b>{c.name}</b><span className="small mute">{c.rules.length} extra rules</span></button>)}</div>
-            {p.rules.map(r => <div key={r} className="row" style={{ minHeight: 48 }}>{r}</div>)}</div>
+          <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Add rules from a preset</span><div className="grid3" style={{ gap: 12 }}>{challengePresets.map(c => <button key={c.id} type="button" className={`opt ${preset === c.id ? 'on' : ''}`} aria-pressed={preset === c.id} onClick={() => setPreset(preset === c.id ? '' : c.id)}><b>{c.name}</b><span className="small mute">{c.rules.length} extra rules</span></button>)}</div>
+            {newRules.map(r => <div key={r} className="row" style={{ minHeight: 48 }}>{r}</div>)}</div>
         </div>
         <div className="stack">
           <div className="banner"><span>Check with your doctor before starting a new training or diet plan, especially if you have a health condition.</span></div>
           <label className="hstack" style={{ cursor: 'pointer', minHeight: 44 }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={doc} onChange={e => setDoc(e.target.checked)} aria-label="I have checked with my doctor" /> I have checked with my doctor</label>
-          <button className="btn primary" disabled={!doc} onClick={() => { p.rules.forEach(r => { if (!chal.rules.some(x => x.label === r)) addRule(r, ''); }); say(`${len}-day ${chal.mode} challenge saved`); }}>Save plan</button>
+          <button className="btn primary" disabled={!doc || busy || !startDate} onClick={save}>{busy ? 'Saving…' : 'Save plan'}</button>
+          {error && <p className="small rose" role="alert">{error}</p>}
         </div>
       </div>
     </Page>

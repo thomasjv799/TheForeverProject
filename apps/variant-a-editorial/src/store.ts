@@ -32,6 +32,7 @@ import * as onboardingApi from '@data/onboardingApi';
 import { loadMembers as fetchMembers, slug } from '@data/apiBase';
 import type { Schemas } from '@api/client';
 import { useSession } from './session';
+import { addDaysISO } from './dates';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -224,6 +225,8 @@ export interface State {
   tagGuests: (ids: string[], tag: string) => void;
   // challenge
   setChallengeMode: (m: ChallengeState['mode']) => void;
+  /** Setup: the plan, then the new rules by label. Rejects if any of it wasn't saved. */
+  saveChallenge: (plan: Partial<Pick<ChallengeState, 'length' | 'startDate' | 'mode'>>, rules: string[]) => Promise<void>;
   addRule: (label: string, detail: string) => void;
   /** Shown at once; in api mode saved by commitRule (on blur), not per keystroke. */
   patchRule: (id: string, p: Partial<ChallengeRule>) => void;
@@ -260,7 +263,7 @@ export interface State {
 }
 
 const seedChallenge = (): ChallengeState => ({
-  mode: challenge.mode, rules: challenge.rules, log: challenge.log, weeklyPhotos: challenge.weeklyPhotos,
+  mode: challenge.mode, rules: challenge.rules, log: challenge.log.map((d, i) => ({ ...d, weightKg: challenge.weightKg.find(w => w.day === i + 1)?.kg })), weeklyPhotos: challenge.weeklyPhotos,
   name: challenge.name, day: challenge.day, length: challenge.length, startDate: challenge.startDate, endDate: challenge.endDate,
   graceLeft: challenge.graceLeft, streak: challenge.streak, best: challenge.best, restarts: challenge.restarts,
 });
@@ -381,7 +384,7 @@ const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.m
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
 
 /** Persist key and version. Bumped from v1 (previous data shape): old saved state is dropped on load.
- * The version went to 3 when My space items gained Visible/Private (#36). */
+ * The version goes up when the saved shape changes. */
 export const PERSIST_KEY = 'tfp-variant-a-v2';
 try { localStorage.removeItem('tfp-variant-a-v1'); } catch { /* storage unavailable */ }
 
@@ -467,6 +470,16 @@ function sendDay(date: string): Promise<void> {
       if (!e.next) void useStore.getState().loadMySpace();
     });
   });
+}
+
+/** Mock mode: the challenge on new dates. Days it already has keep their logs. */
+function replanned(c: ChallengeState, startDate: string, length: number): ChallengeState {
+  const today = todayISO(), days = Array.from({ length }, (_, i) => addDaysISO(startDate, i));
+  return {
+    ...c, startDate, length, endDate: days[length - 1],
+    log: days.map(date => c.log.find(d => d.date === date) ?? { date, done: {}, waterMl: 0, status: date > today ? 'future' : date === today ? 'today' : 'missed' }),
+    weeklyPhotos: Array.from({ length: Math.ceil(length / 7) }, (_, i) => ({ ...(c.weeklyPhotos[i] ?? { uploaded: false }), week: i + 1, date: days[i * 7] })),
+  };
 }
 
 /** The log as read, with the edits still on their way on top. */
@@ -948,6 +961,21 @@ export const useStore = create<State>()(
         set(s => ({ chal: { ...s.chal, mode: m } }));
         if (usesApi) mySpaceWrite(() => myspaceApi.updateChallenge({ mode: m }));
       },
+      saveChallenge: async (plan, rules) => {
+        if (!usesApi) {
+          set(s => ({ chal: { ...replanned(s.chal, plan.startDate ?? s.chal.startDate, plan.length ?? s.chal.log.length), mode: plan.mode ?? s.chal.mode } }));
+          rules.forEach(r => get().addRule(r, ''));
+          return;
+        }
+        challengeWrites++;
+        try {
+          if (Object.keys(plan).length) await myspaceApi.updateChallenge(plan);
+          for (const r of rules) {
+            const made = myspaceApi.ruleFromApi(await myspaceApi.addRule(r, ''));
+            set(s => ({ chal: { ...s.chal, rules: [...s.chal.rules, made] } }));  // so trying again won't add it twice
+          }
+        } finally { challengeWrites++; await get().loadMySpace(); }
+      },
       addRule: (label, detail) => {
         set(s => ({ chal: { ...s.chal, rules: [...s.chal.rules, { id: uid('r'), label, detail, kind: 'check', mandatory: false }] } }));
         if (usesApi) mySpaceWrite(() => myspaceApi.addRule(label, detail));
@@ -1175,7 +1203,7 @@ export const useStore = create<State>()(
     }),
     {
       name: PERSIST_KEY,
-      version: 3, // 3: payments and contributions name a Source (#34); My space visible or private (#36)
+      version: 4, // 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
       // In api mode, never bring back server data a mock-mode session saved here;
