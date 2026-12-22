@@ -93,7 +93,20 @@ export function Seg<T extends string>({ value, options, onChange, label }: { val
 export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: ReactNode }[]; onChange: (v: T) => void }) {
   return <div className="tabs" role="tablist">{options.map(o => <button key={o.id} type="button" role="tab" aria-selected={value === o.id} className={value === o.id ? 'on' : ''} onClick={() => onChange(o.id)}>{o.label}</button>)}</div>;
 }
-export const Field = ({ label, children }: { label: string; children: ReactNode }) => <label className="f">{label}{children}</label>;
+/** One save at a time: a second press while the first is on its way does nothing. `busy` is for disabling the button. */
+export function useSaving() {
+  const [busy, setBusy] = useState(false);
+  const on = useRef(false);
+  const run = async (save: () => Promise<unknown>) => {
+    if (on.current) return;
+    on.current = true; setBusy(true);
+    try { await save(); } finally { on.current = false; setBusy(false); }
+  };
+  return [busy, run] as const;
+}
+/** `error` shows under the control, for a value to fix before saving. */
+export const Field = ({ label, children, error }: { label: string; children: ReactNode; error?: string | false | null }) =>
+  <label className="f">{label}{children}{error && <span role="alert" className="small rose">{error}</span>}</label>;
 export const PageHead = ({ title, sub, children, eyebrow }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; eyebrow?: ReactNode }) => (
   <div className="page-head">
     <div>{eyebrow && <div className="eyebrow" style={{ marginBottom: 8 }}>{eyebrow}</div>}<h1>{title}</h1>{sub && <p>{sub}</p>}</div>

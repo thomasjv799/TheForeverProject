@@ -22,7 +22,7 @@ personal Target), step 4 (Sources and Contributions), saving as it goes, Back, s
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited starts the local API signed in as Helena, who has just joined by invite,
 and checks her own two steps of Onboarding (#39): her personal Target, then personal prep, never the couple's steps;
 at mobile width first, then end to end at desktop."""
-import csv, io, os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
+import csv, io, json, os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -975,6 +975,202 @@ def planning_flow(browser):
             for path in made: api('DELETE', path)
             for t in api('GET', '/tasks'):
                 if t['id'] not in tasks_before: api('DELETE', f"/tasks/{t['id']}")
+    assert not errors, errors
+    ctx.close()
+
+def form_errors_flow(browser):
+    """Both modes. Forms check dates, links, names and titles before sending and say what's wrong beside the field; "5:00 PM"
+    is a time and bali.com a link; a cleared task title is never saved (#53). In api mode, an error the API finds names
+    its field, and a save that fails keeps the form and what was typed. Leaves nothing behind in api mode."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp, on_api = int(time.time()), DATA_SOURCE == 'api'
+    made, sent = [], []
+    name = lambda what: f'Form {what} {stamp}'
+    page.on('request', lambda q: sent.append((q.method, q.url.split('/api/v1')[1], q.post_data)) if '/api/v1/' in q.url and q.method != 'GET' else None)
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def make(path, **data):
+        got = api('POST', path, data=data); made.append(f"{path}/{got['id']}"); return got['id']
+    def goto(path):
+        page.goto(BASE + path); settle(page); page.wait_for_timeout(500); sent.clear()
+    def alert(box, text): expect(box.get_by_role('alert')).to_have_text(re.compile(text))
+    def said(text): expect(page.locator('.toast', has_text=text)).to_be_visible()
+    def quiet(): expect(page.locator('.toast')).to_have_count(0, timeout=8000)
+    def shots(what):
+        page.screenshot(path=str(SHOTS / f'form-{what}.png'))
+        page.set_viewport_size(MOBILE); page.get_by_role('alert').first.evaluate("e => e.scrollIntoView({block: 'center'})"); page.wait_for_timeout(300)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'{what} scrolls sideways at 390'
+        page.screenshot(path=str(SHOTS / f'mobile-form-{what}.png')); page.set_viewport_size(DESKTOP)
+    def one(path, title, key='title'):
+        got = [x for x in api('GET', path) if x[key] == title]; assert len(got) == 1, (path, title, got); return got[0]
+    def fails(path, status=500, **problem):
+        """The next writes to `path` are refused; the page shows the title given, or "Server down"."""
+        body = json.dumps({'title': 'Server down', 'status': status, **problem})
+        page.route('**/api/v1' + path, lambda r: r.continue_() if r.request.method == 'GET' else r.fulfill(status=status, content_type='application/problem+json', body=body))
+    def works(path): page.unroute('**/api/v1' + path)
+
+    def appointment():
+        goto('/grooming'); page.get_by_test_id('add-appointment').click(); dlg = page.get_by_role('dialog', name='Appointment')
+        dlg.get_by_label('Appointment title').fill(name('visit')); dlg.get_by_label('Appointment time').fill('17:00')
+        if on_api:
+            fails('/me/grooming'); page.get_by_test_id('save-appointment').click(); said('Server down')
+            expect(dlg.get_by_label('Appointment title')).to_have_value(name('visit')); works('/me/grooming')
+        page.get_by_test_id('save-appointment').click(); expect(dlg).to_have_count(0); said('Appointment saved')
+        expect(page.get_by_test_id('appointments').locator('.row', has_text=name('visit'))).to_contain_text('5:00 PM')
+        if on_api: assert one('/me/grooming', name('visit'))['time'] == '17:00', api('GET', '/me/grooming')
+    def event():
+        goto('/events')
+        page.get_by_role('button', name='Add event').first.click(); box = page.get_by_test_id('event-editor'); day = box.get_by_label('Event date').input_value()
+        box.get_by_label('Event title').fill(name('event')); box.get_by_label('Event time').fill('5:00 PM'); box.get_by_label('Event date').fill('')
+        box.get_by_role('button', name='Save').click(); alert(box, 'Pick a date'); assert not sent, sent
+        shots('event'); box.get_by_label('Event date').fill(day)
+        box.get_by_label('Event time').fill('25:00'); box.get_by_role('button', name='Save').click(); alert(box, 'a time'); assert not sent, sent
+        box.get_by_label('Event time').fill('5:00 PM')
+        if on_api:
+            fails('/events'); box.get_by_role('button', name='Save').click(); said('Server down')
+            expect(box.get_by_label('Event title')).to_have_value(name('event')); works('/events')
+        box.get_by_role('button', name='Save').click(); expect(box).to_have_count(0)
+        row = page.locator('button.row', has_text=name('event')); expect(row).to_have_count(1); expect(row).to_contain_text('5:00 PM')
+        if on_api:
+            assert one(f'/calendar?from={day}&to={day}', name('event'))['time'] == '17:00', 'the time was kept as words'
+            # Moved to another day, the event would leave the list its form is in: the form must outlast a failed save.
+            goto('/events'); row.click(); later = day[:8] + ('10' if day[8:] != '10' else '11')
+            box.get_by_label('Event title').fill(name('event') + ' moved'); box.get_by_label('Event date').fill(later)
+            fails('/events/*'); box.get_by_role('button', name='Save').click(); said('Server down'); page.wait_for_timeout(1000)
+            expect(box.get_by_label('Event title')).to_have_value(name('event') + ' moved'); expect(box.get_by_label('Event date')).to_have_value(later); works('/events/*')
+            box.get_by_role('button', name='Save').click(); expect(box).to_have_count(0); one(f'/calendar?from={later}&to={later}', name('event') + ' moved')
+            made.append(f"/events/{one(f'/calendar?from={later}&to={later}', name('event') + ' moved')['id']}")
+    def trip_day():
+        goto('/honeymoon'); page.get_by_test_id('add-day').click(); dlg = page.get_by_role('dialog', name='Add a day')
+        dlg.get_by_label('Day title').fill(name('day')); dlg.get_by_label('Day date').fill('')
+        page.get_by_test_id('save-day').click(); alert(dlg, 'Pick a date'); assert not sent, sent
+        shots('day'); dlg.get_by_label('Day date').fill('2027-02-06')
+        if on_api:
+            fails('/trip/days'); page.get_by_test_id('save-day').click(); said('Server down')
+            expect(dlg.get_by_label('Day title')).to_have_value(name('day')); works('/trip/days')
+        page.get_by_test_id('save-day').click(); expect(dlg).to_have_count(0)
+        expect(page.get_by_test_id('trip-day').filter(has_text=name('day'))).to_have_count(1)
+        page.get_by_test_id('edit-trip-plan').click(); dlg = page.get_by_role('dialog', name='Dates and budget'); sent.clear()
+        dlg.get_by_label('Trip from').fill('2027-02-09'); dlg.get_by_label('Trip to').fill('2027-02-03'); dlg.get_by_label('Trip budget').fill('lots')
+        page.get_by_test_id('save-trip-plan').click(); expect(dlg.get_by_role('alert')).to_have_count(2); assert not sent, sent
+        dlg.get_by_role('button', name='Cancel').click()
+    def link():
+        goto('/honeymoon'); page.get_by_test_id('add-research').click(); dlg = page.get_by_role('dialog', name='Research form')
+        dlg.get_by_label('Idea title').fill(name('idea'))
+        for bad in ('javascript:alert(1)', 'data:text/html,hi', 'not a link'):
+            dlg.get_by_label('Link').fill(bad); page.get_by_test_id('save-research').click(); alert(dlg, 'web address'); assert not sent, sent
+        shots('link'); dlg.get_by_label('Link').fill('bali.example.com')
+        if on_api:
+            fails('/trip/research'); page.get_by_test_id('save-research').click(); said('Server down')
+            expect(dlg.get_by_label('Idea title')).to_have_value(name('idea')); works('/trip/research')
+        page.get_by_test_id('save-research').click(); expect(dlg).to_have_count(0)
+        expect(page.get_by_test_id('research-item').filter(has_text=name('idea')).get_by_test_id('research-link')).to_have_attribute('href', 'https://bali.example.com')
+    def milestone():
+        goto('/goals'); page.get_by_test_id('add-goal').click(); dlg = page.get_by_role('dialog', name='Add a goal')
+        dlg.get_by_label('Goal title').fill(name('goal')); dlg.get_by_role('button', name='Add milestone').click()
+        expect(dlg.get_by_role('alert')).to_have_count(0)
+        page.get_by_test_id('save-goal').click(); alert(dlg, 'Name this milestone'); assert not sent, sent
+        dlg.get_by_role('alert').scroll_into_view_if_needed(); shots('milestone')
+        dlg.get_by_label('Milestone 1 label').fill('Halfway'); page.get_by_test_id('save-goal').click(); expect(dlg).to_have_count(0)
+        expect(page.get_by_test_id('goal-row').filter(has_text=name('goal'))).to_contain_text('Halfway')
+    def task_title():
+        title = name('task'); goto('/tasks')
+        page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
+        page.get_by_test_id('task-row').filter(has_text=title).click(); dlg = page.get_by_role('dialog', name='Task detail'); box = dlg.get_by_label('Task title')
+        titles = lambda: [json.loads(d)['title'] for m, p, d in sent if m == 'PATCH' and p.startswith('/tasks/') and 'title' in json.loads(d)]
+        sent.clear(); box.fill(''); alert(dlg, 'needs a title'); page.wait_for_timeout(1000)
+        expect(box).to_have_value(''); assert not titles(), titles()
+        shots('task'); box.blur(); expect(box).to_have_value(title); expect(dlg.get_by_role('alert')).to_have_count(0)
+        # Deleted letter by letter, slowly enough for a half-deleted title to be saved on the way: the old one still comes back.
+        box.focus(); box.evaluate('e => e.setSelectionRange(e.value.length, e.value.length)')
+        for i in range(len(title)): box.press('Backspace'); page.wait_for_timeout(600 if i == len(title) - 4 else 0)
+        alert(dlg, 'needs a title'); box.blur(); expect(box).to_have_value(title); page.wait_for_timeout(1000)
+        if on_api: assert '' not in titles() and one('/tasks', title), titles()
+        box.fill(''); box.press_sequentially(title + ' two'); page.wait_for_timeout(1200); expect(box).to_have_value(title + ' two')
+        if on_api: one('/tasks', title + ' two')
+        page.keyboard.press('Escape'); expect(page.get_by_test_id('task-row').filter(has_text=title + ' two')).to_have_count(1)
+    def named():
+        goto('/goals'); page.get_by_test_id('add-habit').click(); dlg = page.get_by_role('dialog', name='Add a habit')
+        dlg.get_by_label('Habit title').fill('x' * 201); page.get_by_test_id('save-habit').click()
+        said('Title can be at most 200 characters'); expect(dlg.get_by_label('Habit title')).to_have_value('x' * 201)
+        page.screenshot(path=str(SHOTS / 'form-named-error.png'))
+        dlg.get_by_label('Habit title').fill(name('habit')); day = dlg.get_by_label('Start date').input_value(); dlg.get_by_label('Start date').fill(''); alert(dlg, 'Pick a date'); dlg.get_by_label('Start date').fill(day); page.get_by_test_id('save-habit').click(); expect(dlg).to_have_count(0); one('/me/habits', name('habit'))
+        goto('/members'); page.get_by_test_id('invite-someone').click(); dlg = page.get_by_role('dialog', name='Invite someone')
+        dlg.get_by_label('Their email').fill(f'form-{stamp}@example.com'); dlg.get_by_role('button', name="Bride's side").click()
+        V = '/problems/validation'
+        fails('/invites', 400, type=V, title='Every function id must name a function in this workspace')
+        page.get_by_test_id('save-invite').click(); alert(dlg, 'One of those functions has been deleted'); works('/invites')
+        fails('/invites', 400, type=V, title='The request is invalid', errors=[{'field': 'body.email', 'message': 'Value error, must be an email address'}])
+        page.get_by_test_id('save-invite').click(); alert(dlg, 'Enter a valid email address'); works('/invites')
+    def kept():
+        """One-line forms and edits: a failed save leaves the text, never says it worked, and saves on the next try."""
+        def retry(path, box, submit, done):
+            quiet(); fails(path); submit(); said('Server down'); expect(box).to_have_value(re.compile(str(stamp))); works(path); quiet(); submit(); done()
+        goto('/honeymoon'); page.get_by_role('tab', name='Shared').click()
+        for label, what, path, listed in (('Add a packing item', 'pack', '/trip/packing', 'packing-list'), ('Add a travel document', 'visa', '/trip/documents', 'trip-documents')):
+            box = page.get_by_label(label); box.fill(name(what))
+            retry(path, box, lambda: box.press('Enter'), lambda: expect(page.get_by_test_id(listed).get_by_text(name(what), exact=True)).to_have_count(1)); expect(box).to_have_value('')
+        goto('/challenge'); page.get_by_test_id('edit-rules').click(); box = page.get_by_label('New rule label'); box.fill(name('rule'))
+        retry('/me/challenge/rules', box, lambda: page.get_by_test_id('add-rule').click(), lambda: said('Rule added'))
+        expect(page.get_by_test_id('rule-custom').filter(has=page.locator(f'input[value="{name("rule")}"]'))).to_have_count(1)
+        goto('/budget'); page.get_by_test_id('columns-menu').click(); box = page.get_by_label('New column name'); box.fill(name('col'))
+        retry('/budget/columns', box, lambda: box.press('Enter'), lambda: said('Column added'))
+        page.get_by_label(f"Rename column {name('col')}").click(); box = page.get_by_label(f"New name for column {name('col')}"); box.fill(name('column'))
+        retry('/budget/columns/*', box, lambda: box.press('Enter'), lambda: said('Column renamed'))
+        make('/me/journal', text=name('entry')); goto('/journal'); row = page.get_by_test_id('journal-list').locator('.row', has_text=name('entry'))
+        row.get_by_label(re.compile('^Edit entry')).click(); box = page.get_by_label('Edit entry', exact=True); save = page.get_by_test_id('journal-list').get_by_role('button', name='Save')
+        box.fill(' '); expect(save).to_be_disabled(); box.fill(name('entry') + ' again')
+        retry('/me/journal/*', box, save.click, lambda: said('Entry updated')); one('/me/journal', name('entry') + ' again', 'text')
+        goto('/documents'); page.get_by_test_id('doc-upload').set_input_files({'name': f'{name("doc")}.png', 'mimeType': 'image/png', 'buffer': Path(PNG).read_bytes()}); said('File uploaded')
+        page.get_by_label(f"Rename {name('doc')}.png").click(); box = page.get_by_label('Document name'); box.fill(name('paper'))
+        retry('/documents/*', box, lambda: box.press('Enter'), lambda: said('Document updated')); one('/documents', name('paper'), 'name')
+    def others():
+        goto('/journey'); page.get_by_test_id('add-memory').click(); dlg = page.get_by_role('dialog', name='Memory form')
+        dlg.get_by_label('When').fill('31 Feb 2022'); page.get_by_test_id('save-memory').click()
+        expect(dlg.get_by_role('alert')).to_have_text(['Give the memory a title.', re.compile('Write the date like')]); assert not sent, sent
+        page.screenshot(path=str(SHOTS / 'form-memory.png'))
+        goto('/shopping'); page.get_by_test_id('add-shop-item').click(); dlg = page.get_by_role('dialog', name='Shopping item form')
+        dlg.get_by_role('radio', name='Rental').click(); dlg.get_by_label('Rental return date').fill('2026-01-01'); page.get_by_test_id('save-shop').click()
+        expect(dlg.get_by_role('alert').filter(has_text='be before the pickup')).to_be_visible(); assert not sent, sent
+        dlg.get_by_label('Rental return date').fill(''); expect(dlg.get_by_role('alert').filter(has_text='needs a pickup and a return')).to_be_visible()
+        vid = make('/vendors', name=name('vendor'), category='Cake'); goto(f'/vendors/{vid}'); form = page.get_by_role('form', name='Add an instalment')
+        form.get_by_label('Amount').fill('soon'); form.get_by_role('button', name='Add instalment').click(); alert(form, 'amount in rupees')
+        form.get_by_label('Amount').fill('1.5L'); form.get_by_role('button', name='Add instalment').click(); alert(form, 'Pick the date'); assert not sent, sent
+        form.get_by_label('Due').fill('2027-01-10'); form.get_by_role('button', name='Add instalment').click(); expect(page.get_by_test_id('instalments')).to_contain_text('1,50,000')
+        page.get_by_role('button', name='Edit', exact=True).click(); dlg = page.get_by_role('dialog', name='Vendor form'); sent.clear()
+        dlg.get_by_label('Category').fill(''); page.get_by_test_id('save-vendor').click(); alert(dlg, 'category'); assert not sent, sent
+        dlg.get_by_role('button', name='Cancel').click(); fails('/vendors/*'); page.get_by_label('Vendor status').select_option('booked'); said('Server down')
+        expect(page.locator('.toast', has_text='updated')).to_have_count(0); expect(page.get_by_label('Vendor status')).to_have_value('researching'); works('/vendors/*')
+        goto('/budget'); row = page.locator('.row', has_text=name('vendor')); fails('/vendor-payments/*'); row.get_by_role('button', name='Mark paid').click(); said('Server down')
+        expect(page.locator('.toast', has_text='marked paid')).to_have_count(0); expect(row.get_by_role('button', name='Mark paid')).to_be_visible(); works('/vendor-payments/*')
+        goto('/guests'); page.get_by_role('button', name='Add guest').first.click(); dlg = page.get_by_role('dialog', name='Guest detail')
+        dlg.get_by_role('radio', name='Needs a room').click(); dlg.get_by_label('Check-in').fill('2027-02-03'); dlg.get_by_label('Check-out').fill('2027-02-01')
+        alert(dlg, 'before check-in'); page.get_by_test_id('save-guest').click(); page.wait_for_timeout(300); assert not sent, sent
+    try:
+        check('forms: an appointment takes a clock time (#53)', appointment)
+        check('forms: an event needs a date, and "5:00 PM" is a time (#53)', event)
+        check('forms: a honeymoon day needs a date, and the trip readable dates and budget (#53)', trip_day)
+        check('forms: a link gets https:// and javascript: is refused (#53)', link)
+        check('forms: a milestone needs a name (#53)', milestone)
+        check('forms: a cleared task title is never saved, and the old one comes back (#53)', task_title)
+        if on_api:
+            check("forms: the API's own errors name the field; invites still say what's wrong (#53)", named)
+            check('forms: a failed save keeps what was typed (#53)', kept)
+            check('forms: memories, rentals, instalments, vendors and stays are checked first (#53)', others)
+            errors[:] = [e for e in errors if not re.search(r'status of (400|500)', e)]  # the refusals made above
+    finally:
+        if on_api:
+            page.unroute_all()
+            trip, today = api('GET', '/trip'), page.evaluate("new Date().toLocaleDateString('en-CA')")
+            sheets = {'/me/grooming': api('GET', '/me/grooming'), '/me/goals': api('GET', '/me/goals'), '/me/habits': api('GET', '/me/habits'), '/tasks': api('GET', '/tasks'), '/documents': api('GET', '/documents'),
+                      '/events': [e for e in api('GET', f'/calendar?from={today}&to={today}') if e['title'] == name('event')], '/trip/days': trip['days'], '/trip/research': trip['research'], '/trip/packing': trip['packing']['shared'],
+                      '/trip/documents': trip['documents'], '/me/challenge/rules': api('GET', '/me/challenge')['rules'], '/budget/columns': api('GET', '/budget')['columns']}
+            for path, list_ in sheets.items():
+                for x in list_:
+                    if str(stamp) in json.dumps(x): made.append(f"{path}/{x['id']}")
+            for path in made: api('DELETE', path)
     assert not errors, errors
     ctx.close()
 
@@ -2529,6 +2725,7 @@ def main():
                 print('Functions'); functions_flow(browser)
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
                 print('Planning'); planning_flow(browser)
+                print('Form errors'); form_errors_flow(browser)
                 print('Today on the API'); today_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
@@ -2549,6 +2746,7 @@ def main():
                 print('Functions'); functions_flow(browser)
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
                 print('Planning'); planning_flow(browser)
+                print('Form errors'); form_errors_flow(browser)
                 print('Mobile interactions'); mobile_checks(browser)
             browser.close()
     finally:

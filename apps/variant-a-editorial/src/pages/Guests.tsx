@@ -36,6 +36,8 @@ export const pickupLine = (g: Guest): string | null => {
 };
 export const newGuest = (guestFns: WeddingFunction[]): Guest => ({ id: uid('g'), name: '', household: '', headcount: 1, side: 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', allergies: '', phone: '', rsvp: Object.fromEntries(guestFns.map(f => [f.id, 'pending' as RSVP])), accommodation: { needed: false }, pickup: { needed: false }, notes: '' });
 
+/** Checked before saving: the API refuses a stay that ends before it starts. */
+const leavesFirst = (a: Guest['accommodation']) => a.needed && !!a.checkIn && !!a.checkOut && a.checkOut < a.checkIn;
 function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
   const guests = useStore(s => s.guests); const hotels = useStore(s => s.hotels); const guestFns = useGuestFns();
   const p = <K extends keyof Guest>(k: K, v: Guest[K]) => set({ ...g, [k]: v });
@@ -79,7 +81,7 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
             <Field label="Room"><select className="select" style={{ width: '100%' }} aria-label="Room" disabled={!hotel} value={acc.room ?? ''} onChange={e => p('accommodation', { ...acc, room: e.target.value || undefined })}><option value="">Not assigned</option>{freeRooms.map(r => <option key={r} value={r}>{r}</option>)}</select></Field>
             {usesApi ? <>
               <Field label="Check-in"><input className="input" type="date" aria-label="Check-in" value={acc.checkIn ?? ''} onChange={e => p('accommodation', { ...acc, checkIn: e.target.value || undefined })} /></Field>
-              <Field label="Check-out"><input className="input" type="date" aria-label="Check-out" min={acc.checkIn} value={acc.checkOut ?? ''} onChange={e => p('accommodation', { ...acc, checkOut: e.target.value || undefined })} /></Field>
+              <Field label="Check-out" error={leavesFirst(acc) && 'Check-out can’t be before check-in.'}><input className="input" type="date" aria-label="Check-out" min={acc.checkIn} value={acc.checkOut ?? ''} onChange={e => p('accommodation', { ...acc, checkOut: e.target.value || undefined })} /></Field>
             </> : <Field label="Nights"><input className="input" aria-label="Nights" placeholder="e.g. 28–31 Jan" value={acc.nights ?? ''} onChange={e => p('accommodation', { ...acc, nights: e.target.value })} /></Field>}
           </div>
         )}
@@ -137,7 +139,7 @@ export default function GuestsPage() {
   const open = (g: Guest) => { setDraft(JSON.parse(JSON.stringify(g))); setIsNew(false); };
   const add = () => { setDraft(newGuest(guestFns)); setIsNew(true); };
   const save = () => {
-    if (!draft) return;
+    if (!draft || leavesFirst(draft.accommodation)) return;
     const g = { ...draft, name: draft.name.trim() || 'New guest', household: draft.household.trim() || draft.name.trim() || 'New' };
     saveGuest(g, isNew).then(() => { say(isNew ? 'Guest added' : 'Guest saved'); setDraft(null); }, e => say(`Couldn't save: ${(e as Error).message}`));
   };
@@ -186,7 +188,7 @@ export default function GuestsPage() {
       {sel.length > 0 && (
         <div className="banner sage" role="toolbar" aria-label="Bulk actions" style={{ flexWrap: 'wrap' }}><b>{sel.length} selected</b>
           <select className="select" aria-label="Invite to function" defaultValue="" onChange={e => { const f = guestFns.find(x => x.id === e.target.value); e.target.value = ''; if (f) invite(f); }}><option value="">Invite to function…</option>{guestFns.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
-          <button className="btn sm" onClick={() => { tagGuests(sel, 'VIP'); say('Tagged VIP'); }}>Tag VIP</button>
+          <button className="btn sm" onClick={() => void tagGuests(sel, 'VIP').then(ok => { if (ok) say('Tagged VIP'); })}>Tag VIP</button>
           <button className="btn sm" onClick={exportCsv}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
         </div>
       )}

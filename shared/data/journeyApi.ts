@@ -35,7 +35,14 @@ export function showMemoryDate(iso: string): string {
 
 /** What someone typed ("Mar 2022", "12 March 2022", "2022", or ISO) as the API's date; null if it isn't one. */
 export function memoryDate(typed: string): string | null {
-  const t = typed.trim();
+  const date = readMemoryDate(typed.trim());
+  if (!date) return null;
+  const [y, m = '01', d = '01'] = date.split('-');
+  const real = new Date(`${y}-${m}-${d}T00:00:00Z`);  // "31 Feb 2022" rolls over or isn't a date
+  return !Number.isNaN(real.getTime()) && real.getUTCDate() === Number(d) ? date : null;
+}
+export const NOT_MEMORY_DATE = 'Write the date like Mar 2022, 12 Mar 2022 or 2022';
+function readMemoryDate(t: string): string | null {
   if (/^\d{4}(-\d{2}(-\d{2})?)?$/.test(t)) return t;
   const m = /^(?:(\d{1,2})\s+)?([A-Za-z]{3,})\.?\s+(\d{4})$/.exec(t);
   if (!m) return null;
@@ -56,7 +63,7 @@ export const loadMemories = async () => (await must(api.GET('/memories'))).map(m
 
 export async function saveMemory(m: Memory, before: Memory | undefined): Promise<Memory> {
   const date = memoryDate(m.date);
-  if (!date) throw new Error('Write the date like Mar 2022, 12 Mar 2022 or 2022');
+  if (!date) throw new Error(NOT_MEMORY_DATE);
   const body: Schemas['MemoryInput'] = { title: m.title, date, place: m.place, story: m.story, tint: m.tint };
   if (m.photo !== before?.photo) {
     if (!m.photo) body.photoFileId = null;

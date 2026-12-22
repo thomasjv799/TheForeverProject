@@ -36,6 +36,7 @@ export function clockValue(time: string): string {
   const m = /^(\d{1,2}):(\d\d)\s*(AM|PM)?$/i.exec(time.trim());
   if (!m) return '';
   const h = !m[3] ? Number(m[1]) : (Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  if (h > 23 || Number(m[2]) > 59) return '';
   return `${String(h).padStart(2, '0')}:${m[2]}`;
 }
 /** "10:30" as "10:30 AM"; words ("Sunday Mass") as they are. */
@@ -45,6 +46,16 @@ export function clock12(time: string): string {
   const h = Number(v.slice(0, 2));
   return `${h % 12 || 12}${v.slice(2)} ${h < 12 ? 'AM' : 'PM'}`;
 }
+/** A link as typed, with https:// added when it has no scheme; '' when blank, null when it isn't a web address
+ * (javascript:, mailto: and the like). */
+export function webLink(typed: string): string | null {
+  const t = typed.trim();
+  if (!t) return '';
+  if (/^[a-z][\w+.-]*:(?!\d)/i.test(t) && !/^https?:\/\//i.test(t)) return null;
+  const link = /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`;
+  try { return /\s/.test(t) || !new URL(link).hostname.includes('.') ? null : link; } catch { return null; }
+}
+export const NOT_A_LINK = 'Enter a web address, like example.com.';
 export const sameTime = (a: RunSheetItem, b: RunSheetItem) => clockValue(a.time) === clockValue(b.time);
 /** A run-sheet in the server's order: by time, untimed last, then position. */
 export const sortSheet = (list: RunSheetItem[]) =>

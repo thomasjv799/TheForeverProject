@@ -12,7 +12,7 @@ const istDate = (ms: number) => new Date(ms + IST_MS).toISOString().slice(0, 10)
 const istTime = (ms: number) => new Date(ms + IST_MS).toISOString().slice(11, 16);
 /** Today's date in India, `offset` days on. */
 export const istDay = (offset = 0) => istDate(Date.now() + offset * 864e5);
-const CLOCK = /^\d\d:\d\d$/;
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** A calendar row standing for a function (not an appointment): open the function, don't edit it. */
 export const isFunctionRow = (e: CalendarEvent) => e.functionId !== undefined && e.id === e.functionId;

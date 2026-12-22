@@ -99,10 +99,10 @@ export interface State {
   vendorSummary?: vendorsApi.VendorSummary;
   loadVendors: () => Promise<void>;
   saveVendor: (v: Vendor, isNew: boolean) => Promise<void>;
-  setVendorStatus: (id: string, status: Vendor['status']) => void;
+  setVendorStatus: (id: string, status: Vendor['status']) => Promise<boolean>;
   deleteVendor: (id: string) => void;
   addVendorPayment: (vendorId: string, p: vendorsApi.NewInstalment) => Promise<void>;
-  setVendorPaymentPaid: (vendorId: string, paymentId: string, paidOn: string | null) => void;
+  setVendorPaymentPaid: (vendorId: string, paymentId: string, paidOn: string | null) => Promise<boolean>;
   deleteVendorPayment: (vendorId: string, paymentId: string) => void;
   shopping: ShoppingItem[];
   loadShopping: () => Promise<void>;
@@ -122,7 +122,7 @@ export interface State {
   saveGoal: (g: Goal, isNew: boolean) => Promise<void>;
   deleteGoal: (id: string) => void;
   addEntry: (text: string) => Promise<void>;
-  saveEntry: (e: JournalEntry) => void;
+  saveEntry: (e: JournalEntry) => Promise<boolean>;
   deleteEntry: (id: string) => void;
   nudged: boolean;
   habits: Habit[];
@@ -156,7 +156,7 @@ export interface State {
   loadDocuments: () => Promise<void>;
   /** Resolves false when the file is kept for this session only (mock mode, too large to store). */
   addDocument: (file: File, folder: Doc['folder'], visibility: 'shared' | 'private') => Promise<boolean>;
-  updateDocument: (d: Doc, change: { name?: string; folder?: Doc['folder']; visibility?: 'shared' | 'private' }) => void;
+  updateDocument: (d: Doc, change: { name?: string; folder?: Doc['folder']; visibility?: 'shared' | 'private' }) => Promise<boolean>;
   deleteDocument: (id: string) => void;
   // ui (not persisted)
   aiOpen: boolean;
@@ -191,12 +191,12 @@ export interface State {
   addSubtask: (id: string, title: string) => void;
   toggleSubtask: (id: string, index: number) => void;
   addComment: (id: string, text: string) => void;
-  saveEvent: (e: CalendarEvent) => void;
+  saveEvent: (e: CalendarEvent) => Promise<boolean>;
   deleteEvent: (id: string) => void;
   /** `ownerId: null` makes the line shared again. */
   patchCategory: (id: string, p: Partial<Omit<BudgetCategory, 'ownerId'>> & { ownerId?: MemberId | null }) => void;
   /** The combined Target, and the viewer's own personal Target; null clears one. */
-  setTargets: (p: { combined?: number | null; personal?: number | null }) => void;
+  setTargets: (p: { combined?: number | null; personal?: number | null }) => Promise<boolean>;
   deleteCategory: (id: string) => void;
   patchItem: (cid: string, iid: string, p: { name?: string; amount?: number }) => void;
   patchPayment: (cid: string, iid: string, pid: string, p: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => void;
@@ -206,8 +206,8 @@ export interface State {
   /** Adds a budget line ('New category' with nothing planned unless given) and returns its id. */
   addCategory: (p?: { name: string; budget: number; ownerId?: MemberId }) => string;
   deletePayment: (cid: string, iid: string, pid: string) => void;
-  addColumn: (label: string) => void;
-  patchColumn: (key: string, p: { label?: string; visible?: boolean }) => void;
+  addColumn: (label: string) => Promise<boolean>;
+  patchColumn: (key: string, p: { label?: string; visible?: boolean }) => Promise<boolean>;
   removeColumn: (key: string) => void;
   loadBudget: () => Promise<void>;
   /** Adds a source and returns its id, or null (after saying why) if the name is taken. */
@@ -233,10 +233,10 @@ export interface State {
   /** Add or save a guest from the drawer. Resolves once it's saved; in api mode, to the server's copy. */
   saveGuest: (g: Guest, isNew: boolean) => Promise<void>;
   deleteGuest: (id: string) => void;
-  tagGuests: (ids: string[], tag: string) => void;
+  tagGuests: (ids: string[], tag: string) => Promise<boolean>;
   // challenge
   setChallengeMode: (m: ChallengeState['mode']) => void;
-  addRule: (label: string, detail: string) => void;
+  addRule: (label: string, detail: string) => Promise<boolean>;
   /** Shown at once; in api mode saved by commitRule (on blur), not per keystroke. */
   patchRule: (id: string, p: Partial<ChallengeRule>) => void;
   commitRule: (id: string) => void;
@@ -246,22 +246,22 @@ export interface State {
   commitDay: (date: string) => void;
   setWeeklyPhoto: (week: number, url: string | undefined) => void;
   // grooming
-  upsertGrooming: <K extends keyof GroomingState>(k: K, item: GroomingState[K][number]) => void;
+  upsertGrooming: <K extends keyof GroomingState>(k: K, item: GroomingState[K][number]) => Promise<boolean>;
   removeGrooming: (k: keyof GroomingState, id: string) => void;
   // honeymoon
   loadTrip: () => Promise<void>;
   /** The trip's own fields: destination, decided, dates, budget. */
-  patchTrip: (p: Partial<Pick<Trip, 'destination' | 'decided' | 'from' | 'to' | 'budget'>>) => void;
-  upsertResearch: (r: ResearchItem) => void;
+  patchTrip: (p: Partial<Pick<Trip, 'destination' | 'decided' | 'from' | 'to' | 'budget'>>) => Promise<boolean>;
+  upsertResearch: (r: ResearchItem) => Promise<boolean>;
   removeResearch: (id: string) => void;
   /** The same direction again clears the vote. */
   vote: (id: string, who: MemberId, dir: 'up' | 'down') => void;
-  saveDay: (d: Trip['days'][number]) => void;
+  saveDay: (d: Trip['days'][number]) => Promise<boolean>;
   deleteDay: (id: string) => void;
-  addPacking: (list: journeyApi.PackList, item: string) => void;
+  addPacking: (list: journeyApi.PackList, item: string) => Promise<boolean>;
   togglePacking: (list: journeyApi.PackList, i: number) => void;
   removePacking: (list: journeyApi.PackList, i: number) => void;
-  addTripDoc: (name: string) => void;
+  addTripDoc: (name: string) => Promise<boolean>;
   toggleTripDoc: (i: number) => void;
   attachTripDoc: (i: number, file: File) => Promise<void>;
   removeTripDoc: (i: number) => void;
@@ -408,13 +408,17 @@ function apiFailed(e: unknown) {
   void useStore.getState().loadTasks();
 }
 
+// The writes below resolve to whether the change was saved (always, in mock mode), so a form
+// can stay open with what was typed. They have already said why when it wasn't.
+const SAVED = Promise.resolve(true);
+
 /** Send a budget write after the ones before it; once none is left, show the
  * server's sheet and totals. A failure says why and reloads. */
-function budgetWrite(write: () => Promise<unknown>) {
-  if (!usesApi) return;
-  budgetApi.enqueue(write)
-    .then(idle => { if (idle) void useStore.getState().loadBudget(); })
-    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadBudget(); });
+function budgetWrite(write: () => Promise<unknown>): Promise<boolean> {
+  if (!usesApi) return SAVED;
+  return budgetApi.enqueue(write)
+    .then(idle => { if (idle) void useStore.getState().loadBudget(); return true; })
+    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadBudget(); return false; });
 }
 
 async function refreshSummary() {
@@ -441,22 +445,22 @@ function own<T extends { owner: string }>(x: T): T {
 
 /** A My space write in api mode: afterwards (or on failure, after saying so),
  * everything is read back, since the server computes statuses and streaks. */
-function mySpaceWrite(write: () => Promise<unknown>) {
-  write().catch(e => useStore.getState().say((e as Error).message || 'Something went wrong'))
+function mySpaceWrite(write: () => Promise<unknown>): Promise<boolean> {
+  return write().then(() => true, e => { useStore.getState().say((e as Error).message || 'Something went wrong'); return false; })
     .finally(() => void useStore.getState().loadMySpace());
 }
 
 /** A honeymoon write in api mode: afterwards (or on failure, after saying so),
  * the trip is read back, since the server sums what's booked and counts the
  * partner's packing. */
-function tripWrite(write: () => Promise<unknown>) {
-  write().catch(e => useStore.getState().say((e as Error).message || 'Something went wrong'))
+function tripWrite(write: () => Promise<unknown>): Promise<boolean> {
+  return write().then(() => true, e => { useStore.getState().say((e as Error).message || 'Something went wrong'); return false; })
     .finally(() => void useStore.getState().loadTrip());
 }
 
 /** A write in api mode that shows its own result: on failure, say so and reload. */
-function apiWrite(write: () => Promise<unknown>, reload: () => Promise<void>) {
-  write().catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); });
+function apiWrite(write: () => Promise<unknown>, reload: () => Promise<void>): Promise<boolean> {
+  return write().then(() => true, e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); return false; });
 }
 
 /** Vendors and the summary again from the server: paid and balance are its sums. */
@@ -466,19 +470,17 @@ async function refreshVendors() {
 }
 
 /** A vendor write in api mode: reload after it, and after a failure too. */
-function vendorWrite(write: () => Promise<unknown>) {
+function vendorWrite(write: () => Promise<unknown>): Promise<boolean> {
   const reload = () => refreshVendors().catch(() => undefined);
-  write()
-    .then(reload)
-    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); });
+  return write().then(() => { void reload(); return true; },
+    e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); return false; });
 }
 
 /** A guest write in api mode: refresh the summary after, reload the list if it fails. */
 
-function guestWrite(write: () => Promise<unknown>) {
-  write()
-    .then(() => refreshSummary())
-    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadGuests(); });
+function guestWrite(write: () => Promise<unknown>): Promise<boolean> {
+  return write().then(() => { void refreshSummary(); return true; },
+    e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadGuests(); return false; });
 }
 
 /** Changes a function's run-sheet, then shows the server's copy of it (a failure says why). Resolves to whether it was saved. */
@@ -692,18 +694,21 @@ export const useStore = create<State>()(
         set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, comments: [...t.comments, { by: s.viewer, text, ago: 'now' }] })) }));
         if (usesApi) sync(id, tasksApi.addComment(id, text));
       },
-      saveEvent: e => {
+      saveEvent: async e => {
         const isNew = !get().events.some(x => x.id === e.id);
-        set(s => ({ events: isNew ? [...s.events, e] : s.events.map(x => x.id === e.id ? e : x) }));
-        if (!usesApi || calendarApi.isFunctionRow(e)) return;
+        // In api mode an edit shows once it's saved: a new date shown early would move the event off the day its form is open on.
+        if (isNew || !usesApi) set(s => ({ events: isNew ? [...s.events, e] : s.events.map(x => x.id === e.id ? e : x) }));
+        if (!usesApi || calendarApi.isFunctionRow(e)) return true;
         const created = newEvents.get(e.id);
         const call = isNew ? calendarApi.createEvent(e)
           : created ? created.then(c => calendarApi.updateEvent({ ...e, id: c.id }))  // edited before its POST landed
           : calendarApi.updateEvent(e);
         if (isNew) newEvents.set(e.id, call);
-        call.then(saved => set(s => ({ events: s.events.map(x => x.id === e.id ? saved : x) })))
-          .catch(calendarFailed)
-          .finally(() => { if (isNew) newEvents.delete(e.id); });
+        try { const saved = await call; set(s => ({ events: s.events.map(x => x.id === e.id || x.id === saved.id ? saved : x) })); return true; }
+        catch (err) {
+          if (isNew) set(s => ({ events: s.events.filter(x => x.id !== e.id) }));  // so another try adds it, not edits it
+          calendarFailed(err); return false;
+        } finally { if (isNew) newEvents.delete(e.id); }
       },
       deleteEvent: id => {
         const e = get().events.find(x => x.id === id);
@@ -722,7 +727,7 @@ export const useStore = create<State>()(
           combined: p.combined === undefined ? s.budgetTargets.combined : p.combined,
           personal: p.personal === undefined ? s.budgetTargets.personal : { ...s.budgetTargets.personal, [s.viewer]: p.personal },
         } }));
-        budgetWrite(() => budgetApi.setTargets(p));
+        return budgetWrite(() => budgetApi.setTargets(p));
       },
       deleteCategory: id => { set(s => ({ categories: s.categories.filter(c => c.id !== id) })); budgetWrite(() => budgetApi.deleteCategory(id)); },
       patchItem: (cid, iid, p) => {
@@ -759,12 +764,12 @@ export const useStore = create<State>()(
       addColumn: label => {
         const key = uid('c_');
         set(s => ({ columns: [...s.columns, { key, label, visible: true, custom: true }] }));
-        budgetWrite(() => budgetApi.addColumn(key, label));
+        return budgetWrite(() => budgetApi.addColumn(key, label));
       },
       patchColumn: (key, p) => {
         const column = get().columns.find(c => c.key === key);
         set(s => ({ columns: s.columns.map(c => c.key === key ? { ...c, ...p } : c) }));
-        if (column) budgetWrite(() => budgetApi.patchColumn(column, p));
+        return column ? budgetWrite(() => budgetApi.patchColumn(column, p)) : SAVED;
       },
       removeColumn: key => {
         const column = get().columns.find(c => c.key === key);
@@ -890,7 +895,7 @@ export const useStore = create<State>()(
       },
       setVendorStatus: (id, status) => {
         set(s => ({ vendors: s.vendors.map(v => v.id === id ? { ...v, status } : v) }));
-        if (usesApi) vendorWrite(() => vendorsApi.setStatus(id, status));
+        return usesApi ? vendorWrite(() => vendorsApi.setStatus(id, status)) : SAVED;
       },
       deleteVendor: id => {
         get().remove('vendors', id);
@@ -903,7 +908,7 @@ export const useStore = create<State>()(
       },
       setVendorPaymentPaid: (vendorId, paymentId, paidOn) => {
         set(s => ({ vendors: s.vendors.map(v => v.id !== vendorId ? v : { ...v, payments: v.payments?.map(p => p.id === paymentId ? { ...p, paidOn } : p) }) }));
-        if (usesApi) vendorWrite(() => vendorsApi.setPaid(paymentId, paidOn));
+        return usesApi ? vendorWrite(() => vendorsApi.setPaid(paymentId, paidOn)) : SAVED;
       },
       deleteVendorPayment: (vendorId, paymentId) => {
         set(s => ({ vendors: s.vendors.map(v => v.id !== vendorId ? v : { ...v, payments: v.payments?.filter(p => p.id !== paymentId) }) }));
@@ -939,7 +944,7 @@ export const useStore = create<State>()(
       },
       updateDocument: (d, change) => {
         get().upsert('docs', { ...d, ...change });
-        if (usesApi) apiWrite(() => documentsApi.updateDocument(d.id, change), () => get().loadDocuments());
+        return usesApi ? apiWrite(() => documentsApi.updateDocument(d.id, change), () => get().loadDocuments()) : SAVED;
       },
       deleteDocument: id => {
         get().remove('docs', id);
@@ -949,10 +954,10 @@ export const useStore = create<State>()(
         const saved = usesApi ? await logisticsApi.updatePickup(t) : t;
         set(s => ({ transport: [...s.transport.filter(x => x.guestId !== t.guestId), saved] }));
       },
-      tagGuests: (ids, tag) => {
+      tagGuests: async (ids, tag) => {
         const tagged = get().guests.filter(g => ids.includes(g.id) && !g.tags.includes(tag)).map(g => ({ ...g, tags: [...g.tags, tag] }));
         tagged.forEach(g => get().upsert('guests', g));
-        if (usesApi) for (const g of tagged) guestWrite(() => guestsApi.setTags(g.id, g.tags));
+        return !usesApi || (await Promise.all(tagged.map(g => guestWrite(() => guestsApi.setTags(g.id, g.tags))))).every(Boolean);
       },
       // In api mode each change is shown at once, then the challenge is read
       // back: statuses, streak, grace and restarts are the server's to compute.
@@ -961,8 +966,9 @@ export const useStore = create<State>()(
         if (usesApi) mySpaceWrite(() => myspaceApi.updateChallenge({ mode: m }));
       },
       addRule: (label, detail) => {
+        if (usesApi) return mySpaceWrite(() => myspaceApi.addRule(label, detail));
         set(s => ({ chal: { ...s.chal, rules: [...s.chal.rules, { id: uid('r'), label, detail, kind: 'check', mandatory: false }] } }));
-        if (usesApi) mySpaceWrite(() => myspaceApi.addRule(label, detail));
+        return SAVED;
       },
       patchRule: (id, p) => {
         set(s => ({ chal: { ...s.chal, rules: s.chal.rules.map(r => r.id === id && !r.mandatory ? { ...r, ...p, mandatory: false } : r) } }));
@@ -1029,7 +1035,7 @@ export const useStore = create<State>()(
       },
       saveEntry: e => {
         get().upsert('journal', e);
-        if (usesApi) mySpaceWrite(() => myspaceApi.updateEntry(e));
+        return usesApi ? mySpaceWrite(() => myspaceApi.updateEntry(e)) : SAVED;
       },
       deleteEntry: id => {
         get().remove('journal', id);
@@ -1038,15 +1044,17 @@ export const useStore = create<State>()(
       upsertGrooming: (k, item) => {
         const it = item as unknown as { id: string };
         const isNew = !(get().grooming[k] as unknown as { id: string }[]).some(x => x.id === it.id);
-        set(s => {
+        // In api mode a new item waits for the server's id, so trying again after a failure still adds it.
+        if (!(usesApi && isNew)) set(s => {
           const list = s.grooming[k] as unknown as { id: string }[];
           return { grooming: { ...s.grooming, [k]: isNew ? [...list, it] : list.map(x => x.id === it.id ? it : x) } };
         });
         // Outfit plans have no API (shopping items cover them): mock mode only; the page hides them in api mode.
         if (usesApi && k !== 'outfits') {
           const body = myspaceApi.groomingBody(k as 'routines' | 'appointments', item as GroomingRoutine | Appointment);
-          mySpaceWrite(() => isNew ? myspaceApi.createGrooming(body) : myspaceApi.updateGrooming(it.id, body));
+          return mySpaceWrite(() => isNew ? myspaceApi.createGrooming(body) : myspaceApi.updateGrooming(it.id, body));
         }
+        return SAVED;
       },
       removeGrooming: (k, id) => {
         set(s => ({ grooming: { ...s.grooming, [k]: (s.grooming[k] as unknown as { id: string }[]).filter(x => x.id !== id) } }));
@@ -1107,14 +1115,14 @@ export const useStore = create<State>()(
       },
       patchTrip: p => {
         set(s => ({ trip: { ...s.trip, ...p } }));
-        if (usesApi) tripWrite(() => journeyApi.patchTrip(p));
+        return usesApi ? tripWrite(() => journeyApi.patchTrip(p)) : SAVED;
       },
       upsertResearch: r => {
         const isNew = !get().trip.research.some(x => x.id === r.id);
         // A new item waits for the server's id (votes need it); an edit shows at once.
-        if (usesApi && isNew) { tripWrite(() => journeyApi.saveResearch(r, true)); return; }
+        if (usesApi && isNew) return tripWrite(() => journeyApi.saveResearch(r, true));
         set(s => ({ trip: { ...s.trip, research: isNew ? [...s.trip.research, r] : s.trip.research.map(x => x.id === r.id ? r : x) } }));
-        if (usesApi) tripWrite(() => journeyApi.saveResearch(r, isNew));
+        return usesApi ? tripWrite(() => journeyApi.saveResearch(r, isNew)) : SAVED;
       },
       removeResearch: id => {
         set(s => ({ trip: { ...s.trip, research: s.trip.research.filter(x => x.id !== id) } }));
@@ -1127,9 +1135,9 @@ export const useStore = create<State>()(
       },
       saveDay: d => {
         const isNew = !get().trip.days.some(x => x.id === d.id);
-        if (usesApi && isNew) { tripWrite(() => journeyApi.saveDay(d, true)); return; }
+        if (usesApi && isNew) return tripWrite(() => journeyApi.saveDay(d, true));
         set(s => ({ trip: { ...s.trip, days: isNew ? [...s.trip.days, d] : s.trip.days.map(x => x.id === d.id ? d : x) } }));
-        if (usesApi) tripWrite(() => journeyApi.saveDay(d, isNew));
+        return usesApi ? tripWrite(() => journeyApi.saveDay(d, isNew)) : SAVED;
       },
       deleteDay: id => {
         set(s => ({ trip: { ...s.trip, days: s.trip.days.filter(x => x.id !== id) } }));
@@ -1137,8 +1145,9 @@ export const useStore = create<State>()(
       },
       addPacking: (list, item) => {
         // In api mode the new item waits for its id; the other partner's list is never ours to add to.
-        if (usesApi) { if (list !== 'partner') tripWrite(() => journeyApi.addPacking(item, list)); return; }
+        if (usesApi) return list === 'partner' ? Promise.resolve(false) : tripWrite(() => journeyApi.addPacking(item, list));
         set(s => ({ trip: { ...s.trip, packing: { ...s.trip.packing, [list]: [...s.trip.packing[list], { item, packed: false }] } } }));
+        return SAVED;
       },
       togglePacking: (list, i) => {
         const p = get().trip.packing[list][i];
@@ -1152,8 +1161,9 @@ export const useStore = create<State>()(
         if (usesApi && p?.id) { const id = p.id; tripWrite(() => journeyApi.deletePacking(id)); }
       },
       addTripDoc: name => {
-        if (usesApi) { tripWrite(() => journeyApi.addTripDocument(name)); return; }
+        if (usesApi) return tripWrite(() => journeyApi.addTripDocument(name));
         set(s => ({ trip: { ...s.trip, documents: [...s.trip.documents, { name, done: false }] } }));
+        return SAVED;
       },
       toggleTripDoc: i => {
         const d = get().trip.documents[i];
@@ -1197,7 +1207,7 @@ export interface DuePayment { id: string; vendorId?: string; vendor: string; ins
 
 /** Payments to vendors still to make: the vendors' unpaid instalments in api
  * mode (and ones paid today, so a tick doesn't vanish), the mock's otherwise. */
-export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment) => void } {
+export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment) => Promise<boolean> } {
   const vendors = useStore(s => s.vendors); const paidPayments = useStore(s => s.paidPayments);
   const today = todayISO();
   const list = usesApi
@@ -1206,8 +1216,9 @@ export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment
       }))).sort((a, b) => a.due.localeCompare(b.due))
     : upcomingPayments.map(p => ({ ...p, paid: !!paidPayments[p.id] }));
   const markPaid = (p: DuePayment) => {
-    if (p.vendorId) useStore.getState().setVendorPaymentPaid(p.vendorId, p.id, today);
-    else useStore.setState(st => ({ paidPayments: { ...st.paidPayments, [p.id]: true } }));
+    if (p.vendorId) return useStore.getState().setVendorPaymentPaid(p.vendorId, p.id, today);
+    useStore.setState(st => ({ paidPayments: { ...st.paidPayments, [p.id]: true } }));
+    return SAVED;
   };
   return { list, markPaid };
 }

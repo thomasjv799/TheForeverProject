@@ -7,7 +7,7 @@ import type { DayLog } from '@mock';
 import { challengePresets } from '../data/extra';
 import { useStore } from '../store';
 import { pickImage } from '../images';
-import { Page, PageHead, Ring, Chip, CheckBox, ScrollHeading, Field, Seg, Drawer } from '../components/ui';
+import { Page, PageHead, Ring, Chip, CheckBox, ScrollHeading, Field, Seg, Drawer, useSaving } from '../components/ui';
 import { motion } from 'motion/react';
 import { useCouple, Partner } from '../people';
 
@@ -96,7 +96,7 @@ export default function ChallengePage() {
   const { chal, nudged, say, patchDay, setChallengeMode, addRule, patchRule, commitRule, removeRule, setWeeklyPhoto, partnerStatus } = useStore();
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const [nl, setNl] = useState(''); const [nd, setNd] = useState('');
+  const [nl, setNl] = useState(''); const [nd, setNd] = useState(''); const [busy, run] = useSaving();
   const found = chal.log.find(d => d.date === todayISO());
   if (!found) return <Page><PageHead eyebrow="My space · private to you" title="Forever Challenge" sub={usesApi && !chal.log.length ? 'Loading your challenge…' : 'Today is outside your challenge. Change its start date or length in setup.'}><Link to="/challenge/setup" className="btn">Setup</Link></PageHead></Page>;
   const today = found;
@@ -114,7 +114,7 @@ export default function ChallengePage() {
   const mandatory = chal.rules.filter(r => r.mandatory); const custom = chal.rules.filter(r => !r.mandatory);
   const tick = (id: string) => patchDay(today.date, { done: { ...today.done, [id]: !today.done[id] } });
   const thisWeek = [...chal.weeklyPhotos].filter(w => w.date <= todayISO()).pop();
-  const addCustom = () => { if (!nl.trim()) return; addRule(nl.trim(), nd.trim()); setNl(''); setNd(''); say('Rule added'); };
+  const addCustom = () => run(async () => { if (nl.trim() && await addRule(nl.trim(), nd.trim())) { setNl(''); setNd(''); say('Rule added'); } });
   const ruleRow = (r: (typeof chal.rules)[number]) => (
     <div key={r.id} className="row" style={{ minHeight: 64 }} data-testid={r.mandatory ? 'rule-mandatory' : 'rule-custom'} data-rule={r.id}>
       <CheckBox on={!!today.done[r.id]} onChange={() => tick(r.id)} label={r.label} />
@@ -158,12 +158,12 @@ export default function ChallengePage() {
             {custom.length === 0 && <div className="small mute" style={{ padding: '16px 4px' }}>No extra rules yet. Use “Edit rules” to add your own.</div>}
           </div>
           {edit && (
-            <form className="stack" style={{ marginTop: 16, padding: 16, border: '1px dashed var(--line-strong)', borderRadius: 'var(--r-md)' }} onSubmit={e => { e.preventDefault(); addCustom(); }}>
+            <form className="stack" style={{ marginTop: 16, padding: 16, border: '1px dashed var(--line-strong)', borderRadius: 'var(--r-md)' }} onSubmit={e => { e.preventDefault(); void addCustom(); }}>
               <div className="grid2" style={{ gap: 12 }}>
                 <Field label="New rule"><input className="input" aria-label="New rule label" placeholder="e.g. Stretch for 10 minutes" value={nl} onChange={e => setNl(e.target.value)} /></Field>
                 <Field label="Detail (optional)"><input className="input" aria-label="New rule detail" value={nd} onChange={e => setNd(e.target.value)} /></Field>
               </div>
-              <div><button type="submit" className="btn primary" data-testid="add-rule"><Plus size={15} /> Add rule</button></div>
+              <div><button type="submit" className="btn primary" data-testid="add-rule" disabled={busy}><Plus size={15} /> Add rule</button></div>
             </form>
           )}
         </section>
