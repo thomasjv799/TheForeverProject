@@ -227,7 +227,7 @@ export default function Dashboard() {
       <section className="grid2" style={{ gap: 56 }}>
         <div>
           <ScrollHeading title="Activity" />
-          <Needs slices={['activity']}><div className="rows">{activity.slice(0, 6).map((a, i) => <ActivityRow key={i} a={a} />)}</div></Needs>
+          <Needs slices={['activity']}>{activity.length === 0 && <p className="small mute" style={{ margin: 0 }}>Nothing yet. Changes to the plan show here.</p>}<div className="rows">{activity.slice(0, 6).map((a, i) => <ActivityRow key={i} a={a} />)}</div></Needs>
         </div>
         <div>
           {quickKinds().length > 0 && <ScrollHeading title="Quick add" />}

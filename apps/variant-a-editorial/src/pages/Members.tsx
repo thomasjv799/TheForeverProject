@@ -140,7 +140,7 @@ export default function MembersPage() {
       </section>}
       <ConnectedApps />
       <section className="split">
-        <div><ScrollHeading title="Activity log" /><div className="rows">{log.map((a, i) => <ActivityRow key={i} a={a} />)}</div></div>
+        <div><ScrollHeading title="Activity log" />{log.length === 0 && <p className="small mute" style={{ margin: 0 }}>Nothing yet. Changes to the plan show here.</p>}<div className="rows">{log.map((a, i) => <ActivityRow key={i} a={a} />)}</div></div>
         <div className="stack l"><ScrollHeading title="Settings" />
           <div className="stack s"><span className="eyebrow">Theme</span><Seg value={theme} onChange={t => set({ theme: t })} label="Theme" options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} /></div>
           <div className="stack s"><span className="eyebrow">Wedding details</span><div className="small" data-testid="wedding-details">{details}</div></div>
