@@ -2001,6 +2001,31 @@ def myspace_fixes_flow(browser):
         expect(page.locator('.toast')).to_contain_text('60-day')
         open_page('/challenge/setup'); expect(start).to_have_value((datetime.fromisoformat(was) - timedelta(days=1)).date().isoformat())
         expect(page.get_by_role('tab', name='60 days')).to_have_attribute('aria-selected', 'true')
+        # Any whole number of days from 7 to 365, and nothing else.
+        plan(60); days = page.get_by_label('Number of days'); save = page.get_by_role('button', name='Save plan')
+        for bad in ('6', '366', '20.5', ''):
+            days.fill(bad); expect(page.get_by_text('Enter a whole number from 7 to 365.')).to_be_visible(); expect(save).to_be_disabled()
+        days.fill('52'); save.click(); expect(page.locator('.toast')).to_contain_text('52-day')
+        if on_api: assert api('GET', '/me/challenge')['length'] == 52
+        open_page('/challenge'); expect(page.get_by_test_id('heatmap').get_by_role('button')).to_have_count(52)
+    def own_rules():
+        """A rule can be added on the page without "Edit rules", and in Setup before the challenge starts."""
+        def add(rule):
+            page.get_by_label('New rule label').fill(rule); page.get_by_test_id('add-rule').click(); expect(page.locator('.toast')).to_have_text('Rule added')
+            if on_api: assert any(r['label'] == rule for r in api('GET', '/me/challenge')['rules'])
+        first, second = f'Page rule {stamp}', f'Setup rule {stamp}'
+        open_page('/challenge'); page.get_by_test_id('add-rule').click(); expect(page.get_by_text('Write the rule first.')).to_be_visible()
+        add(first); expect(page.get_by_test_id('rule-custom').filter(has_text=first)).to_have_count(1)
+        open_page('/challenge/setup'); start = page.get_by_label('Start date'); was = start.input_value()
+        def begin(iso):
+            open_page('/challenge/setup'); start.fill(iso); page.get_by_label('I have checked with my doctor').check()
+            page.get_by_role('button', name='Save plan').click(); expect(page.locator('.toast')).to_contain_text('challenge saved')
+        begin((datetime.now() + timedelta(days=400)).date().isoformat())
+        open_page('/challenge/setup'); add(second); mine = page.get_by_test_id('setup-own-rules'); expect(mine).to_contain_text(second)
+        for r in (first, second):
+            mine.get_by_label(f'Remove rule {r}').click(); expect(mine).not_to_contain_text(r)
+            page.wait_for_timeout(500)
+        begin(was)
     def goals():
         title = f'Weight {stamp}'; row = page.get_by_test_id('goal-row').filter(has_text=title)
         bar = lambda: row.get_by_role('progressbar').get_attribute('aria-valuenow')
@@ -2043,6 +2068,7 @@ def myspace_fixes_flow(browser):
         check("challenge: a slow answer doesn't undo a tick or a note being typed (#51)", rest_of_day)
         check("challenge: today's weight is saved, kept on failure, and cleared; Nudge only in the demo (#50)", weight)
         check('challenge: Setup saves the length and start date, and says so only then (#50)', setup)
+        check('challenge: own rules are added on the page and in Setup, before it starts too', own_rules)
         check('goals: a weight goal runs from its start, down or up (#52)', goals)
         check('mobile: challenge, goals and budget sources fit and read in full (#55)', small)
     finally:
