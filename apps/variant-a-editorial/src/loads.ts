@@ -8,7 +8,7 @@ import { create } from 'zustand';
 import { changes } from '@data/apiBase';
 import { usesApi } from './data/source';
 
-export type Slice = 'members' | 'workspace' | 'functions' | 'events' | 'tasks' | 'budget' | 'guests' | 'guestSummary' | 'hotels' | 'pickups'
+export type Slice = 'members' | 'workspace' | 'functions' | 'events' | 'tasks' | 'budget' | 'sources' | 'guests' | 'guestSummary' | 'hotels' | 'pickups'
   | 'vendors' | 'vendorSummary' | 'shopping' | 'documents' | 'challenge' | 'grooming' | 'goals' | 'habits' | 'journal'
   | 'partnerStatus' | 'partnerGoals' | 'partnerGrooming' | 'activity' | 'connections' | 'memories' | 'trip' | `sheet:${string}` | `checkin:${string}`;
 

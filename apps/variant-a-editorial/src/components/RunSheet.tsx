@@ -14,7 +14,7 @@ const OTHER = '~other';
 
 type Draft = { item: RunSheetItem; isNew: boolean; who: string; other: string };
 
-/** A function's running order; partners add, edit, reorder and delete its slots (#54). */
+/** A function's running order; partners, and coordinators for the functions in their scope, add, edit, reorder and delete its slots (#54). */
 export function RunSheet({ functionId, sheet, mayEdit }: { functionId: string; sheet: RunSheetItem[]; mayEdit: boolean }) {
   const { saveSlot, deleteSlot, moveSlot, say } = useStore();
   const members = useStore(s => s.members);

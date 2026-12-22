@@ -6,7 +6,7 @@ import { Needs } from '../components/Needs';
 import { useSlices } from '../loads';
 import { inr, fmtDate, daysUntil, todayISO, insights, type WeddingFunction } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
-import { useStore, mayRead } from '../store';
+import { useStore, mayChange, mayRead } from '../store';
 import { usesApi } from '../data/source';
 import { Page, PageHead, Bar, Chip, Tabs, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule, Modal } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, useMyFunctions } from '../components/shared';
@@ -143,7 +143,6 @@ const NoFunction = () => <Page><PageHead title="Function not found" /><Empty tit
 export function EventDetail() {
   const { id = 'wedding' } = useParams();
   const nav = useNavigate();
-  const mayManage = useMayManageFunctions();
   const [editing, setEditing] = useState(false);
   const f = useMyFunctions().find(x => x.id === id);
   const sheet = useSheet(f?.id);
@@ -161,7 +160,7 @@ export function EventDetail() {
         <Link to="/events" className="small mute"><ArrowLeft size={13} style={{ verticalAlign: -2 }} /> All events</Link>
         <PageHead eyebrow={<span style={{ color: f.color }}>{whenLabel(f, 'Completed')}</span>} title={f.name} sub={`${[f.subtitle, dateLine(f), f.venue].filter(Boolean).join(' · ')}${f.dressCode !== '—' ? ` · Dress code: ${f.dressCode}` : ''}`}>
           <TheWedding f={f} />
-          {mayManage && <button className="btn" data-testid="edit-function" onClick={() => setEditing(true)}><Pencil size={14} /> Edit function</button>}
+          {mayChange('functions') && <button className="btn" data-testid="edit-function" onClick={() => setEditing(true)}><Pencil size={14} /> Edit function</button>}
           <span className="swatches">{f.swatches.map(s => <i key={s} style={{ background: s, width: 26, height: 26 }} />)}</span>
           {sheet.length > 0 && <Link to={`/events/${f.id}/programme`} className="btn primary" data-testid="print-programme"><Printer size={14} /> Print order of service</Link>}
         </PageHead>
@@ -174,7 +173,7 @@ export function EventDetail() {
         {mayRead('vendors') && <div className="stat"><b>{counted ? fv.length : '·'}</b><span>vendors</span></div>}
       </div>
       <Tabs value={tab} onChange={setTab} options={[{ id: 'run', label: 'Run-sheet' }, ...(mayRead('guests') ? [{ id: 'guests' as const, label: 'Guests' }] : []), { id: 'tasks', label: 'Tasks' }, ...(mayRead('vendors') ? [{ id: 'vendors' as const, label: 'Vendors' }, { id: 'budget' as const, label: 'Budget' }] : [])]} />
-      {tab === 'run' && <Needs slices={[`sheet:${f.id}`]}><RunSheet functionId={f.id} sheet={sheet} mayEdit={mayManage} /></Needs>}
+      {tab === 'run' && <Needs slices={[`sheet:${f.id}`]}><RunSheet functionId={f.id} sheet={sheet} mayEdit={mayChange('runSheets')} /></Needs>}
       {tab === 'guests' && !f.guestEvent && <Empty title="No guest list for this one" text="Guests aren't invited to this function. To take RSVPs, edit it and turn on “Guests are invited”." />}
       {tab === 'guests' && f.guestEvent && (
         <Needs slices={['guests']}><div className="grid4">

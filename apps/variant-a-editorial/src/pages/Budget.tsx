@@ -4,6 +4,7 @@ import { inr, fmtShort, daysUntil, insights } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
 import type { BudgetCategory, BudgetItem, MemberId, Payment, Source } from '@mock';
 import { useStore, useDuePayments } from '../store';
+import { useIsPartner } from '../people';
 import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty, useSaving } from '../components/ui';
 import { Confirm } from '../components/forms';
 import { catTotals, rupees, NOT_RUPEES } from '../lib';
@@ -385,10 +386,25 @@ export default function BudgetPage() {
   );
 }
 
+/** A Coordinator's part of the budget (docs/access.md): the sources of the sides they look after, never the sheet. */
+export function ContributionsPage() {
+  const { sources, contributions, sourceTotals } = useStore();
+  return (
+    <Page>
+      <PageHead title="Contributions" sub="What the side you look after has pledged towards the wedding, and how much of it has been paid. The couple keep the rest of the budget." />
+      <section style={{ maxWidth: 760 }}>
+        {sources.length ? <Sources sources={sources} pledgeOf={id => contributions.find(c => c.sourceId === id)?.amount ?? null} totalsOf={src => sourceTotals?.[src.id] ?? { pledged: 0, paid: 0 }} />
+          : <Empty title="Nothing here yet" text="The couple haven't kept a source for your side." />}
+      </section>
+    </Page>
+  );
+}
+
 /** Where money comes from: each source's pledge (editable, blank while not
- * known) against what it has paid, with add, rename, reorder and remove. */
+ * known) against what it has paid, with rename and reorder; only partners add and remove. */
 function Sources({ sources, pledgeOf, totalsOf }: { sources: Source[]; pledgeOf: (id: string) => number | null; totalsOf: (s: Source) => { pledged: number; paid: number } }) {
   const { addSource, renameSource, moveSource, removeSource, setPledge, say } = useStore();
+  const isPartner = useIsPartner();
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [pledges, setPledges] = useState<Record<string, string>>({});
@@ -423,19 +439,20 @@ function Sources({ sources, pledgeOf, totalsOf }: { sources: Source[]; pledgeOf:
                 onChange={e => setPledges(p => ({ ...p, [src.id]: e.target.value }))}
                 onBlur={() => savePledge(src)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
               <div className="hstack" style={{ gap: 0, flexWrap: 'nowrap' }}>
+                {(isPartner || sources.length > 1) && <>
                 <button className="icon-btn sm bare" aria-label={`Move ${src.name} up`} disabled={i === 0} onClick={() => moveSource(src.id, -1)}><ChevronUp size={15} /></button>
-                <button className="icon-btn sm bare" aria-label={`Move ${src.name} down`} disabled={i === sources.length - 1} onClick={() => moveSource(src.id, 1)}><ChevronDown size={15} /></button>
+                <button className="icon-btn sm bare" aria-label={`Move ${src.name} down`} disabled={i === sources.length - 1} onClick={() => moveSource(src.id, 1)}><ChevronDown size={15} /></button></>}
                 <button className="icon-btn sm bare" aria-label={`Rename source ${src.name}`} onClick={() => setRenaming({ id: src.id, name: src.name })}><Pencil size={15} /></button>
-                <button className="icon-btn sm bare" aria-label={`Remove source ${src.name}`} onClick={() => removeSource(src.id)}><X size={16} /></button>
+                {isPartner && <button className="icon-btn sm bare" aria-label={`Remove source ${src.name}`} onClick={() => removeSource(src.id)}><X size={16} /></button>}
               </div>
             </div>
           );
         })}
       </div>
-      <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (name.trim() && addSource(name)) { setName(''); say('Source added'); } }}>
+      {isPartner && <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (name.trim() && addSource(name)) { setName(''); say('Source added'); } }}>
         <input className="input" aria-label="New source name" placeholder="Add a source, e.g. Savings" value={name} onChange={e => setName(e.target.value)} />
         <button type="submit" className="btn sm primary">Add source</button>
-      </form>
+      </form>}
     </div>
   );
 }

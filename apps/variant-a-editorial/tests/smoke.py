@@ -976,17 +976,20 @@ def role_flow(browser):
     def api(method, path, **kw):
         r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
         return r.json() if r.status != 204 else None
-    mine = ['/', '/events', '/tasks', '/members', '/settings'] + ([] if helper else ['/guests', '/logistics', '/checkin'])
+    mine = ['/', '/events', '/tasks', '/members', '/settings'] + ([] if helper else ['/guests', '/logistics', '/checkin', '/budget'])
     # Named in the workspace, and never theirs to see: the couple's My space included.
     secrets = ['Secret', 'Swim twice a week', 'Write my vows']
     never = ['/budget', '/vendors', '/documents', '/shopping', '/memories', '/trip', '/me/challenge', '/me/goals', '/me/habits', '/me/journal', '/me/grooming', '/partner', '/invites'] + (['/guests', '/hotels', '/pickups', '/checkin'] if helper else [])
+    # A coordinator's part of the budget: their side's source and its contributions, never the sheet around them.
+    theirs = () if helper else ('/budget/sources', '/budget/contributions')
+    def outside(): return [a for a in asked if not a.startswith(theirs) and any(a == n or a.startswith((n + '/', n + '?')) for n in never)]
     fns = api('GET', '/functions')
     def visit(route, width):
         errors.clear(); asked.clear(); refused.clear(); page.goto(BASE + route); settle(page); page.wait_for_timeout(300)
         text = page.locator('body').inner_text(); main = page.locator('.main').inner_text()
         assert len(main.strip()) > 40, f'blank page: {main!r}'
         assert not refused, refused; assert not errors, errors
-        assert not [a for a in asked if any(a == n or a.startswith((n + '/', n + '?')) for n in never)], asked
+        assert not outside(), outside()
         assert not [x for x in secrets if x in text], [x for x in secrets if x in text]
         assert not re.search(r'undefined|NaN|null', main), main[:300]
         assert page.get_by_test_id('load-failed').count() == 0 and page.locator('.toast').count() == 0, main[:200]
@@ -1009,7 +1012,7 @@ def role_flow(browser):
     def menus():
         page.goto(BASE + '/'); settle(page)
         shown = page.locator('.sidebar [data-module]').evaluate_all('xs => xs.map(x => x.dataset.module)')
-        want = ['Home', 'Events', 'Tasks'] + ([] if helper else ['Guests', 'Guest logistics']) + ['Members & settings']
+        want = ['Home', 'Events', 'Tasks'] + ([] if helper else ['Contributions', 'Guests', 'Guest logistics']) + ['Members & settings']
         assert shown == want, shown; expect(page.get_by_test_id('space-my')).to_have_count(0)
         page.set_viewport_size(MOBILE); expect(page.locator('.tabbar').get_by_role('link', name='Challenge')).to_have_count(0)
         page.get_by_role('button', name='More').click()
@@ -1020,7 +1023,8 @@ def role_flow(browser):
             page.get_by_role('button', name='Quick add', exact=True).click(); assert page.get_by_role('menuitem').all_inner_texts() == ['Task', 'Guest']
         for route in ('/', '/events', f"/events/{fns[0]['id']}"):
             page.goto(BASE + route); settle(page)
-            assert page.get_by_role('button', name=re.compile('^(Event|Add event|Add function|Edit function|Add a slot|Mark as The wedding|Expense|Memory|Note)$')).count() == 0, f'{route} offers what only the couple do here'
+            assert page.get_by_role('button', name=re.compile('^(Event|Add event|Add function|Mark as The wedding|Expense|Memory|Note)$')).count() == 0, f'{route} offers what only the couple do here'
+            edits = page.get_by_role('button', name=re.compile('^(Edit function|Add a slot)$')); expect(edits).to_have_count(2 if route.startswith('/events/') and not helper else 0)
     check(f'{AS_ROLE}: only their pages and actions are offered', menus)
     def tasks():
         page.goto(BASE + '/tasks'); settle(page); refused.clear()
@@ -1058,6 +1062,76 @@ def role_flow(browser):
         page.goto(BASE + '/logistics'); settle(page); expect(page.get_by_role('button', name='Add a hotel')).to_have_count(0)
         assert not refused, refused
     if not helper: check('coordinator: adds guests to their own side only', guests)
+    fid = fns[0]['id']  # the one in their scope; the others they only see named
+    def saved(text): expect(page.locator('.toast')).to_have_text(text)
+    def edits_function():
+        page.goto(BASE + f'/events/{fid}'); settle(page); refused.clear(); asked.clear()
+        page.get_by_test_id('edit-function').click(); d = page.get_by_role('dialog', name='Edit function'); expect(d).to_be_visible()
+        expect(d.get_by_role('button', name='Delete')).to_have_count(0)
+        d.get_by_label('Function description').fill(f'Role words {stamp}'); d.get_by_label('Function venue').fill(f'Role hall {stamp}'); d.get_by_test_id('save-function').click(); saved('Function saved')
+        page.reload(); settle(page); expect(page.locator('.main')).to_contain_text(f'Role hall {stamp}')
+        f = api('GET', f'/functions/{fid}'); assert (f['venue'], f['subtitle'], f['name']) == (f'Role hall {stamp}', f'Role words {stamp}', fns[0]['name']), f
+        other = next(f['id'] for f in fns[1:]); page.goto(BASE + f'/events/{other}'); settle(page)
+        expect(page.get_by_role('heading', name='Function not found')).to_be_visible(); expect(page.get_by_test_id('edit-function')).to_have_count(0)
+        assert not refused, refused; assert not outside(), outside()
+    def edits_run_sheet():
+        page.goto(BASE + f'/events/{fid}'); settle(page); refused.clear(); asked.clear()
+        def sheet(): return [(r['segment'], r['status']) for r in api('GET', f'/functions/{fid}/run-sheet')]
+        before = sheet()
+        for what in ('Role first', 'Role second'):
+            page.get_by_test_id('add-slot').click(); d = page.get_by_role('dialog', name='Add a slot'); d.get_by_label('Segment').fill(what); d.get_by_label('Slot time').fill('23:50')
+            d.get_by_test_id('save-slot').click(); saved('Slot added'); expect(d).to_have_count(0)
+        page.get_by_role('button', name='Move Role second up').click(); expect(page.get_by_test_id('slot').filter(has_text='Role ').first).to_contain_text('Role second'); page.wait_for_load_state('networkidle')
+        page.get_by_role('button', name='Edit Role first').click(); d = page.get_by_role('dialog', name='Edit slot'); d.get_by_label('Slot status').select_option(label='Confirmed'); d.get_by_label('Slot owner').select_option(label='Rosamma'); d.get_by_test_id('save-slot').click(); saved('Slot saved')
+        page.reload(); settle(page); expect(page.get_by_test_id('slot').filter(has_text='Role first')).to_contain_text('confirmed')
+        assert sheet() == before + [('Role second', 'draft'), ('Role first', 'confirmed')], sheet()
+        page.get_by_role('button', name='Delete Role second').click(); page.get_by_role('dialog').get_by_role('button', name='Delete').click(); saved('Slot deleted')
+        page.reload(); settle(page); expect(page.get_by_test_id('slot').filter(has_text='Role second')).to_have_count(0); assert sheet() == before + [('Role first', 'confirmed')], sheet()
+        assert not refused, refused; assert not outside(), outside()
+    def source_page():
+        page.goto(BASE + '/'); settle(page); refused.clear(); asked.clear(); page.locator('.sidebar [data-module="Contributions"]').click(); settle(page)
+        expect(page.get_by_role('heading', level=1)).to_have_text('Contributions'); row = page.get_by_test_id('source-row'); expect(row).to_have_count(1)
+        expect(row).to_contain_text("Bride's family"); expect(row.get_by_test_id('source-paid')).to_have_text('₹25,000')
+        for name in (re.compile('^Add source$'), re.compile('^Remove source'), re.compile('^Move ')): expect(page.get_by_role('button', name=name)).to_have_count(0)
+        for part in ('budget-sheet', 'budget-targets', 'formula-bar'): expect(page.get_by_test_id(part)).to_have_count(0)
+        pledge = page.get_by_label("Pledged by Bride's family"); pledge.fill('300000'); pledge.press('Enter')  # records a contribution
+        expect(row.get_by_test_id('source-pledged')).to_have_text('₹3,00,000')  # the server's figure, read again after the write
+        pledge.fill('350000'); pledge.press('Enter'); expect(row.get_by_test_id('source-pledged')).to_have_text('₹3,50,000')
+        page.get_by_role('button', name="Rename source Bride's family").click(); page.get_by_label("New name for Bride's family").fill("Rosamma's side"); page.get_by_role('button', name='Save', exact=True).click()
+        expect(row).to_contain_text("Rosamma's side"); page.wait_for_load_state('networkidle')
+        page.reload(); settle(page); expect(row).to_contain_text("Rosamma's side"); expect(row).to_contain_text('₹25,000 paid of ₹3,50,000 pledged')
+        mine = api('GET', '/budget/sources'); assert [(s['name'], s['totals']) for s in mine] == [("Rosamma's side", {'pledged': 350000, 'paid': 25000})], mine
+        assert [c['amount'] for c in api('GET', '/budget/contributions')] == [350000]
+        assert not refused, refused; assert not outside(), outside()
+        # A name one of the couple's other sources has: refused by the server, said, and put back.
+        page.get_by_role('button', name="Rename source Rosamma's side").click(); page.get_by_label("New name for Rosamma's side").fill('Secret Couple'); page.get_by_role('button', name='Save', exact=True).click()
+        expect(page.locator('.toast')).to_contain_text('already a source called'); expect(row).to_contain_text("Rosamma's side")
+        assert [s for s, _ in refused] == [409], refused; errors.clear()
+        page.screenshot(path=str(SHOTS / 'coordinator-contributions.png'))
+    def scopes():
+        # Other scopes than the one invited here, played over /me: both sides may be put in order past the sources they can't see; no family side, no page.
+        sides, moved = [], []
+        def me(r):
+            res = r.fetch(); body = res.json(); body['member']['scope']['sides'] = sides; r.fulfill(response=res, json=body)
+        two = [{'id': 'b', 'name': 'Bride side', 'side': 'bride', 'position': 1, 'totals': {'pledged': 0, 'paid': 0}}, {'id': 'g', 'name': 'Groom side', 'side': 'groom', 'position': 4, 'totals': {'pledged': 0, 'paid': 0}}]
+        def sources(r):
+            if r.request.method == 'GET': return r.fulfill(json=sorted(two, key=lambda s: s['position']))
+            sid, to = r.request.url.rsplit('/', 1)[1], r.request.post_data_json['position']; moved.append((sid, to))
+            for s in two: s['position'] = to if s['id'] == sid else to - 1
+            r.fulfill(json=next(s for s in two if s['id'] == sid))
+        page.route('**/api/v1/me', me); page.route('**/api/v1/budget/sources**', sources)
+        try:
+            sides[:] = ['bride', 'groom']; page.goto(BASE + '/budget'); settle(page); expect(page.get_by_test_id('source-row')).to_have_count(2)
+            page.get_by_role('button', name='Move Groom side up').click(); expect(page.get_by_test_id('source-row').first).to_contain_text('Groom side'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(300)
+            assert moved == [('b', 4)], moved; expect(page.get_by_test_id('source-row').first).to_contain_text('Groom side')
+            for none in ([], ['friends']):
+                sides[:] = none; page.goto(BASE + '/budget'); settle(page); expect(page.get_by_test_id('not-yours')).to_be_visible(); expect(page.locator('.sidebar [data-module="Contributions"]')).to_have_count(0)
+        finally: page.unroute('**/api/v1/me'); page.unroute('**/api/v1/budget/sources**')
+    if not helper:
+        check('coordinator: edits their function, never deletes it, and no other', edits_function)
+        check("coordinator: builds their function's run-sheet", edits_run_sheet)
+        check("coordinator: manages their side's source, never the budget", source_page)
+        check('coordinator: sources follow the sides in their scope', scopes)
     ctx.close()
 
 def planning_flow(browser):

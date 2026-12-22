@@ -8,19 +8,20 @@ import { usesApi } from '../data/source';
 import { clockValue } from '../lib';
 import { Empty, Field, Modal } from './ui';
 import { Confirm } from './forms';
+import { useMyFunctions } from './shared';
 
-/** This form is for Partners only. The API also lets a Coordinator edit the functions in their scope, but not add
- * or delete (docs/access.md); they have no screens here yet. */
+/** Only Partners add and delete functions; a Coordinator also edits the ones in their scope (`mayChange`, docs/access.md). */
 export const useMayManageFunctions = useIsPartner;
 
 const draftOf = (f?: WeddingFunction) => ({
   name: f?.name ?? '', subtitle: f?.subtitle ?? '', date: f?.date ?? '', time: clockValue(f?.time ?? ''), venue: f?.venue ?? '', guestEvent: f?.guestEvent ?? true,
 });
 
-/** Add a function, or edit or delete the one given (#42). `onDeleted` runs instead of `onClose` after a delete. */
+/** Add a function, or edit the one given, or delete it as a Partner (#42). `onDeleted` runs instead of `onClose` after a delete. */
 export function FunctionForm({ open, f, onClose, onDeleted }: { open: boolean; f?: WeddingFunction; onClose: () => void; onDeleted?: () => void }) {
   const { createFunction, updateFunction, deleteFunction, say } = useStore();
   const isWedding = useStore(s => !!f && s.workspace.weddingFunctionId === f.id);
+  const mayDelete = useMayManageFunctions();
   const [d, setD] = useState(() => draftOf(f));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -64,7 +65,7 @@ export function FunctionForm({ open, f, onClose, onDeleted }: { open: boolean; f
 
   return <>
     <Modal open={open && !del && !deleting} onClose={onClose} title={f ? 'Edit function' : 'Add a function'} foot={<>
-      {f && <><button type="button" className="btn danger" disabled={busy} onClick={() => setDel(true)}><Trash2 size={15} /> Delete</button><span className="spacer" /></>}
+      {f && mayDelete && <><button type="button" className="btn danger" disabled={busy} onClick={() => setDel(true)}><Trash2 size={15} /> Delete</button><span className="spacer" /></>}
       <button type="button" className="btn" onClick={onClose}>Cancel</button>
       <button type="submit" form="function-form" className="btn primary" disabled={busy} data-testid="save-function">Save</button></>}>
       <form id="function-form" className="stack" onSubmit={e => { e.preventDefault(); void save(); }}>
@@ -92,5 +93,8 @@ export function FunctionForm({ open, f, onClose, onDeleted }: { open: boolean; f
 
 /** Where RSVPs would be, when no upcoming function invites guests. */
 export function NoGuestFunctions() {
+  const isPartner = useIsPartner(), mine = useMyFunctions().length > 0;
+  // A Coordinator with no functions of their own has none to turn it on for.
+  if (!isPartner && !mine) return <Empty title="No upcoming function takes RSVPs" text="The couple choose which functions guests are invited to." />;
   return <Empty title="No upcoming function takes RSVPs" text="Open a function in Events and turn on “Guests are invited”." action={<Link className="btn sm" to="/events">Go to Events</Link>} />;
 }

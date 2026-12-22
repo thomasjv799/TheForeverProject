@@ -1,14 +1,16 @@
 import { Home, CalendarDays, ListChecks, Wallet, Users, Bus, Store, FolderOpen, ShoppingBag, Scale, Sparkles, Heart, Plane, Flame, Scissors, Target, BookOpen, Vault, Settings, Sunrise, Wand2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { usesApi } from '../data/source';
-import { mayRead } from '../store';
+import { mayRead, mayManageSources } from '../store';
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; soon?: boolean;
   /** The access area (Me.can) a member needs for it to be offered. */
   area: string }
 
 /** The entries the viewer's role may open. */
-export const offered = (items: NavItem[]) => items.filter(n => mayRead(n.area));
+export const offered = (items: NavItem[]) => items.map(asSeen).filter(n => mayRead(n.area));
+/** A Coordinator's /budget is only what their side contributes, never the budget (docs/access.md), so it is named for that. */
+const asSeen = (n: NavItem): NavItem => n.to === '/budget' && !mayRead('budget') && mayManageSources() ? { ...n, area: 'contributions', label: 'Contributions' } : n;
 
 /**
  * Coming-soon modules: in API mode these modules have no API behind them yet, so they show a "Soon" tag and a
@@ -52,7 +54,7 @@ export const footNav: NavItem[] = ([
 export const mySpacePrefixes = ['/challenge', '/grooming', '/goals', '/journal', '/vault'];
 export const isMySpace = (path: string) => mySpacePrefixes.some(p => path.startsWith(p));
 export const titleFor = (path: string) => {
-  const all = [...ourNav, ...myNav, ...footNav];
+  const all = [...ourNav, ...myNav, ...footNav].map(asSeen);
   const hit = all.filter(n => n.to !== '/' && path.startsWith(n.to)).sort((a, b) => b.to.length - a.to.length)[0];
   return path === '/' ? 'Home' : hit?.label ?? (path.startsWith('/checkin') ? 'Check-in' : 'The Forever Project');
 };

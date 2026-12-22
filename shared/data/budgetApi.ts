@@ -69,6 +69,14 @@ function paymentFromApi(p: Schemas['Payment']): Payment {
 }
 
 const sourceFromApi = (x: Schemas['Source']): Source => ({ id: localOf(x.id), name: x.name ?? '', side: x.side ?? null });
+const contributionFromApi = (c: Schemas['Contribution']): Contribution => ({ id: localOf(c.id), sourceId: localOf(c.sourceId ?? ''), amount: c.amount ?? null });
+const totalsOf = (sources: Schemas['Source'][]): Record<string, SourceTotals> => Object.fromEntries(sources.map(x => [localOf(x.id), x.totals]));
+
+/** The sources the caller may see and their contributions, without the sheet: all a Coordinator gets of the budget. */
+export async function loadSources(): Promise<{ sources: Source[]; contributions: Contribution[]; sourceTotals: Record<string, SourceTotals> }> {
+  const [sources, contributions] = await Promise.all([must(api.GET('/budget/sources')), must(api.GET('/budget/contributions'))]);
+  return { sources: sources.map(sourceFromApi), contributions: contributions.map(contributionFromApi), sourceTotals: totalsOf(sources) };
+}
 
 export async function loadBudget(): Promise<Sheet> {
   const b = await must(api.GET('/budget'));
@@ -79,14 +87,14 @@ export async function loadBudget(): Promise<Sheet> {
     })),
     columns: b.columns.map(c => ({ id: c.id, key: localOf(c.key ?? ''), label: c.label ?? '', visible: c.visible ?? true, custom: c.custom ?? false })),
     sources: b.sources.map(sourceFromApi),
-    contributions: b.contributions.map(c => ({ id: localOf(c.id), sourceId: localOf(c.sourceId ?? ''), amount: c.amount ?? null })),
+    contributions: b.contributions.map(contributionFromApi),
     targets: {
       combined: b.targets.combined.target ?? null,
       personal: Object.fromEntries(b.targets.partners.map(p => [slug(p.memberId), p.target ?? null])),
     },
     totals: {
       lines: Object.fromEntries(b.categories.map(c => [localOf(c.id), c.totals])),
-      sources: Object.fromEntries(b.sources.map(x => [localOf(x.id), x.totals])),
+      sources: totalsOf(b.sources),
       sheet: b.totals,
       planned: { combined: b.targets.combined.planned, partners: Object.fromEntries(b.targets.partners.map(p => [slug(p.memberId), p.planned])) },
     },
@@ -160,6 +168,13 @@ export async function addSource(local: string, name: string) {
 /** Rename, or move to `position` in the list (the server renumbers the rest). */
 export async function patchSource(local: string, p: { name?: string; position?: number }) {
   await must(api.PATCH('/budget/sources/{sourceId}', { ...path('sourceId', local), body: p }));
+}
+/** Move a source up (-1) or down (1) past `other`, for someone who doesn't see every source: the upper of the two takes
+ * the lower one's place, so whatever they can't see stays where it was. */
+export async function moveSourcePast(local: string, other: string, by: -1 | 1) {
+  const [upper, lower] = by === 1 ? [local, other] : [other, local];
+  const position = (await must(api.GET('/budget/sources'))).find(x => x.id === apiOf(lower))?.position;
+  if (position !== undefined) await patchSource(upper, { position });
 }
 /** A source in use is refused (409): the error says how many payments and contributions use it. */
 export async function deleteSource(local: string) {

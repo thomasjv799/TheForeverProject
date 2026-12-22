@@ -110,7 +110,15 @@ async def _join_as(conn: asyncpg.Connection, partner: membership.Caller, role: m
     function, a helper one task."""
     first, second = (f["id"] for f in (await calendar.list_functions(conn, partner))[:2])
     await vendors.create_vendor(conn, partner, {"name": "Secret Caterers", "category": "Catering", "status": "booked", "functionIds": [first]})
-    await budget.create_category(conn, partner, {"name": "Secret budget line", "budget": 90000})
+    line = await budget.create_category(conn, partner, {"name": "Secret budget line", "budget": 90000})
+    item = await budget.create_item(conn, partner, line["id"], {"name": "Secret item", "amount": 40000})
+    assert item is not None
+    # The bride's family has paid some of it; every other source is out of a bride's-side coordinator's sight.
+    for source in await budget.list_sources(conn, partner):
+        if source["side"] == "bride":
+            await budget.create_payment(conn, partner, item["id"], {"spent": 25000, "sourceId": source["id"]})
+        if source["side"] != "bride" or role == "helper":
+            await budget.update_source(conn, partner, source["id"], {"name": f"Secret {source['name']}"})
     await shopping.create_item(conn, partner, {"title": "Secret saree", "list": "Gifts"})
     await journey.create_memory(conn, partner, {"title": "Secret first date", "date": "2023-05-14"})
     hers = "Mathew family" if role == "coordinator" else "Secret Mathew family"
