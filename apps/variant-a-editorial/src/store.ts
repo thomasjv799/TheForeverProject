@@ -173,7 +173,8 @@ export interface State {
   deleteFunction: (id: string) => Promise<boolean>;
   toggleTask: (id: string) => void;
   patchTask: (id: string, p: Partial<Task>) => void;
-  addTask: (t: Partial<Task> & { title: string }) => void;
+  /** Resolves once saved, to whether it was; a failure has been explained. */
+  addTask: (t: Partial<Task> & { title: string }) => Promise<boolean>;
   deleteTask: (id: string) => void;
   addSubtask: (id: string, title: string) => void;
   toggleSubtask: (id: string, index: number) => void;
@@ -581,14 +582,15 @@ export const useStore = create<State>()(
         const timer = setTimeout(() => { pendingTaskEdits.delete(id); sync(id, tasksApi.updateTask(id, fields)); }, TASK_EDIT_DELAY);
         pendingTaskEdits.set(id, { fields, timer });
       },
-      addTask: t => {
+      addTask: async t => {
         if (usesApi) {
-          tasksApi.createTask(t).then(saved => set(s => ({ tasks: [saved, ...s.tasks] }))).catch(apiFailed);
-          return;
+          try { const saved = await tasksApi.createTask(t); set(s => ({ tasks: [saved, ...s.tasks] })); return true; }
+          catch (e) { apiFailed(e); return false; }
         }
         set(s => ({
           tasks: [{ id: uid('t'), owners: [s.viewer], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...t }, ...s.tasks],
         }));
+        return true;
       },
       deleteTask: id => {
         const pending = pendingTaskEdits.get(id);

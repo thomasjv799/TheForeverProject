@@ -449,6 +449,86 @@ def budget_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def quick_add_flow(browser):
+    """Both modes (#44): each kind of Quick add is really saved before "added" shows; a failed save keeps the form and
+    its text; an expense needs a category. Leaves nothing behind."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp, on_api = int(time.time()), DATA_SOURCE == 'api'
+    made = []
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def dlg(): return page.get_by_role('dialog', name=re.compile('^Quick add'))
+    def open_kind(kind):
+        page.get_by_role('button', name='Quick add', exact=True).click(); page.get_by_role('menuitem', name=kind).click()
+        expect(page.get_by_role('dialog', name=f'Quick add · {kind}')).to_be_visible()
+    def submit(kind): dlg().get_by_role('button', name=f'Add {kind.lower()}').click()
+    def added(kind):
+        expect(page.locator('.toast')).to_have_text(f'{kind} added'); expect(dlg()).to_have_count(0)
+    def title(kind): return f'Quick {kind.lower()} {stamp}'
+    PATHS = {'Task': ('/tasks', 'title'), 'Guest': ('/guests', 'name'), 'Note': ('/me/journal', 'text'), 'Memory': ('/memories', 'title')}
+    def saved(kind):
+        path, key = PATHS[kind]; body = api('GET', path)
+        rows = body if isinstance(body, list) else next(v for v in body.values() if isinstance(v, list))
+        found = [r for r in rows if r.get(key) == title(kind)]; made.extend((path, r['id']) for r in found)
+        return found
+    def kinds():
+        page.goto(BASE + '/'); settle(page)
+        for kind in PATHS:
+            open_kind(kind); dlg().get_by_role('textbox').first.fill(title(kind)); submit(kind); added(kind)
+            if on_api: assert len(saved(kind)) == 1, kind
+        if on_api:
+            today = page.evaluate("new Date().toLocaleDateString('en-CA')")
+            m = next(x for x in api('GET', '/memories') if x['title'] == title('Memory')); assert m['date'] == today and not m.get('place'), m
+        page.goto(BASE + '/journey'); settle(page)
+        row = page.get_by_test_id('memory').filter(has_text=title('Memory')); expect(row).to_have_count(1); expect(row).not_to_contain_text('Alappuzha')
+    def expense():
+        if on_api: made.append(('/budget/categories', api('POST', '/budget/categories', data={'name': f'Quick line {stamp}'})['id']))
+        page.goto(BASE + '/'); settle(page); open_kind('Expense')
+        dlg().get_by_role('textbox').first.fill(title('Expense')); dlg().get_by_label('Amount').fill('lots')
+        pick = dlg().get_by_role('combobox')
+        if on_api:
+            submit('Expense'); expect(dlg().get_by_role('alert')).to_have_text('Choose a category.')
+            pick.select_option(label=f'Quick line {stamp}')
+        submit('Expense'); expect(dlg().get_by_role('alert')).to_contain_text('Enter an amount in rupees')
+        dlg().get_by_label('Amount').fill('5,000'); submit('Expense'); added('Expense')
+        if on_api:
+            line = next(c for c in api('GET', '/budget')['categories'] if c['name'] == f'Quick line {stamp}')
+            assert [(i['name'], i['amount']) for i in line['items']] == [(title('Expense'), 5000)], line
+        else:
+            page.goto(BASE + '/budget'); settle(page); expect(page.get_by_test_id('budget-sheet')).to_contain_text(title('Expense'))
+    def failures_kept():
+        fail = lambda r: r.fulfill(status=500, content_type='application/json', body='{"title":"Server down"}') if r.request.method == 'POST' else r.continue_()
+        page.route('**/api/v1/**', fail)
+        page.goto(BASE + '/'); settle(page)
+        for kind in ('Task', 'Guest', 'Note', 'Memory', 'Expense'):
+            open_kind(kind); box = dlg().get_by_role('textbox').first; box.fill('Keep me')
+            if kind == 'Expense': dlg().get_by_role('combobox').select_option(label=f'Quick line {stamp}')
+            submit(kind); expect(dlg().get_by_role('alert')).to_be_visible(); expect(box).to_have_value('Keep me')
+            expect(page.locator('.toast', has_text='added')).to_have_count(0)
+            dlg().get_by_role('button', name='Cancel').click(); expect(dlg()).to_have_count(0)
+        page.unroute('**/api/v1/**')
+    def no_category():
+        def empty(r):
+            res = r.fetch(); r.fulfill(response=res, json={**res.json(), 'categories': []})
+        page.route('**/api/v1/budget', empty)
+        page.goto(BASE + '/'); settle(page); open_kind('Expense')
+        expect(dlg().get_by_role('button', name='Add expense')).to_be_disabled()
+        page.screenshot(path=str(SHOTS / 'quick-add-no-category.png'))
+        dlg().get_by_role('link', name='Add one in Budget').click(); page.wait_for_url('**/budget'); expect(dlg()).to_have_count(0)
+        page.unroute('**/api/v1/budget')
+    try:
+        check('quick add: tasks, guests, notes and memories are saved before it says so (#44)', kinds)
+        check('quick add: an expense asks for its category and a readable amount (#44)', expense)
+        if on_api:
+            check('quick add: a failed save keeps the form and its text (#44)', failures_kept)
+            check('quick add: with no budget categories it says one is needed (#44)', no_category)
+    finally:
+        if on_api:
+            for path, i in dict.fromkeys(made): api('DELETE', f'{path}/{i}')
+    ctx.close()
+
 def guests_flow(browser):
     """Api mode only. A guest added in the drawer is saved with a household,
     counted by the server, gets an RSVP and survives a reload; a CSV import is
@@ -1891,6 +1971,7 @@ def main():
             elif DATA_SOURCE == 'api':
                 print('Tasks on the API'); tasks_flow(browser)
                 print('Calendar on the API'); calendar_flow(browser)
+                print('Quick add'); quick_add_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
                 print('Targets on the API'); targets_flow(browser)
@@ -1906,6 +1987,7 @@ def main():
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)
                 print('Interactions'); interactions(browser)
                 print('Tasks'); tasks_flow(browser)
+                print('Quick add'); quick_add_flow(browser)
                 print('Mobile interactions'); mobile_checks(browser)
             browser.close()
     finally:
