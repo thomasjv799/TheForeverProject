@@ -1089,6 +1089,46 @@ def alerts_flow(browser):
         person('Amma').get_by_role('button', name='Pause alerts to Amma').click(); expect(person('Amma').get_by_role('button', name='Resume alerts to Amma')).to_be_visible()
         page.unroute('**/api/v1/me/alerts', five); page.unroute('**/api/v1/me/alerts/recipients/r1', changed); page.unroute('**/api/v1/me/alerts/recipients/r4/confirmation')
     if on_api: check('alerts: each state shows, with what can be done about it', every_state)
+    def slow():
+        """The API can wait half a minute for an email to go. Meanwhile nothing else is held up, and nothing is lost."""
+        clear(); some = [{'id': f'r{i}', 'name': n, 'email': f'{n.lower()}@example.com', 'state': s, 'paused': False, 'confirmBy': None} for i, (n, s) in enumerate((('Amma', 'waiting'), ('Appa', 'receiving'), ('Jerin', 'receiving')))]
+        held, deleted, url = [], [], '**/api/v1/me/alerts/recipients**'
+        def four(route): got = route.fetch(); route.fulfill(response=got, json={**got.json(), 'available': True, 'recipients': some})
+        def people_api(route):
+            r = route.request
+            if r.method == 'DELETE': deleted.append(r.url.rsplit('/', 1)[1]); return route.fulfill(status=204)
+            held.append(route)
+        def answer(status, body): held.pop(0).fulfill(status=status, content_type='application/json' if status < 400 else 'application/problem+json', body=json.dumps(body))
+        def holding(n):
+            for _ in range(40):
+                if len(held) == n: return
+                page.wait_for_timeout(50)
+            raise AssertionError(f'{len(held)} requests held, not {n}')
+        new = lambda n: {'id': n, 'name': n, 'email': f'{n.lower()}@example.com', 'state': 'waiting', 'paused': False, 'confirmBy': '2099-01-01T09:00:00+05:30'}
+        def fill(name): dialog.get_by_label('Name').fill(name); dialog.get_by_label('Email').fill(f'{name.lower()}@example.com')
+        page.route('**/api/v1/me/alerts', four); page.route(url + '/*', people_api); page.route(url, people_api); members(); expect(people).to_have_count(3)
+        # Someone else is removed while the first is being asked, and so is the one being asked.
+        ask = person('Amma').get_by_role('button', name='Ask Amma again'); ask.focus(); page.keyboard.press('Enter'); holding(1); expect(ask).to_be_focused(); expect(ask).to_be_disabled(); expect(ask).to_have_text('Sending…')
+        for name in ('Appa', 'Amma'): person(name).get_by_role('button', name=f'Remove {name}').click(); page.get_by_test_id('confirm-yes').click(); expect(person(name)).to_have_count(0); expect(dialog).to_have_count(0)
+        assert deleted == ['r1', 'r0'], deleted
+        answer(200, {**some[0], 'confirmBy': '2099-01-01T09:00:00+05:30'}); page.wait_for_timeout(300); expect(person('Amma')).to_have_count(0)
+        # The keyboard keeps its place.
+        pause = person('Jerin').get_by_role('button', name='Pause alerts to Jerin'); pause.focus(); page.keyboard.press('Enter'); holding(1)
+        answer(200, {**some[2], 'paused': True, 'state': 'paused'}); expect(person('Jerin').get_by_role('button', name='Resume alerts to Jerin')).to_be_focused()
+        # The dialog says it's saving; closed early, it leaves the next one alone, and a failure is still told.
+        add = section.get_by_role('button', name='Add someone'); add.click(); fill('First'); save.click(); holding(1); expect(save).to_have_text('Adding…'); expect(save).to_be_disabled(); fits('recipient-saving', dialog)
+        page.keyboard.press('Escape'); expect(dialog).to_have_count(0); add.click(); dialog.get_by_label('Name').fill('Second'); answer(201, new('First'))
+        expect(person('First')).to_be_visible(); expect(dialog.get_by_label('Name')).to_have_value('Second'); fill('Second'); save.click(); holding(1)
+        page.keyboard.press('Escape'); expect(dialog).to_have_count(0); answer(500, {'title': 'Server down', 'status': 500}); expect(toast).to_have_text("Second wasn't added: Server down")
+        some[:] = [some[2], new('First'), new('Second'), new('Third')]; members(); expect(people).to_have_count(4)
+        add.click(); fill('Fifth'); page.keyboard.press('Enter'); holding(1); answer(201, new('Fifth')); expect(people).to_have_count(5); expect(dialog).to_have_count(0); expect(add).to_be_disabled(); expect(add).to_be_focused()
+        page.keyboard.press('Enter'); expect(dialog).to_have_count(0)
+        # What went wrong, in words.
+        person('Jerin').get_by_role('button', name='Pause alerts to Jerin').click(); holding(1); held.pop(0).abort(); expect(person('Jerin').get_by_role('alert')).to_contain_text("Couldn't reach the server")
+        person('First').get_by_role('button', name='Edit First').click(); dialog.get_by_label('Email').fill('a..b@example.com'); save.click(); expect(dialog.get_by_role('alert')).to_have_text(['Enter a valid email address'])
+        fill('Firstly'); save.click(); holding(1); answer(404, {'title': 'No such item', 'status': 404}); expect(dialog.get_by_role('alert')).to_contain_text('no longer on your list'); page.keyboard.press('Escape')
+        page.unroute('**/api/v1/me/alerts', four); page.unroute(url + '/*', people_api); page.unroute(url, people_api)
+    if on_api: check('alerts: while an email is slow to go, nothing else is held up or lost', slow)
     def one_task():
         title = f'Alert task {stamp}' if on_api else 'Finalise reception lunch menu'
         if on_api: made.append(f"/tasks/{api('POST', '/tasks', data={'title': title, 'due': '2027-01-20', 'owners': [api('GET', '/me')['member']['id']]})['id']}")

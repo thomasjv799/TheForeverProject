@@ -32,7 +32,7 @@ import * as calendarFeedApi from '@data/calendarFeedApi';
 import * as alertsApi from '@data/alertsApi';
 import * as onboardingApi from '@data/onboardingApi';
 import { edited, loadMembers as fetchMembers, slug, writing } from '@data/apiBase';
-import type { Schemas } from '@api/client';
+import { ApiProblem, type Schemas } from '@api/client';
 import { useSession } from './session';
 import { connect, markReady, need, reload, type Slice } from './loads';
 import { addDaysISO } from './dates';
@@ -444,14 +444,15 @@ function writeAlerts(write: () => Promise<unknown>, said?: string) {
     .then(() => { if (said) useStore.getState().say(said); }, e => { alertsRefused = true; useStore.getState().say(`Couldn't save the alert: ${(e as Error).message}`); })
     .then(() => { if (--alertsWaiting === 0 && alertsRefused) { alertsRefused = false; return reload('alerts'); } });
 }
-const withRecipient = (s: State, r: AlertRecipient) => {
-  const list = myAlerts(s).recipients;
-  return withAlerts(s, { recipients: list.some(x => x.id === r.id) ? list.map(x => x.id === r.id ? r : x) : [...list, r] });
-};
+/** One that's gone stays gone: a late answer about someone just removed doesn't bring them back. */
+const withRecipient = (s: State, r: AlertRecipient) => withAlerts(s, { recipients: myAlerts(s).recipients.map(x => x.id === r.id ? r : x) });
+export const NOT_ON_LIST = "They're no longer on your list; they may have been removed in another tab.";
+const recipientProblem = (e: unknown) => !(e instanceof ApiProblem) ? "Couldn't reach the server. Check your connection and try again."
+  : e.status === 404 ? NOT_ON_LIST : e.problem?.title ? e.message : "Couldn't save that. Try again.";
 /** One change to who gets the alerts. Refused, the list may be out of date (someone confirmed, say), so it's fetched again. */
 async function recipientCall<T>(call: () => Promise<T>): Promise<T> {
   try { return await call(); }
-  catch (e) { if (alertsWaiting === 0) void reload('alerts'); throw e; }
+  catch (e) { if (alertsWaiting === 0) void reload('alerts'); throw new Error(recipientProblem(e)); }
 }
 /** The demo's confirmation: nothing is sent, so it waits. */
 const demoAsked = () => ({ state: 'waiting' as const, paused: false, confirmBy: new Date(Date.parse(`${todayISO()}T09:00:00+05:30`) + 7 * 864e5).toISOString() });
@@ -1181,7 +1182,7 @@ export const useStore = create<State>()(
       addRecipient: async (name, email) => {
         if (!usesApi && [myAlerts(get()).email, ...myAlerts(get()).recipients.map(r => r.email)].includes(email)) throw new Error('That address is on the list already');
         const made = usesApi ? await recipientCall(() => alertsApi.addRecipient(name, email)) : { id: uid('ar'), name, email, ...demoAsked() };
-        set(s => withRecipient(s, made));
+        set(s => withAlerts(s, { recipients: [...myAlerts(s).recipients.filter(r => r.id !== made.id), made] }));
         return made;
       },
       changeRecipient: async (id, change) => {

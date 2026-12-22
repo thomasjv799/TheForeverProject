@@ -75,7 +75,7 @@ body[data-space='my'] .topbar { background: color-mix(in srgb, var(--my-tint) 88
 .btn.sm { padding: 6px 14px; min-height: 40px; font-size: 14.5px; }
 .btn.danger { color: var(--danger); }
 .btn.danger.fill { background: var(--danger); border-color: var(--danger); color: #fff; }
-.btn[disabled] { opacity: .5; pointer-events: none; }
+.btn[disabled], .btn[aria-disabled='true'] { opacity: .5; pointer-events: none; }
 .icon-btn { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); position: relative; flex: none; }
 .icon-btn:hover { background: var(--soft); }
 .icon-btn.sm { width: 40px; height: 40px; }
