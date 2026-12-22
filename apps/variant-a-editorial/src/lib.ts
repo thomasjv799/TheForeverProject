@@ -43,3 +43,19 @@ export { calendar };
 /** "28 Jan" */
 export const dayMonth = (d?: string) => d ? parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
 export const hotelShort = (name: string) => name.split(',')[0];
+
+/** One CSV cell: quoted, and with a leading ' where a spreadsheet would run it as a formula (a phone's "+91 ..." too). */
+const csvCell = (v: string | number) => {
+  const s = String(v);
+  return `"${(/^\s*[=+\-@]|^[\t\r\n]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+};
+/** Rows as CSV text; the byte order mark makes Excel read it as UTF-8. */
+export const toCsv = (rows: (string | number)[][]) => '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+
+/** Saves text as a file from the browser. */
+export function download(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
