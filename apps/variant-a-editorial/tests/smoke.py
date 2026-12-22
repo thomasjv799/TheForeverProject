@@ -1348,6 +1348,193 @@ def myspace_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def fits_screen(page, what):
+    """Fails when a visible control runs past the screen's edge, or a header one is covered. Only the containers made to
+    scroll sideways are left out (#55): the page itself never scrolls, so what's cut off there can't be reached."""
+    bad = page.evaluate("""() => {
+        const SIDEWAYS = '.xl-wrap, .scroll-x, .tabs, .kanban, .timeline-h, .pipe', w = document.documentElement.clientWidth, bad = [];
+        for (const el of document.querySelectorAll('button, a[href], input, select, textarea, summary, [role=button]')) {
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height || !el.checkVisibility({ visibilityProperty: true }) || el.closest(SIDEWAYS)) continue;
+            const name = (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 40), top = el.closest('.topbar');
+            const hit = top && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            if (r.left < -1 || r.right > w + 1) bad.push(`${name}: ${Math.round(r.left)} to ${Math.round(r.right)} of ${w}`);
+            else if (top && !el.contains(hit) && !hit?.closest('[role=dialog], .scrim')) bad.push(`${name}: covered`);
+        }
+        return bad;
+    }""")
+    assert not bad, f'{what}: {bad}'
+
+def mobile_fit(browser):
+    """Both modes (#55): on every page, at 390 and 360 px, every button, link and field is on the screen.
+    Api mode first adds one long-named row to each list, and removes them afterwards."""
+    errors, made, name = [], [], f'A rather long name for a small phone {int(time.time())}'
+    ctx, page = new_page(browser, MOBILE, errors)
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def add(path, **body):
+        made.append((path, api('POST', path, data=body)['id'])); return made[-1][1]
+    routes, pattern = ROUTES, lambda r: r
+    try:
+        if DATA_SOURCE == 'api':
+            fid = api('GET', '/functions')[0]['id']
+            home = add('/households', name=name, side='bride'); add('/guests', name=name, householdId=home)
+            vendor = add('/vendors', name=name, category='Decor'); add('/tasks', title=name, functionId=fid)
+            add('/shopping', title=name, list='Gifts'); add('/budget/sources', name=name); add('/memories', title=name, date='2023-05-14')
+            add('/me/grooming', kind='appointment', title=name, date='2027-01-27', time='17:00', place='Alappuzha')
+            add('/me/grooming', kind='routine', title=name, when='Weekly'); add('/me/habits', title=name, cadence='daily'); add('/me/journal', text=name)
+            add('/me/goals', title=name, period='date', current=80, target=75, unit='kg', startDate='2026-12-01', targetDate='2027-01-20', milestones=[{'label': name, 'date': '2027-01-01', 'done': False}])
+            routes = [r.replace('/events/wedding', f'/events/{fid}').replace('/vendors/v4', f'/vendors/{vendor}') for r in ROUTES if r != '/onboarding']
+            pattern = lambda r: r.replace(fid, ':id').replace(vendor, ':id')
+        for width in (390, 360):
+            page.set_viewport_size({'width': width, 'height': 844})
+            for route in routes:
+                def fits(route=route):
+                    errors.clear(); page.goto(BASE + route); settle(page); page.wait_for_timeout(350)
+                    fits_screen(page, route); assert not errors, errors
+                    if route == '/grooming': page.screenshot(path=str(SHOTS / f'mobile-{width}-grooming.png'), full_page=True)
+                check(f'mobile {width}: every control on {pattern(route)} is on the screen (#55)', fits)
+    finally:
+        for path, i in reversed(made): api('DELETE', f'{path}/{i}')
+    ctx.close()
+
+def myspace_fixes_flow(browser):
+    """Both modes (#50, #51, #52, #55). Setup saves the length and start date; today's weight is logged and cleared; Nudge is
+    demo-only; fast water taps all count and never go back on a slow line; a goal runs from its start; mobile fits.
+    Puts back what it changes."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    on_api, stamp = DATA_SOURCE == 'api', int(time.time())
+    # Api mode: every challenge call takes this long, so answers arrive after newer taps.
+    page.add_init_script("""const real = window.fetch; window.slow = 0; window.fetch = async (...a) => {
+        const url = a[0].url ?? String(a[0]), r = await real(...a);
+        if (window.slow && url.includes('/me/challenge')) await new Promise(ok => setTimeout(ok, window.slow)); return r; }""")
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def open_page(path): page.goto(BASE + path); settle(page); page.wait_for_timeout(500)
+    today = page.evaluate("new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })")
+    def log(): return next(d for d in api('GET', '/me/challenge')['log'] if d['date'] == today)
+    def fail(pattern, method):
+        page.route(pattern, lambda r: r.fulfill(status=500, content_type='application/json', body='{"title":"Server down"}') if r.request.method == method else r.continue_())
+    before = api('GET', '/me/challenge') if on_api else None
+    day_before = log() if on_api else None
+    add = page.get_by_role('button', name='Add 250 ml water')
+    def litres(): return float(page.get_by_test_id('water').inner_text().split(' L')[0])
+    def water():
+        open_page('/challenge'); start = litres()
+        page.evaluate("""() => { const el = document.querySelector('[data-testid=water]'); window.seen = [];
+            new MutationObserver(() => window.seen.push(parseFloat(el.textContent))).observe(el, { childList: true, characterData: true, subtree: true }); window.slow = 900; }""")
+        for _ in range(4): add.click(); page.wait_for_timeout(450)
+        add.evaluate('b => { b.click(); b.click(); b.click(); b.click(); }')
+        page.wait_for_timeout(5500 if on_api else 300)
+        seen = page.evaluate('window.seen')
+        assert seen == sorted(seen) and litres() == start + 2, (start, seen, litres())
+        if on_api: assert log()['waterMl'] == round(start * 1000) + 2000, log()
+    def rest_of_day():
+        open_page('/challenge'); page.evaluate('window.slow = 900')
+        box = page.get_by_test_id('rule-mandatory').first.get_by_role('checkbox'); was = box.get_attribute('aria-checked') == 'true'
+        add.click(); page.wait_for_timeout(300); box.click()  # while the water is on its way
+        for _ in range(12):
+            page.wait_for_timeout(300); assert (box.get_attribute('aria-checked') == 'true') != was, 'the tick was undone'
+        open_page('/challenge'); page.evaluate('window.slow = 900'); add.click()
+        page.locator('[data-testid=heatmap] button[data-status=today]').click()
+        note = page.get_by_label('Day note'); note.fill(f'Note {stamp}')
+        page.wait_for_timeout(3200); expect(note).to_have_value(f'Note {stamp}')
+        page.keyboard.press('Escape'); page.wait_for_timeout(2500)
+        if on_api: assert log()['note'] == f'Note {stamp}', log()
+        open_page('/challenge'); expect(page.get_by_test_id('rule-mandatory').first.get_by_role('checkbox')).to_have_attribute('aria-checked', 'false' if was else 'true')
+    def weight():
+        open_page('/challenge'); form = page.get_by_test_id('weight-form'); field = form.get_by_label("Today's weight (kg)"); save = form.get_by_role('button')
+        if on_api:
+            fail('**/me/challenge/days/*', 'PUT'); fail('**/me/challenge', 'GET'); field.fill('70.5'); save.click()  # offline: the reload fails too
+            expect(form.get_by_role('alert')).to_be_visible(); expect(field).to_have_value('70.5'); expect(page.locator('.toast', has_text='saved')).to_have_count(0)
+            page.wait_for_timeout(500); expect(save).to_be_enabled(); page.unroute('**/me/challenge/days/*'); page.unroute('**/me/challenge')
+            errors[:] = [e for e in errors if '500' not in e]
+        field.fill('70.5'); save.click(); expect(page.locator('.toast')).to_have_text('Weight saved')
+        if on_api: assert log()['weightKg'] == 70.5, log()
+        open_page('/challenge'); expect(field).to_have_value('70.5'); form.scroll_into_view_if_needed()
+        page.screenshot(path=str(SHOTS / 'challenge-weight.png'))
+        field.fill(''); save.click(); expect(page.locator('.toast')).to_have_text('Weight cleared')
+        if on_api: assert log()['weightKg'] is None, log()
+        expect(page.get_by_role('button', name=re.compile('^Nudge'))).to_have_count(0 if on_api else 1)
+    def setup():
+        def plan(days):
+            open_page('/challenge/setup'); page.get_by_role('tab', name=f'{days} days').click(); page.get_by_label('I have checked with my doctor').check()
+        rules = len(before['rules']) if on_api else None
+        if on_api:
+            fail('**/me/challenge', 'PATCH'); plan(30); page.get_by_role('button', name='Save plan').click()
+            expect(page.get_by_role('alert')).to_be_visible(); expect(page.locator('.toast', has_text='saved')).to_have_count(0)
+            expect(page.get_by_role('tab', name='30 days')).to_have_attribute('aria-selected', 'true')
+            page.unroute('**/me/challenge')
+            errors[:] = [e for e in errors if '500' not in e]
+        plan(30); page.screenshot(path=str(SHOTS / 'challenge-setup.png'), full_page=True)
+        page.get_by_role('button', name='Save plan').click(); expect(page.locator('.toast')).to_contain_text('30-day')
+        if on_api:
+            c = api('GET', '/me/challenge'); end = (datetime.fromisoformat(before['startDate']) + timedelta(days=29)).date().isoformat()
+            assert (c['length'], c['startDate'], c['endDate'], len(c['rules'])) == (30, before['startDate'], end, rules), c
+            assert log()['waterMl'] > 0, 'the logs were lost'
+        open_page('/challenge'); expect(page.get_by_test_id('heatmap').get_by_role('button')).to_have_count(30)
+        plan(60); start = page.get_by_label('Start date'); was = start.input_value()
+        start.fill((datetime.fromisoformat(was) - timedelta(days=1)).date().isoformat()); page.get_by_role('button', name='Save plan').click()
+        expect(page.locator('.toast')).to_contain_text('60-day')
+        open_page('/challenge/setup'); expect(start).to_have_value((datetime.fromisoformat(was) - timedelta(days=1)).date().isoformat())
+        expect(page.get_by_role('tab', name='60 days')).to_have_attribute('aria-selected', 'true')
+    def goals():
+        title = f'Weight {stamp}'; row = page.get_by_test_id('goal-row').filter(has_text=title)
+        bar = lambda: row.get_by_role('progressbar').get_attribute('aria-valuenow')
+        dialog = page.get_by_role('dialog', name=re.compile(' goal$')); save = page.get_by_test_id('save-goal')
+        def edit(**fields):
+            row.get_by_role('button', name=f'Edit {title}').click()
+            for label, v in fields.items(): dialog.get_by_label(label.replace('_', ' '), exact=True).fill(v)
+            save.click(); expect(dialog).to_have_count(0)
+        open_page('/goals'); page.get_by_test_id('add-goal').click()
+        expect(page.get_by_label('Period', exact=True)).to_have_count(0 if on_api else 1)
+        for label, v in (('Goal title', title), ('Target', '')): dialog.get_by_label(label, exact=True).fill(v)  # as Onboarding makes one
+        if on_api:
+            fail('**/me/goals', 'POST'); save.click(); expect(dialog.get_by_role('alert')).to_be_visible()
+            expect(page.get_by_label('Goal title')).to_have_value(title); page.unroute('**/me/goals')
+            errors[:] = [e for e in errors if '500' not in e]
+        save.click(); expect(dialog).to_have_count(0); expect(row).to_contain_text('No target set')
+        edit(Current='80', Target='75', Unit='kg'); assert bar() == '0', bar()
+        edit(Current='78'); assert bar() == '40', bar()
+        edit(Target='85'); assert bar() == '0', bar()  # gaining now, and it went down
+        edit(Current='82.5'); assert bar() == '50', bar()
+        open_page('/goals'); assert bar() == '50', bar(); expect(row.get_by_test_id('goal-progress')).to_have_text('82.5 kg now · from 80 kg to 85 kg')
+        row.scroll_into_view_if_needed(); page.screenshot(path=str(SHOTS / 'goals-weight.png'))
+        row.get_by_role('button', name=f'Edit {title}').click(); page.wait_for_timeout(300); page.screenshot(path=str(SHOTS / 'goal-form.png')); page.keyboard.press('Escape')
+        edit(Started_at=''); expect(row.get_by_role('progressbar')).to_have_count(0); expect(row).to_contain_text('82.5 kg now · target 85 kg')
+    def small():
+        for width in (390, 360):
+            page.set_viewport_size({'width': width, 'height': 844})
+            open_page('/budget'); rows = page.get_by_test_id('source-row'); expect(rows.first).to_be_visible()
+            for row in rows.all():
+                name, amount = row.locator('b').first, row.get_by_role('textbox'); a, b = name.bounding_box(), amount.bounding_box()
+                assert name.evaluate('e => e.scrollWidth <= e.clientWidth + 1') and a['y'] + a['height'] <= b['y'] and a['width'] > 200, (width, a, b)
+            rows.first.scroll_into_view_if_needed(); page.screenshot(path=str(SHOTS / f'mobile-{width}-sources.png'))
+            for path in ('/challenge', '/challenge/setup', '/goals'):
+                open_page(path); fits_screen(page, path); page.screenshot(path=str(SHOTS / f"mobile-{width}{path.replace('/', '-')}.png"), full_page=True)
+        page.set_viewport_size(DESKTOP)
+    source = None
+    try:
+        if on_api: source = api('POST', '/budget/sources', data={'name': f"Bride's family and friends {stamp}"})['id']
+        check('challenge: fast taps all count and the water never goes back (#51)', water)
+        check("challenge: a slow answer doesn't undo a tick or a note being typed (#51)", rest_of_day)
+        check("challenge: today's weight is saved, kept on failure, and cleared; Nudge only in the demo (#50)", weight)
+        check('challenge: Setup saves the length and start date, and says so only then (#50)', setup)
+        check('goals: a weight goal runs from its start, down or up (#52)', goals)
+        check('mobile: challenge, goals and budget sources fit and read in full (#55)', small)
+    finally:
+        if on_api:
+            api('PATCH', '/me/challenge', data={k: before[k] for k in ('length', 'startDate', 'mode')})
+            api('PUT', f'/me/challenge/days/{today}', data={'done': day_before['done'], 'waterMl': day_before['waterMl'], 'weightKg': day_before.get('weightKg'), 'note': day_before.get('note', '')})
+            for g in api('GET', '/me/goals'):
+                if g['title'] == f'Weight {stamp}': api('DELETE', f"/me/goals/{g['id']}")
+            if source: api('DELETE', f'/budget/sources/{source}')
+    assert not errors, errors
+    ctx.close()
+
 def journey_flow(browser):
     """Api mode only. A memory with a typed date and a photo is saved; on the
     honeymoon an idea is added and voted on, the dates and budget are set, a
@@ -2433,6 +2620,7 @@ def invited_flow(browser):
         page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
         goals = [g for g in api('GET', '/me/goals').json() if not g.get('shared')]
         assert sorted((g['title'], g['visibility']) for g in goals) == [('Mindfulness', 'visible'), ('Skin', 'visible')], goals
+        assert all(g['target'] is None for g in goals), goals  # their own first target starts them (#52)
         me = api('GET', '/me').json()
         assert me['onboarding'] is None and me['personalOnboardedAt'], me
     check('invited partner step 2: each pick is a Visible goal, then Finish records her personal steps', prep)
@@ -2538,6 +2726,8 @@ def main():
                 print('Vendors on the API'); vendors_flow(browser)
                 print('Files, documents and shopping on the API'); files_flow(browser)
                 print('My space on the API'); myspace_flow(browser)
+                print('My space fixes'); myspace_fixes_flow(browser)
+                print('Mobile fit'); mobile_fit(browser)
                 print('Our Journey and the honeymoon on the API'); journey_flow(browser)
                 print('Coming-soon modules'); coming_soon_flow(browser)
             else:
@@ -2550,6 +2740,8 @@ def main():
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
                 print('Planning'); planning_flow(browser)
                 print('Mobile interactions'); mobile_checks(browser)
+                print('My space fixes'); myspace_fixes_flow(browser)
+                print('Mobile fit'); mobile_fit(browser)
             browser.close()
     finally:
         if srv:

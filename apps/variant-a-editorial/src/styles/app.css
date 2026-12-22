@@ -369,7 +369,16 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 /* ---------- mobile ---------- */
 @media (max-width: 640px) {
   .sidebar { display: none; }
-  .topbar { padding: 10px 16px; }
+  .topbar { padding: 10px 16px; gap: 8px; }
+  /* The title gives way, never the buttons (#55). */
+  .topbar > * { flex: none; }
+  .topbar > .crumb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .topbar > .spacer { flex: 1 0 0; }
+  .topbar .btn { padding: 10px 14px; }
+  .section-title { flex-wrap: wrap; }
+  .row.wrap-m { flex-wrap: wrap; }
+  .row.wrap-m > .grow { flex-basis: 100%; }
+  .chip.btnlike { white-space: normal; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
   .topbar .search, .topbar .hide-m, .kbd { display: none; }
   .page { padding: 24px 16px 130px; gap: 32px; }
   .page-head h1 { font-size: 36px; }

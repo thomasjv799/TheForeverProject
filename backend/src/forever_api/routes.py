@@ -366,6 +366,7 @@ class GoalInput(BaseModel):
     targetDate: datetime.date | None = None
     current: float | None = None
     target: float | None = None
+    startValue: float | None = None
     unit: str | None = Field(default=None, max_length=40)
     shared: bool | None = None
     visibility: myspace.Visibility | None = None
@@ -374,7 +375,7 @@ class GoalInput(BaseModel):
     def fields(self) -> dict[str, object]:
         """The fields the request set (null is a value only where the contract
         allows it)."""
-        nullable = {"startDate", "targetDate", "target", "unit"}
+        nullable = {"startDate", "targetDate", "target", "startValue", "unit"}
         changes = self.model_dump(exclude_unset=True)
         for field, value in changes.items():
             if value is None and field not in nullable:

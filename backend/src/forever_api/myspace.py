@@ -30,6 +30,7 @@ GOAL_FIELDS = {
     "targetDate": "target_date",
     "current": "current",
     "target": "target",
+    "startValue": "start_value",
     "unit": "unit",
     "shared": "shared",
     "visibility": "visibility",
@@ -55,6 +56,7 @@ def _goal_json(row: asyncpg.Record) -> dict[str, Any]:
         "targetDate": _date(row["target_date"]),
         "current": row["current"],
         "target": row["target"],
+        "startValue": row["start_value"],
         "unit": row["unit"],
         "milestones": json.loads(row["milestones"]),
     }
@@ -82,6 +84,8 @@ async def partner_goals(conn: asyncpg.Connection, workspace_id: str, partner_id:
 
 
 async def create_goal(conn: asyncpg.Connection, caller: Caller, fields: dict[str, Any]) -> dict[str, Any]:
+    if fields.get("target") is not None and fields.get("startValue") is None:
+        fields = {**fields, "startValue": fields.get("current", 0)}
     columns = ["id", "workspace_id", "owner_id"] + [GOAL_FIELDS[f] for f in fields]
     values = [new_id(), caller.workspace_id, caller.member_id] + [_column_value(f, v) for f, v in fields.items()]
     placeholders = ", ".join(f"${i}" for i in range(1, len(values) + 1))
@@ -100,7 +104,15 @@ async def update_goal(
 
     Unsharing a couple goal makes it the caller's own: it leaves the other
     partner's list, and never lands in their My space."""
-    sets = [f"{GOAL_FIELDS[f]} = ${i}" for i, f in enumerate(fields, start=4)]
+    place = {f: f"${i}" for i, f in enumerate(fields, start=4)}
+    sets = [f"{GOAL_FIELDS[f]} = {p}" for f, p in place.items() if f != "startValue"]
+    if fields.get("target") is not None and fields.get("startValue") is None:
+        # Its first target: progress starts where it is now. (Inside SET, columns still hold their old values.)
+        kept = "start_value" if "startValue" not in fields else f"{place['startValue']}::double precision"
+        now = f"{place['current']}::double precision" if "current" in fields else "current"
+        sets.append(f"start_value = CASE WHEN target IS NULL THEN coalesce(start_value, {now}) ELSE {kept} END")
+    elif "startValue" in fields:
+        sets.append(f"start_value = {place['startValue']}")
     if fields.get("shared") is False:
         sets.append("owner_id = $2")
     row = await conn.fetchrow(
@@ -123,15 +135,23 @@ async def delete_goal(conn: asyncpg.Connection, caller: Caller, goal_id: str) ->
 
 class Progress(NamedTuple):
     done: bool
-    share: float  # 0..1
+    share: float | None  # 0..1; None when it can't be told
 
 
-def _goal_progress(current: float, target: float | None, milestones: list[dict[str, Any]]) -> Progress:
-    """One goal, by the design's rules: a set target decides; without one,
-    milestones do; with neither, nothing is done yet."""
+def _goal_progress(current: float, target: float | None, start: float | None, weight: bool, milestones: list[dict[str, Any]]) -> Progress:
+    """One goal, by the rules in docs/data-model.md, "Goal progress" (the app's
+    `goalPct` follows them too): a set target decides; without one, milestones
+    do; with neither, nothing is done yet."""
     if target is not None:
+        if start is None and current != target and (weight or current > target):
+            return Progress(False, None)
+        if start is not None and start != target and (weight or start > target):
+            share = min(max((current - start) / (target - start), 0.0), 1.0)
+            return Progress(share == 1.0, share)
+        if weight:  # started at its target, so there's nothing in between
+            return Progress(current == target, float(current == target))
         done = current >= target
-        return Progress(done, min(current / target, 1.0) if target > 0 else float(done))
+        return Progress(done, min(max(current / target, 0.0), 1.0) if target > 0 else float(done))
     if milestones:
         finished = sum(1 for m in milestones if m.get("done"))
         return Progress(finished == len(milestones), finished / len(milestones))
@@ -140,19 +160,20 @@ def _goal_progress(current: float, target: float | None, milestones: list[dict[s
 
 async def goals_status(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> dict[str, Any] | None:
     """Numbers only, over all the member's own goals, Visible and Private;
-    None if there are none. Reads no text columns, so none can leak."""
+    None if there are none. Returns no text columns, so none can leak."""
     rows = await conn.fetch(
-        "SELECT current, target, milestones FROM goals"
+        "SELECT current, target, start_value, milestones, coalesce(lower(trim(unit)) IN ('kg', 'kgs', 'lb', 'lbs'), false) AS weight FROM goals"
         " WHERE workspace_id = $1 AND owner_id = $2 AND NOT shared",
         workspace_id, member_id,
     )
     if not rows:
         return None
-    measured = [_goal_progress(r["current"], r["target"], json.loads(r["milestones"])) for r in rows]
+    measured = [_goal_progress(r["current"], r["target"], r["start_value"], r["weight"], json.loads(r["milestones"])) for r in rows]
+    shares = [p.share for p in measured if p.share is not None]
     return {
         "done": sum(1 for p in measured if p.done),
         "total": len(measured),
-        "progress": round(sum(p.share for p in measured) / len(measured), 2),
+        "progress": round(sum(shares) / len(shares), 2) if shares else 0.0,
     }
 
 

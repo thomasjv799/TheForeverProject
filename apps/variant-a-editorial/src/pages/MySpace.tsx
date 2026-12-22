@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Lock, Plus, Pencil, Trash2, X } from 'lucide-react';
-import { grooming as seedGrooming, functions, challenge, fmtDate, fmtShort, daysUntil, inr, todayISO } from '@mock';
+import { grooming as seedGrooming, functions, fmtDate, fmtShort, daysUntil, inr, todayISO } from '@mock';
 import { addDaysISO, targetDay } from '../dates';
 import type { GroomingRoutine, Appointment, OutfitPlan, Habit, Goal, JournalEntry, MemberId, MySpaceVisibility } from '@mock';
 import { useStore, uid } from '../store';
 import { usesApi } from '../data/source';
 import { Page, PageHead, Chip, Bar, Vis, ScrollHeading, Empty, Modal, Field, CheckBox } from '../components/ui';
 import { Confirm, RowActions } from '../components/forms';
-import { parseISO, iso, dayMonth } from '../lib';
+import { parseISO, iso, dayMonth, goalPct, runsFromStart } from '../lib';
 import { useCouple, possessive, Partner } from '../people';
 
 const STAGES: OutfitPlan['status'][] = ['idea', 'ordered', 'trial', 'alteration', 'ready'];
@@ -87,7 +87,7 @@ export function Grooming() {
         <div className="rows">{mine.map(x => <div key={x.id} className="row"><CheckBox on={!!x.done} label={`${x.title} done`} onChange={() => upsertGrooming('routines', { ...x, done: !x.done })} /><div className="grow"><b style={{ textDecoration: x.done ? 'line-through' : 'none' }}>{x.title}</b><div className="small mute">{x.when}</div></div><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('routines', { ...x, visibility: v }); say(toast(v, c.partnerName)); }} /><RowActions name={x.title} onEdit={() => setR(x)} onDelete={() => setDel({ k: 'routines', id: x.id, name: x.title })} /></div>)}
           {mine.length === 0 && <Empty title="No routines yet" text="Add the first one: a facial, a trim, a hair spa." />}</div></section>
       <section data-testid="appointments"><ScrollHeading title="Appointments" aside={<button className="btn sm" data-testid="add-appointment" onClick={() => setA({ id: uid('ap'), title: '', date: todayISO(), time: '', place: '', owner: ME, visibility: 'visible' })}><Plus size={15} /> Add appointment</button>} />
-        <div className="rows">{ap.map(x => <div key={x.id} className="row"><div className="grow"><b>{x.title}</b><div className="small mute">{x.place}</div></div><span className="small">{fmtShort(x.date)} · {x.time}</span><Chip tone={daysUntil(x.date) < 0 ? '' : daysUntil(x.date) <= 7 ? 'rose' : daysUntil(x.date) <= 14 ? 'gold' : 'sage'}>{daysUntil(x.date) < 0 ? `${-daysUntil(x.date)}d ago` : daysUntil(x.date) === 0 ? 'Today' : `in ${daysUntil(x.date)}d`}</Chip><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('appointments', { ...x, visibility: v }); say(toast(v, c.partnerName)); }} /><RowActions name={x.title} onEdit={() => setA(x)} onDelete={() => setDel({ k: 'appointments', id: x.id, name: x.title })} /></div>)}
+        <div className="rows">{ap.map(x => <div key={x.id} className="row wrap-m"><div className="grow"><b>{x.title}</b><div className="small mute">{x.place}</div></div><span className="small">{fmtShort(x.date)} · {x.time}</span><Chip tone={daysUntil(x.date) < 0 ? '' : daysUntil(x.date) <= 7 ? 'rose' : daysUntil(x.date) <= 14 ? 'gold' : 'sage'}>{daysUntil(x.date) < 0 ? `${-daysUntil(x.date)}d ago` : daysUntil(x.date) === 0 ? 'Today' : `in ${daysUntil(x.date)}d`}</Chip><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('appointments', { ...x, visibility: v }); say(toast(v, c.partnerName)); }} /><RowActions name={x.title} onEdit={() => setA(x)} onDelete={() => setDel({ k: 'appointments', id: x.id, name: x.title })} /></div>)}
           {ap.length === 0 && <Empty title="Nothing booked" text="Add a dermatologist, salon or tailor visit." />}</div></section>
       {partner.present && <section data-testid="partner-grooming"><ScrollHeading title={`${possessive(c)} plan`} aside={<ReadOnly />} />
         <div className="rows">{partner.routines.map(x => <div key={x.id} className="row" data-testid="partner-item"><div className="grow"><b style={{ textDecoration: x.done ? 'line-through' : 'none' }}>{x.title}</b><div className="small mute">{x.when}</div></div>{x.done && <Chip tone="sage">Done</Chip>}</div>)}
@@ -133,28 +133,42 @@ function periods(h: Habit): { key: string; top: string; bottom: string; date: st
 }
 const blankHabit = (owner: MemberId): Habit => ({ id: uid('h'), owner, title: '', cadence: 'daily', startDate: todayISO(), visibility: 'visible', streak: 0, history: [] });
 const blankGoal = (owner: MemberId): Goal => ({ id: uid('gl'), owner, title: '', current: 0, target: 10, unit: '', visibility: 'visible', startDate: todayISO(), targetDate: targetDay(useStore.getState().workspace.weddingDate), period: '', milestones: [] });
-const periodText = (g: Goal) => g.period || `${dayMonth(g.startDate)} – ${dayMonth(g.targetDate)}`;
+const fmtN = (x: Goal, n: number) => x.unit === '₹' ? inr(n) : `${n} ${x.unit}`.trim();
+/** A goal's bar and figures; no bar when its progress can't be told. */
+function GoalProgress({ x, mine }: { x: Goal; mine?: boolean }) {
+  const pct = goalPct(x); const from = x.start ?? null;
+  return <>{pct !== null && <Bar pct={pct} tone="sage" />}
+    <div className="small mute" data-testid="goal-progress">{x.target === null ? (x.milestones.length ? `${x.milestones.filter(m => m.done).length} of ${x.milestones.length} milestones` : 'No target set')
+      : !runsFromStart(x) ? `${fmtN(x, x.current)} of ${fmtN(x, x.target)}`
+      : from !== null ? `${fmtN(x, x.current)} now · from ${fmtN(x, from)} to ${fmtN(x, x.target)}`
+      : `${fmtN(x, x.current)} now · target ${fmtN(x, x.target)}${mine ? '. Edit it to add where you started and see progress' : ''}`}</div></>;
+}
 
 export function Goals() {
   const { habits, goals: gs, saveHabit, tickHabit, deleteHabit, saveGoal, deleteGoal, say } = useStore();
   const saved = (p: Promise<void>, done: string) => p.then(() => say(done), e => say((e as Error).message));
-  const [h, setH] = useState<Habit | null>(null); const [g, setG] = useState<Goal | null>(null);
+  const [h, setH] = useState<Habit | null>(null); const [g, editG] = useState<Goal | null>(null); const [goalBusy, setGoalBusy] = useState(false); const [goalError, setGoalError] = useState('');
+  const setG = (x: Goal | null) => { setGoalError(''); editG(x); };
   const [del, setDel] = useState<{ k: 'habits' | 'goals'; id: string; name: string } | null>(null);
   const partner = usePartner();
   const c = useCouple(); const ME = c.viewer;
+  const isNewGoal = !!g && !gs.some(x => x.id === g.id);
+  const submitGoal = () => {
+    if (!g || goalBusy) return;
+    setGoalBusy(true); setGoalError('');
+    saveGoal({ ...g, title: g.title.trim() || 'New goal' }, isNewGoal).then(() => { setG(null); say('Goal saved'); }, e => setGoalError((e as Error).message || "Couldn't save it. Try again."))
+      .finally(() => setGoalBusy(false));
+  };
   const mine = habits.filter(x => x.owner === ME);
   const toggle = (hb: Habit, date: string) => tickHabit(hb, date, !hb.history.find(x => x.date === date)?.done);
-  const progress = (x: Goal) => x.unit === 'kg' ? ((challenge.weightKg[0].kg - x.current) / (challenge.weightKg[0].kg - x.target)) * 100 : (x.current / (x.target || 1)) * 100;
-  const fmtN = (x: Goal, n: number) => x.unit === '₹' ? inr(n) : `${n} ${x.unit}`.trim();
   const goalRow = (x: Goal) => {
     const left = daysUntil(x.targetDate);
     return (
       <div key={x.id} className="row" style={{ alignItems: 'flex-start' }} data-testid="goal-row">
         <div className="grow stack s">
           <div className="hstack" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 17 }}>{x.title}</b><span className="hstack">{x.visibility === 'shared' ? <Vis v="shared" /> : <VisToggle v={x.visibility} name={x.title} onChange={v => void saved(saveGoal({ ...x, visibility: v }, false), toast(v, c.partnerName))} />}<RowActions name={x.title} onEdit={() => setG(x)} onDelete={() => setDel({ k: 'goals', id: x.id, name: x.title })} /></span></div>
-          <div className="small mute" data-testid="goal-dates">{periodText(x)} · {dayMonth(x.startDate)} → {dayMonth(x.targetDate)} · <b style={{ color: left < 0 ? 'var(--rose)' : 'var(--ink)' }}>{left < 0 ? `${-left} days overdue` : left === 0 ? 'due today' : `${left} days left`}</b></div>
-          <Bar pct={progress(x)} tone="sage" />
-          <div className="small mute">{fmtN(x, x.current)} of {fmtN(x, x.target)}</div>
+          <div className="small mute" data-testid="goal-dates">{x.period && `${x.period} · `}{dayMonth(x.startDate)} → {dayMonth(x.targetDate)} · <b style={{ color: left < 0 ? 'var(--rose)' : 'var(--ink)' }}>{left < 0 ? `${-left} days overdue` : left === 0 ? 'due today' : `${left} days left`}</b></div>
+          <GoalProgress x={x} mine />
           {x.milestones.length > 0 && <div className="hstack" style={{ gap: 6 }}>{x.milestones.map((m, i) => <button key={i} type="button" className={`chip btnlike ${m.done ? 'sage' : ''}`} aria-pressed={m.done} title={`${m.label} by ${fmtDate(m.date)}`} onClick={() => void saved(saveGoal({ ...x, milestones: x.milestones.map((y, j) => j === i ? { ...y, done: !y.done } : y) }, false), m.done ? 'Milestone reopened' : 'Milestone done')}>{m.done ? '✓ ' : ''}{m.label} · {dayMonth(m.date)}</button>)}</div>}
         </div>
       </div>
@@ -178,7 +192,7 @@ export function Goals() {
       {partner.present && <section data-testid="partner-goals"><ScrollHeading title={`${possessive(c)} goals & habits`} aside={<ReadOnly />} />
         <div className="rows">{partner.goals.map(x => <div key={x.id} className="row" style={{ alignItems: 'flex-start' }} data-testid="partner-item"><div className="grow stack s"><b style={{ fontSize: 17 }}>{x.title}</b>
             {x.targetDate && <div className="small mute">{dayMonth(x.startDate || x.targetDate)} → {dayMonth(x.targetDate)}</div>}
-            <Bar pct={(x.current / (x.target || 1)) * 100} tone="sage" /><div className="small mute">{fmtN(x, x.current)} of {fmtN(x, x.target)}</div></div></div>)}
+            <GoalProgress x={x} /></div></div>)}
           {partner.habits.map(x => <div key={x.id} className="row" data-testid="partner-item"><div className="grow"><b style={{ fontSize: 17 }}>{x.title}</b><div className="hstack small mute" style={{ gap: 8 }}><Chip tone="plum">{cadenceLabel[x.cadence]}</Chip>{x.startDate && <span>since {fmtDate(x.startDate)}</span>}</div></div><Chip tone="gold">{x.streak} {x.cadence === 'daily' ? 'day' : x.cadence === 'weekly' ? 'week' : 'month'} streak</Chip></div>)}
           {partner.goals.length + partner.habits.length === 0 && <Empty title="Nothing shared yet" text={`When ${c.partnerName} makes a goal or habit Visible, it shows here.`} />}</div>
         <KeptPrivate n={partner.privateGoals + partner.privateHabits} what={partner.privateGoals + partner.privateHabits === 1 ? 'goal or habit' : 'goals and habits'} /></section>}
@@ -187,11 +201,12 @@ export function Goals() {
         {h && <><Field label="Habit"><input className="input" aria-label="Habit title" value={h.title} onChange={e => setH({ ...h, title: e.target.value })} autoFocus /></Field>
           <div className="grid2" style={{ gap: 12 }}><Field label="Cadence"><select className="select" style={{ width: '100%' }} aria-label="Cadence" value={h.cadence} onChange={e => setH({ ...h, cadence: e.target.value as Habit['cadence'] })}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></Field><Field label="Start date"><input className="input" type="date" aria-label="Start date" value={h.startDate} onChange={e => setH({ ...h, startDate: e.target.value })} /></Field></div><VisField v={h.visibility} onChange={v => setH({ ...h, visibility: v })} /></>}
       </Modal>
-      <Modal open={!!g} onClose={() => setG(null)} title={g && gs.some(x => x.id === g.id) ? 'Edit goal' : 'Add a goal'} foot={<><button className="btn" onClick={() => setG(null)}>Cancel</button><button className="btn primary" data-testid="save-goal" onClick={() => { if (g) { void saved(saveGoal({ ...g, title: g.title.trim() || 'New goal' }, !gs.some(x => x.id === g.id)), 'Goal saved'); setG(null); } }}>Save</button></>}>
+      <Modal open={!!g} onClose={() => setG(null)} title={g && !isNewGoal ? 'Edit goal' : 'Add a goal'} foot={<><button className="btn" onClick={() => setG(null)}>Cancel</button><button className="btn primary" data-testid="save-goal" disabled={goalBusy} onClick={submitGoal}>{goalBusy ? 'Saving…' : 'Save'}</button></>}>
         {g && <><Field label="Goal"><input className="input" aria-label="Goal title" value={g.title} onChange={e => setG({ ...g, title: e.target.value })} autoFocus /></Field>
-          <div className="grid3" style={{ gap: 12 }}><Field label="Current"><input className="input" type="number" step="any" aria-label="Current" value={g.current} onChange={e => setG({ ...g, current: Number(e.target.value) })} /></Field><Field label="Target"><input className="input" type="number" step="any" aria-label="Target" value={g.target} onChange={e => setG({ ...g, target: Number(e.target.value) })} /></Field><Field label="Unit"><input className="input" aria-label="Unit" placeholder="kg, sessions, ₹" value={g.unit} onChange={e => setG({ ...g, unit: e.target.value })} /></Field></div>
+          {goalError && <p className="rose" role="alert">{goalError}</p>}
+          <div className={isNewGoal ? 'grid3' : 'grid2'} style={{ gap: 12 }}>{!isNewGoal && <Field label="Started at"><input className="input" type="number" step="any" aria-label="Started at" placeholder="Not known" value={g.start ?? ''} onChange={e => setG({ ...g, start: e.target.value === '' ? null : Number(e.target.value) })} /></Field>}<Field label="Current"><input className="input" type="number" step="any" aria-label="Current" value={g.current} onChange={e => setG({ ...g, current: Number(e.target.value) })} /></Field><Field label="Target"><input className="input" type="number" step="any" aria-label="Target" placeholder="None" value={g.target ?? ''} onChange={e => setG({ ...g, target: e.target.value === '' ? null : Number(e.target.value) })} /></Field><Field label="Unit"><input className="input" aria-label="Unit" placeholder="kg, sessions, ₹" value={g.unit} onChange={e => setG({ ...g, unit: e.target.value })} /></Field></div>
           <div className="grid2" style={{ gap: 12 }}><Field label="Start date"><input className="input" type="date" aria-label="Goal start date" value={g.startDate} onChange={e => setG({ ...g, startDate: e.target.value })} /></Field><Field label="Target date"><input className="input" type="date" aria-label="Goal target date" value={g.targetDate} onChange={e => setG({ ...g, targetDate: e.target.value })} /></Field></div>
-          <div className="grid2" style={{ gap: 12 }}><Field label="Period label"><input className="input" aria-label="Period" placeholder="e.g. Dec 2026 – Jan 2027" value={g.period} onChange={e => setG({ ...g, period: e.target.value })} /></Field><VisField shared v={g.visibility} onChange={v => setG({ ...g, visibility: v })} /></div>
+          <div className="grid2" style={{ gap: 12 }}>{!usesApi && <Field label="Period label"><input className="input" aria-label="Period" placeholder="e.g. Dec 2026 – Jan 2027" value={g.period} onChange={e => setG({ ...g, period: e.target.value })} /></Field>}<VisField shared v={g.visibility} onChange={v => setG({ ...g, visibility: v })} /></div>
           <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Milestones</span>
             {g.milestones.map((m, i) => <div key={i} className="hstack" style={{ flexWrap: 'nowrap' }}><input className="input" aria-label={`Milestone ${i + 1} label`} value={m.label} onChange={e => setG({ ...g, milestones: g.milestones.map((y, j) => j === i ? { ...y, label: e.target.value } : y) })} /><input className="input" type="date" aria-label={`Milestone ${i + 1} date`} value={m.date} onChange={e => setG({ ...g, milestones: g.milestones.map((y, j) => j === i ? { ...y, date: e.target.value } : y) })} style={{ width: 170 }} /><button type="button" className="icon-btn sm bare" aria-label={`Remove milestone ${i + 1}`} onClick={() => setG({ ...g, milestones: g.milestones.filter((_, j) => j !== i) })}><X size={16} /></button></div>)}
             <div><button type="button" className="btn sm" onClick={() => setG({ ...g, milestones: [...g.milestones, { label: '', date: g.targetDate, done: false }] })}><Plus size={15} /> Add milestone</button></div></div></>}
