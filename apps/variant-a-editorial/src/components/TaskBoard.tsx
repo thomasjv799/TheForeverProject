@@ -93,7 +93,7 @@ function AddHere({ to, label, defaults }: { to: Status; label: string; defaults:
     <form className="tk-addform" onSubmit={e => { e.preventDefault(); const text = title.trim(); if (text) void run(async () => { if (await addTask({ due: '', ...defaults, title: text, status: to })) { setTitle(''); say(`Added to ${label}`); } }); }}>
       <input className="input" autoFocus aria-label={`Task to add to ${label}`} placeholder="Task title" value={title} onChange={e => setTitle(e.target.value)}
         onKeyDown={e => { if (e.key === 'Escape') { back.current = true; setTitle(null); } }} onBlur={() => { if (!title.trim() && !busy) setTitle(null); }} />
-      <button type="submit" className="btn sm" aria-label={`Save to ${label}`} disabled={busy}>Add</button>
+      <button type="submit" className="btn sm" aria-label={`Add to ${label}`} disabled={busy}>Add</button>
     </form>
   );
 }
