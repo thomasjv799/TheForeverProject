@@ -5,7 +5,7 @@
  */
 import { createApi, must, type Schemas } from '@api/client';
 import { members as mockMembers } from '@mock';
-import type { MemberId } from '@mock';
+import type { MemberId, WeddingSide } from '@mock';
 
 export const api = createApi('/api/v1');
 
@@ -41,6 +41,11 @@ export async function loadMembers(): Promise<Schemas['Member'][]> {
   const list = await must(api.GET('/members'));
   learnMembers(list);
   return list;
+}
+
+/** Either Partner says which side of the wedding either Partner is (#64); null takes it back. */
+export async function setWeddingSide(shown: MemberId, side: WeddingSide | null): Promise<void> {
+  await must(api.PATCH('/members/{memberId}', { params: { path: { memberId: memberId(shown) } }, body: { weddingSide: side } }));
 }
 
 /** API member id -> what the screens call that member. */

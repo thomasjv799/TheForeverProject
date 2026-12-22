@@ -286,6 +286,7 @@ class MemberInput(BaseModel):
     color: str = Field(default="", pattern=r"^#[0-9A-Fa-f]{6}$")
     role: access.Role = "helper"
     scope: ScopeInput = ScopeInput()
+    weddingSide: Literal["bride", "groom"] | None = None
 
 
 @private.patch("/members/{memberId}")

@@ -358,9 +358,10 @@ paths:
       summary: Change a member's role or scope (partner), or your own display details
       description: >-
         A partner may change anyone's `role` and `scope`; any member may change
-        their own `name`, `short`, `initials` and `color`. A request with any
+        their own `name`, `short`, `initials` and `color`; either partner may
+        set either partner's `weddingSide` (400 on anyone else). A request with any
         field the caller may not change is refused whole (403). A `scope` sent
-        replaces the old one whole. Becoming a partner clears the scope. 409 problem types: `/problems/partner-limit`
+        replaces the old one whole. Becoming a partner clears the scope; no longer being one clears the `weddingSide`. 409 problem types: `/problems/partner-limit`
         (a third partner, counting pending partner invites) and
         `/problems/last-partner` (the workspace would have no partner left).
       requestBody:
@@ -3531,7 +3532,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/MemberInput'
         - type: object
-          required: [id, name, email, role, initials, color]
+          required: [id, name, email, role, initials, color, weddingSide]
           properties:
             id: { $ref: '#/components/schemas/Id' }
             email: { type: string, format: email, readOnly: true }
@@ -3546,6 +3547,10 @@ components:
         color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
         role: { $ref: '#/components/schemas/Role' }
         scope: { $ref: '#/components/schemas/MemberScope' }
+        weddingSide:
+          type: [string, 'null']
+          enum: [bride, groom, null]
+          description: Partners only, and null until said. Names the parts of the budget dashboard; both partners may have the same one.
     Invite:
       allOf:
         - $ref: '#/components/schemas/InviteInput'

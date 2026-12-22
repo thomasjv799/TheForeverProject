@@ -58,6 +58,12 @@ The Google OAuth redirect URI is `{origin}/api/v1/auth/google/callback`; the cre
 - A budget category's planned amount is its `budget`. A category may have an `ownerId`, a Partner: that Partner's personal budget. Owned categories are on the sheet like any other, so both Partners see them and they count in every total.
 - `targets.combined` compares the combined Target with what's planned across the whole sheet (owned categories included). `targets.partners[]` compares each Partner's personal Target with the planned amounts of the categories they own.
 
+## Parts of the budget (#64)
+
+- A Partner's part is the categories they own; categories with no `ownerId` are Shared. Each category's `totals` are the server's, and every category is in exactly one part, so the parts add up to the sheet's `totals`.
+- `Member.weddingSide` (`bride`, `groom` or null) names the parts. Either Partner sets it for either Partner with `PATCH /members/{memberId}`; Coordinators and Helpers can't. When it is null, or the same for both, the app goes by names.
+- A Source is on a payment, and a pledge is the Source's for the whole wedding, so a part has an amount paid per Source but no pledge of its own. Vendor payments have no category, so they belong to no part.
+
 ## Onboarding (#37)
 
 - The **Partner** who created the **Workspace** (its earliest-joined Partner) goes through **Onboarding** the first time they sign in. `GET /me` says so: `onboarding` is `workspace` for them until it is over, and null for everyone else (the invited Partner, Coordinators and Helpers). The app sends whoever gets `workspace` to its Onboarding screen.

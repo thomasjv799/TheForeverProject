@@ -21,7 +21,7 @@ The SQL dialect (Postgres or D1/SQLite) is chosen in #4; nothing here depends on
 | **user** | `id`, `google_sub` (unique), `email` (unique, verified), `name`, `avatar_url` | One Google account. Has at most one `member` row (one workspace per person). |
 | **session** | `id` (hashed token), `user_id`, `expires_at`, `last_seen_at`, `user_agent` | → user. Deleted on sign-out. 30 days, renewed on use. |
 | **workspace** | `id`, `place`, `tradition`, `tagline`, `onboarded_at` (null while Onboarding is to do), `onboarding_skipped` | Has members, and owns every other row. Created by the first sign-in of someone without an invite. Computed: `weddingFunctionId` (the function marked `is_wedding`) and `weddingDateTime` (that function's date and time in IST, null while unmarked or undated). The church, reception venue and wedding date-time moved onto functions in #33. |
-| **member** | `id`, `workspace_id`, `user_id` (unique), `role` (`partner`, `coordinator`, `helper`), `name`, `short`, `initials`, `color`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `joined_at`, `personal_onboarded_at` (partners: when they finished their personal steps of Onboarding, #39) | → workspace, → user. At most two partners per workspace; the two partners can't be removed. |
+| **member** | `id`, `workspace_id`, `user_id` (unique), `role` (`partner`, `coordinator`, `helper`), `name`, `short`, `initials`, `color`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `joined_at`, `personal_onboarded_at` (partners: when they finished their personal steps of Onboarding, #39), `wedding_side` (partners: `bride`, `groom` or null, #64) | → workspace, → user. At most two partners per workspace; the two partners can't be removed. |
 | **invite** | `id`, `workspace_id`, `email`, `role`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `invited_by`, `revoked_at`, `accepted_at` | → workspace, → member (`invited_by`, null once that member is removed). Unique pending invite per email per workspace. Accepted when that email signs in with Google. |
 | **activity** | `id`, `workspace_id`, `actor_id`, `verb`, `object_type`, `object_id`, `label`, `field`, `from_value`, `to_value`, `via`, `at` | → member by id, with no foreign key, so entries outlive a removed member. Written by the server inside each change's transaction (tasks, documents, shopping, memories, appointments, budget payments, guests and RSVPs, vendors and their payments; #20). `via` names the MCP client the change came through. Shown to a member if they may see the object now, or made the change. |
 
@@ -74,6 +74,8 @@ Follows the couple's Sheets template: Budget line | Budget | Expense / Item | Am
 Totals (budget, committed, spent, left, contributed, and per source pledged and paid) are computed by the server so every variant shows the same numbers.
 
 Targets (#35): `workspaces.target` is the combined **Target** and `members.target` a Partner's personal Target, both nullable integer rupees. They're returned only in `GET /budget` as `targets`: the combined Target against the planned total of every line, and each Partner's Target against the planned total of the lines they own.
+
+Parts (#64): a Partner's part of the budget is the lines they own (`owner_id`); lines with no owner are Shared. `members.wedding_side` only names the parts ("Bride's part", "Groom's part"). The parts are the caller's sums of the lines' totals, so they add up to the sheet's.
 
 ## Guests and logistics
 

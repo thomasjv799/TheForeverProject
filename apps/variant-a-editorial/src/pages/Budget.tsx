@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
 import { inr, fmtShort, daysUntil, insights } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
 import type { BudgetCategory, BudgetItem, MemberId, Payment, Source } from '@mock';
 import { useStore, useDuePayments } from '../store';
 import { useIsPartner } from '../people';
-import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty, useSaving } from '../components/ui';
+import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty, Seg, useSaving } from '../components/ui';
+import { TargetField } from '../components/TargetField';
+import { BudgetDashboard } from './BudgetDashboard';
 import { Confirm } from '../components/forms';
 import { catTotals, rupees, NOT_RUPEES } from '../lib';
 
@@ -24,23 +26,6 @@ interface Cell { text: string; raw: string; edit: boolean; muted?: boolean }
 const letter = (i: number) => String.fromCharCode(65 + i);
 const WIDTHS: Record<string, number> = { amount: 120, spent: 124, total: 112, note: 220, source: 110 };
 const sumSpent = (it: BudgetItem) => it.payments.reduce((a, p) => a + p.spent, 0);
-
-/** A Target shown as a figure; click to type a new one. Empty clears it. */
-function TargetField({ label, value, onSave }: { label: string; value: number | null; onSave: (v: number | null) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const say = useStore(s => s.say);
-  const save = () => {
-    if (draft === null) return;
-    const v = rupees(draft); setDraft(null);
-    if (Number.isNaN(v)) say(NOT_RUPEES); else if (v !== value) onSave(v);
-  };
-  if (draft !== null) return (
-    <input className="input" style={{ width: 150 }} autoFocus inputMode="numeric" aria-label={label} value={draft} onChange={e => setDraft(e.target.value)}
-      onFocus={e => e.target.select()} onBlur={save}
-      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); setDraft(null); } }} />
-  );
-  return <button type="button" className="btn sm" aria-label={`${label}: ${value === null ? 'not set' : inr(value)}. Change`} onClick={() => setDraft(value === null ? '' : String(value))}>{value === null ? 'Set target' : inr(value)} <Pencil size={13} /></button>;
-}
 
 /** Planned against a Target: a bar and what's left to plan, or how far over. */
 function TargetRow({ testId, title, sub, planned, target, edit }: { testId: string; title: string; sub: string; planned: number; target: number | null; edit: ReactNode }) {
@@ -62,7 +47,15 @@ function TargetRow({ testId, title, sub, planned, target, edit }: { testId: stri
   );
 }
 
+/** The dashboard to read (#64), or the sheet to edit at `?view=sheet`. What was picked on the dashboard stays in the address meanwhile. */
 export default function BudgetPage() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'sheet' ? 'sheet' : 'dashboard';
+  const views = <Seg label="Budget view" value={view} onChange={v => setParams(was => { const next = new URLSearchParams(was); if (v === 'sheet') next.set('view', v); else next.delete('view'); return next; })} options={[{ id: 'dashboard', label: 'Dashboard' }, { id: 'sheet', label: 'Sheet' }]} />;
+  return view === 'sheet' ? <SheetView views={views} /> : <BudgetDashboard views={views} />;
+}
+
+function SheetView({ views }: { views: ReactNode }) {
   const s = useStore();
   const duePayments = useDuePayments();
   const { categories, columns, sources, contributions, budgetTotals, budgetTargets, viewer, setTargets, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, say } = s;
@@ -70,7 +63,7 @@ export default function BudgetPage() {
   const [menu, setMenu] = useState(false);
   const [newCol, setNewCol] = useState('');
   const [renaming, setRenaming] = useState<{ key: string; label: string } | null>(null);
-  const line = useSearchParams()[0].get('line');  // /budget?line=<id> goes to that line (a decision's link)
+  const line = useSearchParams()[0].get('line');  // /budget?view=sheet&line=<id> goes to that line (a decision's link)
   const [sel, setSel] = useState<{ rid: string; col: number }>({ rid: 'cat-' + (line ?? categories[0]?.id), col: line ? 0 : 1 });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -210,6 +203,10 @@ export default function BudgetPage() {
   };
   useEffect(() => { if (!rows.some(r => r.id === sel.rid)) setSel({ rid: rows[0].id, col: 1 }); }, [rows, sel.rid]);
 
+  // Links from the dashboard name the part of the page to open at.
+  const { hash } = useLocation();
+  useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [hash]);
+
   const [busy, run] = useSaving();
   const addColumn = () => run(async () => { const label = newCol.trim(); if (label && await addCol(label)) { setNewCol(''); say('Column added'); } });
 
@@ -257,6 +254,7 @@ export default function BudgetPage() {
   return (
     <Page>
       <PageHead title="Budget" sub="Built on your Sheets template: a budget line per category, items with amounts, and as many payments per item as it takes. Click a cell, then type, or press Enter to edit.">
+        {views}
         <button className="btn" onClick={() => { addCategory(); say('Category added'); }}><Plus size={15} /> Add category</button>
       </PageHead>
       <div className="grid4" data-testid="budget-summary">
@@ -285,7 +283,7 @@ export default function BudgetPage() {
       </section>
 
       <section className="split">
-        <div>
+        <div id="sources" style={{ scrollMarginTop: 96 }}>
           <ScrollHeading title="Sources" />
           <Sources sources={sources} pledgeOf={id => contributions.find(c => c.sourceId === id)?.amount ?? null} totalsOf={sourceTotals} />
         </div>
@@ -299,7 +297,7 @@ export default function BudgetPage() {
         </div>
       </section>
 
-      <section>
+      <section id="sheet" style={{ scrollMarginTop: 96 }}>
         <div className="section-title" style={{ position: 'relative' }}>
           <h2>The sheet</h2>
           <div className="hstack" style={{ position: 'relative' }}>

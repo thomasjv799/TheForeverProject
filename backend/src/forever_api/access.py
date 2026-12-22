@@ -115,11 +115,14 @@ PARTNER_VISIBLE = "workspace_id = $1 AND owner_id = $2 AND visibility = 'visible
 OWN_DETAILS = frozenset({"name", "short", "initials", "color"})
 # What only someone who manages members may change, on anyone.
 MEMBERSHIP = frozenset({"role", "scope"})
+# What a partner may change on either partner (#64).
+COUPLE = frozenset({"weddingSide"})
 
 
 def may_update_member(role: Role, is_self: bool, fields: Iterable[str]) -> bool:
     """Whether the caller may change these fields of a member: their own
-    display details, and anyone's role or scope if they manage members.
+    display details, anyone's role or scope if they manage members, and
+    either partner's wedding side if they are one.
     All or nothing, so a request that mixes in one refused field is refused."""
     for field in fields:
         if field in OWN_DETAILS:
@@ -127,6 +130,9 @@ def may_update_member(role: Role, is_self: bool, fields: Iterable[str]) -> bool:
                 return False
         elif field in MEMBERSHIP:
             if not may_manage_members(role):
+                return False
+        elif field in COUPLE:
+            if role != "partner":
                 return False
         else:
             return False
