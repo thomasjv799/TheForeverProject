@@ -175,6 +175,7 @@ def _member_json(row: asyncpg.Record) -> dict[str, Any]:
         "email": row["email"],
         "avatarUrl": row["avatar_url"],
         "joinedAt": ist(row["joined_at"]),
+        "weddingSide": row["wedding_side"],
     }
     if row["short"]:
         member["short"] = row["short"]
@@ -424,8 +425,12 @@ async def update_member(
         elif row["role"] == "partner":
             # Personal budgets are partners' (#35): their lines go back to
             # shared, still on the sheet, and their personal Target goes.
-            columns |= {"target": None}
+            columns |= {"target": None, "wedding_side": None}
             await conn.execute("UPDATE budget_categories SET owner_id = NULL WHERE owner_id = $1", member_id)
+        if "weddingSide" in changes:
+            if role != "partner":
+                raise Problem(400, "/problems/validation", "Only a partner has a weddingSide")
+            columns |= {"wedding_side": changes["weddingSide"]}
         if role != "partner" and "scope" in changes:
             scope = changes["scope"]
             await require_functions(conn, workspace_id, scope.get("functionIds", []))
