@@ -103,7 +103,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `Challenge.modeHelp` | Not in the API | UI copy. |
 | `Challenge.partnerSummary` | `GET /partner/status` → `PartnerStatus` | Partner data never rides inside your own challenge. |
 | `Challenge.weightKg[]` | `DayLog.weightKg` | Logged per day. |
-| `Goal.owner: MemberId \| 'both'`, `Goal.visibility: 'shared'` | `Goal.shared: boolean`; `owner` null for shared goals; `period: date \| week \| month`; `visibility: visible \| private` for the rest | Shared goals belong to both; the owner picks Visible or Private for everything else. |
+| `Goal.owner: MemberId \| 'both'`, `Goal.visibility: 'shared'` | `Goal.shared: boolean`; `owner` null for shared goals; `period: date \| week \| month`; `startValue` is where `current` was when the goal was set (null when not known; the mock's `start`); `target` may be null; `visibility: visible \| private` for the rest | Shared goals belong to both; the owner picks Visible or Private for everything else. |
 | `Doc.size: string`, no file | `Document.file: FileRef` (`size` in bytes) | Real uploads. |
 | `ShoppingItem.photo`, `receipt.url` (URLs or data URLs) | `photo`, `receipt.file` as `FileRef`; written via `photoFileId`, `receiptFileId` | Upload first, then attach (story 18). |
 | `ShoppingItem.hiddenFrom: MemberId` | `hiddenFrom` + `hiddenUntil` | Surprise until a reveal date. |

@@ -407,7 +407,7 @@ function Sources({ sources, pledgeOf, totalsOf }: { sources: Source[]; pledgeOf:
           const t = totalsOf(src);
           const pledge = pledgeOf(src.id);
           return (
-            <div key={src.id} className="row" data-testid="source-row" style={{ alignItems: 'flex-start' }}>
+            <div key={src.id} className="row wrap-m" data-testid="source-row" style={{ alignItems: 'flex-start' }}>
               <div className="grow stack s">
                 {renaming?.id === src.id ? (
                   <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); const n = renaming.name.trim(); if (n && n !== src.name) renameSource(src.id, n); setRenaming(null); }}>

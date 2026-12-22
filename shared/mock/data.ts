@@ -289,7 +289,7 @@ export const habits: T.Habit[] = [
   { id: 'h6', owner: 'helena', title: 'Journal before bed', cadence: 'daily', startDate: '2026-11-25', visibility: 'private', streak: 2, history: hist('11001011100111') },
 ];
 export const goals: T.Goal[] = [
-  { id: 'gl1', owner: 'thomas', title: 'Reach 76 kg', current: 78.9, target: 76, unit: 'kg', visibility: 'private', startDate: '2026-11-21', targetDate: '2027-01-19', period: 'Nov 2026 – Jan 2027', milestones: [{ label: '80 kg', date: '2026-12-01', done: true }, { label: '78 kg', date: '2026-12-25', done: false }, { label: '76 kg', date: '2027-01-19', done: false }] },
+  { id: 'gl1', owner: 'thomas', title: 'Reach 76 kg', current: 78.9, target: 76, start: 81.4, unit: 'kg', visibility: 'private', startDate: '2026-11-21', targetDate: '2027-01-19', period: 'Nov 2026 – Jan 2027', milestones: [{ label: '80 kg', date: '2026-12-01', done: true }, { label: '78 kg', date: '2026-12-25', done: false }, { label: '76 kg', date: '2027-01-19', done: false }] },
   { id: 'gl2', owner: 'thomas', title: 'Learn the first dance', current: 3, target: 8, unit: 'sessions', visibility: 'visible', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
   { id: 'gl5', owner: 'helena', title: 'Swim twice a week', current: 6, target: 12, unit: 'sessions', visibility: 'visible', startDate: '2026-12-01', targetDate: '2027-01-25', period: 'Dec 2026 – Jan 2027', milestones: [] },
   { id: 'gl6', owner: 'helena', title: 'Write my vows', current: 0, target: 1, unit: 'draft', visibility: 'private', startDate: '2026-12-10', targetDate: '2027-01-20', period: 'By 20 Jan', milestones: [] },

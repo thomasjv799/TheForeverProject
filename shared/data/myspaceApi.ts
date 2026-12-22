@@ -76,7 +76,7 @@ export const deleteGrooming = (id: string) => must(api.DELETE('/me/grooming/{gro
 // ── Goals ────────────────────────────────────────────────────────────────────
 
 export const goalFromApi = (g: Schemas['Goal']): Goal => ({
-  id: g.id, owner: g.shared ? 'both' : slug(g.owner ?? ''), title: g.title ?? '', current: g.current ?? 0, target: g.target ?? 0,
+  id: g.id, owner: g.shared ? 'both' : slug(g.owner ?? ''), title: g.title ?? '', current: g.current ?? 0, target: g.target ?? null, start: g.startValue ?? null,
   unit: g.unit ?? '', visibility: g.shared ? 'shared' : vis(g.visibility), startDate: g.startDate ?? '', targetDate: g.targetDate ?? '',
   period: '', milestones: (g.milestones ?? []).map(m => ({ label: m.label, date: m.date ?? '', done: m.done })),
 });
@@ -85,7 +85,7 @@ export function goalBody(g: Goal): Schemas['GoalInput'] {
   const shared = g.owner === 'both' || g.visibility === 'shared';
   return {
     title: g.title, period: 'date', startDate: g.startDate || null, targetDate: g.targetDate || null, current: g.current,
-    target: g.target, unit: g.unit || null, shared, ...(shared ? {} : { visibility: g.visibility === 'private' ? 'private' : 'visible' }),
+    target: g.target, startValue: g.start ?? null, unit: g.unit || null, shared, ...(shared ? {} : { visibility: g.visibility === 'private' ? 'private' : 'visible' }),
     milestones: g.milestones.map(m => ({ label: m.label, done: m.done, ...(m.date ? { date: m.date } : {}) })),
   };
 }
