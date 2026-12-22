@@ -105,7 +105,7 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
 const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: { bride: 0, groom: 0, friends: 0 }, outOfTown: 0 };
 
 export default function GuestsPage() {
-  const { guests, hotels, say, saveGuest, deleteGuest, tagGuests } = useStore();
+  const { guests, hotels, say, saveGuest, deleteGuest, tagGuests, inviteGuests } = useStore();
   const guestFns = useGuestFns();
   const loaded = useStore(s => s.guestSummary);
   // Api mode shows the server's numbers only: nothing until they arrive.
@@ -129,6 +129,13 @@ export default function GuestsPage() {
     if (!draft) return;
     const g = { ...draft, name: draft.name.trim() || 'New guest', household: draft.household.trim() || draft.name.trim() || 'New' };
     saveGuest(g, isNew).then(() => { say(isNew ? 'Guest added' : 'Guest saved'); setDraft(null); }, e => say(`Couldn't save: ${(e as Error).message}`));
+  };
+  const invite = (f: WeddingFunction) => {
+    const picked = sel.length;
+    inviteGuests(sel, f.id).then(n => {
+      const already = picked - n;
+      say(n === 0 ? `Already invited to ${f.name}: replies kept` : `Invited ${n} to ${f.name}${already ? ` · ${already} already invited` : ''}`);
+    }, e => say(`Couldn't invite everyone: ${(e as Error).message}`));
   };
   const people = guests.reduce((a, g) => a + g.headcount, 0);
   if (loading) return (
@@ -161,7 +168,7 @@ export default function GuestsPage() {
       </div>
       {sel.length > 0 && (
         <div className="banner sage" role="toolbar" aria-label="Bulk actions"><b>{sel.length} selected</b>
-          <select className="select" aria-label="Invite to function" defaultValue="" onChange={e => { if (e.target.value) { sel.forEach(id => useStore.getState().setRsvp(id, e.target.value, 'pending')); say(`Invited ${sel.length} to ${e.target.value}`); e.target.value = ''; } }}><option value="">Invite to function…</option>{guestFns.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+          <select className="select" aria-label="Invite to function" defaultValue="" onChange={e => { const f = guestFns.find(x => x.id === e.target.value); e.target.value = ''; if (f) invite(f); }}><option value="">Invite to function…</option>{guestFns.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
           <button className="btn sm" onClick={() => { tagGuests(sel, 'VIP'); say('Tagged VIP'); }}>Tag VIP</button>
           <button className="btn sm" onClick={() => say('Exported CSV (mock)')}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
         </div>

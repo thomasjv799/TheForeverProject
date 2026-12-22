@@ -4,7 +4,7 @@ import { motion, useScroll, useSpring, useReducedMotion } from 'motion/react';
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, useDraggable, useDroppable, DragOverlay, closestCorners } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { Heart, HelpCircle, ThumbsDown, Lock, Plus, Plane, Check, EyeOff, GripVertical, ChevronLeft, ChevronRight, Paperclip, ExternalLink, ThumbsUp, Pencil, Trash2, X, RotateCcw, ShoppingBag, ImagePlus } from 'lucide-react';
-import { functions, shoppingStages, onThisDay, workspace, inr, fmtDate, fmtShort, member, daysUntil } from '@mock';
+import { functions, shoppingStages, onThisDay, todayISO, workspace, inr, fmtDate, fmtShort, member, daysUntil } from '@mock';
 import type { ShoppingItem, ShoppingStage, Decision, Memory, ResearchItem, MemberId, InspoImage, Board } from '@mock';
 import { journeyPhotoTints } from '../data/extra';
 import { usesApi } from '../data/source';
@@ -143,7 +143,7 @@ function ShopForm({ it, set, canHide }: { it: ShoppingItem; set: (i: ShoppingIte
       <FileField label="Receipt" testid="shop-receipt-input" value={it.receipt ? { name: it.receipt.name, url: it.receipt.url } : undefined} onChange={v => p('receipt', v ? { ...it.receipt, name: v.name, url: v.url } : undefined)} />
       <div className="stack">
         <span className="tiny mute" style={{ fontWeight: 500 }}>Buying or renting?</span>
-        <Toggle2 label="Rental" value={it.rental ? 'rent' : 'buy'} onChange={v => p('rental', v === 'rent' ? { pickup: workspace.today, return: workspace.today } : undefined)} options={[{ id: 'buy', label: 'Buying' }, { id: 'rent', label: 'Rental' }]} />
+        <Toggle2 label="Rental" value={it.rental ? 'rent' : 'buy'} onChange={v => p('rental', v === 'rent' ? { pickup: todayISO(), return: todayISO() } : undefined)} options={[{ id: 'buy', label: 'Buying' }, { id: 'rent', label: 'Rental' }]} />
         {it.rental && (
           <div className="grid3" style={{ gap: 12 }}>
             <Field label="Rental pickup"><input className="input" type="date" aria-label="Rental pickup date" value={it.rental.pickup} onChange={e => p('rental', { ...it.rental!, pickup: e.target.value })} /></Field>
@@ -398,7 +398,7 @@ function NextChapter() {
   </>;
 }
 
-const blankDecision = (): Decision => ({ id: uid('dc'), question: '', options: ['', ''], chosen: 0, decidedBy: ['thomas', 'helena'], date: workspace.today, reason: '', linked: '' });
+const blankDecision = (): Decision => ({ id: uid('dc'), question: '', options: ['', ''], chosen: 0, decidedBy: ['thomas', 'helena'], date: todayISO(), reason: '', linked: '' });
 export function Decisions() {
   const { decisions, say, upsert, remove } = useStore();
   const [edit, setEdit] = useState<{ d: Decision; isNew: boolean } | null>(null);

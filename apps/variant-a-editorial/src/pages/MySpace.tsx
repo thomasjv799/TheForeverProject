@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Lock, Plus, Pencil, Trash2, X } from 'lucide-react';
-import { grooming as seedGrooming, functions, challenge, fmtDate, fmtShort, daysUntil, inr, workspace } from '@mock';
+import { grooming as seedGrooming, functions, challenge, fmtDate, fmtShort, daysUntil, inr, todayISO } from '@mock';
+import { addDaysISO, targetDay } from '../dates';
 import type { GroomingRoutine, Appointment, OutfitPlan, Habit, Goal, JournalEntry, MemberId, MySpaceVisibility } from '@mock';
 import { useStore, uid } from '../store';
 import { usesApi } from '../data/source';
@@ -85,8 +86,8 @@ export function Grooming() {
       <section data-testid="routines"><ScrollHeading title="Routines" aside={<button className="btn sm" data-testid="add-routine" onClick={() => setR({ id: uid('gr'), title: '', when: '', owner: ME, visibility: 'visible' })}><Plus size={15} /> Add routine</button>} />
         <div className="rows">{mine.map(x => <div key={x.id} className="row"><CheckBox on={!!x.done} label={`${x.title} done`} onChange={() => upsertGrooming('routines', { ...x, done: !x.done })} /><div className="grow"><b style={{ textDecoration: x.done ? 'line-through' : 'none' }}>{x.title}</b><div className="small mute">{x.when}</div></div><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('routines', { ...x, visibility: v }); say(toast(v, c.partnerName)); }} /><RowActions name={x.title} onEdit={() => setR(x)} onDelete={() => setDel({ k: 'routines', id: x.id, name: x.title })} /></div>)}
           {mine.length === 0 && <Empty title="No routines yet" text="Add the first one: a facial, a trim, a hair spa." />}</div></section>
-      <section data-testid="appointments"><ScrollHeading title="Appointments" aside={<button className="btn sm" data-testid="add-appointment" onClick={() => setA({ id: uid('ap'), title: '', date: workspace.today, time: '', place: '', owner: ME, visibility: 'visible' })}><Plus size={15} /> Add appointment</button>} />
-        <div className="rows">{ap.map(x => <div key={x.id} className="row"><div className="grow"><b>{x.title}</b><div className="small mute">{x.place}</div></div><span className="small">{fmtShort(x.date)} · {x.time}</span><Chip tone={daysUntil(x.date) <= 7 ? 'rose' : daysUntil(x.date) <= 14 ? 'gold' : 'sage'}>in {daysUntil(x.date)}d</Chip><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('appointments', { ...x, visibility: v }); say(toast(v, c.partnerName)); }} /><RowActions name={x.title} onEdit={() => setA(x)} onDelete={() => setDel({ k: 'appointments', id: x.id, name: x.title })} /></div>)}
+      <section data-testid="appointments"><ScrollHeading title="Appointments" aside={<button className="btn sm" data-testid="add-appointment" onClick={() => setA({ id: uid('ap'), title: '', date: todayISO(), time: '', place: '', owner: ME, visibility: 'visible' })}><Plus size={15} /> Add appointment</button>} />
+        <div className="rows">{ap.map(x => <div key={x.id} className="row"><div className="grow"><b>{x.title}</b><div className="small mute">{x.place}</div></div><span className="small">{fmtShort(x.date)} · {x.time}</span><Chip tone={daysUntil(x.date) < 0 ? '' : daysUntil(x.date) <= 7 ? 'rose' : daysUntil(x.date) <= 14 ? 'gold' : 'sage'}>{daysUntil(x.date) < 0 ? `${-daysUntil(x.date)}d ago` : daysUntil(x.date) === 0 ? 'Today' : `in ${daysUntil(x.date)}d`}</Chip><VisToggle v={x.visibility} name={x.title} onChange={v => { upsertGrooming('appointments', { ...x, visibility: v }); say(toast(v, c.partnerName)); }} /><RowActions name={x.title} onEdit={() => setA(x)} onDelete={() => setDel({ k: 'appointments', id: x.id, name: x.title })} /></div>)}
           {ap.length === 0 && <Empty title="Nothing booked" text="Add a dermatologist, salon or tailor visit." />}</div></section>
       {partner.present && <section data-testid="partner-grooming"><ScrollHeading title={`${possessive(c)} plan`} aside={<ReadOnly />} />
         <div className="rows">{partner.routines.map(x => <div key={x.id} className="row" data-testid="partner-item"><div className="grow"><b style={{ textDecoration: x.done ? 'line-through' : 'none' }}>{x.title}</b><div className="small mute">{x.when}</div></div>{x.done && <Chip tone="sage">Done</Chip>}</div>)}
@@ -119,20 +120,19 @@ export function Grooming() {
 }
 
 /* ---------------- Goals & habits ---------------- */
-const addDaysISO = (s: string, n: number) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
 const sundayOf = (s: string) => addDaysISO(s, -parseISO(s).getDay());
 const monthStart = (s: string, back = 0) => { const d = parseISO(s); return iso(new Date(d.getFullYear(), d.getMonth() - back, 1)); };
 const cadenceLabel = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' } as const;
 
 /** Dated history strip: daily = last 14 days with weekday + date, weekly = week-of dates, monthly = month names. */
 function periods(h: Habit): { key: string; top: string; bottom: string; date: string }[] {
-  const today = workspace.today;
+  const today = todayISO();
   if (h.cadence === 'daily') return Array.from({ length: 14 }, (_, i) => { const d = addDaysISO(today, i - 13); const p = parseISO(d); return { key: d, date: d, top: p.toLocaleDateString('en-GB', { weekday: 'short' }), bottom: String(p.getDate()) }; });
   if (h.cadence === 'weekly') return Array.from({ length: 8 }, (_, i) => { const d = addDaysISO(sundayOf(today), (i - 7) * 7); return { key: d, date: d, top: 'Week of', bottom: dayMonth(d) }; });
   return Array.from({ length: 6 }, (_, i) => { const d = monthStart(today, 5 - i); return { key: d, date: d, top: String(parseISO(d).getFullYear()), bottom: parseISO(d).toLocaleDateString('en-GB', { month: 'short' }) }; });
 }
-const blankHabit = (owner: MemberId): Habit => ({ id: uid('h'), owner, title: '', cadence: 'daily', startDate: workspace.today, visibility: 'visible', streak: 0, history: [] });
-const blankGoal = (owner: MemberId): Goal => ({ id: uid('gl'), owner, title: '', current: 0, target: 10, unit: '', visibility: 'visible', startDate: workspace.today, targetDate: '2027-01-25', period: '', milestones: [] });
+const blankHabit = (owner: MemberId): Habit => ({ id: uid('h'), owner, title: '', cadence: 'daily', startDate: todayISO(), visibility: 'visible', streak: 0, history: [] });
+const blankGoal = (owner: MemberId): Goal => ({ id: uid('gl'), owner, title: '', current: 0, target: 10, unit: '', visibility: 'visible', startDate: todayISO(), targetDate: targetDay(useStore.getState().workspace.weddingDate), period: '', milestones: [] });
 const periodText = (g: Goal) => g.period || `${dayMonth(g.startDate)} – ${dayMonth(g.targetDate)}`;
 
 export function Goals() {

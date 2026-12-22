@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Printer, ArrowLeft, Plus, CalendarPlus, Copy, Heart, Pencil } from 'lucide-react';
-import { member, inr, fmtDate, daysUntil, insights, type WeddingFunction } from '@mock';
+import { member, inr, fmtDate, daysUntil, todayISO, insights, type WeddingFunction } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
 import { useStore } from '../store';
 import { Page, PageHead, Bar, Chip, Tabs, Avatar, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule, Modal } from '../components/ui';
@@ -60,8 +60,9 @@ function SubscribeToCalendar({ open, onClose }: { open: boolean; onClose: () => 
   );
 }
 
-/** "in 12 days", "Done", or "Date not fixed yet". */
-const whenLabel = (f: WeddingFunction, done: string) => f.status === 'done' ? done : f.date ? `in ${daysUntil(f.date)} days` : 'Date not fixed yet';
+const inDaysLabel = (date: string) => { const d = daysUntil(date); return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `in ${d} days`; };
+/** "in 12 days", "Today", "Done", or "Date not fixed yet". */
+const whenLabel = (f: WeddingFunction, done: string) => f.status === 'done' ? done : f.date ? inDaysLabel(f.date) : 'Date not fixed yet';
 const dateLine = (f: WeddingFunction) => f.date ? [fmtDate(f.date), f.time].filter(Boolean).join(' · ') : 'Date not fixed yet';
 
 /** The wedding's mark on a function, or the partner's button to make it The wedding (#33). */
@@ -78,7 +79,7 @@ export function EventsPage() {
   const events = useStore(s => s.events);
   const weddingId = useStore(s => s.workspace.weddingFunctionId);
   const functions = useFunctions();
-  const [sel, setSel] = useState<string>('2026-12-12');
+  const [sel, setSel] = useState<string>(todayISO);
   const [editing, setEditing] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -112,7 +113,7 @@ export function EventsPage() {
       <section className="split">
         <div>
           <ScrollHeading title="Calendar" />
-          <MonthCalendar events={events} selected={sel} onSelect={d => { setSel(d); setEditing(null); }} start="2026-12" min="2026-12" max="2027-02" />
+          <MonthCalendar events={events} selected={sel} onSelect={d => { setSel(d); setEditing(null); }} />
         </div>
         <div>
           <ScrollHeading title={dateHuman(sel).replace(/^\w+day, /, '')} />

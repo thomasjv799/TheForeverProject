@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-do
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Church, LogOut } from 'lucide-react';
 import { ai, member, daysUntil } from '@mock';
+import { inDays } from '../dates';
 import { useStore, uid } from '../store';
 import { ourNav, myNav, footNav, isMySpace, titleFor, showMockOnlyTools } from './nav';
 import type { NavItem } from './nav';
@@ -103,7 +104,7 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
   const { addTask, addItem, saveGuest, addEntry, categories, functions, say } = useStore();
   const [kind, setKind] = useState(sessionStorage.getItem('quickKind') ?? 'Task');
   useEffect(() => { const f = () => setKind(sessionStorage.getItem('quickKind') ?? 'Task'); window.addEventListener('quickkind', f); return () => window.removeEventListener('quickkind', f); }, []);
-  const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState('2026-12-20');
+  const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState(() => inDays(7));
   const save = () => {
     if (kind === 'Task') addTask({ title: title || 'Untitled task', due });
     else if (kind === 'Expense') {

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Trash2, MessageSquare } from 'lucide-react';
-import { member, urgency, daysUntil, fmtShort, workspace } from '@mock';
+import { member, urgency, daysUntil, fmtShort, todayISO } from '@mock';
 import type { Activity, CalendarEvent, Task, MemberId } from '@mock';
 import { Avatar, Avatars, Chip, CheckBox, Field } from './ui';
 import { iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
-import { useStore, uid } from '../store';
+import { useStore, uid, CALENDAR_BEFORE, CALENDAR_AFTER } from '../store';
+import { loadedMonths } from '../dates';
 import { usesApi } from '../data/source';
 import { isApiMember } from '@data/apiBase';
 
@@ -37,8 +38,10 @@ export function TaskRow({ t, onOpen, showOwner = true }: { t: Task; onOpen?: (t:
   );
 }
 
-export function MonthCalendar({ selected, onSelect, events, compact, min = '2026-12', max = '2027-02', start = '2026-12' }: { selected?: string; onSelect?: (d: string) => void; events: CalendarEvent[]; compact?: boolean; min?: string; max?: string; start?: string }) {
-  const [ym, setYm] = useState(start);
+export function MonthCalendar({ selected, onSelect, events, compact }: { selected?: string; onSelect?: (d: string) => void; events: CalendarEvent[]; compact?: boolean }) {
+  // Mock mode shows the months the mock has events for.
+  const { min, max } = usesApi ? loadedMonths(CALENDAR_BEFORE, CALENDAR_AFTER) : { min: '2026-12', max: '2027-02' };
+  const [ym, setYm] = useState(() => todayISO().slice(0, 7));
   const [y, m] = ym.split('-').map(Number);
   const grid = useMemo(() => monthGrid(y, m - 1), [y, m]);
   const byDate = useMemo(() => { const r: Record<string, CalendarEvent[]> = {}; events.forEach(e => (r[e.date] ??= []).push(e)); return r; }, [events]);
@@ -55,7 +58,7 @@ export function MonthCalendar({ selected, onSelect, events, compact, min = '2026
         {grid.map(d => {
           const k = iso(d); const evs = byDate[k] ?? []; const out = d.getMonth() !== m - 1;
           return (
-            <button key={k} type="button" data-date={k} className={`cal-d ${out ? 'out' : ''} ${k === selected ? 'sel' : ''} ${k === workspace.today ? 'today' : ''}`} onClick={() => onSelect?.(k)} aria-label={`${k}, ${evs.length} events`}>
+            <button key={k} type="button" data-date={k} className={`cal-d ${out ? 'out' : ''} ${k === selected ? 'sel' : ''} ${k === todayISO() ? 'today' : ''}`} onClick={() => onSelect?.(k)} aria-label={`${k}, ${evs.length} events`}>
               <span className="n">{d.getDate()}</span>
               <span style={{ display: 'flex', flexDirection: 'column', gap: 2, flexWrap: 'wrap' }}>
                 {evs.slice(0, 2).map(e => <span key={e.id} className={`ev-pill ${eventTone(e)}`}>{e.title}</span>)}

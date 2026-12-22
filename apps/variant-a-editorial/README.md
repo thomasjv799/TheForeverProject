@@ -61,6 +61,8 @@ That mode starts the local API with `--fresh-workspace`: Thomas signed in to a n
 
 In API mode the app loads `/members` before anything else and takes the viewer from `/me`, so whichever Partner signs in sees their own My space, budget row and tasks, and every screen names the other Partner from their Member record (`src/people.ts`); mock mode keeps the mock couple and the "Viewing as (demo)" switch. Members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars keep their colours; tasks aren't saved in localStorage.
 
+Today: use `todayISO()` from `@mock` (and `src/dates.ts` for form defaults), never `workspace.today` or a fixed date. In API mode it is the real date in India, as the server counts days; in mock mode it stays 8 December 2026 so screenshots don't change.
+
 ## Routes
 `/onboarding`, `/` (dashboard), `/events`, `/events/:id`, `/events/:id/programme` (print), `/tasks`, `/budget`, `/guests`, `/logistics`, `/checkin`, `/vendors`, `/vendors/:id`, `/documents`, `/inspiration`, `/shopping`, `/journey`, `/honeymoon`, `/decisions`, `/assistant`, `/members`, `/settings`, `/after`.
 My space (tinted, private): `/challenge`, `/challenge/setup`, `/grooming`, `/goals`, `/journal`, `/vault`.
