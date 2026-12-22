@@ -1543,7 +1543,7 @@ def alerts_flow(browser):
         title = f'Alert task {stamp}' if on_api else 'Finalise reception lunch menu'
         if on_api: made.append(f"/tasks/{api('POST', '/tasks', data={'title': title, 'due': '2027-01-20', 'owners': [api('GET', '/me')['member']['id']]})['id']}")
         def drawer():
-            page.goto(BASE + '/tasks'); settle(page); page.get_by_test_id('task-row').filter(has_text=title).first.click()
+            page.goto(BASE + '/tasks'); settle(page); show_list(page); page.get_by_test_id('task-row').filter(has_text=title).first.click()
             d = page.get_by_role('dialog', name='Task detail'); expect(d.get_by_test_id('alert-me')).to_be_visible(); return d, d.get_by_role('combobox', name=re.compile('^Email alert for'))
         d, pick = drawer(); expect(pick).to_have_value('usual'); expect(d.get_by_test_id('alert-me')).to_contain_text('21, 3 and 1 day before, and on the day')
         pick.select_option('off'); expect(pick).to_have_value('off'); pick.select_option('own')
@@ -1592,7 +1592,7 @@ def alerts_flow(browser):
     def leads_there():
         if on_api: api('PUT', '/me/alerts', data={'enabled': False, 'days': {'task': [7, 1], 'vendor_payment': [14, 7, 1], 'function': [7, 1], 'shopping': [7, 1]}})
         else: members(); switch.click(); expect(switch).to_have_attribute('aria-checked', 'false'); page.wait_for_timeout(400)
-        page.goto(BASE + '/tasks'); settle(page); page.get_by_test_id('task-row').filter(has_text=f'Alert task {stamp}' if on_api else 'Finalise reception lunch menu').first.click()
+        page.goto(BASE + '/tasks'); settle(page); show_list(page); page.get_by_test_id('task-row').filter(has_text=f'Alert task {stamp}' if on_api else 'Finalise reception lunch menu').first.click()
         page.get_by_role('dialog', name='Task detail').get_by_role('link', name='Turn them on').click(); page.wait_for_url('**/members#email-alerts'); page.wait_for_timeout(1500)
         top = section.bounding_box()['y']; assert 0 <= top < 300, top
     check('alerts: off, a task links to where they are turned on', leads_there)
