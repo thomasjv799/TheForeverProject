@@ -438,6 +438,7 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 
 /* ---------- Slack check-in (Members & settings) ---------- */
 .slack-checkin p { margin: 0; max-width: 68ch; }
+.slack-checkin a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .slack-send { gap: 10px; margin-top: 6px; }
 .slack-code { display: flex; gap: 12px; max-width: 420px; }
 .slack-code .input { flex: 1; min-width: 0; }

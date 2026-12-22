@@ -235,16 +235,20 @@ def slack_flow(browser):
     def linking():
         open_section()
         expect(section.get_by_text(re.compile('language model'))).to_be_visible()
-        section.get_by_role('button', name='Link Slack').click()
+        section.get_by_role('button', name='Link Slack').press('Enter')
+        # Each step takes the keyboard with it.
+        expect(section.get_by_label('Message to send the bot')).to_be_focused()
         message = section.get_by_label('Message to send the bot').input_value()
         assert re.fullmatch(r'link [A-Z2-9]{8}', message), message
         if api_mode:
-            section.get_by_role('button', name="I've sent it").click()
+            section.get_by_role('button', name="I've sent it").press('Enter')
             expect(section.get_by_text('Not linked yet.')).to_be_visible()
+            expect(section.get_by_role('button', name="I've sent it")).to_be_focused()
             page.screenshot(path=str(SHOTS / 'slack-code.png'))
-            slack_event(message)
-        section.get_by_role('button', name="I've sent it").click()
+            slack_event(message); page.wait_for_timeout(500)  # it's dealt with after the response
+        section.get_by_role('button', name="I've sent it").press('Enter')
         expect(section.get_by_text('Your Slack account is linked')).to_be_visible()
+        assert section.evaluate("s => document.activeElement.innerText.startsWith('Your Slack account is linked') && s.contains(document.activeElement)")
         expect(section.get_by_label('Message to send the bot')).to_have_count(0)
         expect(section.get_by_label('Hour to ask at')).to_have_value('21')
     check('slack: a one-time code links the account', linking)
@@ -256,6 +260,25 @@ def slack_flow(browser):
         page.wait_for_timeout(600); open_section()
         expect(section.get_by_label('Hour to ask at')).to_have_value('20')
     check('slack: the hour is kept', hour)
+    def fast_hours():
+        # Three hours picked while the first is still saving: the last one is kept, and the select keeps the keyboard.
+        if api_mode: page.route('**/api/v1/me/slack', lambda r: (page.wait_for_timeout(200), r.continue_())[1])
+        select = section.get_by_label('Hour to ask at'); select.focus()
+        for h in ('21', '22', '23'): select.select_option(h)
+        expect(page.get_by_text('It will ask at 11 PM')).to_be_visible()
+        expect(select).to_have_value('23'); expect(select).to_be_focused()
+        if api_mode:
+            page.unroute('**/api/v1/me/slack')
+            assert page.request.get(BASE + '/api/v1/me/slack').json()['link']['askHour'] == 23
+    check('slack: hours picked quickly keep the last one', fast_hours)
+    def offline_hour():
+        page.route('**/api/v1/me/slack', lambda r: r.abort())
+        section.get_by_label('Hour to ask at').select_option('5')
+        expect(section.get_by_text("Couldn't save the hour. Check your connection and try again.")).to_be_visible()
+        expect(section.get_by_label('Hour to ask at')).to_have_value('23')
+        page.unroute('**/api/v1/me/slack')
+        errors[:] = [e for e in errors if 'ERR_FAILED' not in e]
+    if api_mode: check('slack: an hour that could not be saved says so and goes back', offline_hour)
     def answer():
         url = BASE + '/api/v1/me/challenge'
         started = page.request.get(url).json()['startDate']
@@ -274,11 +297,35 @@ def slack_flow(browser):
     if api_mode: check('slack: an answer to the bot shows on the challenge page', answer)
     def unlinking():
         open_section()
-        section.get_by_role('button', name='Unlink').click(); page.get_by_test_id('confirm-yes').click()
-        expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
+        section.get_by_role('button', name='Unlink').press('Enter'); page.get_by_test_id('confirm-yes').press('Enter')
+        expect(section.get_by_role('button', name='Link Slack')).to_be_focused()
         page.wait_for_timeout(400); open_section()
         expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
     check('slack: unlinking asks first, then stops it', unlinking)
+    def stopped():
+        open_section()
+        section.get_by_role('button', name='Link Slack').click()
+        slack_event(section.get_by_label('Message to send the bot').input_value())
+        page.wait_for_timeout(400); section.get_by_role('button', name="I've sent it").click()
+        expect(section.get_by_text('Your Slack account is linked')).to_be_visible()
+        slack_event('stop'); page.wait_for_timeout(400)
+        section.get_by_label('Hour to ask at').select_option('7')
+        expect(section.get_by_text("Your Slack account isn't linked any more")).to_be_visible()
+        expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
+        expect(section.get_by_role('alert')).to_have_count(0)
+        errors[:] = [e for e in errors if 'status of 404' not in e]
+    if api_mode: check('slack: "stop" in Slack shows on a page that was open', stopped)
+    def failed_check():
+        open_section()
+        section.get_by_role('button', name='Link Slack').click()
+        page.route('**/api/v1/me/slack', lambda r: r.abort())
+        section.get_by_role('button', name="I've sent it").click()
+        expect(section.get_by_role('alert')).to_contain_text("Couldn't check just now")
+        section.get_by_role('button', name='Get a new code').click()
+        expect(section.get_by_role('alert')).to_have_count(0)
+        page.unroute('**/api/v1/me/slack')
+        errors[:] = [e for e in errors if 'ERR_FAILED' not in e]
+    if api_mode: check('slack: a new code clears a check that failed', failed_check)
     def fits():
         page.set_viewport_size(MOBILE); open_section()
         section.get_by_role('button', name='Link Slack').click()
@@ -292,6 +339,7 @@ def slack_flow(browser):
         open_section()
         expect(section.get_by_test_id('slack-not-set-up')).to_be_visible()
         expect(section.get_by_role('button', name='Link Slack')).to_have_count(0)
+        expect(section.get_by_role('link', name='the challenge page')).to_have_attribute('href', '/challenge')
         page.unroute('**/api/v1/me/slack')
         page.route('**/api/v1/me/slack', lambda r: r.abort())
         page.goto(BASE + '/members'); settle(page)
