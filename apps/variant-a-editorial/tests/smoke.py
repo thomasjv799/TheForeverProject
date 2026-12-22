@@ -2007,7 +2007,7 @@ def fits_screen(page, what):
     """Fails when a visible control runs past the screen's edge, or a header one is covered. Only the containers made to
     scroll sideways are left out (#55): the page itself never scrolls, so what's cut off there can't be reached."""
     bad = page.evaluate("""() => {
-        const SIDEWAYS = '.xl-wrap, .scroll-x, .tabs, .kanban, .timeline-h, .pipe', w = document.documentElement.clientWidth, bad = [];
+        const SIDEWAYS = '.xl-wrap, .scroll-x, .tabs, .kanban, .tk-board, .timeline-h, .pipe', w = document.documentElement.clientWidth, bad = [];
         for (const el of document.querySelectorAll('button, a[href], input, select, textarea, summary, [role=button]')) {
             const r = el.getBoundingClientRect();
             if (!r.width || !r.height || !el.checkVisibility({ visibilityProperty: true }) || el.closest(SIDEWAYS)) continue;
