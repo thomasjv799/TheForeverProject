@@ -30,8 +30,9 @@
         { "binding": "FILES", "bucket_name": "forever-dev-files" },
         { "binding": "BACKUPS", "bucket_name": "forever-dev-backups" }
       ],
-      // Nightly backup at 02:00 in India (20:30 UTC).
-      "triggers": { "crons": ["30 20 * * *"] },
+      // Nightly backup at 02:00 in India (20:30 UTC); alerts and check-ins on the
+      // hour in India (forever_api.jobs, which tests/test_jobs.py holds these to).
+      "triggers": { "crons": ["30 20 * * *", "30 * * * *"] },
       // Per client IP for sign-in and writes; per connection and per client IP for MCP (forever_api.ratelimit).
       // Namespace ids are the account's own numbers: unique per limiter.
       "ratelimits": [
@@ -64,7 +65,7 @@
         { "binding": "FILES", "bucket_name": "forever-prod-files" },
         { "binding": "BACKUPS", "bucket_name": "forever-prod-backups" }
       ],
-      "triggers": { "crons": ["30 20 * * *"] },
+      "triggers": { "crons": ["30 20 * * *", "30 * * * *"] },
       "ratelimits": [
         { "name": "SIGN_IN_LIMIT", "namespace_id": "1903", "simple": { "limit": 20, "period": 60 } },
         { "name": "WRITE_LIMIT", "namespace_id": "1904", "simple": { "limit": 300, "period": 60 } },

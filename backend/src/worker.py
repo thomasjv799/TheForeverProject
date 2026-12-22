@@ -13,9 +13,9 @@ from typing import Any
 from fastapi import Request
 from workers import WorkerEntrypoint
 
-from forever_api import backup, logs, ratelimit
+from forever_api import backup, jobs, logs, ratelimit
 from forever_api.app import create_app
-from forever_api.config import Settings, creators_from, google_from, hyperdrive_url, origins_from
+from forever_api.config import Settings, alerts_from, checkins_from, creators_from, google_from, hyperdrive_url, origins_from
 from forever_api.storage import StoredFile
 
 
@@ -114,8 +114,10 @@ def database_url(env: Any) -> str:
 
 
 def settings_for(request: Request) -> Settings:
-    env = request.scope["env"]
+    return settings_from(request.scope["env"])
 
+
+def settings_from(env: Any) -> Settings:
     async def check_storage() -> None:
         # A missing key is fine (None); an unreachable bucket raises.
         await env.FILES.head("health-check")
@@ -133,6 +135,9 @@ def settings_for(request: Request) -> Settings:
         files=R2FileStore(env.FILES),
         rate_limit=WorkersRateLimiter(env),
         workspace_creators=creators_from(_var(env, "WORKSPACE_CREATORS")),
+        alerts=alerts_from(_var(env, "RESEND_API_KEY"), _var(env, "ALERTS_FROM")),
+        checkins=checkins_from(_var(env, "SLACK_BOT_TOKEN"), _var(env, "SLACK_SIGNING_SECRET"),
+                               _var(env, "OPENROUTER_API_KEY"), _var(env, "OPENROUTER_MODEL")),
     )
 
 
@@ -145,9 +150,21 @@ class Default(WorkerEntrypoint):
 
         return await asgi.fetch(app, request.js_object, self.env)
 
-    async def scheduled(self, *_event):
-        """The nightly cron (wrangler.jsonc triggers): back up to the BACKUPS bucket.
-        Takes the event's arguments loosely; everything it needs is on self.env."""
+    async def scheduled(self, *event):
+        """The crons (wrangler.jsonc triggers). Takes the event's arguments loosely:
+        the first is the controller, whose `cron` says which one fired."""
+        cron = getattr(event[0], "cron", None) if event else None
+        if cron == jobs.HOURLY_CRON:
+            failed = await jobs.hourly(settings_from(self.env))
+            if failed:
+                raise RuntimeError(f"hourly jobs failed: {', '.join(failed)}")  # the cron run shows as failed too
+            return
+        if cron != jobs.BACKUP_CRON:
+            logs.event("unknown_cron", cron=str(cron))  # still back up: missing one is worse than an extra
+        await self._back_up()
+
+    async def _back_up(self) -> None:
+        """Every table to the BACKUPS bucket."""
         env = self.env
 
         async def put(key: str, text: str) -> None:
