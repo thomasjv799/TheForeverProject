@@ -37,6 +37,7 @@ export function fromApi(t: ApiTask): Task {
     subtasks: t.subtasks.map(s => ({ id: s.id, title: s.title ?? '', done: s.done ?? false })),
     comments: t.comments.map(c => ({ id: c.id, by: slug(c.by), text: c.text, ago: ago(c.at) })),
     activity: [],
+    completedAt: t.completedAt ?? undefined,
   };
 }
 

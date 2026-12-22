@@ -92,7 +92,7 @@ export const tasks: T.Task[] = [
   t('t2', 'Get baptism certificates from both parishes', ['thomas', 'helena'], '2026-12-05', 'todo', 'high', '1-3 months', 'banns', 'Documents'),
   t('t3', 'Book the parish choir and organist', ['helena'], '2026-12-10', 'doing', 'high', '1-3 months', 'wedding', 'Vendors'),
   t('t4', 'Order the minnu and wedding rings', ['thomas'], '2026-12-18', 'todo', 'high', '1-3 months', 'wedding', 'Shopping'),
-  t('t5', "Finalise bride's side guest list v2", ['amma'], '2026-12-05', 'done', 'medium', '1-3 months', 'wedding', 'Guests'),
+  t('t5', "Finalise bride's side guest list v2", ['amma'], '2026-12-05', 'done', 'medium', '1-3 months', 'wedding', 'Guests', { completedAt: '2026-12-04T18:20:00+05:30' }),
   t('t6', 'Pay church decor advance', ['thomas', 'helena'], '2026-12-07', 'todo', 'high', '1-3 months', 'wedding', 'Budget'),
   t('t7', 'Choose hymns and readings for the Mass', ['helena'], '2026-12-27', 'todo', 'medium', '1-3 months', 'wedding'),
   t('t8', 'Buy manthrakodi saree', ['thomas'], '2026-12-20', 'todo', 'high', '1-3 months', 'wedding', 'Shopping'),
@@ -104,8 +104,8 @@ export const tasks: T.Task[] = [
   t('t14', 'Confirm Mass timings with the parish priest', ['thomas'], '2026-12-10', 'todo', 'high', '1-3 months', 'wedding'),
   t('t15', 'Pack the wedding-day kit for church', ['helena'], '2027-01-29', 'todo', 'low', 'Wedding week', 'wedding'),
   t('t16', 'Hand over envelopes for the choir and altar servers', ['thomas'], '2027-01-29', 'todo', 'medium', 'Wedding week', 'wedding', 'Budget'),
-  t('t17', 'Book the church and auditorium', ['thomas', 'helena'], '2026-06-01', 'done', 'high', '6+ months', 'wedding', 'Vendors'),
-  t('t18', 'Fix photographer shortlist', ['helena'], '2026-09-15', 'done', 'medium', '3-6 months', undefined, 'Vendors'),
+  t('t17', 'Book the church and auditorium', ['thomas', 'helena'], '2026-06-01', 'done', 'high', '6+ months', 'wedding', 'Vendors', { completedAt: '2026-05-28T11:00:00+05:30' }),
+  t('t18', 'Fix photographer shortlist', ['helena'], '2026-09-15', 'done', 'medium', '3-6 months', undefined, 'Vendors', { completedAt: '2026-09-12T20:45:00+05:30' }),
 ];
 
 // Budget: the user's Sheets template and sample values.
