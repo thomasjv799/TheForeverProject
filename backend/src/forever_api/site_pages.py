@@ -11,7 +11,7 @@ from forever_api.oauth_routes import page
 router = APIRouter()
 
 CONTACT = "thomasjvarghese49@gmail.com"
-UPDATED = "21 December 2026"
+UPDATED = "22 December 2026"
 
 _PRIVACY = (
     "<h1>Privacy policy</h1>"
@@ -29,6 +29,7 @@ _PRIVACY = (
     "<li>Your account: name, email, profile picture link, and your role in the workspace.</li>"
     "<li>What you and the people you plan with enter: guests and their contact details and RSVPs, events, vendors, "
     "budget, tasks, documents, uploaded files, and private notes in My space.</li>"
+    "<li>If you use email alerts: how many days ahead you want them, and which ones we sent, so none is sent twice.</li>"
     "<li>A record of changes (who changed what, and when), shown to the workspace.</li>"
     "<li>One sign-in cookie, which keeps you signed in for up to 30 days. No advertising or analytics cookies.</li>"
     "</ul>"
@@ -40,6 +41,9 @@ _PRIVACY = (
     "<li>Cloudflare runs the app and stores uploaded files and backups.</li>"
     "<li>Neon hosts the database, in Singapore.</li>"
     "<li>Google provides sign-in.</li>"
+    "<li>Resend delivers email alerts, only if you turn them on. It receives your email address and what each alert "
+    "says: the names, dates and amounts of the tasks, payments, events and shopping coming up. Nothing from My space "
+    "is ever in one, and you can turn them off at any time in Members &amp; settings.</li>"
     "</ul>"
     "<p>We don't sell your data, show ads, or share it with anyone else. Apps you connect yourself (for example "
     "an AI assistant, or a calendar subscribed to your private feed link) see what you allow them to.</p>"

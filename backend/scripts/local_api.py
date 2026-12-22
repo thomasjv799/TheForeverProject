@@ -252,6 +252,7 @@ def main() -> None:
         args.database_url = urlunsplit(parts._replace(path=f"/forever_local_{secrets.token_hex(4)}"))
         args.files_dir = tempfile.mkdtemp(prefix="forever-local-files-")
 
+    os.environ.pop("RESEND_API_KEY", None)  # a local run emails nobody, whatever the shell has set (#64)
     token = asyncio.run(_prepare(args.database_url, args.fresh_workspace, args.invited_partner, args.as_role))
     os.environ.update(DATABASE_URL=args.database_url, APP_VERSION="local", FILES_DIR=args.files_dir,
                       WORKSPACE_CREATORS=",".join(CREATORS))

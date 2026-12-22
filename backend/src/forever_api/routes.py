@@ -17,11 +17,11 @@ from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
-from forever_api import access, activity, budget, calendar, calendar_feed, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
+from forever_api import access, activity, alerts, budget, calendar, calendar_feed, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
-from forever_api.problems import Problem, forbidden, invite_only, not_found, unauthenticated
+from forever_api.problems import Problem, forbidden, invite_only, not_found, problem, unauthenticated
 
 
 def settings_of(request: Request) -> Settings:
@@ -209,6 +209,80 @@ async def get_calendar_feed_ics(request: Request, token: str):
     if body is None:
         raise not_found()
     return Response(body, media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "private, no-store"})
+
+
+# ── Email alerts (#64) ───────────────────────────────────────────────────────
+
+AlertDays = Annotated[
+    list[Annotated[int, Field(strict=True, ge=0, le=alerts.MAX_DAYS_AHEAD)]], Field(max_length=alerts.MAX_CHOICES)
+]
+
+
+class AlertDaysByKind(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task: AlertDays
+    vendor_payment: AlertDays
+    function: AlertDays
+    shopping: AlertDays
+
+    def by_kind(self) -> dict[access.AlertKind, list[int]]:
+        return {"task": self.task, "vendor_payment": self.vendor_payment, "function": self.function, "shopping": self.shopping}
+
+
+class AlertsInput(BaseModel):
+    """docs/openapi.yaml AlertsInput: all of it, every time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    days: AlertDaysByKind
+
+
+class ItemAlertInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    days: AlertDays
+
+
+@private.get("/me/alerts")
+async def get_alerts(request: Request, caller: CurrentCaller, conn: Conn):
+    return await alerts.get_alerts(conn, settings_of(request), caller)
+
+
+@private.put("/me/alerts")
+async def save_alerts(request: Request, body: AlertsInput, caller: CurrentCaller, conn: Conn):
+    await alerts.save_alerts(conn, caller, body.enabled, body.days.by_kind())
+    return await alerts.get_alerts(conn, settings_of(request), caller)
+
+
+@private.put("/me/alerts/items/{kind}/{alertItemId}")
+async def set_item_alert(kind: access.AlertKind, alertItemId: str, body: ItemAlertInput, caller: CurrentCaller, conn: Conn):
+    saved = await alerts.set_item(conn, caller, kind, alertItemId, body.days)
+    if saved is None:
+        raise not_found()
+    return saved
+
+
+@private.delete("/me/alerts/items/{kind}/{alertItemId}", status_code=204)
+async def clear_item_alert(kind: access.AlertKind, alertItemId: str, caller: CurrentCaller, conn: Conn):
+    await alerts.clear_item(conn, caller, kind, alertItemId)
+    return Response(status_code=204)
+
+
+@private.post("/me/alerts/test", status_code=204)
+async def send_test_alert(request: Request, caller: CurrentCaller, conn: Conn):
+    settings = settings_of(request)
+    if settings.alerts is None or settings.fetch_json is None:
+        raise Problem(503, "/problems/unavailable", "Email alerts aren't set up")
+    if not await alerts.claim_test(conn, caller):
+        return problem(429, "/problems/rate-limited", "You asked for a test a moment ago; try again in a minute",
+                       headers={"Retry-After": str(alerts.TEST_EVERY_SECONDS)})
+    try:
+        await alerts.send_test(conn, settings, caller)
+    except alerts.EmailFailed as exc:
+        raise Problem(502, "/problems/email-failed", "The email service didn't accept the test. Try again later.") from exc
+    return Response(status_code=204)
 
 
 @private.get("/activity")
