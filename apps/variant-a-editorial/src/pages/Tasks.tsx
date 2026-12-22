@@ -76,7 +76,7 @@ export default function TasksPage() {
         <select className="select" style={{ width: 'auto' }} aria-label="Filter by event" value={fn} onChange={e => setFn(e.target.value)}><option value="all">All events</option>{functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}<option value="none">No event</option></select>
         <select className="select" style={{ width: 'auto' }} aria-label="Filter by module" value={mod} onChange={e => setMod(e.target.value)}><option value="all">All modules</option>{modules.map(m => <option key={m}>{m}</option>)}</select>
         <span className="spacer" />
-        <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (newTitle.trim()) { addTask({ title: newTitle.trim() }); setNewTitle(''); say('Task added'); } }}><input className="input" style={{ width: 220 }} aria-label="New task title" placeholder="New task" value={newTitle} onChange={e => setNewTitle(e.target.value)} /><button className="btn primary" type="submit"><Plus size={14} /> Add</button></form>
+        <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (newTitle.trim()) void addTask({ title: newTitle.trim() }).then(ok => { if (ok) { setNewTitle(''); say('Task added'); } }); }}><input className="input" style={{ width: 220 }} aria-label="New task title" placeholder="New task" value={newTitle} onChange={e => setNewTitle(e.target.value)} /><button className="btn primary" type="submit"><Plus size={14} /> Add</button></form>
       </div>
 
       {view === 'list' && (

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Church, LogOut } from 'lucide-react';
-import { ai, member, daysUntil } from '@mock';
+import { ai, member, daysUntil, todayISO } from '@mock';
 import { inDays } from '../dates';
 import { useStore, uid } from '../store';
 import { ourNav, myNav, footNav, isMySpace, titleFor, showMockOnlyTools } from './nav';
@@ -11,6 +11,8 @@ import { Avatar, Avatars, Drawer, Modal, Field, EASE, Chip, Skel } from './ui';
 import { useCouple } from '../people';
 import { useSession } from '../session';
 import { usesApi } from '../data/source';
+import { rupees, NOT_RUPEES } from '../lib';
+import { showMemoryDate } from '@data/journeyApi';
 
 /** Ends the session and shows the sign-in screen at /. */
 function useSignOut() {
@@ -102,30 +104,52 @@ function QuickAdd({ children }: { children?: never }) {
 
 export function QuickModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { addTask, addItem, saveGuest, addEntry, categories, functions, say } = useStore();
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const budgetLoading = useStore(s => usesApi && s.budgetTotals === null);
   const [kind, setKind] = useState(sessionStorage.getItem('quickKind') ?? 'Task');
   useEffect(() => { const f = () => setKind(sessionStorage.getItem('quickKind') ?? 'Task'); window.addEventListener('quickkind', f); return () => window.removeEventListener('quickkind', f); }, []);
   const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState(() => inDays(7));
   const save = () => {
-    if (kind === 'Task') addTask({ title: title || 'Untitled task', due });
-    else if (kind === 'Expense') {
-      if (cat) addItem(cat, { name: title || 'New expense', amount: Number(amount) || 0 });
+    if (busy) return;
+    setError(''); setBusy(true);
+    add().then(() => { say(`${kind} added`); setTitle(''); setAmount(''); onClose(); }, e => setError((e as Error).message || "Couldn't save it. Try again."))
+      .finally(() => setBusy(false));
+  };
+  // The budget may load after this mounts, or the category be deleted since it was picked.
+  const category = categories.some(c => c.id === cat) ? cat : '';
+  const noCategory = kind === 'Expense' && !categories.length;
+  useEffect(() => setError(''), [kind, open]);
+  /** Resolves once it's saved. Throws if it isn't, so the form stays open with what was typed. */
+  async function add() {
+    const { startBudgetSave, saveMemory } = useStore.getState();
+    const failed = () => new Error(`The ${kind.toLowerCase()} wasn't saved. Try again.`);
+    if (kind === 'Task') {
+      if (!await addTask({ title: title || 'Untitled task', due })) throw failed();
+    } else if (kind === 'Expense') {
+      const cost = rupees(amount);
+      if (!category) throw new Error('Choose a category.');
+      if (Number.isNaN(cost)) throw new Error(NOT_RUPEES);
+      const saved = startBudgetSave();
+      addItem(category, { name: title || 'New expense', amount: cost ?? 0 });
+      if (!await saved()) throw failed();
     } else if (kind === 'Guest') {
       const rsvp = Object.fromEntries(functions.filter(f => f.guestEvent && f.status === 'upcoming').map(f => [f.id, 'pending' as const]));
-      void saveGuest({ id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp, accommodation: { needed: false }, pickup: { needed: false } }, true)
-        .catch(e => say(`Couldn't add the guest: ${(e as Error).message}`));
+      await saveGuest({ id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp, accommodation: { needed: false }, pickup: { needed: false } }, true);
     } else if (kind === 'Note') {
-      void addEntry(title || 'A note');
+      await addEntry(title || 'A note');
     } else if (kind === 'Memory') {
-      useStore.setState(s => ({ memories: [...s.memories, { id: uid('mm'), date: 'Dec 2026', place: 'Alappuzha', title: title || 'A new memory', story: '', tint: '#EFE4D8' }] }));
+      await saveMemory({ id: uid('mm'), date: showMemoryDate(todayISO()), place: '', title: title || 'A new memory', story: '', tint: '#EFE4D8' }, true);
     }
-    say(`${kind} added`); setTitle(''); setAmount(''); onClose();
-  };
+  }
   return (
-    <Modal open={open} onClose={onClose} title={`Quick add · ${kind}`} foot={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Add {kind.toLowerCase()}</button></>}>
+    <Modal open={open} onClose={onClose} title={`Quick add · ${kind}`} foot={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || noCategory} onClick={save}>Add {kind.toLowerCase()}</button></>}>
       <div className="seg" role="tablist">{['Task', 'Expense', 'Guest', 'Note', 'Memory'].map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
       <Field label={kind === 'Note' || kind === 'Memory' ? 'Write it down' : 'Title'}><input className="input" autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={kind === 'Guest' ? 'Guest name' : kind === 'Expense' ? 'What was it for?' : 'e.g. Confirm tent colours'} /></Field>
       {kind === 'Task' && <Field label="Due"><input className="input" type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>}
-      {kind === 'Expense' && <div className="grid2" style={{ gap: 12 }}><Field label="Amount (₹)"><input className="input" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} /></Field><Field label="Category"><select className="select" value={cat} onChange={e => setCat(e.target.value)}>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>}
+      {noCategory && (budgetLoading ? <p className="small mute">Loading your budget…</p>
+        : <p className="small mute">An expense goes under a budget category, and there are none yet. <Link to="/budget" onClick={onClose} style={{ textDecoration: 'underline' }}>Add one in Budget</Link></p>)}
+      {kind === 'Expense' && !noCategory && <div className="grid2" style={{ gap: 12 }}><Field label="Amount (₹)"><input className="input" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} /></Field><Field label="Category"><select className="select" value={category} onChange={e => { setCat(e.target.value); setError(''); }}>{!category && <option value="">Choose a category</option>}{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>}
+      {error && <p role="alert" className="small rose">{error}</p>}
     </Modal>
   );
 }
