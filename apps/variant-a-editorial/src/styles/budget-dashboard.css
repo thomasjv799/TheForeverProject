@@ -145,3 +145,5 @@
   .bd-parts > * { grid-template-columns: minmax(0, 1fr) 66px 66px 58px; column-gap: 8px; font-size: 13.5px; }
   .bd-parts.long > * { grid-template-columns: minmax(0, 1fr) repeat(3, 84px); column-gap: 6px; font-size: 12.5px; }
 }
+/* The app-wide rule shortens animations but not their delays, which would still bring the bars in one by one. */
+@media (prefers-reduced-motion: reduce) { .bd-bullet .b { animation: none; } }

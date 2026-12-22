@@ -7,8 +7,8 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate } from 'react-router-dom';
-import { Check, ChevronDown, Plus, TriangleAlert, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, ChevronDown, TriangleAlert, X } from 'lucide-react';
 import { daysUntil, inr, lakh, urgency } from '@mock';
 import type { Member, MemberId, WeddingSide } from '@mock';
 import { useStore, useDuePayments, type DuePayment } from '../store';
@@ -95,8 +95,7 @@ const Panel = ({ id, title, sub, aside, children }: { id: string; title: string;
 
 /* ---------- the page ---------- */
 export function BudgetDashboard({ views }: { views: ReactNode }) {
-  const { categories, sources, contributions, budgetTotals, budgetTargets, members, viewer, setTargets, addCategory, say } = useStore();
-  const navigate = useNavigate();
+  const { categories, sources, contributions, budgetTotals, budgetTargets, members, viewer, setTargets, say } = useStore();
   const tip = useTip();
   const [part, setPart] = useState<Part | 'all'>('all');
   const [lineId, setLine] = useState<string | null>(null);
@@ -129,6 +128,13 @@ export function BudgetDashboard({ views }: { views: ReactNode }) {
     ...(line ? [[line.name, () => setLine(null)] as [string, () => void]] : []),
     ...(source ? [[source.id === NO_SOURCE ? 'Paid with no source' : `Paid by ${source.name}`, () => setSource(null)] as [string, () => void]] : []),
   ];
+  /** All a Source has pledged, the server's sum in api mode; null while no amount is known. */
+  const pledgeOf = (id: string) => {
+    const known = contributions.filter(c => c.sourceId === id && c.amount !== null);
+    return known.length ? budgetTotals?.sources[id]?.pledged ?? known.reduce((a, c) => a + c.amount!, 0) : null;
+  };
+  // A line can be paid from several Sources, and its figures stay whole when one is picked.
+  const through = source && (source.id === NO_SOURCE ? 'Lines with a payment that has no source, with all that was paid on them' : `Lines ${source.name} has paid into, with all that was paid on them`);
   const saveTarget = (p: { combined?: number | null; personal?: number | null }) =>
     void setTargets(p).then(ok => { if (ok) say(Object.values(p)[0] === null ? 'Target cleared' : 'Target saved'); });
 
@@ -137,7 +143,7 @@ export function BudgetDashboard({ views }: { views: ReactNode }) {
       <PageHead title="Budget" sub="Where the money stands. Pick a line, a part or a source to see the rest of the page through it; edit on the sheet.">{views}</PageHead>
 
       <div className="bd-bar">
-        <Seg label="Whose part" value={part === 'shared' ? 'all' : part} onChange={pickPart}
+        <Seg label="Whose part" value={part} onChange={pickPart}
           options={[{ id: 'all' as Part | 'all', label: 'Combined' }, ...order.map(p => ({ id: p.id as Part | 'all', label: partName(p.id) }))]} />
         <Sides partners={partners} />
         {chips.length > 0 && <div className="bd-chips" data-testid="budget-filters">
@@ -156,19 +162,19 @@ export function BudgetDashboard({ views }: { views: ReactNode }) {
 
       {lines.length === 0
         ? <Empty title="No budget lines yet" text="Add a line for each thing you'll spend on, such as food or photography. What's planned, committed and paid will show here."
-            action={<button type="button" className="btn primary" onClick={() => { addCategory(); say('Category added'); navigate('/budget?view=sheet#sheet'); }}><Plus size={16} /> Add a budget line</button>} />
+            action={<Link className="btn primary" to="/budget?view=sheet">Open the sheet to add one</Link>} />
         : null}
 
       <div className="bd-grid">
         <div className="bd-col">
-          {lines.length > 0 && <Lines lines={lines.filter(l => inPart(l) && inSource(l))} picked={line?.id} onPick={setLine} tip={tip.on} partName={partName} colour={colour}
+          {lines.length > 0 && <Lines lines={lines.filter(l => inPart(l) && inSource(l))} picked={line?.id} onPick={setLine} tip={tip.on} partName={partName} colour={colour} sub={through || 'Largest planned first'}
             none={source ? `${source.id === NO_SOURCE ? 'Every payment here has a source' : `${source.name} hasn't paid for any of these lines yet`}.` : `No lines here yet. On the sheet, choose whose a line is.`} />}
-          <Payers sources={sources} pledges={Object.fromEntries(sources.map(s => [s.id, contributions.find(c => c.sourceId === s.id)?.amount ?? null]))}
+          <Payers sources={sources} pledges={Object.fromEntries(sources.map(s => [s.id, pledgeOf(s.id)]))}
             lines={lines.filter(l => inPart(l) && inLine(l))} scoped={part !== 'all' || !!line} planned={sum(lines).planned} picked={source?.id} onPick={pickSource} tip={tip.on} />
         </div>
         <div className="bd-col">
           {lines.length > 0 && <Parts lines={lines.filter(l => inLine(l) && inSource(l))} parts={[...order.map(p => p.id as Part), 'shared']} partners={partners}
-            picked={part} onPick={pickPart} tip={tip.on} partName={partName} colour={colour} />}
+            picked={part} onPick={pickPart} sub={through || "A line is its owner's, or shared"} tip={tip.on} partName={partName} colour={colour} />}
           {lines.length > 0 && <Over lines={shown} picked={line?.id} onPick={setLine} />}
           <Upcoming filtered={chips.length > 0} />
         </div>
@@ -206,7 +212,7 @@ function Headline({ f, target, aim, paidNote, tip }: { f: Figures; target: numbe
 
 /* ---------- lines ---------- */
 const FIRST = 8;
-function Lines({ lines, picked, onPick, tip, partName, colour, none }: { lines: Line[]; picked?: string; onPick: (id: string | null) => void; tip: TipOn; partName: (p: Part) => string; colour: (p: Part) => string; none: string }) {
+function Lines({ lines, picked, onPick, tip, partName, colour, sub, none }: { sub: string; lines: Line[]; picked?: string; onPick: (id: string | null) => void; tip: TipOn; partName: (p: Part) => string; colour: (p: Part) => string; none: string }) {
   const [all, setAll] = useState(false);
   const [table, setTable] = useState(false);
   const sorted = [...lines].sort((a, b) => b.planned - a.planned || b.committed - a.committed);
@@ -215,7 +221,7 @@ function Lines({ lines, picked, onPick, tip, partName, colour, none }: { lines: 
   const axis = ticks(Math.max(0, ...lines.map(l => Math.max(l.planned, l.committed, l.paid))));
   const max = axis[axis.length - 1];
   return (
-    <Panel id="lines" title="By budget line" sub="Largest planned first"
+    <Panel id="lines" title="By budget line" sub={sub}
       aside={lines.length > 0 && <button type="button" className="bd-link" aria-pressed={table} onClick={() => setTable(t => !t)}>{table ? 'Show as chart' : 'Show as table'}</button>}>
       {lines.length === 0 ? <p className="bd-none">{none}</p> : table ? (
         <div className="bd-scroll" tabIndex={0} role="region" aria-label="Budget lines as a table">
@@ -248,13 +254,13 @@ function Lines({ lines, picked, onPick, tip, partName, colour, none }: { lines: 
 }
 
 /* ---------- parts ---------- */
-function Parts({ lines, parts, partners, picked, onPick, tip, partName, colour }: { lines: Line[]; parts: Part[]; partners: Member[]; picked: Part | 'all'; onPick: (p: Part | 'all') => void; tip: TipOn; partName: (p: Part) => string; colour: (p: Part) => string }) {
+function Parts({ lines, parts, partners, picked, onPick, sub, tip, partName, colour }: { sub: string; lines: Line[]; parts: Part[]; partners: Member[]; picked: Part | 'all'; onPick: (p: Part | 'all') => void; tip: TipOn; partName: (p: Part) => string; colour: (p: Part) => string }) {
   const all = sum(lines);
   const rows = parts.map(p => ({ p, f: sum(lines.filter(l => l.part === p)), n: lines.filter(l => l.part === p).length }));
   const mark = (p: Part) => picked === 'all' ? '' : picked === p ? 'on' : 'off';
   const rowTip = ({ p, f, n }: (typeof rows)[number]) => tip(partName(p), [['Planned', inr(f.planned)], ['Committed', inr(f.committed)], ['Paid', inr(f.paid)], ['Left', leftText(f.left)], ['Share of the plan', percent(f.planned, all.planned) || 'none'], ['Lines', String(n)]]);
   return (
-    <Panel id="parts" title="Whose part" sub="A line is its owner's, or shared">
+    <Panel id="parts" title="Whose part" sub={sub}>
       {all.planned > 0 && <div className="bd-stack" aria-hidden>
         {rows.filter(r => r.f.planned > 0).map(r => <i key={r.p} className={`${colour(r.p)} ${mark(r.p)}`} style={{ flexGrow: r.f.planned }} onClick={() => onPick(picked === r.p ? 'all' : r.p)} {...rowTip(r)} />)}
       </div>}

@@ -561,13 +561,15 @@ def budget_dashboard_flow(browser):
     if on_api:
         people = [m for m in api('GET', '/members') if m['role'] == 'partner']; ids = {m['short']: m['id'] for m in people}
         src = api('POST', '/budget/sources', data={'name': f'Dash source {stamp}'})['id']
-        api('POST', '/budget/contributions', data={'sourceId': src, 'amount': 90000})
+        for amount in (90000, 25000): api('POST', '/budget/contributions', data={'sourceId': src, 'amount': amount})  # a Source may pledge more than once
+        other = next(x['id'] for x in api('GET', '/budget/sources') if x['id'] != src)
         # name, owner, planned, item, paid: one of Thomas's within its plan, one of Helena's over it, one shared and unpaid.
         for name, owner, planned, amount, paid in (('Suit', 'Thomas', 40000, 30000, 12000), ('Saree', 'Helena', 60000, 75000, 20000), ('Food', None, 400000, 0, 0)):
             c = api('POST', '/budget/categories', data={'name': f'{name} {stamp}', 'budget': planned, 'ownerId': owner and ids[owner]}); made.append(c['id'])
             if amount:
                 i = api('POST', f"/budget/categories/{c['id']}/items", data={'name': f'{name} item', 'amount': amount})
                 api('POST', f"/budget/items/{i['id']}/payments", data={'spent': paid, 'sourceId': src if name == 'Suit' else None})
+                if name == 'Suit': api('POST', f"/budget/items/{i['id']}/payments", data={'spent': 3000, 'sourceId': other})  # one line, two Sources
         T, H, S, payer = f'Suit {stamp}', f'Saree {stamp}', f'Food {stamp}', f'Dash source {stamp}'
     else:
         T, H, S, payer = 'Body & Grooming', 'Photography', 'Marriage Food', 'Salary'
@@ -584,6 +586,9 @@ def budget_dashboard_flow(browser):
             rows = [rupees(page.get_by_test_id(f'part-{p}')) for p in ('thomas', 'helena', 'shared')]
             assert tuple(sum(x) for x in zip(*rows)) == head() == tuple(rupees(page.get_by_test_id('part-total'))), (rows, head())
             paid = sum(rupees(r.locator('.fig'))[0] for r in page.get_by_test_id('budget-payer').all()); assert paid == head()[2], paid
+            if on_api:
+                t = next(x['totals'] for x in api('GET', '/budget/sources') if x['id'] == src); assert t == {'pledged': 115000, 'paid': 12000}, t
+                expect(page.get_by_test_id('budget-payer').filter(has_text=payer)).to_contain_text('₹12,000of ₹1,15,000')
             page.screenshot(path=str(SHOTS / f'budget-dashboard-{DATA_SOURCE}.png'), full_page=True)
         check('budget dashboard: headline figures are the sheet\'s, and the parts and who pays add up to them (#64)', figures)
         def over():
@@ -592,15 +597,16 @@ def budget_dashboard_flow(browser):
         def cross():
             expect(filters()).to_have_count(0)
             line(T).click(); expect(line(T)).to_have_attribute('aria-pressed', 'true'); expect(filters()).to_contain_text(T)
-            assert head() == ((40000, 30000, 12000) if on_api else (100000, 100000, 55621)), head()
+            assert head() == ((40000, 30000, 15000) if on_api else (100000, 100000, 55621)), head()
             assert rupees(page.get_by_test_id('part-shared')) == [0, 0, 0]
             page.get_by_role('button', name=f'Remove filter: {T}').click(); expect(filters()).to_have_count(0)
             page.get_by_test_id('budget-payer').filter(has_text=payer).click(); expect(filters()).to_contain_text(f'Paid by {payer}')
             expect(line(T)).to_have_count(1); expect(line(S)).to_have_count(0)
             expect(page.get_by_test_id('budget-headline')).to_contain_text(f"{'₹12,000' if on_api else '₹57,621'} from {payer}")
+            expect(page.get_by_test_id('panel-lines')).to_contain_text(f'Lines {payer} has paid into')
             page.get_by_test_id('part-thomas').click(); expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(2)
             filters().get_by_role('button', name='Clear').click(); expect(filters()).to_have_count(0); expect(line(S)).to_have_count(1)
-            page.get_by_test_id('part-shared').click(); expect(line(T)).to_have_count(0); expect(line(S)).to_have_count(1)
+            page.get_by_test_id('part-shared').click(); expect(switch.locator('[aria-selected=true]')).to_have_count(0); expect(line(T)).to_have_count(0); expect(line(S)).to_have_count(1)
             expect(page.get_by_test_id('panel-upcoming')).not_to_contain_text('Invalid')
             filters().get_by_role('button', name='Clear').click()
         check('budget dashboard: a line, a Source and a part filter the rest, with chips and Clear (#64)', cross)
@@ -640,6 +646,7 @@ def budget_dashboard_flow(browser):
             page.route('**/api/v1/budget', none)
             try:
                 open_it(); expect(page.get_by_text('No budget lines yet')).to_be_visible(); assert head() == (0, 0, 0); expect(page.get_by_test_id('panel-lines')).to_have_count(0)
+                expect(page.get_by_role('link', name='Open the sheet to add one')).to_be_visible()
                 page.screenshot(path=str(SHOTS / 'budget-dashboard-empty.png'), full_page=True)
             finally: page.unroute('**/api/v1/budget')
         if on_api: check('budget dashboard: a sheet with no lines says how to start (#64)', empty)

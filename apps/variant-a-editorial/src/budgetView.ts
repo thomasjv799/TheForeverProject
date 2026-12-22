@@ -46,10 +46,10 @@ export function whose(p: Member, partners: Member[]): string {
   return named ? (p.weddingSide === 'groom' ? "Groom's" : "Bride's") : `${p.short}'s`;
 }
 
-/** Round amounts for an axis from 0 to past `max`: at most five steps of 1, 2, 2.5 or 5 times a power of ten. */
+/** Round amounts for an axis from 0 to past `max`: at most four steps of 1, 2, 2.5 or 5 times a power of ten. */
 export function ticks(max: number): number[] {
   if (max <= 0) return [0];
-  const power = 10 ** Math.floor(Math.log10(max / 5));
-  const step = [1, 2, 2.5, 5, 10].map(m => m * power).find(s => Math.ceil(max / s) <= 5)!;
+  const power = 10 ** Math.floor(Math.log10(max / 4));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * power).find(s => Math.ceil(max / s) <= 4)!;
   return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => i * step);
 }
