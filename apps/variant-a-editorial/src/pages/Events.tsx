@@ -126,7 +126,7 @@ export function EventsPage() {
           {editing === 'new' && <EventEditor event={newEvent(sel)} onClose={() => setEditing(null)} />}
           <div className="rows" data-testid="day-events">
             {dayEv.length === 0 && editing !== 'new' && <Empty title="A quiet day" text="No events on this date yet." action={mayManage && <button className="btn sm" onClick={() => setEditing('new')}>Add one</button>} />}
-            {dayEv.map(e => editing === e.id ? <EventEditor key={e.id} event={e} onClose={() => setEditing(null)} /> : <button key={e.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%' }} onClick={() => e.functionId ? nav(`/events/${e.functionId}`) : mayManage && setEditing(e.id)}><div className="grow"><b>{e.title}</b><div className="small mute">{[e.time, e.place].filter(Boolean).join(' · ')}</div></div></button>)}
+            {dayEv.map(e => editing === e.id ? <EventEditor key={e.id} event={e} onClose={() => setEditing(null)} /> : <button key={e.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%' }} onClick={() => e.functionId ? nav(`/events/${e.functionId}`) : mayManage && setEditing(e.id)}><div className="grow"><b>{e.title}</b><div className="small mute">{[clock12(e.time ?? ''), e.place].filter(Boolean).join(' · ')}</div></div></button>)}
           </div>
         </div>
       </section>

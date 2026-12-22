@@ -11,7 +11,7 @@ import { useStore, useDuePayments, mayRead } from '../store';
 import { quickKinds } from '../components/Layout';
 import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames, useFunctions, useMyFunctions, ActivityRow } from '../components/shared';
-import { nextFunction, eventTone, toneColor, catTotals } from '../lib';
+import { clock12, nextFunction, eventTone, toneColor, catTotals } from '../lib';
 import { useCouple, useIsPartner, possessive } from '../people';
 
 const nextIn = (d: number) => d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
@@ -164,7 +164,7 @@ export default function Dashboard() {
             {dayEvents.map(e => editing === e.id ? <EventEditor key={e.id} event={e} onClose={() => setEditing(null)} /> : (
               <button key={e.id} type="button" className="row click" style={{ background: 'none', border: 0, borderBottom: '1px solid var(--line)', textAlign: 'left', width: '100%' }} onClick={() => isFunctionRow(e) ? nav(`/events/${e.id}`) : isPartner && setEditing(e.id)} data-testid="day-event">
                 <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: toneColor[eventTone(e)] }} />
-                <div className="grow"><div style={{ fontWeight: 500, fontSize: 17 }}>{e.title}</div><div className="small mute">{[e.time, e.place].filter(Boolean).join(' · ') || 'All day'}</div></div>
+                <div className="grow"><div style={{ fontWeight: 500, fontSize: 17 }}>{e.title}</div><div className="small mute">{[clock12(e.time ?? ''), e.place].filter(Boolean).join(' · ') || 'All day'}</div></div>
                 <span className="small mute">{whoNames(e.who)}</span>
               </button>
             ))}

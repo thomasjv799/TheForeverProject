@@ -118,13 +118,14 @@ function CarForm({ t, name, onDone }: { t: Transport; name: string; onDone: () =
 /** One line: name, room numbers, distance. */
 function AddHotel() {
   const addHotel = useStore(s => s.addHotel); const say = useStore(s => s.say);
-  const [open, setOpen] = useState(false); const [name, setName] = useState(''); const [rooms, setRooms] = useState(''); const [distance, setDistance] = useState('');
+  const [open, setOpen] = useState(false); const [name, setName] = useState(''); const [rooms, setRooms] = useState(''); const [distance, setDistance] = useState(''); const [error, setError] = useState('');
   if (!open) return <div><button type="button" className="btn sm" onClick={() => setOpen(true)}>Add a hotel</button></div>;
   const save = () => {
     const list = rooms.split(/[,\s]+/).filter(Boolean);
-    if (!name.trim()) { say('Give the hotel a name'); return; }
+    setError(name.trim() ? '' : 'Give the hotel a name.');
+    if (!name.trim()) return;
     addHotel({ name: name.trim(), rooms: list, distance: distance.trim() })
-      .then(() => { setOpen(false); setName(''); setRooms(''); setDistance(''); say(`${name.trim()} added`); }, e => say((e as Error).message));
+      .then(() => { setOpen(false); setName(''); setRooms(''); setDistance(''); say(`${name.trim()} added`); }, e => setError((e as Error).message));
   };
   return (
     <form className="hstack" style={{ flexWrap: 'wrap', gap: 8 }} aria-label="Add a hotel" onSubmit={e => { e.preventDefault(); save(); }}>
@@ -132,7 +133,8 @@ function AddHotel() {
       <input className="input" aria-label="Room numbers" placeholder="Rooms, e.g. 101, 102, 103" value={rooms} onChange={e => setRooms(e.target.value)} />
       <input className="input" aria-label="Distance" placeholder="Distance from the church" value={distance} onChange={e => setDistance(e.target.value)} />
       <button className="btn primary sm" type="submit">Add hotel</button>
-      <button className="btn sm" type="button" onClick={() => setOpen(false)}>Cancel</button>
+      <button className="btn sm" type="button" onClick={() => { setOpen(false); setError(''); }}>Cancel</button>
+      {error && <p role="alert" className="small rose" style={{ margin: 0, flexBasis: '100%' }}>{error}</p>}
     </form>
   );
 }

@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Trash2, MessageSquare } from 'lucide-react';
 import { urgency, daysUntil, fmtShort, todayISO } from '@mock';
 import type { Activity, CalendarEvent, Task, MemberId } from '@mock';
-import { Avatar, Avatars, Chip, CheckBox, Field } from './ui';
-import { iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
+import { Avatar, Avatars, Chip, CheckBox, Field, useSaving } from './ui';
+import { clockValue, iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
 import { useStore, uid, inMyScope, CALENDAR_BEFORE, CALENDAR_AFTER } from '../store';
 import { loadedMonths } from '../dates';
 import { usesApi } from '../data/source';
@@ -84,20 +84,30 @@ export function MonthCalendar({ selected, onSelect, events, compact }: { selecte
 export function EventEditor({ event, onClose }: { event: CalendarEvent; onClose: () => void }) {
   const members = useStore(s => s.members);
   const { saveEvent, deleteEvent, say, events } = useStore();
-  const isNew = !events.some(e => e.id === event.id);
+  const [isNew] = useState(() => !events.some(e => e.id === event.id)); // stays put while the save is on its way
   const [e, setE] = useState<CalendarEvent>(event);
+  const [tried, setTried] = useState(false);
+  const noDate = !e.date, badTime = /^\d{1,2}:\d\d\s*([ap]m)?$/i.test(e.time?.trim() ?? '') && !clockValue(e.time ?? '');  // "25:00"
+  const [busy, run] = useSaving();
+  const save = async () => {
+    if (noDate || badTime) { setTried(true); return; }
+    // A clock time however it's typed ("5:00 PM"); anything else ("After Mass") is kept as words.
+    const time = e.time?.trim();
+    if (!await saveEvent({ ...e, title: e.title.trim() || 'Untitled event', time: time && (clockValue(time) || time) })) return;
+    say(isNew ? 'Event added' : 'Event saved'); onClose();
+  };
   const toggleWho = (id: MemberId) => setE(x => ({ ...x, who: x.who.includes(id) ? x.who.filter(w => w !== id) : [...x.who, id] }));
   return (
-    <form className="stack" data-testid="event-editor" onSubmit={ev => { ev.preventDefault(); saveEvent({ ...e, title: e.title.trim() || 'Untitled event' }); say(isNew ? 'Event added' : 'Event saved'); onClose(); }} style={{ padding: '14px 0 18px', borderBottom: '1px solid var(--line)' }}>
+    <form className="stack" data-testid="event-editor" onSubmit={ev => { ev.preventDefault(); void run(save); }} style={{ padding: '14px 0 18px', borderBottom: '1px solid var(--line)' }}>
       <Field label="Title"><input className="input" name="title" aria-label="Event title" value={e.title} onChange={x => setE({ ...e, title: x.target.value })} autoFocus /></Field>
       <div className="grid2" style={{ gap: 12 }}>
-        <Field label="Date"><input className="input" type="date" aria-label="Event date" value={e.date} onChange={x => setE({ ...e, date: x.target.value })} /></Field>
-        <Field label="Time"><input className="input" aria-label="Event time" placeholder="e.g. 4:00 PM" value={e.time ?? ''} onChange={x => setE({ ...e, time: x.target.value })} /></Field>
+        <Field label="Date" error={tried && noDate && 'Pick a date.'}><input className="input" type="date" aria-label="Event date" value={e.date} onChange={x => setE({ ...e, date: x.target.value })} /></Field>
+        <Field label="Time" error={tried && badTime && 'That isn’t a time. Try 5:00 PM.'}><input className="input" aria-label="Event time" placeholder="e.g. 4:00 PM" value={e.time ?? ''} onChange={x => setE({ ...e, time: x.target.value })} /></Field>
       </div>
       <Field label="Place"><input className="input" aria-label="Event place" value={e.place ?? ''} onChange={x => setE({ ...e, place: x.target.value })} /></Field>
       <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Who</span><div className="hstack">{offerable(members).map(m => <Chip key={m.id} on={e.who.includes(m.id)} onClick={() => toggleWho(m.id)}>{m.short}</Chip>)}</div></div>
       <div className="hstack">
-        <button type="submit" className="btn primary sm">Save</button>
+        <button type="submit" className="btn primary sm" disabled={busy}>Save</button>
         <button type="button" className="btn sm" onClick={onClose}>Cancel</button>
         {!isNew && <button type="button" className="btn sm danger" onClick={() => { deleteEvent(e.id); say('Event deleted'); onClose(); }}><Trash2 size={13} /> Delete</button>}
       </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { todayISO } from '@mock';
 import { starterDue } from '../dates';
@@ -19,6 +19,24 @@ const cols: { id: Task['status']; label: string }[] = [{ id: 'todo', label: 'To 
 /** A Helper moves their tasks along, ticks subtasks and comments; the rest of a task isn't theirs to change (docs/access.md). */
 const useMayPlan = () => useCouple().me?.role !== 'helper';
 
+/** Saves as it's typed, but never an empty title: cleared, the task keeps the title it had when the field was entered,
+ * and the field shows it again if it's left empty (#53). */
+function TaskTitle({ t }: { t: Task }) {
+  const patchTask = useStore(s => s.patchTask);
+  const [blank, setBlank] = useState<string | null>(null);
+  const was = useRef(t.title);
+  const change = (title: string) => {
+    if (title.trim()) { setBlank(null); patchTask(t.id, { title }); return; }
+    setBlank(title);
+    if (t.title !== was.current) patchTask(t.id, { title: was.current }); // undoes the letters deleted one by one
+  };
+  return (
+    <Field label="Title" error={blank !== null && 'A task needs a title. Leave this empty to keep the old one.'}>
+      <input className="input" aria-label="Task title" value={blank ?? t.title} onFocus={() => { if (blank === null) was.current = t.title; }} onBlur={() => setBlank(null)} onChange={e => change(e.target.value)} />
+    </Field>
+  );
+}
+
 function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
   const members = useStore(s => s.members);
   const couple = useCouple();
@@ -31,7 +49,7 @@ function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void })
   const f = functions.find(x => x.id === t.functionId);
   return (
     <Drawer open onClose={onClose} title={t.title} wide label="Task detail">
-      {mayPlan && <Field label="Title"><input className="input" aria-label="Task title" value={t.title} onChange={e => patchTask(t.id, { title: e.target.value })} /></Field>}
+      {mayPlan && <TaskTitle key={t.id} t={t} />}
       <div className="hstack"><Chip tone={t.status === 'done' ? 'sage' : t.status === 'doing' ? 'gold' : ''}>{t.status === 'todo' ? 'To do' : t.status === 'doing' ? 'Doing' : 'Done'}</Chip>{f && <Chip tone="plum">{f.name}</Chip>}<Chip>{t.module}</Chip><Vis v={t.visibility} /></div>
       <p className="mute">{t.description ?? 'No description yet.'}</p>
       <div className="grid2" style={{ gap: 16 }}>

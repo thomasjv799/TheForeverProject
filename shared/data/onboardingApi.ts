@@ -55,7 +55,7 @@ export async function invite({ email, role, scope }: InviteInput): Promise<Invit
     if (type === '/problems/duplicate-invite') throw new Error('That email has been invited already.');
     if (type === '/problems/partner-limit') throw new Error('Your partner has been invited already.');
     if (e instanceof ApiProblem && e.status === 400) {
-      if (e.message.includes('function')) throw new Error('One of those functions has been deleted. Reload the page and try again.');
+      if (e.problem?.title.includes('function')) throw new Error('One of those functions has been deleted. Reload the page and try again.');
       throw new Error('Enter a valid email address.');
     }
     throw e;

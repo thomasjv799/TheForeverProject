@@ -7,7 +7,7 @@ import type { Doc } from '@mock';
 import { usesApi } from '../data/source';
 import type { DocX } from '@data/documentsApi';
 import { useStore } from '../store';
-import { Page, PageHead, Seg, Chip, ScrollHeading, CheckBox, Empty } from '../components/ui';
+import { Page, PageHead, Seg, Chip, ScrollHeading, CheckBox, Empty, useSaving } from '../components/ui';
 import { Confirm } from '../components/forms';
 import { useCouple, Partner } from '../people';
 
@@ -36,7 +36,8 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
     say(files.length > 1 ? `${files.length} files uploaded` : 'File uploaded');
   };
   const startEdit = (d: Doc) => { setEditId(d.id); setName(d.name); setFold(d.folder); };
-  const saveEdit = (d: Doc) => { updateDocument(d, { name: name.trim() || d.name, folder: fold }); setEditId(null); say('Document updated'); };
+  const [busy, run] = useSaving();
+  const saveEdit = (d: Doc) => run(async () => { if (await updateDocument(d, { name: name.trim() || d.name, folder: fold })) { setEditId(null); say('Document updated'); } });
   return (
     <Page>
       <PageHead title={vault ? 'Private vault' : 'Documents'} sub={vault ? `Only you can see these. ${Partner(couple)} sees nothing, not even the file names.` : usesApi ? 'Contracts, receipts, IDs and church records in one place.' : 'Contracts, receipts, church records and the paperwork for registering your marriage.'}>
@@ -46,17 +47,17 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
       <div className="hstack">{(['all', ...folders] as const).map(f => <Chip key={f} on={folder === f} onClick={() => setFolder(f)}><Folder size={14} /> {f === 'all' ? 'All' : f}</Chip>)}</div>
       <div className="rows" data-testid="doc-list">
         {list.map(d => editId === d.id ? (
-          <form key={d.id} className="row" onSubmit={e => { e.preventDefault(); saveEdit(d); }} style={{ flexWrap: 'wrap' }}>
+          <form key={d.id} className="row" onSubmit={e => { e.preventDefault(); void saveEdit(d); }} style={{ flexWrap: 'wrap' }}>
             <FileText size={20} className="mute" />
             <input className="input grow" aria-label="Document name" value={name} onChange={e => setName(e.target.value)} autoFocus />
             <select className="select" aria-label="Folder" value={fold} onChange={e => setFold(e.target.value as Doc['folder'])}>{folders.map(f => <option key={f}>{f}</option>)}</select>
-            <button type="submit" className="btn sm primary">Save</button><button type="button" className="btn sm" onClick={() => setEditId(null)}>Cancel</button>
+            <button type="submit" className="btn sm primary" disabled={busy}>Save</button><button type="button" className="btn sm" onClick={() => setEditId(null)}>Cancel</button>
           </form>
         ) : (
           <div key={d.id} className="row" data-testid="doc-row"><FileText size={20} className="mute" /><div className="grow"><b>{d.name}</b><div className="tiny mute">{d.folder} · {d.size} · added {fmtDate(d.added)}</div></div>
             {d.url && <a className="icon-btn sm bare" href={d.url} target="_blank" rel="noreferrer" aria-label={`Open ${d.name}`}><ExternalLink size={16} /></a>}
             {!mine(d) && <span className="vis shared"><Users size={13} /> Shared</span>}
-            {mine(d) && <button type="button" className={`vis ${d.visibility}`} style={{ background: 'none', cursor: 'pointer', minHeight: 36 }} aria-label={`${d.name} is ${d.visibility === 'private' ? 'private' : 'shared'}. Switch to ${d.visibility === 'private' ? 'shared' : 'private'}`} onClick={() => { updateDocument(d, { visibility: d.visibility === 'private' ? 'shared' : 'private' }); say(d.visibility === 'private' ? `Now shared with ${couple.partnerName}` : 'Moved to your private vault'); }}>{d.visibility === 'private' ? <><Lock size={13} /> Private</> : <><Users size={13} /> Shared</>}</button>}
+            {mine(d) && <button type="button" className={`vis ${d.visibility}`} style={{ background: 'none', cursor: 'pointer', minHeight: 36 }} aria-label={`${d.name} is ${d.visibility === 'private' ? 'private' : 'shared'}. Switch to ${d.visibility === 'private' ? 'shared' : 'private'}`} onClick={() => void updateDocument(d, { visibility: d.visibility === 'private' ? 'shared' : 'private' }).then(ok => { if (ok) say(d.visibility === 'private' ? `Now shared with ${couple.partnerName}` : 'Moved to your private vault'); })}>{d.visibility === 'private' ? <><Lock size={13} /> Private</> : <><Users size={13} /> Shared</>}</button>}
             {mine(d) && <button type="button" className="icon-btn sm bare" aria-label={`Rename ${d.name}`} onClick={() => startEdit(d)}><Pencil size={16} /></button>}
             {mine(d) && <button type="button" className="icon-btn sm bare" aria-label={`Delete ${d.name}`} onClick={() => setDel(d)}><Trash2 size={16} /></button>}
           </div>
