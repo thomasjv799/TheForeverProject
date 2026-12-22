@@ -572,6 +572,26 @@ def guests_flow(browser):
             open_guests()
             expect(page.locator('[data-testid=guest-row]', has_text=name)).to_be_visible()
         check('guests: the guest survives a reload', survives)
+        def invite_again():
+            # Someone who said yes, invited again with a guest not invited yet: only the second is invited (#43).
+            home_id = next(h['id'] for h in api('GET', '/households').json() if h['name'] == home)
+            r = api('POST', '/guests', data={'name': f'Smoke New {stamp}', 'householdId': home_id}); assert r.status == 201, r.text()
+            r = api('POST', '/guests', data={'name': f'Smoke Late {stamp}', 'householdId': home_id}); assert r.status == 201, r.text()
+            late = r.json()['id']
+            open_guests()
+            # Answered elsewhere after this page loaded: kept too.
+            assert api('PUT', f"/guests/{late}/rsvp/{made['fn']}", data={'rsvp': 'no'}).ok
+            names = [name, f'Smoke New {stamp}', f'Smoke Late {stamp}']
+            for n in names: page.get_by_label(f'Select {n}').check()
+            page.get_by_label('Invite to function').select_option(label=wedding)
+            expect(page.get_by_text(f'Invited 1 to {wedding} · 2 already invited')).to_be_visible()
+            got = {g['name']: g['rsvp'].get(made['fn']) for g in api('GET', '/guests').json()}
+            assert [got[n] for n in names] == ['yes', 'pending', 'no'], got
+            page.get_by_label('Invite to function').select_option(label=wedding)
+            expect(page.get_by_text(f'Already invited to {wedding}')).to_be_visible()
+            for g in api('GET', '/guests').json():
+                if g['name'] in names[1:]: api('DELETE', f"/guests/{g['id']}")
+        check('guests: inviting again keeps the replies already given', invite_again)
         def import_csv():
             open_guests()
             page.get_by_role('button', name='Import CSV').click()

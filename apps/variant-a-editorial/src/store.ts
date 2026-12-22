@@ -10,7 +10,7 @@ import {
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
-  RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
+  ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
   WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Member,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
@@ -210,7 +210,9 @@ export interface State {
   /** Starts a save made of budget actions (Onboarding, #38): the function it returns resolves once every budget
    * write sent so far has landed and the sheet is reloaded, true if none failed since the start (always true in mock mode). */
   startBudgetSave: () => () => Promise<boolean>;
-  setRsvp: (gid: string, fid: string, v: RSVP) => void;
+  /** Invites (RSVP pending) those of `ids` not yet invited to the function, leaving every reply as it is.
+   * Resolves once saved, to how many were invited. */
+  inviteGuests: (ids: string[], fid: string) => Promise<number>;
   /** In api mode, the server's guest summary (null in mock mode, where the page uses the mock's). */
   guestSummary: guestsApi.GuestSummary | null;
   loadGuests: () => Promise<void>;
@@ -768,9 +770,15 @@ export const useStore = create<State>()(
           set({ categories: b.categories, columns: b.columns, sources: b.sources, contributions: b.contributions, budgetTargets: b.targets, budgetTotals: b.totals });
         } catch (e) { get().say(`Couldn't load the budget: ${(e as Error).message}`); }
       },
-      setRsvp: (gid, fid, v) => {
-        set(s => ({ guests: s.guests.map(g => g.id === gid ? { ...g, rsvp: { ...g.rsvp, [fid]: v } } : g) }));
-        if (usesApi) guestWrite(() => guestsApi.setRsvp(gid, fid, v));
+      inviteGuests: async (ids, fid) => {
+        // Fresh from the server first: the other partner may have recorded a reply since this page loaded.
+        if (usesApi) set({ guests: await guestsApi.loadGuests() });
+        const invite = get().guests.filter(g => ids.includes(g.id) && !g.rsvp[fid]);
+        if (usesApi) {
+          try { await Promise.all(invite.map(async g => get().upsert('guests', await guestsApi.setRsvp(g.id, fid, 'pending')))); }
+          finally { void refreshSummary(); }
+        } else set(s => ({ guests: s.guests.map(g => invite.some(x => x.id === g.id) ? { ...g, rsvp: { ...g.rsvp, [fid]: 'pending' } } : g) }));
+        return invite.length;
       },
       loadGuests: async () => {
         if (!usesApi) return;
