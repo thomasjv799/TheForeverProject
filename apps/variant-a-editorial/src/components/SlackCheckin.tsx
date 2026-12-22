@@ -118,7 +118,7 @@ export function SlackCheckinSection() {
         <p className="small mute">A language model (through OpenRouter) reads what you send the bot. It gets your message, the names of your rules, and the day's water and target, and nothing else from My space. Slack keeps the conversation, as it does any other.</p></>}
         {gone && !link && <p role="status" className="small">Your Slack account isn't linked any more, so the bot won't message you.</p>}
         {!slack ? (failed
-            ? <div className="hstack"><span className="small mute">Couldn't load your Slack check-in.</span><button type="button" className="btn sm" onClick={() => void load()}>Try again</button></div>
+            ? <div className="hstack"><span className="small mute">Couldn't load your Slack check-in.</span><button type="button" className="btn sm" ref={isTarget} onClick={() => void load()}>Try again</button></div>
             : <div className="small mute">Loading…</div>)
           : link ? <div className="rows">
               <div className="row"><div className="grow" ref={isTarget} tabIndex={-1}><b>Your Slack account is linked</b><div className="small mute">Since {fmtDate(link.linkedAt.slice(0, 10))}{slack.available ? '' : ". The Slack check-in is switched off for now, so you won't be asked."}</div></div>

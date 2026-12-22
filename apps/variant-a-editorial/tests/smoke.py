@@ -344,6 +344,8 @@ def slack_flow(browser):
         page.route('**/api/v1/me/slack', lambda r: r.abort())
         page.goto(BASE + '/members'); settle(page)
         expect(section.get_by_text("Couldn't load your Slack check-in.")).to_be_visible()
+        section.get_by_role('button', name='Try again').press('Enter')
+        expect(section.get_by_role('button', name='Try again')).to_be_focused()
         page.unroute('**/api/v1/me/slack')
         section.get_by_role('button', name='Try again').click()
         expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
