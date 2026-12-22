@@ -6,7 +6,7 @@ import {
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
   functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions, budgetTargets as seedTargets, sources as seedSources,
-  hotels as seedHotels, transport as seedTransport, connections as seedConnections, members as seedMembers,
+  hotels as seedHotels, transport as seedTransport, connections as seedConnections, members as seedMembers, todayISO,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
@@ -15,7 +15,6 @@ import type {
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
-import { localToday } from './lib';
 import { pickFile, prettySize } from './images';
 import * as tasksApi from '@data/tasksApi';
 import * as calendarApi from '@data/calendarApi';
@@ -344,7 +343,7 @@ const READ_ONLY = ['functions', 'runSheets', 'members'];
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
-const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
+export const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
 /** Appointments added in api mode, until their POST lands: local id -> the API's copy. */
 const newEvents = new Map<string, Promise<CalendarEvent>>();
 
@@ -1123,7 +1122,7 @@ export interface DuePayment { id: string; vendorId?: string; vendor: string; ins
  * mode (and ones paid today, so a tick doesn't vanish), the mock's otherwise. */
 export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment) => void } {
   const vendors = useStore(s => s.vendors); const paidPayments = useStore(s => s.paidPayments);
-  const today = localToday();
+  const today = todayISO();
   const list = usesApi
     ? vendors.flatMap(v => (v.payments ?? []).filter(p => !p.paidOn || p.paidOn >= today).map(p => ({
         id: p.id, vendorId: v.id, vendor: v.name, instalment: p.instalment ?? 'Instalment', amount: p.amount, due: p.due, paid: !!p.paidOn,

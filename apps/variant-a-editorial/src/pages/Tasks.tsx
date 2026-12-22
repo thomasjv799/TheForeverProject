@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
-import { member, workspace } from '@mock';
+import { member, todayISO } from '@mock';
+import { starterDue } from '../dates';
 import type { Task, MemberId } from '@mock';
 import { starterChecklist } from '../data/extra';
 import { useStore } from '../store';
@@ -54,14 +55,14 @@ function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void })
 }
 
 export default function TasksPage() {
-  const { tasks, patchTask, addTask, say, members } = useStore();
+  const { tasks, patchTask, addTask, say, members, workspace } = useStore();
   const functions = useFunctions();
   const [view, setView] = useState<View>('list');
   const [owner, setOwner] = useState<MemberId | 'all'>('all');
   const [fn, setFn] = useState('all'); const [mod, setMod] = useState('all');
   const [open, setOpen] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
-  const [day, setDay] = useState<string>(workspace.today);
+  const [day, setDay] = useState<string>(todayISO);
   const modules = useMemo(() => Array.from(new Set(tasks.map(t => t.module))), [tasks]);
   const list = tasks.filter(t => (owner === 'all' || t.owners.includes(owner)) && (fn === 'all' || t.functionId === fn || (fn === 'none' && !t.functionId)) && (mod === 'all' || t.module === mod));
   const move = (t: Task, dir: number) => { const i = cols.findIndex(c => c.id === t.status); const n = cols[Math.min(2, Math.max(0, i + dir))]; patchTask(t.id, { status: n.id }); };
@@ -123,7 +124,7 @@ export default function TasksPage() {
         <p className="mute small" style={{ marginBottom: 8 }}>Suggested tasks by how far out you are. Add a bucket to your plan in one click.</p>
         <div className="grid3" style={{ gap: 24 }}>
           {starterChecklist.map(b => (
-            <div key={b.bucket} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{b.bucket}</b><button className="btn sm" onClick={() => { b.items.forEach(i => addTask({ title: i, bucket: b.bucket as Task['bucket'], due: '2027-01-20' })); say(`${b.items.length} tasks added`); }}>Add to plan</button></div>{b.items.map(i => <div key={i} className="small mute">· {i}</div>)}</div>
+            <div key={b.bucket} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{b.bucket}</b><button className="btn sm" onClick={() => { const due = starterDue(b.bucket, workspace.weddingDate); b.items.forEach(i => addTask({ title: i, bucket: b.bucket as Task['bucket'], due })); say(`${b.items.length} tasks added`); }}>Add to plan</button></div>{b.items.map(i => <div key={i} className="small mute">· {i}</div>)}</div>
           ))}
         </div>
       </section>
