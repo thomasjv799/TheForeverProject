@@ -29,7 +29,7 @@ from typing import Annotated, Any, Literal
 import asyncpg
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from forever_api import access, budget, calendar, documents, files, guests, journey, myspace, shopping, tasks, uploads, vendors
+from forever_api import access, budget, calendar, challenge, documents, files, guests, journey, myspace, shopping, tasks, uploads, vendors
 from forever_api.oauth import SCOPE_LABELS
 from forever_api.config import Settings
 from forever_api.membership import Caller, other_partner
@@ -319,6 +319,37 @@ async def partner_status(ctx: Context, _a: NoArgs) -> dict[str, Any]:
     if partner_id is None:
         raise ToolError("There's no other partner in this workspace yet.")
     return await myspace.partner_status(ctx.conn, ctx.caller.workspace_id, partner_id, ctx.caller.member_id)
+
+
+# The caller's own Forever Challenge (#64): the check-in, without Slack.
+
+async def get_my_challenge(ctx: Context, _a: NoArgs) -> dict[str, Any]:
+    if not access.may_use_my_space(ctx.caller.role):
+        raise ToolError("Only partners have a My space.")
+    return await challenge.get_challenge(ctx.conn, ctx.caller)
+
+
+class LogChallengeDay(Args):
+    date: dt.date | None = Field(default=None, description="A day of the challenge, up to today. Today (in India) if left out.")
+    done: dict[str, bool] | None = Field(default=None, max_length=50, description="Rule id (from get_my_challenge) to done or not. "
+                                         "Rules left out keep their state. A water rule goes by the amount, not by this.")
+    water_ml: int | None = Field(default=None, ge=0, le=challenge.MAX_WATER_ML, description="The day's total water, replacing what was logged.")
+    add_water_ml: int | None = Field(default=None, ge=1, le=challenge.MAX_WATER_ML, description="Water drunk on top of what was logged. Not with water_ml.")
+    weight_kg: float | None = Field(default=None, gt=0, lt=500)
+    note: str | None = Field(default=None, min_length=1, max_length=challenge.MAX_NOTE,
+                             description="Added below any note already there. Only words the member asked to have written down.")
+
+
+async def log_challenge_day(ctx: Context, a: LogChallengeDay) -> dict[str, Any]:
+    if not access.may_use_my_space(ctx.caller.role):
+        raise ToolError("Only partners have a My space.")
+    if a.water_ml is not None and a.add_water_ml is not None:
+        raise ToolError("Give water_ml (the day's total) or add_water_ml (more on top), not both.")
+    given = {"done": a.done, "waterMl": a.water_ml, "addWaterMl": a.add_water_ml, "weightKg": a.weight_kg, "addNote": a.note}
+    fields = {k: v for k, v in given.items() if v is not None}
+    if not fields:
+        raise ToolError("Nothing to log: give done, water_ml or add_water_ml, weight_kg or note.")
+    return await challenge.log_day(ctx.conn, ctx.caller, a.date or tasks.today(), fields)
 
 
 # ── Files ────────────────────────────────────────────────────────────────────
@@ -892,6 +923,10 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          _obj({"goals": {"type": "array", "items": SCHEMAS["Goal"]}}, ["goals"]), list_my_goals, read_only=True, idempotent=True),
     Tool("get_partner_status", "Partner's progress", "The other partner's My space as numbers only (done/total, streaks); never their goals or notes.",
          MYSPACE, NoArgs, SCHEMAS["PartnerStatus"], partner_status, read_only=True, idempotent=True),
+    _read("get_my_challenge", "Get my challenge", "Your own Forever Challenge: its rules with their ids, every day's log, and streaks. "
+          "Starts one today if you haven't got one, as opening it in the app does.", MYSPACE, NoArgs, SCHEMAS["Challenge"], get_my_challenge),
+    Tool("log_challenge_day", "Log a challenge day", "Log your own challenge day: rules done, water, weight or a note. Log only what the member said "
+         "they did; ask when it's unclear. Returns the day as saved.", MYSPACE, LogChallengeDay, SCHEMAS["DayLog"], log_challenge_day),
     # Documents and shopping (partners).
     _read("list_documents", "List documents", "The documents vault: shared documents and your private ones, newest first.",
           READ, ListDocuments, _list("documents", "Document"), list_documents),

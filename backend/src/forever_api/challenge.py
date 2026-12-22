@@ -29,6 +29,7 @@ Status = Literal["done", "partial", "grace", "missed", "today", "future"]
 
 WATER_TARGET_ML = 2500
 GRACE_DAYS = 3
+MAX_WATER_ML, MAX_NOTE = 20000, 2000  # in a day (DayLogInput)
 MANDATORY = (("Walk 30 minutes", "check"), ("Sleep by 11 pm", "check"), ("Drink 2.5 L of water", "water"))
 CHALLENGE_FIELDS = {"name": "name", "startDate": "start_date", "length": "length", "mode": "mode"}
 RULE_FIELDS = {"label": "label", "detail": "detail", "kind": "kind"}
@@ -303,6 +304,8 @@ async def get_day(conn: asyncpg.Connection, caller: Caller, d: date) -> dict[str
 
 
 async def log_day(conn: asyncpg.Connection, caller: Caller, d: date, fields: dict[str, Any]) -> dict[str, Any]:
+    """Fields left out keep their values. `addWaterMl` and `addNote` (the check-in
+    and MCP, #64) add to what's there, inside the lock, so two at once both count."""
     await _ensure(conn, caller)
     async with conn.transaction():
         loaded = await _load(conn, await _locked(conn, caller))
@@ -317,15 +320,49 @@ async def log_day(conn: asyncpg.Connection, caller: Caller, d: date, fields: dic
         old = loaded.logs.get(d)
         before = json.loads(old["done"]) if old else {}
         kept = {k: v for k, v in {**before, **done}.items() if k in checks}  # water counts by the amount
+        water_ml = fields.get("waterMl", old["water_ml"] if old else 0) + fields.get("addWaterMl", 0)
+        note = fields["note"] if "note" in fields else (old["note"] if old else None)
+        if fields.get("addNote"):
+            note = f"{note}\n{fields['addNote']}" if note else fields["addNote"]
+        if water_ml > MAX_WATER_ML or len(note or "") > MAX_NOTE:
+            raise Problem(400, "/problems/validation", f"A day takes up to {MAX_WATER_ML // 1000} L of water and a note of {MAX_NOTE} characters")
         await conn.execute(
             """INSERT INTO day_logs (challenge_id, date, done, water_ml, weight_kg, note) VALUES ($1, $2, $3, $4, $5, $6)
                ON CONFLICT (challenge_id, date) DO UPDATE SET done = $3, water_ml = $4, weight_kg = $5, note = $6""",
             row["id"], d, json.dumps(kept),
-            fields.get("waterMl", old["water_ml"] if old else 0),
+            water_ml,
             fields["weightKg"] if "weightKg" in fields else (old["weight_kg"] if old else None),
-            fields["note"] if "note" in fields else (old["note"] if old else None),
+            note,
         )
     return await get_day(conn, caller, d)
+
+
+@dataclass(frozen=True)
+class Standing:
+    """How one day of a challenge stands, for the check-in (#64)."""
+    number: int                  # its day of the challenge, 1-based
+    length: int
+    rules: list[dict[str, Any]]  # those in force that day
+    log: dict[str, Any]          # as GET /me/challenge/days/{date}
+
+    @property
+    def left(self) -> list[dict[str, Any]]:
+        return [r for r in self.rules if not self.log["done"][r["id"]]]
+
+
+async def standings(conn: asyncpg.Connection, caller: Caller, *dates: date) -> dict[date, Standing]:
+    """The caller's challenge on these days, less any that aren't its days or
+    haven't come yet. Never starts a challenge: without one there are none."""
+    loaded = await _loaded_of(conn, caller.workspace_id, caller.member_id)
+    if loaded is None:
+        return {}
+    out = {}
+    for d in dates:
+        if d <= loaded.today and d in loaded.days.statuses:
+            in_force = {r.id for r in _in_force([_rule(r) for r in loaded.rules], d)}
+            number = (d - (loaded.days.start if d >= loaded.days.start else loaded.row["start_date"])).days + 1
+            out[d] = Standing(number, loaded.row["length"], [_rule_json(r) for r in loaded.rules if r["id"] in in_force], _day_json(loaded, d))
+    return out
 
 
 # ── Weekly photos ────────────────────────────────────────────────────────────

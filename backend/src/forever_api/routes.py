@@ -2,22 +2,23 @@
 
 Every route on `private` needs a live session: the router-level dependency
 refuses anything else with 401, so a route added later can't forget it. Only
-health and the two Google routes are public.
+health, the two Google routes, the calendar feed and Slack's events are public.
 """
 
 import datetime
+import json
 import re
 import urllib.parse
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
 import asyncpg
-from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
-from forever_api import access, activity, budget, calendar, calendar_feed, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
+from forever_api import access, activity, budget, calendar, calendar_feed, challenge, checkins, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, slack, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
@@ -1884,6 +1885,69 @@ async def get_challenge_day(date: datetime.date, caller: CurrentCaller, conn: Co
 async def log_challenge_day(date: datetime.date, body: DayLogInput, caller: CurrentCaller, conn: Conn):
     _require_my_space(caller)
     return await challenge.log_day(conn, caller, date, _changes(body, {"weightKg"}))
+
+
+# ── The Slack check-in (#64) ─────────────────────────────────────────────────
+
+class SlackCheckinInput(BaseModel):
+    askHour: int = Field(ge=0, le=23)
+
+
+@private.get("/me/slack")
+async def get_my_slack(request: Request, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await slack.status(conn, caller, settings_of(request).checkins is not None)
+
+
+@private.patch("/me/slack")
+async def update_my_slack(body: SlackCheckinInput, request: Request, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    await slack.set_ask_hour(conn, caller, body.askHour)
+    return await slack.status(conn, caller, settings_of(request).checkins is not None)
+
+
+@private.delete("/me/slack", status_code=204)
+async def unlink_my_slack(caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    if not await slack.unlink(conn, caller.member_id):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.post("/me/slack/code", status_code=201)
+async def create_slack_code(request: Request, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    if settings_of(request).checkins is None:
+        raise Problem(503, "/problems/unavailable", "The Slack check-in isn't set up")
+    return await slack.make_code(conn, caller)
+
+
+@public.post("/slack/events")
+async def receive_slack_event(request: Request, background: BackgroundTasks):
+    # No session: Slack's signature is the credential, checked before anything
+    # else. No database here either: Slack wants its answer in three seconds, so
+    # the work, down to noticing a retry, comes after it.
+    settings = settings_of(request)
+    if settings.checkins is None or settings.fetch_json is None:
+        raise Problem(503, "/problems/unavailable", "The Slack check-in isn't set up")
+    body = await request.body()
+    if not slack.signed_by_slack(settings.checkins.slack_signing_secret, request.headers, body):
+        raise Problem(401, "/problems/bad-signature", "This request wasn't signed by Slack")
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        payload = None
+    if not isinstance(payload, dict):
+        raise Problem(400, "/problems/validation", "The body must be a JSON object")
+    if payload.get("type") == "url_verification":
+        return {"challenge": str(payload.get("challenge", ""))}
+    message = slack.direct_message(payload)
+    if message is not None:
+        if settings.defer is not None:
+            settings.defer(checkins.on_message(settings, message))
+        else:
+            background.add_task(checkins.on_message, settings, message)
+    return {"ok": True}
 
 
 @private.put("/me/challenge/photos/{week}")

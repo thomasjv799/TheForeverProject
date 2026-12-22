@@ -24,6 +24,7 @@ The contract is three documents:
 - **Rate limited.** Sign-in, writes and calendar-feed fetches may return 429 `/problems/rate-limited` with `Retry-After`, counted per client IP.
 - **A calendar feed for Google and Apple Calendar.** Each member can make one private `.ics` link (`POST /me/calendar-feed`) and paste it into Google Calendar (Other calendars → From URL) or Apple Calendar (File → New Calendar Subscription). It holds what `GET /calendar` gives them, from 60 days ago to 60 days after the wedding (a year ahead while there's no wedding date). It's one-way, and only a hash of its token is stored, so the URL is shown once; making a new link replaces the old one.
 - **Also an MCP server.** `/mcp` serves the same data, under the same access rules, to Claude Desktop and other MCP clients, with OAuth scopes on top. Its tools, scopes and limits are in [`api/mcp.md`](api/mcp.md), not in `openapi.yaml`.
+- **A Slack check-in for the Forever Challenge (#64).** A Partner links their own Slack account with a one-time code (`POST /me/slack/code`, sent to the bot as `link CODE`), and the bot asks about their day in a direct message at their hour (`PATCH /me/slack`). `POST /slack/events` is for Slack only: it has no session and checks Slack's signature. What is sent to the language model, and how to set it up, are in [`slack-check-in.md`](slack-check-in.md).
 - **Unexpected errors** are 500 `/problems/internal` with no details; the details are in the server's logs.
 
 ## Modules
@@ -43,7 +44,7 @@ The contract is three documents:
 | Files | `/files` (upload: JPEG, PNG, HEIC, WebP, PDF, up to 15 MB), `/files/{id}` (download, authorised by the owning item) |
 | Documents | `/documents`, `/registration` |
 | Shopping | `/shopping` |
-| My space | `/me/challenge` (rules, days, weekly photos), `/me/grooming`, `/me/goals`, `/me/habits`, `/me/journal`, `/partner/status`, `/partner/goals`, `/partner/habits`, `/partner/grooming` (the other partner's Visible items) |
+| My space | `/me/challenge` (rules, days, weekly photos), `/me/slack` (the caller's Slack check-in), `/slack/events` (from Slack, signed, no session), `/me/grooming`, `/me/goals`, `/me/habits`, `/me/journal`, `/partner/status`, `/partner/goals`, `/partner/habits`, `/partner/grooming` (the other partner's Visible items) |
 | Journey | `/memories` |
 | Honeymoon | `/trip`, `/trip/research` (+ votes), `/trip/days`, `/trip/packing`, `/trip/documents` |
 

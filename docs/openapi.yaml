@@ -2447,6 +2447,103 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  # The Slack check-in (#64): docs/slack-check-in.md
+  /me/slack:
+    get:
+      tags: [My space]
+      operationId: getMySlack
+      summary: Whether the Slack check-in is set up here, and your own link
+      responses:
+        '200':
+          description: The caller's Slack check-in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackCheckin' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [My space]
+      operationId: updateMySlack
+      summary: Choose the hour the bot asks at
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [askHour]
+              properties:
+                askHour: { type: integer, minimum: 0, maximum: 23 }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackCheckin' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [My space]
+      operationId: unlinkMySlack
+      summary: Unlink your Slack account; the bot stops messaging you
+      responses:
+        '204': { description: 'Unlinked.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/slack/code:
+    post:
+      tags: [My space]
+      operationId: createSlackCode
+      summary: Make a one-time code to link your Slack account
+      description: |
+        Send `message` to the bot in a direct message within 15 minutes. A new
+        code replaces the last one. Only its hash is stored. 503 where the
+        check-in isn't set up.
+      responses:
+        '201':
+          description: The code. Given out only once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackCode' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /slack/events:
+    post:
+      tags: [My space]
+      operationId: receiveSlackEvent
+      summary: Slack's Events API calls this; nothing else should
+      description: |
+        No session: the request must carry Slack's v0 signature over the raw
+        body (`X-Slack-Signature`) and a timestamp under five minutes old
+        (`X-Slack-Request-Timestamp`), or it is 401. Answers a
+        `url_verification` with its challenge. Only what a person types to the
+        bot in a direct message is acted on, after this response, and once per
+        event id however often Slack sends it; anything else is acknowledged
+        and ignored.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: 'Slack''s event envelope.' }
+      responses:
+        '200':
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  challenge: { type: string, description: 'Only for `url_verification`.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /me/grooming:
     get:
       tags: [My space]
@@ -4267,6 +4364,27 @@ components:
         waterMl: { type: integer, minimum: 0 }
         weightKg: { type: [number, 'null'] }
         note: { type: string }
+    SlackCheckin:
+      type: object
+      required: [available, link]
+      properties:
+        available: { type: boolean, description: 'Whether the server has its Slack and OpenRouter settings. Without them nobody is asked and no code can be made.' }
+        link:
+          description: The caller's linked Slack account; null until one is linked.
+          oneOf:
+            - type: object
+              required: [askHour, linkedAt]
+              properties:
+                askHour: { type: integer, minimum: 0, maximum: 23, description: 'The hour in India the bot asks at; 21 to begin with. From 0 to 3 it asks about the day before.' }
+                linkedAt: { type: string, format: date-time }
+            - type: 'null'
+    SlackCode:
+      type: object
+      required: [code, message, expiresAt]
+      properties:
+        code: { type: string }
+        message: { type: string, description: 'What to send the bot, e.g. "link K7QM2XWP".' }
+        expiresAt: { type: string, format: date-time }
     WeeklyPhoto:
       type: object
       required: [week, date, uploaded]

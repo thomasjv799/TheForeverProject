@@ -5,7 +5,7 @@ HYPERDRIVE binding, at home it is DATABASE_URL. Routes never know which one
 they are running on.
 """
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -35,7 +35,9 @@ class AlertsConfig:
     sender: str  # "Name <address>", on a domain verified in Resend
 
 
-DEFAULT_CHECKIN_MODEL = "openrouter/auto"
+# Cheap, and many providers serve it with structured outputs, temperature and no
+# data collection, which every request asks for (docs/slack-check-in.md, "The model").
+DEFAULT_CHECKIN_MODEL = "openai/gpt-oss-120b"
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,9 @@ class Settings:
     # Optional features (#64). None: not set up, so they send nothing and say so.
     alerts: AlertsConfig | None = None
     checkins: CheckinsConfig | None = None
+    # Finishes work after the response has gone (worker.py: waitUntil). None: the
+    # server's own background tasks, which on Workers would hold the response back.
+    defer: Callable[[Coroutine[Any, Any, None]], None] | None = None
 
 
 def google_from(client_id: str | None, client_secret: str | None, redirect_uri: str | None) -> GoogleConfig | None:

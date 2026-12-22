@@ -92,7 +92,7 @@ def test_a_client_connects_and_sees_tools_with_annotations_and_schemas(thomas):
             "attach_shopping_file", "list_memories", "add_memory", "set_memory_photo", "list_functions", "get_calendar",
             "add_appointment", "get_budget", "record_budget_payment", "find_guests", "get_guest_summary", "add_guest",
             "set_rsvp", "list_vendors", "add_vendor", "update_vendor", "add_vendor_payment",
-            "mark_vendor_payment_paid"} == set(tools)
+            "mark_vendor_payment_paid", "get_my_challenge", "log_challenge_day"} == set(tools)
     for tool in tools.values():
         assert tool.annotations is not None and tool.output_schema is not None
     assert tools["list_tasks"].annotations.read_only_hint is True
@@ -101,6 +101,8 @@ def test_a_client_connects_and_sees_tools_with_annotations_and_schemas(thomas):
     assert tools["set_task_done"].annotations.idempotent_hint is True
     assert tools["attach_shopping_file"].annotations.destructive_hint is True
     assert tools["find_guests"].annotations.read_only_hint is True
+    assert tools["get_my_challenge"].annotations.read_only_hint is True
+    assert tools["log_challenge_day"].annotations.idempotent_hint is False  # it can add water
 
 
 def test_there_are_no_tools_for_members_roles_invites_or_settings(thomas):
@@ -184,6 +186,37 @@ def test_a_partner_cannot_read_the_other_partners_goals_in_full(thomas, helena):
     assert not status.is_error
     assert status.structured_content["goals"] == {"done": 0, "total": 1, "progress": 0.33}
     assert "Secret" not in json.dumps(status.structured_content)
+
+
+def test_a_partner_reads_and_logs_only_their_own_challenge(thomas, helena):
+    theirs = helena.get("/api/v1/me/challenge").json()["rules"][0]["id"]
+
+    async def steps(s):
+        mine = (await s.call_tool("get_my_challenge", {})).structured_content
+        walk = next(r["id"] for r in mine["rules"] if r["kind"] == "check")
+        logged = await s.call_tool("log_challenge_day", {"done": {walk: True}, "water_ml": 1000, "note": "Felt good"})
+        more = await s.call_tool("log_challenge_day", {"add_water_ml": 500, "note": "Slept late"})
+        foreign = await s.call_tool("log_challenge_day", {"done": {theirs: True}})
+        both = await s.call_tool("log_challenge_day", {"water_ml": 1, "add_water_ml": 1})
+        nothing = await s.call_tool("log_challenge_day", {})
+        return walk, logged.structured_content, more.structured_content, foreign, both, nothing
+
+    walk, logged, more, foreign, both, nothing = mcp(thomas, [MYSPACE], steps)
+
+    assert logged["done"][walk] is True and logged["waterMl"] == 1000
+    assert more["done"][walk] is True and more["waterMl"] == 1500 and more["note"] == "Felt good\nSlept late"
+    assert foreign.is_error and "only your challenge's rule ids" in text(foreign)
+    assert both.is_error and "not both" in text(both)
+    assert nothing.is_error
+    today = next(d for d in helena.get("/api/v1/me/challenge").json()["log"] if d["status"] == "today")
+    assert today["waterMl"] == 0  # nothing of hers changed
+
+
+def test_a_helper_has_no_challenge_to_log(thomas, jerin):
+    async def steps(s):
+        return [await s.call_tool("get_my_challenge", {}), await s.call_tool("log_challenge_day", {"add_water_ml": 250})]
+
+    assert all(r.is_error and "Only partners" in text(r) for r in mcp(jerin, [MYSPACE], steps))
 
 
 def test_a_helper_sees_only_their_tasks(thomas, jerin):
