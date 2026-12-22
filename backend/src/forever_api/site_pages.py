@@ -11,7 +11,7 @@ from forever_api.oauth_routes import page
 router = APIRouter()
 
 CONTACT = "thomasjvarghese49@gmail.com"
-UPDATED = "22 December 2026"
+UPDATED = "23 December 2026"
 
 _PRIVACY = (
     "<h1>Privacy policy</h1>"

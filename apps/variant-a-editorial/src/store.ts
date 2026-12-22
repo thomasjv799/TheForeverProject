@@ -454,7 +454,7 @@ async function recipientCall<T>(call: () => Promise<T>): Promise<T> {
   catch (e) { if (alertsWaiting === 0) void reload('alerts'); throw e; }
 }
 /** The demo's confirmation: nothing is sent, so it waits. */
-const demoAsked = () => ({ state: 'waiting' as const, confirmBy: new Date(Date.parse(`${todayISO()}T09:00:00+05:30`) + 7 * 864e5).toISOString() });
+const demoAsked = () => ({ state: 'waiting' as const, paused: false, confirmBy: new Date(Date.parse(`${todayISO()}T09:00:00+05:30`) + 7 * 864e5).toISOString() });
 /** An API call failed: say why, then reload so the screen shows what's saved. */
 function apiFailed(e: unknown) {
   useStore.getState().say((e as Error).message || 'Something went wrong');
@@ -1180,7 +1180,7 @@ export const useStore = create<State>()(
       },
       addRecipient: async (name, email) => {
         if (!usesApi && [myAlerts(get()).email, ...myAlerts(get()).recipients.map(r => r.email)].includes(email)) throw new Error('That address is on the list already');
-        const made = usesApi ? await recipientCall(() => alertsApi.addRecipient(name, email)) : { id: uid('ar'), name, email, paused: false, ...demoAsked() };
+        const made = usesApi ? await recipientCall(() => alertsApi.addRecipient(name, email)) : { id: uid('ar'), name, email, ...demoAsked() };
         set(s => withRecipient(s, made));
         return made;
       },

@@ -139,7 +139,8 @@ async def change(conn: asyncpg.Connection, settings: Settings, caller: Caller, r
         await _lock(conn, caller)
         row = await _mine(conn, caller, recipient_id)
         name, email = changes.get("name", row["name"]), changes.get("email", row["email"])
-        paused = changes.get("paused", row["paused"])
+        # A pause was for the old address: whoever confirms the new one is told the alerts come.
+        paused = changes.get("paused", row["paused"] and email == row["email"])
         await conn.execute("UPDATE alert_recipients SET name = $2, paused = $3, updated_at = now() WHERE id = $1", recipient_id, name, paused)
         if email != row["email"]:
             await _refuse_taken(conn, caller, email)
@@ -163,6 +164,7 @@ async def ask_again(conn: asyncpg.Connection, settings: Settings, caller: Caller
         row = await _mine(conn, caller, recipient_id)
         if row["confirmed_at"] is not None and row["unsubscribed_at"] is None:
             raise Problem(409, "/problems/already-confirmed", "This address has confirmed already")
+        await conn.execute("UPDATE alert_recipients SET paused = false, updated_at = now() WHERE id = $1", recipient_id)  # asking means wanting it to start
         asking = await _prepare(conn, settings, caller, recipient_id, row["email"])
     assert asking is not None
     failed = await _ask(conn, settings, caller, row["name"], asking)
@@ -236,7 +238,7 @@ async def _ask(conn: asyncpg.Connection, settings: Settings, caller: Caller, nam
 def confirmation(name: str, whose: str, link: str) -> alerts.Email:
     """Asks, and says nothing of the plan. No name in the subject: whoever is
     adding someone chose both names, and a stranger may be reading."""
-    who = alerts.plain_name(whose) or "Someone"
+    who = alerts.plain_name(whose) or alerts.NAMELESS
     hello = f"Hi {alerts.plain_name(name)},"
     said = (f"{who} would like you to get their email alerts from The Forever Project, a wedding planner: "
             "at most one email a day, when a date is coming up.")

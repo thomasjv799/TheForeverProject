@@ -499,6 +499,25 @@ def test_a_new_address_has_to_confirm_and_the_old_one_stops(thomas, morning, res
     assert len(resend.to(MUM)) == 2
 
 
+def test_a_pause_does_not_outlast_the_address_it_was_for(thomas, morning, resend, confirmed, anyone, migrated_database_url):  # noqa: F811
+    made = confirmed(thomas)
+    url = f"{RECIPIENTS}/{made['id']}"
+    turn_on(thomas, task=[7])
+    ok(thomas.patch(url, json={"paused": True}))
+    ok(thomas.patch(url, json={"email": "new@example.com"}))
+    anyone.post(links(resend.to("new@example.com")[-1], "confirm"))
+    assert state(thomas, made) == "receiving"  # as the page has just told them
+    task(thomas, "Book the choir", 7)
+    assert morning() == 2
+
+    ok(thomas.patch(url, json={"paused": True}))
+    anyone.post(links(resend.to("new@example.com")[-1], "unsubscribe"))
+    age(migrated_database_url, 11)
+    ok(thomas.post(f"{url}/confirmation"))
+    anyone.post(links(resend.to("new@example.com")[-1], "confirm"))
+    assert state(thomas, made) == "receiving"
+
+
 # ── Unsubscribing ────────────────────────────────────────────────────────────
 
 def test_unsubscribing_works_from_the_mail_app_and_stops_at_once(thomas, morning, resend, confirmed, anyone, migrated_database_url):  # noqa: F811

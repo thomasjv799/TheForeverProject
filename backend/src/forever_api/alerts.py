@@ -273,6 +273,7 @@ def _one_line(text: str) -> str:
 
 
 MAX_NAME = 60
+NAMELESS = "Someone"  # when nothing of a name can be shown
 # What an address or a link is made of.
 LINK_CHARACTERS = frozenset("<>@/\\:")
 # Joiners that Malayalam and other Indian names are spelled with.
@@ -516,7 +517,7 @@ async def _deliver(settings: Settings, row: asyncpg.Record, to: str, items: list
         if r is None:
             return False
         address = r["email"]
-        email = digest(items, today, origin, r["name"], Added(plain_name(row["name"]), unsubscribe_link(origin, r["unsubscribe_token"])))
+        email = digest(items, today, origin, r["name"], Added(plain_name(row["name"]) or NAMELESS, unsubscribe_link(origin, r["unsubscribe_token"])))
         key = f"alerts/{row['id']}/{to}/{today.isoformat()}"
     try:
         await send(settings.fetch_json, settings.alerts, address, email, key)
