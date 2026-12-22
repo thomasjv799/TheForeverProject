@@ -79,6 +79,8 @@ export interface Task {
   comments: { id?: ID; by: MemberId; text: string; ago: string }[];
   activity: string[];
   visibility: Visibility;
+  /** When it was done: set with status `done`, gone when it's reopened. */
+  completedAt?: string;
 }
 
 // Budget follows Thomas's Google Sheets template:

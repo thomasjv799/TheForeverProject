@@ -33,7 +33,7 @@ import * as calendarFeedApi from '@data/calendarFeedApi';
 import * as slackApi from '@data/slackApi';
 import * as onboardingApi from '@data/onboardingApi';
 import { edited, loadMembers as fetchMembers, slug, writing } from '@data/apiBase';
-import type { Schemas } from '@api/client';
+import { ApiProblem, type Schemas } from '@api/client';
 import { useSession } from './session';
 import { connect, markReady, need, reload, type Slice } from './loads';
 import { addDaysISO } from './dates';
@@ -186,6 +186,8 @@ export interface State {
   // actions
   set: (p: Partial<State>) => void;
   say: (t: string) => void;
+  /** Says a task was saved, unless that would wipe a failure about something else before it's read (#64). */
+  sayDone: (t: string, about: string) => void;
   upsert: <K extends ListKey>(k: K, item: ListItem<K>) => void;
   remove: (k: ListKey, id: string) => void;
   // tasks: local in mock mode; through the API in api mode (data/source.ts)
@@ -204,7 +206,8 @@ export interface State {
   /** Moves a slot up (-1) or down (+1) among those at the same time; its time decides the rest. */
   moveSlot: (functionId: string, id: string, by: -1 | 1) => Promise<boolean>;
   toggleTask: (id: string) => void;
-  patchTask: (id: string, p: Partial<Task>) => void;
+  /** Resolves once saved, to whether it was. A status that couldn't be saved goes back to the one before, and says so (#64). */
+  patchTask: (id: string, p: Partial<Task>) => Promise<boolean>;
   /** The viewer's own unless `owners` says otherwise. Resolves once saved, to whether it was; a failure has been explained. */
   addTask: (t: Partial<Task> & { title: string }) => Promise<boolean>;
   deleteTask: (id: string) => void;
@@ -364,9 +367,13 @@ const initial = () => ({
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+/** While the message on screen is a failure: the task it's about (`add:` and its title for one not added), or '' for none in particular. */
+let failing: string | undefined;
 
 /** API task edits waiting to go out, merged per task: typing a title sends one PATCH. */
-const pendingTaskEdits = new Map<string, { fields: Partial<Task>; timer: ReturnType<typeof setTimeout> }>();
+const pendingTaskEdits = new Map<string, { fields: Partial<Task>; timer: ReturnType<typeof setTimeout>; heard: ((saved: boolean) => void)[] }>();
+/** A task's status on the server while a change to it isn't saved yet: where its card returns if the save fails. */
+const savedStatus = new Map<string, Pick<Task, 'status' | 'completedAt'>>();
 const TASK_EDIT_DELAY = 400;
 /** API calls under way per task. The screen keeps its optimistic copy until the
  * last one lands, then takes the server's, so no answer undoes a later edit. */
@@ -433,11 +440,28 @@ const safeStorage = createJSONStorage<Partial<State>>(() => ({
   removeItem: k => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 }), { replacer: (_k, v) => (typeof v === 'string' && v.startsWith('blob:') ? undefined : v) });
 
-/** An API call failed: say why, then reload so the screen shows what's saved. */
-function apiFailed(e: unknown) {
-  useStore.getState().say((e as Error).message || 'Something went wrong');
-  void useStore.getState().loadTasks();
+/** Shows a message; a failure stays up longer, as it has to be read. */
+function show(text: string, failed?: string) {
+  failing = failed;
+  useStore.setState({ toast: text });
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { failing = undefined; useStore.setState({ toast: null }); }, failed === undefined ? 2600 : 6500);
 }
+
+/** Why a call failed, in words for the screen: the API's own, or what to do when there was no answer or none to read. */
+const reason = (e: unknown) => e instanceof TypeError ? 'Check your connection and try again.'
+  : e instanceof ApiProblem && !e.problem?.title ? 'Try again in a moment.' : (e as Error).message || 'Try again in a moment.';
+
+/** An API call failed: say why, then reload so the screen shows what's saved. If the reload fails too, the first reason is the one to read. */
+function apiFailed(e: unknown, about = '') {
+  const why = e instanceof TypeError || (e instanceof ApiProblem && !e.problem?.title) ? `That wasn't saved. ${reason(e)}` : reason(e);
+  show(why, about);
+  void useStore.getState().loadTasks().then(() => { if (useStore.getState().toast?.startsWith("Couldn't refresh")) show(why, about); });
+}
+
+/** The moment a task is done, on the day the app counts from (the mock's fixed one in mock mode). */
+const doneNow = () => `${todayISO()}T${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' })}+05:30`;
+const STATUS_LABEL: Record<Task['status'], string> = { todo: 'To do', doing: 'Doing', done: 'Done' };
 
 // The writes below resolve to whether the change was saved (always, in mock mode), so a form
 // can stay open with what was typed. They have already said why when it wasn't.
@@ -576,18 +600,59 @@ function calendarFailed(e: unknown) {
   void useStore.getState().loadCalendar();
 }
 
+/** Saves a task's edited fields. If a new status isn't saved, the task goes back to its old one here, without waiting for
+ * a reload that may fail as well. */
+async function sendTaskEdit(id: string, fields: Partial<Task>) {
+  const newer = () => pendingTaskEdits.get(id)?.fields.status !== undefined;
+  try {
+    const { status, completedAt } = await tasksApi.updateTask(id, fields);
+    if (fields.status === undefined) return;
+    savedStatus.set(id, { status, completedAt });  // until sync finds nothing else on its way
+  } catch (e) {
+    const was = savedStatus.get(id), t = useStore.getState().tasks.find(x => x.id === id);
+    if (!was || !t || fields.status === undefined || t.status !== fields.status || newer()) throw e;
+    savedStatus.delete(id);
+    useStore.setState(s => ({ tasks: replaceTask(s.tasks, id, x => ({ ...x, status: was.status, completedAt: was.completedAt })) }));
+    throw new Error(`Couldn't move “${t.title}”, so it's back in ${STATUS_LABEL[was.status]}. ${reason(e)}`);
+  }
+}
+
+/** Sends a task's waiting edits now. */
+function sendPending(id: string) {
+  const pending = pendingTaskEdits.get(id);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingTaskEdits.delete(id);
+  const call = sendTaskEdit(id, pending.fields);
+  sync(id, call);
+  void call.then(() => true, () => false).then(ok => pending.heard.forEach(f => f(ok)));
+}
+// Leaving the page, or a phone putting it away, mustn't lose a card just dropped: nothing would say so.
+if (usesApi) {
+  const leaving = () => [...pendingTaskEdits.keys()].forEach(sendPending);
+  window.addEventListener('pagehide', leaving);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leaving(); });
+}
+
 /** Send one change to a task. When the last call for it lands and no edit is
  * waiting, show the server's copy (ids for new subtasks, mentions, times). */
 function sync(id: string, call: Promise<unknown>) {
   tasksInFlight.set(id, (tasksInFlight.get(id) ?? 0) + 1);
-  call.then(async () => {
+  /** Whether that was the last one. Then the next change of status starts from what the screen shows. */
+  const landed = () => {
     const left = (tasksInFlight.get(id) ?? 1) - 1;
-    if (left > 0) { tasksInFlight.set(id, left); return; }
+    if (left > 0) { tasksInFlight.set(id, left); return false; }
     tasksInFlight.delete(id);
-    if (pendingTaskEdits.has(id)) return;  // its PATCH will sync again
-    const saved = await tasksApi.getTask(id);
-    if (!tasksInFlight.has(id) && !pendingTaskEdits.has(id)) useStore.setState(s => ({ tasks: replaceTask(s.tasks, id, () => saved) }));
-  }).catch(e => { tasksInFlight.delete(id); apiFailed(e); });
+    if (pendingTaskEdits.get(id)?.fields.status === undefined) savedStatus.delete(id);
+    return true;
+  };
+  call.then(async () => {
+    if (!landed() || pendingTaskEdits.has(id)) return;  // a waiting PATCH will sync again
+    try {
+      const saved = await tasksApi.getTask(id);
+      if (!tasksInFlight.has(id) && !pendingTaskEdits.has(id)) useStore.setState(s => ({ tasks: replaceTask(s.tasks, id, () => saved) }));
+    } catch { void useStore.getState().loadTasks(); }  // the change is saved; only its copy is missing
+  }, e => { landed(); apiFailed(e, id); });
 }
 
 export const useStore = create<State>()(
@@ -599,7 +664,8 @@ export const useStore = create<State>()(
       searchOpen: false,
       toast: null,
       set: p => set(p),
-      say: t => { set({ toast: t }); clearTimeout(toastTimer); toastTimer = setTimeout(() => set({ toast: null }), 2600); },
+      say: t => show(t),
+      sayDone: (t, about) => { if (failing === undefined || failing === about) show(t); },
       upsert: (k, item) => set(s => {
         const list = s[k] as unknown as { id: string }[]; const it = item as unknown as { id: string };
         return { [k]: list.some(x => x.id === it.id) ? list.map(x => x.id === it.id ? it : x) : [...list, it] } as Partial<State>;
@@ -703,28 +769,33 @@ export const useStore = create<State>()(
         if (t) get().patchTask(id, { status: t.status === 'done' ? 'todo' : 'done' });
       },
       patchTask: (id, p) => {
-        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, ...p })) }));
-        if (!usesApi) return;
+        const was = get().tasks.find(t => t.id === id);
+        const done = p.status && p.status !== was?.status ? { completedAt: p.status === 'done' ? doneNow() : undefined } : {};
+        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, ...p, ...done })) }));
+        if (!usesApi) return SAVED;
         edited();
+        if (was && p.status && !savedStatus.has(id)) savedStatus.set(id, { status: was.status, completedAt: was.completedAt });
         const pending = pendingTaskEdits.get(id);
         if (pending) clearTimeout(pending.timer);
-        const fields = { ...pending?.fields, ...p };
-        const timer = setTimeout(() => { pendingTaskEdits.delete(id); sync(id, tasksApi.updateTask(id, fields)); }, TASK_EDIT_DELAY);
-        pendingTaskEdits.set(id, { fields, timer });
+        const fields = { ...pending?.fields, ...p }, heard = pending?.heard ?? [];
+        const timer = setTimeout(() => sendPending(id), TASK_EDIT_DELAY);
+        pendingTaskEdits.set(id, { fields, timer, heard });
+        return new Promise(r => heard.push(r));
       },
       addTask: async t => {
         if (usesApi) {
           try { const saved = await tasksApi.createTask({ owners: [get().viewer], ...t }); set(s => ({ tasks: [saved, ...s.tasks] })); return true; }
-          catch (e) { apiFailed(e); return false; }
+          catch (e) { apiFailed(new Error(`Couldn't add “${t.title}”. ${reason(e)}`), `add:${t.title}`); return false; }
         }
         set(s => ({
-          tasks: [{ id: uid('t'), owners: [s.viewer], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...t }, ...s.tasks],
+          tasks: [{ id: uid('t'), owners: [s.viewer], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...(t.status === 'done' && { completedAt: doneNow() }), ...t }, ...s.tasks],
         }));
         return true;
       },
       deleteTask: id => {
         const pending = pendingTaskEdits.get(id);
-        if (pending) { clearTimeout(pending.timer); pendingTaskEdits.delete(id); }
+        if (pending) { clearTimeout(pending.timer); pendingTaskEdits.delete(id); pending.heard.forEach(f => f(false)); }
+        savedStatus.delete(id);
         set(s => ({ tasks: s.tasks.filter(t => t.id !== id) }));
         if (usesApi) tasksApi.deleteTask(id).catch(apiFailed);
       },
