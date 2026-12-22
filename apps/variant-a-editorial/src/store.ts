@@ -26,6 +26,7 @@ import * as vendorsApi from '@data/vendorsApi';
 import * as documentsApi from '@data/documentsApi';
 import * as shoppingApi from '@data/shoppingApi';
 import * as myspaceApi from '@data/myspaceApi';
+import * as decisionsApi from '@data/decisionsApi';
 import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
@@ -140,6 +141,10 @@ export interface State {
   decisions: Decision[];
   memories: Memory[];
   loadJourney: () => Promise<void>;
+  loadDecisions: () => Promise<void>;
+  /** `before`: the decision as the form opened it. Rejects if it wasn't saved. */
+  saveDecision: (d: Decision, before?: Decision) => Promise<void>;
+  deleteDecision: (id: string) => void;
   saveMemory: (m: Memory, isNew: boolean) => Promise<void>;
   deleteMemory: (id: string) => void;
   trip: journeyApi.TripX;
@@ -335,7 +340,7 @@ const initial = () => ({
   goals: usesApi ? [] : seedGoals,
   journal: usesApi ? [] : seedJournal,
   grooming: (usesApi ? { routines: [], appointments: [], outfits: [] } : { routines: seedGrooming.routines, appointments: seedGrooming.appointments, outfits: seedGrooming.outfits }) as GroomingState,
-  decisions: seedDecisions,
+  decisions: usesApi ? [] : seedDecisions,
   memories: usesApi ? [] : seedMemories,
   trip: usesApi ? EMPTY_TRIP : seedTrip,
   regSteps: usesApi ? [] : seedReg.steps,
@@ -366,7 +371,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'decisions', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['members'];
 
@@ -1145,6 +1150,16 @@ export const useStore = create<State>()(
         get().remove('memories', id);
         if (usesApi) apiWrite(() => journeyApi.deleteMemory(id), () => get().loadJourney());
       },
+      loadDecisions: () => reload('decisions'),
+      saveDecision: async (d, before) => {
+        const saved = usesApi ? await decisionsApi.saveDecision(d, before) : d;
+        if (before) get().upsert('decisions', saved); else set(s => ({ decisions: [saved, ...s.decisions] }));
+        void get().loadDecisions();  // the server lists them open first, then by date
+      },
+      deleteDecision: id => {
+        get().remove('decisions', id);
+        if (usesApi) apiWrite(() => decisionsApi.deleteDecision(id), () => get().loadDecisions());
+      },
       loadTrip: () => reload('trip'),
       patchTrip: p => {
         set(s => ({ trip: { ...s.trip, ...p } }));
@@ -1220,7 +1235,7 @@ export const useStore = create<State>()(
     }),
     {
       name: PERSIST_KEY,
-      version: 4, // 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
+      version: 5, // 5: decisions' options have ids (#64); 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
       // In api mode, never bring back server data a mock-mode session saved here;
@@ -1287,6 +1302,7 @@ const SLICES: Record<Exclude<Slice, `${string}:${string}`>, [name: string, area:
   activity: ['the activity', 'workspace', async () => ({ activity: await connectionsApi.loadActivity() })],
   connections: ['connected apps', 'workspace', async () => ({ connections: await connectionsApi.loadConnections() })],
   memories: ['Our Journey', 'journey', async () => ({ memories: await journeyApi.loadMemories() })],
+  decisions: ['the decisions', 'decisions', async () => ({ decisions: await decisionsApi.loadDecisions() })],
   trip: ['the honeymoon', 'honeymoon', async () => {
     const other = otherPartner();
     return { trip: await journeyApi.loadTrip({ me: useStore.getState().viewer, partner: other && { id: other.id, short: other.short } }) };

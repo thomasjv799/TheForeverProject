@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { todayISO } from '@mock';
 import { starterDue } from '../dates';
@@ -81,7 +82,8 @@ export default function TasksPage() {
   const [view, setView] = useState<View>('list');
   const [owner, setOwner] = useState<MemberId | 'all'>('all');
   const [fn, setFn] = useState('all'); const [mod, setMod] = useState('all');
-  const [open, setOpen] = useState<string | null>(null);
+  const [params] = useSearchParams();  // /tasks?task=<id> opens that task (a decision's link)
+  const [open, setOpen] = useState<string | null>(params.get('task'));
   const [newTitle, setNewTitle] = useState('');
   const [day, setDay] = useState<string>(todayISO);
   const [adding, setAdding] = useState(false);

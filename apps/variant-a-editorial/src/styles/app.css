@@ -435,3 +435,25 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 .nav a .soon-tag { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding: 0 5px; font-size: 11px; letter-spacing: 0; }
 /* Collapsed sidebar (tablet): a gold dot on the icon's corner; the word stays for screen readers and the hover title. */
 @media (max-width: 1023px) { .sidebar .nav a .soon-tag { top: 6px; right: 6px; transform: none; width: 8px; height: 8px; padding: 0; font-size: 0; line-height: 0; background: var(--gold); } }
+
+/* ---------- decisions (#64) ---------- */
+.dec { display: grid; grid-template-columns: minmax(0, 1fr) 260px auto; gap: 8px 32px; padding: 22px 0; border-bottom: 1px solid var(--line); }
+.dec:last-child { border-bottom: 0; }
+.dec h3 { font-family: var(--font-display); font-weight: 500; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
+.dec-options { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dec-options li { display: flex; gap: 10px; color: var(--mute); overflow-wrap: anywhere; }
+.dec-options li > svg { flex: none; margin-top: 4px; color: var(--sage); }
+.dec-options li > i { flex: none; width: 6px; height: 6px; margin: 10px 5px 0; border-radius: 50%; background: var(--line-strong); }
+.dec-options li.chosen { color: var(--ink); font-weight: 600; }
+.dec-options li.chosen .small { color: var(--accent); font-weight: 500; margin-left: 6px; }
+.dec-reason { margin-top: 12px; max-width: 62ch; overflow-wrap: anywhere; white-space: pre-line; }
+.dec-side { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 6px; }
+.dec-link { display: inline-flex; gap: 6px; align-items: flex-start; min-height: 24px; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.dec-link svg { flex: none; margin-top: 4px; color: var(--mute); }
+.dec-radio { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.dec-open { min-height: 44px; cursor: pointer; }
+@media (max-width: 900px) {
+  .dec { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .dec-acts { grid-column: 2; grid-row: 1; }
+  .dec-side { grid-column: 1 / -1; }
+}

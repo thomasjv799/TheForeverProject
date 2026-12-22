@@ -13,7 +13,8 @@ import VendorsPage, { VendorDetail } from './pages/Vendors';
 import DocumentsPage from './pages/Documents';
 import ChallengePage, { ChallengeSetup } from './pages/Challenge';
 import { Grooming, Goals, Journal } from './pages/MySpace';
-import { Shopping, Inspiration, Journey, Honeymoon, Decisions } from './pages/OurSpace';
+import { Shopping, Inspiration, Journey, Honeymoon } from './pages/OurSpace';
+import Decisions from './pages/Decisions';
 import MembersPage, { Assistant, LifeAfter } from './pages/Members';
 import Onboarding from './pages/Onboarding';
 import SignIn, { InviteOnly } from './pages/SignIn';
@@ -78,7 +79,7 @@ function SignedIn() {
         <Route path="inspiration" element={usesApi ? <ComingSoon /> : <Inspiration />} />
         <Route path="journey" element={page(<Journey />, 'memories', 'functions')} />
         <Route path="honeymoon" element={page(<Honeymoon />, 'trip')} />
-        <Route path="decisions" element={usesApi ? <ComingSoon /> : <Decisions />} />
+        <Route path="decisions" element={page(<Decisions />, 'decisions', 'members')} />
         <Route path="assistant" element={usesApi ? <Navigate to="/" replace /> : <Assistant />} />
         <Route path="members" element={page(<MembersPage />, 'members', 'functions', 'connections', 'activity')} />
         <Route path="settings" element={page(<MembersPage />, 'members', 'functions', 'connections', 'activity')} />

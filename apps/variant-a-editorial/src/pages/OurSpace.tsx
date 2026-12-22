@@ -5,7 +5,7 @@ import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, useDr
 import type { DragEndEvent } from '@dnd-kit/core';
 import { Heart, HelpCircle, ThumbsDown, Lock, Plus, Plane, Check, EyeOff, GripVertical, ChevronLeft, ChevronRight, Paperclip, ExternalLink, ThumbsUp, Pencil, Trash2, X, RotateCcw, ShoppingBag, ImagePlus } from 'lucide-react';
 import { shoppingStages, onThisDay, todayISO, workspace, inr, fmtDate, fmtShort, member, daysUntil } from '@mock';
-import type { ShoppingItem, ShoppingStage, Decision, Memory, ResearchItem, MemberId, InspoImage, Board } from '@mock';
+import type { ShoppingItem, ShoppingStage, Memory, ResearchItem, MemberId, InspoImage, Board } from '@mock';
 import { journeyPhotoTints } from '../data/extra';
 import { usesApi } from '../data/source';
 import { useStore, uid } from '../store';
@@ -417,7 +417,6 @@ export function Honeymoon() {
 }
 type Trip = import('@mock').Trip;
 
-/* ================= Decisions ================= */
 /** Journey's last line: The wedding's date and venue (#33), or a prompt to set the date. */
 function NextChapter() {
   const workspace = useStore(s => s.workspace);
@@ -426,57 +425,4 @@ function NextChapter() {
     <h2 className="display" style={{ fontSize: 48 }} data-testid="next-chapter">{workspace.weddingDate ? fmtDate(workspace.weddingDate) : <Link to="/events">Set your wedding date</Link>}</h2>
     {wedding && <div className="mute" style={{ fontSize: 17 }}>{[wedding.name, wedding.venue].filter(Boolean).join(' · ')}</div>}
   </>;
-}
-
-const blankDecision = (): Decision => ({ id: uid('dc'), question: '', options: ['', ''], chosen: 0, decidedBy: ['thomas', 'helena'], date: todayISO(), reason: '', linked: '' });
-export function Decisions() {
-  const { decisions, say, upsert, remove } = useStore();
-  const [edit, setEdit] = useState<{ d: Decision; isNew: boolean } | null>(null);
-  const [del, setDel] = useState<Decision | null>(null);
-  const sorted = [...decisions].sort((a, b) => b.date.localeCompare(a.date));
-  const save = () => {
-    if (!edit) return;
-    const options = edit.d.options.map(o => o.trim()).filter(Boolean);
-    const d = { ...edit.d, question: edit.d.question.trim() || 'New decision', options: options.length ? options : ['Option A', 'Option B'] };
-    d.chosen = Math.min(d.chosen, d.options.length - 1);
-    upsert('decisions', d); say(edit.isNew ? 'Decision logged' : 'Decision saved'); setEdit(null);
-  };
-  return (
-    <Page>
-      <PageHead title="Decisions" sub="What we chose, what we passed on, and why. So nobody has to relitigate the caterer in January."><button className="btn primary" data-testid="add-decision" onClick={() => setEdit({ d: blankDecision(), isNew: true })}><Plus size={15} /> Log a decision</button></PageHead>
-      <div className="grid2" style={{ gap: 48 }} data-testid="decisions">
-        {sorted.map(d => (
-          <article key={d.id} className="stack" style={{ borderTop: '1px solid var(--kasavu)', paddingTop: 18 }} data-testid="decision-card">
-            <div className="hstack" style={{ justifyContent: 'space-between' }}><div className="eyebrow">{fmtDate(d.date)}</div><RowActions name={d.question} onEdit={() => setEdit({ d, isNew: false })} onDelete={() => setDel(d)} /></div>
-            <h2 className="display" style={{ fontSize: 30 }}>{d.question}</h2>
-            <div className="hstack">{d.options.map((o, i) => <Chip key={o + i} tone={i === d.chosen ? 'sage' : ''}>{i === d.chosen && <Check size={13} />}{o}</Chip>)}</div>
-            <p className="mute">{d.reason}</p>
-            <div className="hstack small mute"><Avatars ids={d.decidedBy} /> Decided by {d.decidedBy.map(m => member(m)?.short).join(' & ')}{d.linked && <Chip tone="solid">{d.linked}</Chip>}</div>
-          </article>
-        ))}
-      </div>
-      {decisions.length === 0 && <Empty title="No decisions logged" text="Log the first one: the church, the caterer, the guest cut-off." action={<button className="btn sm" onClick={() => setEdit({ d: blankDecision(), isNew: true })}>Log a decision</button>} />}
-      <Drawer open={!!edit} onClose={() => setEdit(null)} wide title={edit?.isNew ? 'Log a decision' : 'Edit decision'} label="Decision form"
-        foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-decision" onClick={save}>{edit.isNew ? 'Save decision' : 'Save changes'}</button></>}>
-        {edit && <form className="stack l" onSubmit={e => e.preventDefault()}>
-          <Field label="Question"><input className="input" aria-label="Question" value={edit.d.question} onChange={e => setEdit({ ...edit, d: { ...edit.d, question: e.target.value } })} autoFocus /></Field>
-          <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Options · pick the one you chose</span>
-            {edit.d.options.map((o, i) => (
-              <div key={i} className="hstack" style={{ flexWrap: 'nowrap' }}>
-                <input type="radio" name="chosen" style={{ width: 22, height: 22 }} aria-label={`Chosen option ${i + 1}`} checked={edit.d.chosen === i} onChange={() => setEdit({ ...edit, d: { ...edit.d, chosen: i } })} />
-                <input className="input" aria-label={`Option ${i + 1}`} value={o} onChange={e => setEdit({ ...edit, d: { ...edit.d, options: edit.d.options.map((x, j) => j === i ? e.target.value : x) } })} />
-                <button type="button" className="icon-btn sm bare" aria-label={`Remove option ${i + 1}`} disabled={edit.d.options.length <= 2} onClick={() => setEdit({ ...edit, d: { ...edit.d, options: edit.d.options.filter((_, j) => j !== i), chosen: Math.max(0, Math.min(edit.d.chosen, edit.d.options.length - 2)) } })}><X size={16} /></button>
-              </div>))}
-            <div><button type="button" className="btn sm" onClick={() => setEdit({ ...edit, d: { ...edit.d, options: [...edit.d.options, ''] } })}><Plus size={15} /> Add option</button></div></div>
-          <div className="grid2" style={{ gap: 12 }}>
-            <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Decided by</span><div className="hstack">{(['thomas', 'helena'] as MemberId[]).map(m => <Chip key={m} on={edit.d.decidedBy.includes(m)} onClick={() => setEdit({ ...edit, d: { ...edit.d, decidedBy: edit.d.decidedBy.includes(m) ? edit.d.decidedBy.filter(x => x !== m) : [...edit.d.decidedBy, m] } })}>{member(m)?.short}</Chip>)}</div></div>
-            <Field label="Date"><input className="input" type="date" aria-label="Decision date" value={edit.d.date} onChange={e => setEdit({ ...edit, d: { ...edit.d, date: e.target.value } })} /></Field>
-          </div>
-          <Field label="Reason"><textarea className="textarea" aria-label="Reason" value={edit.d.reason} onChange={e => setEdit({ ...edit, d: { ...edit.d, reason: e.target.value } })} /></Field>
-          <Field label="Linked item"><input className="input" aria-label="Linked item" placeholder="e.g. Vendor · Grace Caterers" value={edit.d.linked ?? ''} onChange={e => setEdit({ ...edit, d: { ...edit.d, linked: e.target.value } })} /></Field>
-        </form>}
-      </Drawer>
-      <Confirm open={!!del} title={`Delete “${del?.question}”?`} onYes={() => { if (del) { remove('decisions', del.id); say('Decision deleted'); } }} onClose={() => setDel(null)} />
-    </Page>
-  );
 }
