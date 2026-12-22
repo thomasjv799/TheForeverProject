@@ -1152,7 +1152,8 @@ export const useStore = create<State>()(
       },
       loadDecisions: () => reload('decisions'),
       saveDecision: async (d, before) => {
-        const saved = usesApi ? await decisionsApi.saveDecision(d, before) : d;
+        // Refused because it changed or went meanwhile: show what it is now.
+        const saved = usesApi ? await decisionsApi.saveDecision(d, before).catch(e => { if (before) void get().loadDecisions(); throw e; }) : d;
         if (before) get().upsert('decisions', saved); else set(s => ({ decisions: [saved, ...s.decisions] }));
         void get().loadDecisions();  // the server lists them open first, then by date
       },
@@ -1237,7 +1238,7 @@ export const useStore = create<State>()(
       name: PERSIST_KEY,
       version: 5, // 5: decisions' options have ids (#64); 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
       storage: safeStorage,
-      migrate: () => ({}) as Partial<State>,
+      migrate: old => { const theme = (old as Partial<State> | null)?.theme; return (theme ? { theme } : {}) as Partial<State>; },  // the look outlives the old data
       // In api mode, never bring back server data a mock-mode session saved here;
       // read-only slices always come fresh.
       merge: (saved, current) => {

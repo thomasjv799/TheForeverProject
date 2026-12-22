@@ -8184,7 +8184,7 @@ export interface operations {
                 "application/json": components["schemas"]["DecisionInput"] & {
                     /**
                      * Format: date-time
-                     * @description The `updatedAt` this edit started from. If the decision has changed since, nothing is saved (409). Send it with `options`, a choice or a date: a list from before the other Partner's edit would remove their option.
+                     * @description The `updatedAt` this edit started from. If the decision has changed since, nothing is saved (409). Send it with `options`, `deciders`, a choice or a date: a list from before the other Partner's edit would remove their option.
                      */
                     ifUpdatedAt?: string;
                 };

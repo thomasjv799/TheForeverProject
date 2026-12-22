@@ -227,6 +227,8 @@ export interface Decision {
   deciders: MemberId[]; reason: string;
   /** What it is about; the API sends the item's name as `label`. */
   link: { type: DecisionLinkType; id: ID; label?: string } | null;
+  /** From the API: when it last changed, so an edit made from an older copy can be refused. */
+  updatedAt?: string;
 }
 
 export interface ResearchItem { id: ID; title: string; kind: 'destination' | 'stay' | 'activity' | 'flight' | 'other'; link?: string; notes: string; price?: number; status: 'idea' | 'shortlisted' | 'booked' | 'dropped'; votes: Partial<Record<MemberId, 'up' | 'down'>>; }

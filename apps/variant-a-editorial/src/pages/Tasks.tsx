@@ -82,8 +82,12 @@ export default function TasksPage() {
   const [view, setView] = useState<View>('list');
   const [owner, setOwner] = useState<MemberId | 'all'>('all');
   const [fn, setFn] = useState('all'); const [mod, setMod] = useState('all');
-  const [params] = useSearchParams();  // /tasks?task=<id> opens that task (a decision's link)
+  const [params, setParams] = useSearchParams();  // /tasks?task=<id> opens that task (a decision's link)
   const [open, setOpen] = useState<string | null>(params.get('task'));
+  const close = () => {
+    setOpen(null);
+    if (params.has('task')) setParams(p => { p.delete('task'); return p; }, { replace: true });  // so a reload doesn't open it again
+  };
   const [newTitle, setNewTitle] = useState('');
   const [day, setDay] = useState<string>(todayISO);
   const [adding, setAdding] = useState(false);
@@ -161,7 +165,7 @@ export default function TasksPage() {
           ))}
         </div>
       </section>}
-      <TaskDetail id={open} onClose={() => setOpen(null)} />
+      <TaskDetail id={open} onClose={close} />
     </Page>
   );
 }
