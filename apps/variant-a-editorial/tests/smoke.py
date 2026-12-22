@@ -2551,11 +2551,15 @@ def decisions_flow(browser):
     check('decisions: a question with options is logged as open', log_open)
     def decide():
         page.reload(); settle(page); page.get_by_label(f'Choose: {question}').click()
+        expect(form.get_by_label('Chosen option 1')).to_be_focused(); expect(form.get_by_label('Still open')).to_be_checked()
         form.get_by_label('Chosen option 2').check(); expect(form.get_by_label('Decision date')).not_to_have_value('')
         form.get_by_label('Decision date').fill(''); form.get_by_label('Option 1', exact=True).fill(' ')
         form.get_by_label('Linked to').select_option(label='Vendor'); save()
         expect(form.get_by_role('alert')).to_have_text(['Write this option, or remove it.', 'Pick the day you decided.', 'Pick one, or choose Nothing.'])
-        form.get_by_label('Option 1', exact=True).fill('Grace Caterers'); form.get_by_label('Decision date').fill('2026-11-02')
+        form.get_by_label('Option 1', exact=True).fill('Grace Caterers'); form.get_by_label('Decision date').fill('2090-11-02'); save()
+        expect(form.get_by_text('Pick today or an earlier day.')).to_be_visible(); form.get_by_label('Decision date').fill('2026-11-02')
+        form.get_by_label('Still open').check(); expect(form.get_by_label('Decision date')).to_have_count(0)
+        form.get_by_label('Chosen option 2').check(); expect(form.get_by_label('Decision date')).to_have_value('2026-11-02')
         form.get_by_role('button', name='Helena', exact=True).click(); form.get_by_label('Reason').fill('The appam won the tasting.')
         form.get_by_label('Which vendor').select_option(label=vendor); save(); expect(form).to_have_count(0)
         page.reload(); settle(page); row = card('[data-testid=made-decisions]'); expect(row).to_have_count(1)
@@ -2568,6 +2572,14 @@ def decisions_flow(browser):
         expect(form.get_by_label('Still open')).to_be_checked(); save(); expect(form).to_have_count(0)
         page.reload(); settle(page); expect(card('[data-testid=open-decisions]')).to_have_count(1); expect(card().locator('li.chosen')).to_have_count(0); expect(card()).not_to_contain_text('2026')
     check('decisions: removing the chosen option reopens it', reopen)
+    def keyboard():
+        page.set_viewport_size(MOBILE); edit(); form.get_by_role('button', name='Add option').focus(); page.keyboard.press('Enter'); expect(form.get_by_label('Option 2', exact=True)).to_be_focused()
+        page.keyboard.type('Taj'); form.get_by_label('Remove option 2').focus(); page.keyboard.press('Enter'); expect(form.get_by_label('Remove option 1')).to_be_focused()
+        page.keyboard.press('Enter'); expect(form.get_by_role('button', name='Add option')).to_be_focused(); page.keyboard.press('Enter'); page.keyboard.type('Grace Caterers')
+        page.wait_for_timeout(400); box = form.locator('.dec-pick').first.bounding_box(); assert round(box['width']) >= 44 and round(box['height']) >= 44, box
+        page.mouse.click(box['x'] + 4, box['y'] + 4); expect(form.get_by_label('Chosen option 1')).to_be_checked()
+        form.get_by_role('button', name='Cancel').click(); expect(form).to_have_count(0); page.set_viewport_size(DESKTOP)
+    check('decisions: adding and removing options keeps the keyboard in the form, and the choice is easy to tap', keyboard)
     def links():
         page.goto(BASE + '/decisions'); settle(page)
         ids = {}
@@ -2579,7 +2591,7 @@ def decisions_flow(browser):
         for kind, which in (('Task', 'Which task'), ('Budget line', 'Which budget line')):
             page.goto(BASE + '/decisions'); settle(page); edit(); form.get_by_label('Linked to').select_option(label=kind); form.get_by_label(which).select_option(label=ids[kind]); save(); expect(form).to_have_count(0)
             card().get_by_test_id('decision-link').click()
-            if kind == 'Task': expect(page.get_by_role('dialog', name='Task detail')).to_contain_text(ids[kind])
+            if kind == 'Task': expect(page.get_by_role('dialog', name='Task detail')).to_contain_text(ids[kind]); page.keyboard.press('Escape'); expect(page).to_have_url(BASE + '/tasks'); page.reload(); settle(page); expect(page.get_by_role('dialog', name='Task detail')).to_have_count(0)
             else: expect(page.locator('[data-row^="cat-"] td.sel')).to_contain_text(ids[kind])
         if API:
             path, i = made.pop(); api('DELETE', f'{path}/{i}'); page.goto(BASE + '/decisions'); settle(page); expect(card()).to_have_count(1); expect(card().get_by_test_id('decision-link')).to_have_count(0)
@@ -2589,6 +2601,18 @@ def decisions_flow(browser):
         edit(); form.get_by_label('Reason').fill('Typed and kept'); save(); expect(page.locator('.toast')).to_contain_text('Server down')
         expect(form.get_by_label('Reason')).to_have_value('Typed and kept'); page.unroute('**/api/v1/decisions**'); save(); expect(form).to_have_count(0); expect(card()).to_contain_text('Typed and kept'); errors.clear()
     if API: check('decisions: a failed save keeps the form and what was typed', failed)
+    def meanwhile():
+        page.goto(BASE + '/decisions'); settle(page); edit(); form.get_by_label('Option 1', exact=True).fill('Reworded')
+        now = next(d for d in api('GET', '/decisions') if d['question'] == question)
+        theirs = api('PATCH', f"/decisions/{now['id']}", data={'options': [*now['options'], {'label': 'Taj'}], 'chosenIndex': len(now['options'])})
+        save(); expect(page.locator('.toast')).to_contain_text('This decision was changed. Open it again to see the latest.'); expect(form.get_by_label('Option 1', exact=True)).to_have_value('Reworded')
+        assert next(d for d in api('GET', '/decisions') if d['id'] == now['id']) == theirs
+        form.get_by_role('button', name='Cancel').click(); expect(card('[data-testid=made-decisions]').locator('li.chosen')).to_contain_text('Taj')
+        edit(); form.get_by_label('Option 1', exact=True).fill('Reworded'); save(); expect(form).to_have_count(0); expect(card().locator('li.chosen')).to_contain_text('Taj'); expect(card()).to_contain_text('Reworded')
+        gone = api('POST', '/decisions', data={'question': f'Gone {stamp}?'}); page.reload(); settle(page)
+        page.get_by_label(f'Add options: Gone {stamp}?').click(); expect(form.get_by_label('Option 1', exact=True)).to_be_focused(); page.keyboard.type('A'); api('DELETE', f"/decisions/{gone['id']}")
+        save(); expect(page.locator('.toast')).to_contain_text('This decision was deleted'); expect(form).to_have_count(0); expect(page.get_by_text(f'Gone {stamp}?')).to_have_count(0); errors.clear()
+    if API: check('decisions: an edit made before the other Partner\'s changes nothing and says so; a deleted one closes the form', meanwhile)
     def delete():
         page.goto(BASE + '/decisions'); settle(page); page.get_by_label(f'Delete {question}', exact=True).click(); page.get_by_test_id('confirm-yes').click(); expect(card()).to_have_count(0)
         page.wait_for_load_state('networkidle'); page.reload(); settle(page); expect(card()).to_have_count(0); assert not errors, errors
