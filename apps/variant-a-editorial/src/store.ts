@@ -1271,6 +1271,17 @@ const withPartner = (items: Partial<myspaceApi.PartnerItems> | undefined) => (s:
 /** Whether the viewer's role lets them read an area of the workspace (docs/access.md, Me.can); mock mode is a Partner's. */
 export const mayRead = (area: string) => !usesApi || !['none', undefined].includes(useSession.getState().me?.can[area]);
 
+/** Whose guests the viewer may add: a Coordinator's are on their sides. */
+export const mySides = (): Guest['side'][] => {
+  const m = useSession.getState().me?.member;
+  return m?.role === 'coordinator' ? m.scope?.sides ?? [] : m?.role === 'helper' ? [] : ['bride', 'groom', 'friends'];
+};
+/** Whether the viewer sees the whole function. A Coordinator gets the others only as labels for RSVP columns. */
+export const inMyScope = (f: { id: string }) => {
+  const m = useSession.getState().me?.member;
+  return m?.role !== 'coordinator' || !!m.scope?.functionIds?.includes(f.id);
+};
+
 /** A slice of its own for each function: its run-sheet, its check-in list. */
 const perFunction = (s: Slice, fid: string): (typeof SLICES)['members'] => s.startsWith('sheet:')
   ? ['the run-sheet', 'runSheets', async () => { const sheet = sortSheet(await calendarApi.loadRunSheet(fid)); return x => ({ runSheets: { ...x.runSheets, [fid]: sheet } }); }]

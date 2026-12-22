@@ -55,7 +55,7 @@ import uvicorn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from forever_api import calendar, google, membership, myspace, sessions  # noqa: E402
+from forever_api import budget, calendar, google, guests, journey, membership, myspace, sessions, shopping, tasks, vendors  # noqa: E402
 from forever_api.config import GoogleConfig  # noqa: E402
 from forever_api.google import GoogleIdentity  # noqa: E402
 from forever_api.migrate import migrate  # noqa: E402
@@ -67,6 +67,11 @@ PARTNERS = [
     GoogleIdentity(sub="local-thomas", email="thomas@forever.localhost", name="Thomas", avatar_url=None),
     GoogleIdentity(sub="local-helena", email="helena@forever.localhost", name="Helena", avatar_url=None),
 ]
+# Who `--as-role` invites and signs in. Their names aren't any of the mock's.
+OTHERS = {
+    "coordinator": GoogleIdentity(sub="local-rosamma", email="rosamma@forever.localhost", name="Rosamma", avatar_url=None),
+    "helper": GoogleIdentity(sub="local-jobin", email="jobin@forever.localhost", name="Jobin", avatar_url=None),
+}
 # Only the first partner may create a workspace (#31), as in prod.
 CREATORS = frozenset({PARTNERS[0].email})
 # The screens default new tasks to the wedding, as on dev.
@@ -99,7 +104,33 @@ async def _drop_database(url: str) -> None:
         await conn.close()
 
 
-async def _prepare(url: str, fresh_workspace: bool = False, invited_partner: bool = False) -> str:
+async def _join_as(conn: asyncpg.Connection, partner: membership.Caller, role: membership.Role) -> str:
+    """Someone invited as `role` and signed in; their user id. The workspace first gets one of everything, named
+    "Secret ..." where the role may not see it (docs/access.md): a coordinator has the bride's side and the first
+    function, a helper one task."""
+    first, second = (f["id"] for f in (await calendar.list_functions(conn, partner))[:2])
+    await vendors.create_vendor(conn, partner, {"name": "Secret Caterers", "category": "Catering", "status": "booked", "functionIds": [first]})
+    await budget.create_category(conn, partner, {"name": "Secret budget line", "budget": 90000})
+    await shopping.create_item(conn, partner, {"title": "Secret saree", "list": "Gifts"})
+    await journey.create_memory(conn, partner, {"title": "Secret first date", "date": "2023-05-14"})
+    hers = "Mathew family" if role == "coordinator" else "Secret Mathew family"
+    for name, side in ((hers, "bride"), ("Secret Kurian family", "groom")):
+        home = await guests.create_household(conn, partner, {"name": name, "side": side})
+        await guests.create_guest(conn, partner, {"name": name, "householdId": home["id"], "headcount": 3, "rsvp": {first: "yes"}})
+    invited = OTHERS[role]
+    coordinates = role == "coordinator"
+    await membership.create_invite(conn, partner, invited.email, role, ["bride"] if coordinates else [], [first] if coordinates else [], None)
+    user_id = await membership.sign_in(conn, invited, CREATORS)
+    joined = await membership.caller_for(conn, user_id)
+    assert joined is not None
+    due = dt.datetime.now(dt.UTC).date() + dt.timedelta(days=2)
+    await tasks.create_task(conn, partner, {"title": "Seat the choir" if coordinates else "Secret choir task", "due": due, "functionId": first})
+    await tasks.create_task(conn, partner, {"title": "Secret task", "due": due, "functionId": second})
+    await tasks.create_task(conn, partner, {"title": "Collect the flowers", "due": due, "owners": [joined.member_id], "functionId": second if role == "helper" else first})
+    return user_id
+
+
+async def _prepare(url: str, fresh_workspace: bool = False, invited_partner: bool = False, as_role: membership.Role | None = None) -> str:
     """The database ready, the local partner signed in; their session token."""
     await _ensure_database(url)
     await migrate(url)
@@ -135,6 +166,8 @@ async def _prepare(url: str, fresh_workspace: bool = False, invited_partner: boo
                 await membership.mark_the_wedding(conn, caller.workspace_id, ceremony["id"])
         # The local couple is set up already: no Onboarding (#37).
         await membership.finish_onboarding(conn, caller.workspace_id, False)
+        if as_role is not None:
+            user_id = await _join_as(conn, caller, as_role)
         return await sessions.start_session(conn, helena_user if invited_partner else user_id, "local smoke tests")
     finally:
         await conn.close()
@@ -201,6 +234,8 @@ def main() -> None:
                         help="sign in to a new, empty workspace whose Onboarding is still to do")
     parser.add_argument("--invited-partner", action="store_true",
                         help="sign in as the second partner, just joined, whose personal steps are still to do")
+    parser.add_argument("--as-role", choices=sorted(OTHERS),
+                        help="sign in as someone invited in this role, to a workspace with one of everything")
     parser.add_argument("--app-origin", default="http://127.0.0.1:4171",
                         help="where the app runs, for the sign-in callback (with --signed-out)")
     args = parser.parse_args()
@@ -209,7 +244,7 @@ def main() -> None:
         args.database_url = urlunsplit(parts._replace(path=f"/forever_local_{secrets.token_hex(4)}"))
         args.files_dir = tempfile.mkdtemp(prefix="forever-local-files-")
 
-    token = asyncio.run(_prepare(args.database_url, args.fresh_workspace, args.invited_partner))
+    token = asyncio.run(_prepare(args.database_url, args.fresh_workspace, args.invited_partner, args.as_role))
     os.environ.update(DATABASE_URL=args.database_url, APP_VERSION="local", FILES_DIR=args.files_dir,
                       WORKSPACE_CREATORS=",".join(CREATORS))
     Path(args.files_dir).mkdir(exist_ok=True)

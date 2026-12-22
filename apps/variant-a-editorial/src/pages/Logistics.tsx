@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import { Train, Plane, Car, Bus, Smartphone } from 'lucide-react';
 import { fmtShort } from '@mock';
 import type { Guest, Transport } from '@mock';
-import { useStore } from '../store';
+import { useStore, mayRead, inMyScope } from '../store';
 import { Page, PageHead, Chip, Seg, ScrollHeading, Empty } from '../components/ui';
-import { Needs } from '../components/Needs';
+import { Needs, NotYours } from '../components/Needs';
 import { useGuestFns } from './Guests';
+import { useIsPartner } from '../people';
 import { NoGuestFunctions } from '../components/FunctionForm';
 import { usesApi } from '../data/source';
 
@@ -16,7 +17,7 @@ const roomOf = (g: Guest) => (g.accommodation.needed ? g.accommodation : undefin
 export default function LogisticsPage() {
   const guests = useStore(s => s.guests); const hotels = useStore(s => s.hotels); const transport = useStore(s => s.transport);
   const say = useStore(s => s.say); const saveGuest = useStore(s => s.saveGuest);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null); const isPartner = useIsPartner();
   const [tab, setTab] = useState<'rooms' | 'transport'>('rooms');
   const [pick, setPick] = useState<string | null>(null);
   const needRoom = guests.filter(g => g.accommodation.needed);
@@ -40,8 +41,8 @@ export default function LogisticsPage() {
       {tab === 'rooms' && (
         <div className="split">
           <div className="stack l">
-            {hotels.length === 0 && <Empty title="No hotels yet" text="Add the hotel where you blocked rooms, with its room numbers." />}
-            <AddHotel />
+            {hotels.length === 0 && <Empty title="No hotels yet" text={isPartner ? 'Add the hotel where you blocked rooms, with its room numbers.' : 'The couple add the hotels where rooms are blocked.'} />}
+            {isPartner && <AddHotel />}
             {hotels.map(h => {
               const occ = h.occupied ?? new Set(guests.flatMap(g => { const a = roomOf(g); return a?.hotelId === h.id && a.room ? [a.room] : []; })).size;
               return (
@@ -137,13 +138,14 @@ function AddHotel() {
 }
 
 export function CheckIn() {
+  if (!mayRead('checkin')) return <NotYours />;
   return usesApi ? <ApiCheckIn /> : <MockCheckIn />;
 }
 
 /** The desk on the API: households coming to the function, one tap each. The
  * headcount is the whole function's, for the caterer. */
 function ApiCheckIn() {
-  const guestFns = useGuestFns();
+  const guestFns = useGuestFns().filter(inMyScope);
   const [q, setQ] = useState(''); const [picked, setPicked] = useState<string | null>(null);
   const fid = picked ?? (guestFns.find(f => /wedding/i.test(f.name)) ?? guestFns[0])?.id ?? '';
   const status = useStore(s => s.checkins[fid]); const setArrived = useStore(s => s.setArrived);

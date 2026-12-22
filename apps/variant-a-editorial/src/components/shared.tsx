@@ -4,7 +4,7 @@ import { urgency, daysUntil, fmtShort, todayISO } from '@mock';
 import type { Activity, CalendarEvent, Task, MemberId } from '@mock';
 import { Avatar, Avatars, Chip, CheckBox, Field } from './ui';
 import { iso, monthGrid, monthLabel, eventTone, parseISO } from '../lib';
-import { useStore, uid, CALENDAR_BEFORE, CALENDAR_AFTER } from '../store';
+import { useStore, uid, inMyScope, CALENDAR_BEFORE, CALENDAR_AFTER } from '../store';
 import { loadedMonths } from '../dates';
 import { usesApi } from '../data/source';
 import { shortName } from '../people';
@@ -13,8 +13,10 @@ import { isApiMember } from '@data/apiBase';
 /** Members the screens may offer as owners or attendees: in api mode, only those on the API. */
 export const offerable = <T extends { id: string }>(list: T[]) => list.filter(m => !usesApi || isApiMember(m.id));
 
-/** The wedding functions, from the store. */
+/** The wedding functions, from the store: every one the viewer knows of, some only by name. */
 export const useFunctions = () => useStore(s => s.functions);
+/** The functions the viewer may open and plan for. */
+export const useMyFunctions = () => { const all = useFunctions(); return useMemo(() => all.filter(inMyScope), [all]); };
 export const dueTone = (due: string, done = false) => done || !due ? '' : urgency(due) === 'past' ? 'rose' : urgency(due) === 'now' ? 'rose' : urgency(due) === 'soon' ? 'gold' : '';
 export const dueLabel = (due: string) => { if (!due) return 'No date'; const d = daysUntil(due); return d < 0 ? `${-d}d overdue` : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : fmtShort(due); };
 

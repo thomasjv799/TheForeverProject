@@ -20,10 +20,11 @@ export interface Couple {
 
 export function couple(members: Member[], viewer: MemberId): Couple {
   const partners = members.filter(m => m.role === 'owner');
-  const partner = partners.find(m => m.id !== viewer);
+  const me = members.find(m => m.id === viewer);
+  // Only a Partner has another Partner: a Coordinator or Helper is neither.
+  const partner = me?.role === 'owner' ? partners.find(m => m.id !== viewer) : undefined;
   return {
-    viewer, members, partner,
-    me: members.find(m => m.id === viewer),
+    viewer, members, partner, me,
     partnerName: partner?.short ?? 'your partner',
     names: partners.map(m => m.short).join(' & '),
   };
@@ -34,6 +35,9 @@ export function useCouple(): Couple {
   const viewer = useStore(s => s.viewer);
   return couple(members, viewer);
 }
+
+/** Whether the viewer is one of the couple. What only Partners may change isn't offered to anyone else (docs/access.md). */
+export const useIsPartner = () => useCouple().me?.role === 'owner';
 
 /** "Helena's" for the other Partner; "Your partner's" before they join. */
 export const possessive = (c: Couple) => c.partner ? `${c.partner.short}'s` : "Your partner's";

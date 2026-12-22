@@ -93,7 +93,7 @@ export async function reload(...slices: Slice[]): Promise<void> {
 }
 
 /** Loads what a screen shows, and says how that is going. */
-export function useSlices(slices: Slice[]): { ready: boolean; failed: string[]; retry: () => void } {
+export function useSlices(slices: Slice[]): { ready: boolean; failed: string[]; retry: () => void; allowed: boolean } {
   const key = slices.join(' ');
   const status = useLoads();
   const all = useCallback((get: (s: Slice) => Promise<void>) => { if (key) for (const s of key.split(' ') as Slice[]) get(s).catch(() => undefined); }, [key]);
@@ -103,5 +103,6 @@ export function useSlices(slices: Slice[]): { ready: boolean; failed: string[]; 
     ready: asked.every(s => status[s] === 'ready'),
     failed: [...new Set(asked.filter(s => status[s] === 'failed').map(s => source.name(s)))],
     retry: () => all(need),
+    allowed: !usesApi || asked.length === slices.length,
   };
 }

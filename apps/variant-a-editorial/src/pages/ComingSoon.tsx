@@ -1,10 +1,13 @@
 import { useLocation } from 'react-router-dom';
 import { Page, PageHead, Empty } from '../components/ui';
 import { comingSoon, titleFor } from '../components/nav';
+import { NotYours } from '../components/Needs';
+import { mayRead } from '../store';
 
 /** The placeholder for a Coming-soon module in API mode: what it will do, and no data at all. */
 export default function ComingSoon() {
   const { pathname } = useLocation();
+  if (!mayRead('journey')) return <NotYours />;  // the couple's own pages, like Our Journey
   const path = Object.keys(comingSoon).find(p => pathname.startsWith(p)) ?? pathname;
   return (
     <Page>

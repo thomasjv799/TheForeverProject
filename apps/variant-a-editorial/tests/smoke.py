@@ -21,7 +21,10 @@ personal Target), step 4 (Sources and Contributions), saving as it goes, Back, s
 
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited starts the local API signed in as Helena, who has just joined by invite,
 and checks her own two steps of Onboarding (#39): her personal Target, then personal prep, never the couple's steps;
-at mobile width first, then end to end at desktop."""
+at mobile width first, then end to end at desktop.
+
+SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=coordinator (or =helper) starts the local API signed in as someone invited in that
+role, to a workspace with one of everything, and checks they see only what docs/access.md allows, on every route."""
 import csv, io, os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -45,6 +48,7 @@ SIGNED_OUT = os.environ.get('SMOKE_AUTH') == 'signed-out' or INVITE_ONLY  # both
 STRANGER = 'stranger@forever.localhost'
 FRESH = os.environ.get('SMOKE_WORKSPACE') == 'fresh'
 INVITED = os.environ.get('SMOKE_WORKSPACE') == 'invited'
+AS_ROLE = os.environ.get('SMOKE_WORKSPACE') if os.environ.get('SMOKE_WORKSPACE') in ('coordinator', 'helper') else None
 ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
           '/vendors', '/vendors/v4', '/documents', '/vault', '/challenge', '/challenge/setup', '/grooming', '/goals', '/journal', '/shopping',
           '/inspiration', '/journey', '/honeymoon', '/decisions', '/assistant', '/members', '/settings', '/after']
@@ -960,6 +964,86 @@ def loading_flow(browser):
             let_go()
             h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'); assert h <= 2, f'{w}px: overflow {h}px'
     check('loading: no errors, and it fits a phone', quiet)
+    ctx.close()
+
+def role_flow(browser):
+    """SMOKE_WORKSPACE=coordinator|helper. Someone invited in that role opens every route: nothing is asked for that they'd
+    be refused, nothing outside docs/access.md shows, and pages that aren't theirs say so. What they may do works."""
+    errors, asked, refused = [], [], []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    page.on('response', lambda r: (asked.append(r.url.split('/api/v1', 1)[1]), refused.append((r.status, r.url)) if r.status >= 400 else None) if '/api/v1/' in r.url else None)
+    helper, stamp = AS_ROLE == 'helper', int(time.time())
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    mine = ['/', '/events', '/tasks', '/members', '/settings'] + ([] if helper else ['/guests', '/logistics', '/checkin'])
+    # Named in the workspace, and never theirs to see: the couple's My space included.
+    secrets = ['Secret', 'Swim twice a week', 'Write my vows']
+    never = ['/budget', '/vendors', '/documents', '/shopping', '/memories', '/trip', '/me/challenge', '/me/goals', '/me/habits', '/me/journal', '/me/grooming', '/partner', '/invites'] + (['/guests', '/hotels', '/pickups', '/checkin'] if helper else [])
+    fns = api('GET', '/functions')
+    def visit(route, width):
+        errors.clear(); asked.clear(); refused.clear(); page.goto(BASE + route); settle(page); page.wait_for_timeout(300)
+        text = page.locator('body').inner_text(); main = page.locator('.main').inner_text()
+        assert len(main.strip()) > 40, f'blank page: {main!r}'
+        assert not refused, refused; assert not errors, errors
+        assert not [a for a in asked if any(a == n or a.startswith((n + '/', n + '?')) for n in never)], asked
+        assert not [x for x in secrets if x in text], [x for x in secrets if x in text]
+        assert not re.search(r'undefined|NaN|null', main), main[:300]
+        assert page.get_by_test_id('load-failed').count() == 0 and page.locator('.toast').count() == 0, main[:200]
+        assert '/onboarding' not in page.url, page.url
+        assert (page.get_by_test_id('not-yours').count() == 0) == (route in mine or route in ('/onboarding', '/assistant') or route.startswith('/events/')), f'{route}: {main[:160]}'
+        h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'); assert h <= 2, f'{width}px: overflow {h}px'
+    routes = [r for r in ROUTES if not r.startswith(('/events/', '/vendors/'))] + ['/vendors/anything'] + [f"/events/{f['id']}{end}" for f in fns for end in ('', '/programme')]
+    for size in (DESKTOP, MOBILE, {'width': 360, 'height': 844}):
+        def everywhere(size=size):
+            page.set_viewport_size(size); wrong = []
+            for route in routes:
+                try: visit(route, size['width'])
+                except Exception as e: wrong.append(f'{route}: {str(e)[:200]}')
+                if route in ('/', '/events', '/tasks', '/guests', '/budget', '/members'):
+                    page.screenshot(path=str(SHOTS / f"{AS_ROLE}-{size['width']}{route.replace('/', '-').rstrip('-')}.png"), full_page=True)
+            for w in wrong: print('        ', w)
+            assert not wrong, wrong
+        check(f"{AS_ROLE} {size['width']}: every route is safe", everywhere)
+    page.set_viewport_size(DESKTOP)
+    def menus():
+        page.goto(BASE + '/'); settle(page)
+        shown = page.locator('.sidebar [data-module]').evaluate_all('xs => xs.map(x => x.dataset.module)')
+        want = ['Home', 'Events', 'Tasks'] + ([] if helper else ['Guests', 'Guest logistics']) + ['Members & settings']
+        assert shown == want, shown; expect(page.get_by_test_id('space-my')).to_have_count(0)
+        page.set_viewport_size(MOBILE); expect(page.locator('.tabbar').get_by_role('link', name='Challenge')).to_have_count(0)
+        page.get_by_role('button', name='More').click()
+        more = page.get_by_role('dialog', name='More').locator('[data-module]').evaluate_all('xs => xs.map(x => x.dataset.module)'); assert more == want, more
+        page.set_viewport_size(DESKTOP); page.goto(BASE + '/'); settle(page)
+        if helper: expect(page.get_by_role('button', name='Quick add', exact=True)).to_have_count(0)
+        else:
+            page.get_by_role('button', name='Quick add', exact=True).click(); assert page.get_by_role('menuitem').all_inner_texts() == ['Task', 'Guest']
+        for route in ('/', '/events', f"/events/{fns[0]['id']}"):
+            page.goto(BASE + route); settle(page)
+            assert page.get_by_role('button', name=re.compile('^(Event|Add event|Add function|Edit function|Add a slot|Mark as The wedding|Expense|Memory|Note)$')).count() == 0, f'{route} offers what is refused'
+    check(f'{AS_ROLE}: only their pages and actions are offered', menus)
+    def tasks():
+        page.goto(BASE + '/tasks'); settle(page); refused.clear()
+        shown = page.get_by_test_id('task-row').all_inner_texts(); assert len(shown) == (1 if helper else 2), shown
+        row = page.get_by_test_id('task-row').filter(has_text='Collect the flowers'); row.click()
+        d = page.get_by_role('dialog', name='Task detail'); expect(d).to_be_visible()
+        if helper:
+            for name in ('Add a subtask', 'Due date', 'Task title'): assert d.get_by_label(name).count() == 0, name
+            expect(d.get_by_role('button', name='Delete task')).to_have_count(0); expect(page.get_by_label('New task title')).to_have_count(0); expect(page.get_by_role('button', name='Add to plan')).to_have_count(0)
+        d.get_by_label('Write a comment').fill('On it'); d.get_by_role('button', name='Post').click(); expect(d).to_contain_text('On it')
+        d.get_by_role('button', name='Mark done').click(); expect(d.get_by_role('button', name='Reopen task')).to_be_visible(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(700)
+        assert next(t for t in api('GET', '/tasks') if t['title'] == 'Collect the flowers')['status'] == 'done'; assert not refused, refused
+    check(f'{AS_ROLE}: their tasks work', tasks)
+    def guests():
+        page.goto(BASE + '/'); settle(page); refused.clear()
+        page.get_by_role('button', name='Quick add', exact=True).click(); page.get_by_role('menuitem', name='Guest').click()
+        dlg = page.get_by_role('dialog', name='Quick add · Guest'); dlg.get_by_label('Title').fill(f'Role guest {stamp}'); dlg.get_by_role('button', name='Add guest').click(); expect(dlg).to_have_count(0)
+        page.goto(BASE + '/guests'); settle(page); expect(page.get_by_test_id('guest-row')).to_have_count(2)
+        page.get_by_test_id('add-guest').click(); d = page.get_by_role('dialog', name='Guest detail')
+        assert d.get_by_label('Side', exact=True).locator('option').all_inner_texts() == ["Bride's side"]; page.keyboard.press('Escape')
+        page.goto(BASE + '/logistics'); settle(page); expect(page.get_by_role('button', name='Add a hotel')).to_have_count(0)
+        assert not refused, refused
+    if not helper: check('coordinator: adds guests to their own side only', guests)
     ctx.close()
 
 def planning_flow(browser):
@@ -2805,13 +2889,13 @@ def invited_flow(browser):
     ctx.close()
 
 def main():
-    if (SIGNED_OUT or FRESH or INVITED) and DATA_SOURCE != 'api':
-        raise SystemExit('SMOKE_AUTH=signed-out/invite-only and SMOKE_WORKSPACE=fresh/invited need SMOKE_DATA_SOURCE=api')
-    if SIGNED_OUT and (FRESH or INVITED):
+    if (SIGNED_OUT or FRESH or INVITED or AS_ROLE) and DATA_SOURCE != 'api':
+        raise SystemExit('SMOKE_AUTH=signed-out/invite-only and SMOKE_WORKSPACE=fresh/invited/coordinator/helper need SMOKE_DATA_SOURCE=api')
+    if SIGNED_OUT and (FRESH or INVITED or AS_ROLE):
         raise SystemExit('Pick one of SMOKE_AUTH and SMOKE_WORKSPACE')
     if DATA_SOURCE == 'api':
         use_local_api(signed_out=SIGNED_OUT, app_origin=BASE, sign_in_as=STRANGER if INVITE_ONLY else None,
-                      fresh_workspace=FRESH, invited_partner=INVITED)
+                      fresh_workspace=FRESH, invited_partner=INVITED, as_role=AS_ROLE)
         # Vite reads them from the environment or .env.local; check both the same way.
         local = (ROOT / '.env.local').read_text() if (ROOT / '.env.local').exists() else ''
         for key in ['FOREVER_API_URL'] + ([] if SIGNED_OUT else ['FOREVER_SESSION']):
@@ -2836,6 +2920,8 @@ def main():
             elif INVITED:
                 print('Invited partner, mobile 390x844'); invited_preview(browser)
                 print('Invited partner, desktop 1440x900'); invited_flow(browser)
+            elif AS_ROLE:
+                print(f'Signed in as a {AS_ROLE}'); role_flow(browser)
             elif SIGNED_OUT:
                 print('Signed out, desktop 1440x900'); signed_out_flow(browser, 'desktop', DESKTOP)
                 print('Signed out, mobile 390x844'); signed_out_flow(browser, 'mobile', MOBILE)

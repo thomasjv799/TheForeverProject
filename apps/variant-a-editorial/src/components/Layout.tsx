@@ -4,13 +4,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Church, LogOut } from 'lucide-react';
 import { ai, member, daysUntil, todayISO } from '@mock';
 import { inDays } from '../dates';
-import { useStore, uid } from '../store';
+import { useStore, uid, mayRead, mySides } from '../store';
 import { need, useSlices } from '../loads';
 import { Needs } from './Needs';
-import { ourNav, myNav, footNav, isMySpace, titleFor, showMockOnlyTools } from './nav';
+import { ourNav, myNav, footNav, offered, isMySpace, titleFor, showMockOnlyTools } from './nav';
 import type { NavItem } from './nav';
 import { Avatar, Avatars, Drawer, Modal, Field, EASE, Chip, Skel } from './ui';
-import { useCouple } from '../people';
+import { useCouple, useIsPartner } from '../people';
 import { useSession } from '../session';
 import { usesApi } from '../data/source';
 import { rupees, NOT_RUPEES } from '../lib';
@@ -30,7 +30,7 @@ function NavBody({ n }: { n: NavItem }) {
 }
 
 function Sidebar({ my }: { my: boolean }) {
-  const items = my ? myNav : ourNav;
+  const items = offered(my ? myNav : ourNav);
   const nav = useNavigate();
   const openAI = useStore(s => s.set);
   const signOut = useSignOut();
@@ -41,10 +41,10 @@ function Sidebar({ my }: { my: boolean }) {
         <span className="brand-mark"><Church size={18} /></span>
         <span className="brand-text"><div className="brand-name">The Forever Project</div>{names && <div className="brand-tag">{names}</div>}</span>
       </Link>
-      <div className="switcher" role="tablist" aria-label="Space">
+      {mayRead('mySpace') && <div className="switcher" role="tablist" aria-label="Space">
         <NavLink to="/" role="tab" aria-selected={!my} className={!my ? 'on' : ''} data-testid="space-our"><span className="lbl">Our space</span></NavLink>
         <NavLink to="/challenge" role="tab" aria-selected={my} className={my ? 'on' : ''} data-testid="space-my"><span className="lbl">My space</span></NavLink>
-      </div>
+      </div>}
       <nav className="nav" aria-label={my ? 'My space' : 'Our space'}>
         <div className="eyebrow nav-group">{my ? 'My space · private to you' : 'Our space · shared'}</div>
         {items.map(n => (
@@ -55,7 +55,7 @@ function Sidebar({ my }: { my: boolean }) {
       </nav>
       <div className="nav-foot">
         <nav className="nav" aria-label="More">
-          {footNav.map(n => n.to === '/assistant'
+          {offered(footNav).map(n => n.to === '/assistant'
             ? <a key={n.to} href="#assistant" onClick={e => { e.preventDefault(); openAI({ aiOpen: true }); }} title={n.label}><n.icon size={17} /><span className="nav-label">{n.label}</span></a>
             : <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'on' : '')} title={n.soon ? `${n.label} (coming soon)` : n.label} data-module={n.label}><NavBody n={n} /></NavLink>)}
         </nav>
@@ -87,6 +87,12 @@ function Notifications() {
   );
 }
 
+/** What the viewer's role may add from anywhere: a Helper, nothing. */
+export const quickKinds = () => [
+  ['Task', useSession.getState().me?.member.role !== 'helper'], ['Expense', mayRead('budget')], ['Guest', mayRead('guests') && mySides().length > 0],
+  ['Note', mayRead('mySpace')], ['Memory', mayRead('journey')],
+].flatMap(([kind, may]) => may ? [kind as string] : []);
+
 function QuickAdd({ children }: { children?: never }) {
   void children;
   const open = useStore(s => s.quickOpen);
@@ -97,7 +103,7 @@ function QuickAdd({ children }: { children?: never }) {
       <button type="button" className="btn primary" data-pop-trigger onClick={() => setMenu(m => !m)} aria-haspopup="menu" aria-label="Quick add"><Plus size={15} /><span className="hide-m">Add</span></button>
       {menu && !open && (
         <div className="popover" role="menu" style={{ right: 0, top: 'calc(100% + 6px)' }}>
-          {['Task', 'Expense', 'Guest', 'Note', 'Memory'].map(k => <button key={k} role="menuitem" className="menu-item" onClick={() => { setMenu(false); useStore.setState({ quickOpen: true }); sessionStorage.setItem('quickKind', k); window.dispatchEvent(new Event('quickkind')); }}>{k}</button>)}
+          {quickKinds().map(k => <button key={k} role="menuitem" className="menu-item" onClick={() => { setMenu(false); useStore.setState({ quickOpen: true }); sessionStorage.setItem('quickKind', k); window.dispatchEvent(new Event('quickkind')); }}>{k}</button>)}
         </div>
       )}
     </div>
@@ -137,7 +143,7 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
     } else if (kind === 'Guest') {
       await need('functions');
       const rsvp = Object.fromEntries(useStore.getState().functions.filter(f => f.guestEvent && f.status === 'upcoming').map(f => [f.id, 'pending' as const]));
-      await saveGuest({ id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp, accommodation: { needed: false }, pickup: { needed: false } }, true);
+      await saveGuest({ id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: mySides().includes('friends') ? 'friends' : mySides()[0], relation: 'Friend', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp, accommodation: { needed: false }, pickup: { needed: false } }, true);
     } else if (kind === 'Note') {
       await addEntry(title || 'A note');
     } else if (kind === 'Memory') {
@@ -146,7 +152,7 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
   }
   return (
     <Modal open={open} onClose={onClose} title={`Quick add · ${kind}`} foot={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || noCategory} onClick={save}>Add {kind.toLowerCase()}</button></>}>
-      <div className="seg" role="tablist">{['Task', 'Expense', 'Guest', 'Note', 'Memory'].map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
+      <div className="seg" role="tablist">{quickKinds().map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
       <Field label={kind === 'Note' || kind === 'Memory' ? 'Write it down' : 'Title'}><input className="input" autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={kind === 'Guest' ? 'Guest name' : kind === 'Expense' ? 'What was it for?' : 'e.g. Confirm tent colours'} /></Field>
       {kind === 'Task' && <Field label="Due"><input className="input" type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>}
       {open && noCategory && <Needs slices={['budget']}><p className="small mute">An expense goes under a budget category, and there are none yet. <Link to="/budget" onClick={onClose} style={{ textDecoration: 'underline' }}>Add one in Budget</Link></p></Needs>}
@@ -223,7 +229,7 @@ export function AIPanel() {
 
 function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const nav = useNavigate();
-  const all = [...ourNav, ...myNav, ...footNav.filter(f => f.to !== '/assistant')];
+  const all = offered([...ourNav, ...myNav, ...footNav.filter(f => f.to !== '/assistant')]);
   const signOut = useSignOut();
   return (
     <Drawer open={open} onClose={onClose} title="More">
@@ -239,7 +245,8 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 function HeaderCountdown() {
   const at = useStore(s => s.workspace.weddingDateTime);
   const date = useStore(s => s.workspace.weddingDate);
-  if (!at) return <Link to="/events" className="small mute hide-m" data-testid="header-countdown">Set your wedding date</Link>;
+  const mine = useIsPartner();
+  if (!at) return mine ? <Link to="/events" className="small mute hide-m" data-testid="header-countdown">Set your wedding date</Link> : null;
   const diff = usesApi ? Date.parse(at) - Date.now() : daysUntil(date);
   const days = usesApi ? Math.floor(Math.abs(diff) / 864e5) : Math.abs(diff);
   return <span className="small mute hide-m" title="Wedding countdown" data-testid="header-countdown">{diff > 0 ? `${days} days to go` : `Married · ${days} ${days === 1 ? 'day' : 'days'} ago`}</span>;
@@ -274,7 +281,7 @@ export default function Layout() {
           {showMockOnlyTools && <button type="button" className="search" onClick={() => setS({ searchOpen: true })} aria-label="Open search" style={{ cursor: 'text', textAlign: 'left' }}><Search size={15} /><span className="grow">Search</span><span className="kbd"><Command size={10} style={{ verticalAlign: -1 }} /> K</span></button>}
           <span className="spacer" />
           <HeaderCountdown />
-          <QuickAdd />
+          {quickKinds().length > 0 && <QuickAdd />}
           {showMockOnlyTools && <button type="button" className="icon-btn hide-m" aria-label="Open AI assistant" onClick={() => setS({ aiOpen: true })}><Wand2 size={18} /></button>}
           <button type="button" className="icon-btn" aria-label="Toggle theme" onClick={() => setS({ theme: theme === 'dark' ? 'light' : 'dark' })}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
           {showMockOnlyTools && <Notifications />}
@@ -286,14 +293,14 @@ export default function Layout() {
           </motion.div>
         </AnimatePresence>
       </div>
-      <nav className="tabbar" aria-label="Primary">
+      <nav className="tabbar" aria-label="Primary" style={mayRead('mySpace') ? undefined : { gridTemplateColumns: 'repeat(4, 1fr)' }}>
         <NavLink to="/" end className={({ isActive }) => (isActive ? 'on' : '')}><Home size={20} />Home</NavLink>
         <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'on' : '')}><ListChecks size={20} />Tasks</NavLink>
-        <NavLink to="/challenge" className={({ isActive }) => (isActive ? 'on' : '')}><Flame size={20} />Challenge</NavLink>
+        {mayRead('mySpace') && <NavLink to="/challenge" className={({ isActive }) => (isActive ? 'on' : '')}><Flame size={20} />Challenge</NavLink>}
         <NavLink to="/events" className={({ isActive }) => (isActive ? 'on' : '')}><CalendarDays size={20} />Events</NavLink>
         <button type="button" onClick={() => setMore(true)} aria-label="More"><Menu size={20} />More</button>
       </nav>
-      <button type="button" className="fab" aria-label="Floating quick add" onClick={() => { sessionStorage.setItem('quickKind', 'Task'); window.dispatchEvent(new Event('quickkind')); setS({ quickOpen: true }); }}><Plus size={22} /></button>
+      {quickKinds().length > 0 && <button type="button" className="fab" aria-label="Floating quick add" onClick={() => { sessionStorage.setItem('quickKind', 'Task'); window.dispatchEvent(new Event('quickkind')); setS({ quickOpen: true }); }}><Plus size={22} /></button>}
       <MoreSheet open={more} onClose={() => setMore(false)} />
       {showMockOnlyTools && <><AIPanel /><SearchPalette /></>}
       <QuickModal open={quickOpen} onClose={() => setS({ quickOpen: false })} />

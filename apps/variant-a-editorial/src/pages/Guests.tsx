@@ -9,7 +9,8 @@ import * as guestsApi from '@data/guestsApi';
 import { usesApi } from '../data/source';
 import { useFunctions } from '../components/shared';
 import { NoGuestFunctions } from '../components/FunctionForm';
-import { useStore, uid } from '../store';
+import { useStore, uid, mySides } from '../store';
+import { useIsPartner } from '../people';
 import { Page, PageHead, Chip, Drawer, Modal, Field, Empty, Seg } from '../components/ui';
 import { Confirm, TagInput, Toggle2 } from '../components/forms';
 import { dayMonth, download, hotelShort, toCsv } from '../lib';
@@ -33,7 +34,7 @@ export const pickupLine = (g: Guest): string | null => {
   const p = g.pickup;
   return `Pickup · ${[p.number || p.mode, dayMonth(p.date), p.time].filter(Boolean).join(' ')}`;
 };
-export const newGuest = (guestFns: WeddingFunction[]): Guest => ({ id: uid('g'), name: '', household: '', headcount: 1, side: 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', allergies: '', phone: '', rsvp: Object.fromEntries(guestFns.map(f => [f.id, 'pending' as RSVP])), accommodation: { needed: false }, pickup: { needed: false }, notes: '' });
+export const newGuest = (guestFns: WeddingFunction[]): Guest => ({ id: uid('g'), name: '', household: '', headcount: 1, side: mySides()[0] ?? 'bride', relation: '', parish: '', city: '', tags: [], diet: 'Non-veg', allergies: '', phone: '', rsvp: Object.fromEntries(guestFns.map(f => [f.id, 'pending' as RSVP])), accommodation: { needed: false }, pickup: { needed: false }, notes: '' });
 
 function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
   const guests = useStore(s => s.guests); const hotels = useStore(s => s.hotels); const guestFns = useGuestFns();
@@ -48,7 +49,7 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
         <Field label="Name"><input className="input" aria-label="Guest name" value={g.name} onChange={e => p('name', e.target.value)} /></Field>
         <Field label="Household"><input className="input" aria-label="Household" value={g.household} onChange={e => p('household', e.target.value)} /></Field>
         <Field label="Headcount"><input className="input" type="number" min={1} aria-label="Headcount" value={g.headcount} onChange={e => p('headcount', Math.max(1, Number(e.target.value) || 1))} /></Field>
-        <Field label="Side"><select className="select" style={{ width: '100%' }} aria-label="Side" value={g.side} onChange={e => p('side', e.target.value as Guest['side'])}><option value="bride">Bride's side</option><option value="groom">Groom's side</option><option value="friends">Friends</option></select></Field>
+        <Field label="Side"><select className="select" style={{ width: '100%' }} aria-label="Side" value={g.side} onChange={e => p('side', e.target.value as Guest['side'])}>{([['bride', "Bride's side"], ['groom', "Groom's side"], ['friends', 'Friends']] as const).filter(([id]) => mySides().includes(id) || g.side === id).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field>
         <Field label="Relation"><input className="input" aria-label="Relation" value={g.relation} onChange={e => p('relation', e.target.value)} /></Field>
         <Field label="Parish"><input className="input" aria-label="Parish" value={g.parish ?? ''} onChange={e => p('parish', e.target.value)} /></Field>
         <Field label="City"><input className="input" aria-label="City" value={g.city} onChange={e => p('city', e.target.value)} /></Field>
@@ -117,6 +118,7 @@ const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: {
 export default function GuestsPage() {
   const { guests, hotels, functions, say, saveGuest, deleteGuest, tagGuests, inviteGuests } = useStore();
   const guestFns = useGuestFns();
+  const isPartner = useIsPartner(), mayAdd = mySides().length > 0;
   const loaded = useStore(s => s.guestSummary);
   // Api mode shows the server's numbers only.
   const guestSummary = usesApi ? { ...NO_GUESTS, ...loaded, bySide: { ...NO_GUESTS.bySide, ...loaded?.bySide } } : mockSummary;
@@ -160,10 +162,10 @@ export default function GuestsPage() {
   return (
     <Page>
       <PageHead title="Guests" sub={coord ? undefined : 'Every household, every function. Click a guest to edit anything: last-minute changes are expected.'}>
-        <label className="chip btnlike" style={{ cursor: 'pointer' }}><input type="checkbox" checked={coord} onChange={e => { setCoord(e.target.checked); setSel([]); }} aria-label="View as Family coordinator" /> View as Family coordinator</label>
-        <button className="btn" onClick={() => setImp(true)}><Upload size={15} /> Import CSV</button>
+        {isPartner && <label className="chip btnlike" style={{ cursor: 'pointer' }}><input type="checkbox" checked={coord} onChange={e => { setCoord(e.target.checked); setSel([]); }} aria-label="View as Family coordinator" /> View as Family coordinator</label>}
+        {mayAdd && <button className="btn" onClick={() => setImp(true)}><Upload size={15} /> Import CSV</button>}
         <Link className="btn" to="/logistics">Logistics</Link>
-        <button className="btn primary" data-testid="add-guest" onClick={add}><Plus size={15} /> Add guest</button>
+        {mayAdd && <button className="btn primary" data-testid="add-guest" onClick={add}><Plus size={15} /> Add guest</button>}
       </PageHead>
       {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span>{usesApi ? <><b>You're viewing the bride's side.</b> A Family coordinator for that side sees only these guests, and not the budget.</> : <><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</>}</span></div>}
       {!coord && (
@@ -184,7 +186,7 @@ export default function GuestsPage() {
           <button className="btn sm" onClick={exportCsv}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
         </div>
       )}
-      {rows.length === 0 ? <Empty title="No guests match" text="Adjust the filters, add a guest or import a CSV." action={<button className="btn sm" onClick={add}>Add a guest</button>} /> : (
+      {rows.length === 0 ? <Empty title="No guests match" text={mayAdd ? 'Adjust the filters, add a guest or import a CSV.' : 'The couple choose which side of the guest list you look after.'} action={mayAdd && <button className="btn sm" onClick={add}>Add a guest</button>} /> : (
         <>
           <div className="scroll-x hide-m"><table className="table" data-testid="guest-table"><thead><tr><th style={{ width: 36 }} /><th>Name</th><th>Side · City</th>{guestFns.map(f => <th key={f.id} style={{ textAlign: 'center', whiteSpace: 'normal', minWidth: 78 }}>{shortFn(f.id, f.name)}</th>)}<th>Stay &amp; pickup</th></tr></thead><tbody>
             {rows.map(r => (

@@ -6,11 +6,11 @@ import { Needs } from '../components/Needs';
 import { useSlices } from '../loads';
 import { inr, fmtDate, daysUntil, todayISO, insights, type WeddingFunction } from '@mock';
 import { showMockOnlyTools } from '../components/nav';
-import { useStore } from '../store';
+import { useStore, mayRead } from '../store';
 import { usesApi } from '../data/source';
 import { Page, PageHead, Bar, Chip, Tabs, Empty, SectionTitle, ScrollHeading, Arch, KasavuRule, Modal } from '../components/ui';
-import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, useFunctions } from '../components/shared';
-import { useCouple } from '../people';
+import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, useMyFunctions } from '../components/shared';
+import { useCouple, useIsPartner } from '../people';
 import { clock12 } from '../lib';
 import { FunctionForm, useMayManageFunctions } from '../components/FunctionForm';
 
@@ -74,7 +74,9 @@ function TheWedding({ f }: { f: WeddingFunction }) {
   const marked = useStore(s => s.workspace.weddingFunctionId === f.id);
   const mark = useStore(s => s.markTheWedding);
   const [busy, setBusy] = useState(false);
+  const isPartner = useIsPartner();
   if (marked) return <Chip tone="gold"><span data-testid="the-wedding">The wedding</span></Chip>;
+  if (!isPartner) return null;
   return <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await mark(f.id); } finally { setBusy(false); } }}><Heart size={14} /> Mark as The wedding</button>;
 }
 
@@ -82,7 +84,7 @@ export function EventsPage() {
   const nav = useNavigate();
   const events = useStore(s => s.events);
   const weddingId = useStore(s => s.workspace.weddingFunctionId);
-  const functions = useFunctions();
+  const functions = useMyFunctions();
   const [sel, setSel] = useState<string>(todayISO);
   const [editing, setEditing] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState(false);
@@ -91,10 +93,10 @@ export function EventsPage() {
   const dayEv = events.filter(e => e.date === sel);
   return (
     <Page>
-      <PageHead title="Events & functions" sub={`${usesApi ? '' : 'From the pre-marriage course in December to the Wedding Mass and reception on 30 January. '}Click a function for its run-sheet, guests, tasks and vendors.`}>
+      <PageHead title="Events & functions" sub={`${usesApi ? '' : 'From the pre-marriage course in December to the Wedding Mass and reception on 30 January. '}Click a function for its ${mayManage ? 'run-sheet, guests, tasks and vendors' : mayRead('guests') ? 'run-sheet, guests and tasks' : 'run-sheet and tasks'}.`}>
         <button className="btn" onClick={() => setSubscribing(true)}><CalendarPlus size={14} /> Subscribe to calendar</button>
         {mayManage && <button className="btn" data-testid="add-function" onClick={() => setAdding(true)}><Plus size={14} /> Add function</button>}
-        <button className="btn primary" onClick={() => setEditing('new')}><Plus size={14} /> Add event</button>
+        {mayManage && <button className="btn primary" onClick={() => setEditing('new')}><Plus size={14} /> Add event</button>}
       </PageHead>
       <SubscribeToCalendar open={subscribing} onClose={() => setSubscribing(false)} />
       <FunctionForm open={adding} onClose={() => setAdding(false)} />
@@ -107,7 +109,7 @@ export function EventsPage() {
               <div className="small mute">{f.subtitle}</div>
               <div className="small mute">{dateLine(f)}</div>
               <div className="small mute trunc">{f.venue}</div>
-              <div className="hstack" style={{ justifyContent: 'space-between' }}><span className="swatches">{f.swatches.map(s => <i key={s} style={{ background: s }} />)}</span><span className="small mute">{f.guestEvent ? `${f.confirmed}/${f.invited} guests` : 'No RSVPs'}</span></div>
+              <div className="hstack" style={{ justifyContent: 'space-between' }}><span className="swatches">{f.swatches.map(s => <i key={s} style={{ background: s }} />)}</span>{mayRead('guests') && <span className="small mute">{f.guestEvent ? `${f.confirmed}/${f.invited} guests` : 'No RSVPs'}</span>}</div>
               <Bar pct={f.readiness} tone={f.readiness > 70 ? 'sage' : f.readiness < 35 ? '' : 'gold'} />
               <div className="tiny mute">{f.readiness}% ready · {f.dressCode}</div>
             </div>
@@ -123,8 +125,8 @@ export function EventsPage() {
           <ScrollHeading title={dateHuman(sel).replace(/^\w+day, /, '')} />
           {editing === 'new' && <EventEditor event={newEvent(sel)} onClose={() => setEditing(null)} />}
           <div className="rows" data-testid="day-events">
-            {dayEv.length === 0 && editing !== 'new' && <Empty title="A quiet day" text="No events on this date yet." action={<button className="btn sm" onClick={() => setEditing('new')}>Add one</button>} />}
-            {dayEv.map(e => editing === e.id ? <EventEditor key={e.id} event={e} onClose={() => setEditing(null)} /> : <button key={e.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%' }} onClick={() => e.functionId ? nav(`/events/${e.functionId}`) : setEditing(e.id)}><div className="grow"><b>{e.title}</b><div className="small mute">{[e.time, e.place].filter(Boolean).join(' · ')}</div></div></button>)}
+            {dayEv.length === 0 && editing !== 'new' && <Empty title="A quiet day" text="No events on this date yet." action={mayManage && <button className="btn sm" onClick={() => setEditing('new')}>Add one</button>} />}
+            {dayEv.map(e => editing === e.id ? <EventEditor key={e.id} event={e} onClose={() => setEditing(null)} /> : <button key={e.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%' }} onClick={() => e.functionId ? nav(`/events/${e.functionId}`) : mayManage && setEditing(e.id)}><div className="grow"><b>{e.title}</b><div className="small mute">{[e.time, e.place].filter(Boolean).join(' · ')}</div></div></button>)}
           </div>
         </div>
       </section>
@@ -136,14 +138,14 @@ export function EventsPage() {
   );
 }
 
-const NoFunction = () => <Page><Empty title="Function not found" text="That function does not exist." action={<Link className="btn" to="/events">Back to events</Link>} /></Page>;
+const NoFunction = () => <Page><PageHead title="Function not found" /><Empty title="Nothing to show here" text="It was deleted, or your invite doesn't cover it." action={<Link className="btn" to="/events">Back to events</Link>} /></Page>;
 
 export function EventDetail() {
   const { id = 'wedding' } = useParams();
   const nav = useNavigate();
   const mayManage = useMayManageFunctions();
   const [editing, setEditing] = useState(false);
-  const f = useFunctions().find(x => x.id === id);
+  const f = useMyFunctions().find(x => x.id === id);
   const sheet = useSheet(f?.id);
   const guests = useStore(s => s.guests); const tasks = useStore(s => s.tasks); const vendors = useStore(s => s.vendors);
   const [tab, setTab] = useState<'run' | 'guests' | 'tasks' | 'vendors' | 'budget'>('run');
@@ -167,11 +169,11 @@ export function EventDetail() {
       <FunctionForm open={editing} f={f} onClose={() => setEditing(false)} onDeleted={() => nav('/events')} />
       <div className="grid4" style={{ gap: 24 }}>
         <div className="stat"><b>{f.readiness}%</b><span>ready</span></div>
-        <div className="stat"><b>{f.guestEvent ? `${f.confirmed}/${f.invited}` : '·'}</b><span>{f.guestEvent ? 'guests confirmed' : 'no guest RSVPs'}</span></div>
+        {mayRead('guests') && <div className="stat"><b>{f.guestEvent ? `${f.confirmed}/${f.invited}` : '·'}</b><span>{f.guestEvent ? 'guests confirmed' : 'no guest RSVPs'}</span></div>}
         <div className="stat"><b>{counted ? ft.filter(t => t.status !== 'done').length : '·'}</b><span>open tasks</span></div>
-        <div className="stat"><b>{counted ? fv.length : '·'}</b><span>vendors</span></div>
+        {mayRead('vendors') && <div className="stat"><b>{counted ? fv.length : '·'}</b><span>vendors</span></div>}
       </div>
-      <Tabs value={tab} onChange={setTab} options={[{ id: 'run', label: 'Run-sheet' }, { id: 'guests', label: 'Guests' }, { id: 'tasks', label: 'Tasks' }, { id: 'vendors', label: 'Vendors' }, { id: 'budget', label: 'Budget' }]} />
+      <Tabs value={tab} onChange={setTab} options={[{ id: 'run', label: 'Run-sheet' }, ...(mayRead('guests') ? [{ id: 'guests' as const, label: 'Guests' }] : []), { id: 'tasks', label: 'Tasks' }, ...(mayRead('vendors') ? [{ id: 'vendors' as const, label: 'Vendors' }, { id: 'budget' as const, label: 'Budget' }] : [])]} />
       {tab === 'run' && <Needs slices={[`sheet:${f.id}`]}><RunSheet functionId={f.id} sheet={sheet} mayEdit={mayManage} /></Needs>}
       {tab === 'guests' && !f.guestEvent && <Empty title="No guest list for this one" text="Guests aren't invited to this function. To take RSVPs, edit it and turn on “Guests are invited”." />}
       {tab === 'guests' && f.guestEvent && (
@@ -195,7 +197,7 @@ export function EventDetail() {
 export function Programme() {
   const couple = useCouple();
   const { id = 'wedding' } = useParams();
-  const f = useFunctions().find(x => x.id === id); const nav = useNavigate();
+  const f = useMyFunctions().find(x => x.id === id); const nav = useNavigate();
   const sheet = useSheet(f?.id);
   const tagline = useStore(s => s.workspace.tagline);
   if (!f) return <NoFunction />;
