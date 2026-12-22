@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Upload, Leaf, Eye, Plus, Trash2, Plane, Train, Bus, Car, BedDouble } from 'lucide-react';
-import { guestSummary as mockSummary } from '@mock';
+import { guestSummary as mockSummary, todayISO } from '@mock';
 import type { WeddingFunction } from '@mock';
 import type { Guest, Hotel, RSVP } from '@mock';
 import { csvImport } from '../data/extra';
@@ -12,7 +12,7 @@ import { NoGuestFunctions } from '../components/FunctionForm';
 import { useStore, uid } from '../store';
 import { Page, PageHead, Chip, Drawer, Modal, Field, Skel, Empty, Seg } from '../components/ui';
 import { Confirm, TagInput, Toggle2 } from '../components/forms';
-import { dayMonth, hotelShort } from '../lib';
+import { dayMonth, download, hotelShort, toCsv } from '../lib';
 
 /** The guest functions still to come: the RSVP columns. */
 export const useGuestFns = () => { const fns = useFunctions(); return useMemo(() => fns.filter(f => f.guestEvent && f.status === 'upcoming'), [fns]); };
@@ -102,10 +102,21 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
   );
 }
 
+const RSVP_WORD: Record<RSVP, string> = { yes: 'Yes', no: 'No', maybe: 'Maybe', pending: 'Pending' };
+/** The guests as CSV: the columns the import reads, then an RSVP per guest function (past ones too), room and pickup. */
+export const guestsCsv = (guests: Guest[], functions: WeddingFunction[], hotels: Hotel[]) => {
+  const fns = functions.filter(f => f.guestEvent);
+  return toCsv([
+    ['name', 'household', 'side', 'headcount', 'relation', 'parish', 'city', 'phone', 'tags', 'diet', 'allergies', 'notes', ...fns.map(f => `RSVP: ${f.name}`), 'stay', 'pickup'],
+    ...guests.map(g => [g.name, g.household, g.side, g.headcount, g.relation, g.parish ?? '', g.city, g.phone, g.tags.join('; '), g.diet, g.allergies ?? '', g.notes ?? '',
+      ...fns.map(f => { const r = g.rsvp[f.id]; return r ? RSVP_WORD[r] : 'Not invited'; }), stayLine(g, hotels).text, pickupLine(g) ?? 'No pickup']),
+  ]);
+};
+
 const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: { bride: 0, groom: 0, friends: 0 }, outOfTown: 0 };
 
 export default function GuestsPage() {
-  const { guests, hotels, say, saveGuest, deleteGuest, tagGuests, inviteGuests } = useStore();
+  const { guests, hotels, functions, say, saveGuest, deleteGuest, tagGuests, inviteGuests } = useStore();
   const guestFns = useGuestFns();
   const loaded = useStore(s => s.guestSummary);
   // Api mode shows the server's numbers only: nothing until they arrive.
@@ -137,6 +148,12 @@ export default function GuestsPage() {
       say(n === 0 ? `Already invited to ${f.name}: replies kept` : `Invited ${n} to ${f.name}${already ? ` · ${already} already invited` : ''}`);
     }, e => say(`Couldn't invite everyone: ${(e as Error).message}`));
   };
+  // From all guests, not the rows shown: a selection outlives a change of filter.
+  const exportCsv = () => {
+    const picked = guests.filter(g => sel.includes(g.id));
+    download(`guests-${todayISO()}.csv`, guestsCsv(picked, functions, hotels), 'text/csv;charset=utf-8');
+    say(`Exported ${picked.length} ${picked.length === 1 ? 'guest' : 'guests'}`);
+  };
   const people = guests.reduce((a, g) => a + g.headcount, 0);
   if (loading) return (
     <Page><div data-testid="guests-skeleton" aria-busy="true"><Skel w={240} h={44} /><div className="stack" style={{ marginTop: 28 }}>{Array.from({ length: 8 }, (_, i) => <Skel key={i} h={48} />)}</div></div></Page>
@@ -167,10 +184,10 @@ export default function GuestsPage() {
         <span className="spacer" /><span className="small mute">{rows.length} households shown · {people} people on the list</span>
       </div>
       {sel.length > 0 && (
-        <div className="banner sage" role="toolbar" aria-label="Bulk actions"><b>{sel.length} selected</b>
+        <div className="banner sage" role="toolbar" aria-label="Bulk actions" style={{ flexWrap: 'wrap' }}><b>{sel.length} selected</b>
           <select className="select" aria-label="Invite to function" defaultValue="" onChange={e => { const f = guestFns.find(x => x.id === e.target.value); e.target.value = ''; if (f) invite(f); }}><option value="">Invite to function…</option>{guestFns.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
           <button className="btn sm" onClick={() => { tagGuests(sel, 'VIP'); say('Tagged VIP'); }}>Tag VIP</button>
-          <button className="btn sm" onClick={() => say('Exported CSV (mock)')}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
+          <button className="btn sm" onClick={exportCsv}>Export</button><button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
         </div>
       )}
       {rows.length === 0 ? <Empty title="No guests match" text="Adjust the filters, add a guest or import a CSV." action={<button className="btn sm" onClick={add}>Add a guest</button>} /> : (
@@ -187,7 +204,7 @@ export default function GuestsPage() {
             ))}
           </tbody></table></div>
           <div className="show-m stack" style={{ flexDirection: 'column' }} data-testid="guest-cards">
-            {rows.map(r => <button key={r.id} className="row click" style={{ border: 0, borderBottom: '1px solid var(--line)', background: 'none', textAlign: 'left', width: '100%', alignItems: 'flex-start' }} onClick={() => open(r)}><div className="grow stack s"><b>{r.name}</b><div className="tiny mute">{r.household} · {r.city} · {sideLabel[r.side]}</div><div className="hstack" style={{ gap: 6 }}>{guestFns.map(f => <Rsvp key={f.id} v={r.rsvp[f.id] ?? 'pending'} />)}</div><StayPick g={r} /></div></button>)}
+            {rows.map(r => <div key={r.id} style={{ display: 'flex', borderBottom: '1px solid var(--line)' }}><label style={{ padding: '14px 12px 14px 0', cursor: 'pointer' }}><input type="checkbox" style={{ width: 20, height: 20 }} aria-label={`Pick ${r.name}`} checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /></label><button className="row click" style={{ border: 0, background: 'none', textAlign: 'left', flex: 1, minWidth: 0, alignItems: 'flex-start' }} onClick={() => open(r)}><div className="grow stack s"><b>{r.name}</b><div className="tiny mute">{r.household} · {r.city} · {sideLabel[r.side]}</div><div className="hstack" style={{ gap: 6 }}>{guestFns.map(f => <Rsvp key={f.id} v={r.rsvp[f.id] ?? 'pending'} />)}</div><StayPick g={r} /></div></button></div>)}
           </div>
         </>
       )}

@@ -24,7 +24,7 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
   const [name, setName] = useState(''); const [fold, setFold] = useState<Doc['folder']>('Other');
   const [del, setDel] = useState<Doc | null>(null);
   const [stepName, setStepName] = useState(''); const [stepDate, setStepDate] = useState(() => targetDay(useStore.getState().workspace.weddingDate)); const [docName, setDocName] = useState(''); const [witness, setWitness] = useState('');
-  const [witnesses, setWitnesses] = useState(registration.witnesses);
+  const [witnesses, setWitnesses] = useState(usesApi ? [] : registration.witnesses);
   const list = (docs as DocX[]).filter(d => (vault ? d.visibility === 'private' : d.visibility !== 'private') && (folder === 'all' || d.folder === folder));
   const uploadFiles = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -39,7 +39,7 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
   const saveEdit = (d: Doc) => { updateDocument(d, { name: name.trim() || d.name, folder: fold }); setEditId(null); say('Document updated'); };
   return (
     <Page>
-      <PageHead title={vault ? 'Private vault' : 'Documents'} sub={vault ? `Only you can see these. ${Partner(couple)} sees nothing, not even the file names.` : 'Contracts, receipts, church records and the paperwork for registering your marriage.'}>
+      <PageHead title={vault ? 'Private vault' : 'Documents'} sub={vault ? `Only you can see these. ${Partner(couple)} sees nothing, not even the file names.` : usesApi ? 'Contracts, receipts, IDs and church records in one place.' : 'Contracts, receipts, church records and the paperwork for registering your marriage.'}>
         <Seg value={vault ? 'vault' : 'shared'} onChange={v => nav(v === 'vault' ? '/vault' : '/documents')} label="Vault" options={[{ id: 'shared', label: 'Shared' }, { id: 'vault', label: <span><Lock size={13} style={{ verticalAlign: -1 }} /> My private vault</span> }]} />
         <label className="btn primary file-btn"><Upload size={15} /> Upload{folder !== 'all' ? ` to ${folder}` : ''}<input type="file" multiple aria-label="Upload a document" data-testid="doc-upload" onChange={e => { void uploadFiles(e.target.files); e.target.value = ''; }} /></label>
       </PageHead>
@@ -63,7 +63,8 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
         ))}
         {list.length === 0 && <Empty title={vault ? 'Your vault is empty' : 'No documents here'} text="Upload a contract, receipt or ID to keep it in one place." />}
       </div>
-      {!vault && (
+      {/* The API has no registration checklist yet, so api mode leaves it out (#47). */}
+      {!vault && !usesApi && (
         <section>
           <ScrollHeading title="Marriage registration" aside={<Chip tone="plum">{registration.route}</Chip>} />
           <p className="small mute" style={{ margin: '6px 0 16px' }}>Church register at {registration.parish}, then {registration.office}.</p>

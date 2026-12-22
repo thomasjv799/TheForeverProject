@@ -22,7 +22,7 @@ either source.
   save through the other modules (`calendarApi.createFunction`, ...). #39 adds
   `finishPersonalOnboarding()` (`POST /me/onboarding`: the caller's personal
   steps, `Me.personalOnboardedAt`), step 5's `partnerState`, `invitePartner`
-  and `revokeInvite`, and `personalTarget`/`setPersonalTarget` for the
+  and `revokeInvite`, Members' `loadInvites` and `invite` (any role, #49), and `personalTarget`/`setPersonalTarget` for the
   invited Partner's first step.
 
 - `sync.ts`: for a variant whose screens edit a local store (written for B and C, which are now frozen on their own pinned copies of it, #28; no current app imports this one). Diff

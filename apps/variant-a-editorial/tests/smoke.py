@@ -22,7 +22,7 @@ personal Target), step 4 (Sources and Contributions), saving as it goes, Back, s
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited starts the local API signed in as Helena, who has just joined by invite,
 and checks her own two steps of Onboarding (#39): her personal Target, then personal prep, never the couple's steps;
 at mobile width first, then end to end at desktop."""
-import os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
+import csv, io, os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -662,6 +662,175 @@ def functions_flow(browser):
             for path, i in reversed(made.items()): api('DELETE', f'{path}/{i}')
             for f in api('GET', '/functions'):
                 if f['name'] == name: api('DELETE', f"/functions/{f['id']}")
+    ctx.close()
+
+def shared_fixes_flow(browser):
+    """Both modes. Shopping keeps to the workspace's functions and members and a failed save keeps the form (#45);
+    registration is mock only (#47); no control that does nothing in api mode, and Export is a real CSV (#48);
+    Partners invite and revoke from Members (#49). Leaves nothing behind."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp, on_api = int(time.time()), DATA_SOURCE == 'api'
+    made = []
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def make(path, **data):
+        got = api('POST', path, data=data); made.append(f"{path}/{got['id']}"); return got['id']
+    def fits(shot):
+        for w in (360, 390):
+            page.set_viewport_size({'width': w, 'height': 844}); page.wait_for_timeout(300)
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'); assert h <= 2, f'{w}px: overflow {h}px'
+        page.screenshot(path=str(SHOTS / shot))
+    def wide(): page.set_viewport_size(DESKTOP)
+    odd = f'=Party, "{stamp}"'  # a function name a spreadsheet would run, with a comma and quotes
+    def shop_event():
+        if on_api:
+            made_fn = make('/functions', name=odd, date='2027-02-01', guestEvent=True)
+            def renamed(r):  # a partner whose name isn't one of the mock's
+                res = r.fetch(); r.fulfill(response=res, json=[{**m, 'short': 'Zelda'} if m.get('short') == 'Helena' or m['name'] == 'Helena' else m for m in res.json()])
+            page.route('**/api/v1/members', renamed)
+        page.goto(BASE + '/shopping'); settle(page); page.get_by_test_id('add-shop-item').click()
+        dlg = page.get_by_role('dialog', name='Shopping item form')
+        dlg.get_by_label('Item title').fill(f'Shared item {stamp}')
+        event = dlg.get_by_label('Event')
+        if on_api:
+            offered = event.locator('option').all_inner_texts(); assert set(offered) == {'No event', *(f['name'] for f in api('GET', '/functions'))}, offered
+            event.select_option(label=odd); dlg.get_by_label('For whom').select_option(label='Zelda')
+        else: event.select_option(label='Reception')
+        page.get_by_test_id('save-shop').click(); expect(dlg).to_have_count(0)
+        card = page.get_by_test_id('shop-card').filter(has_text=f'Shared item {stamp}')
+        expect(card).to_contain_text(f'For Zelda · {odd}' if on_api else 'Reception')
+        if on_api:
+            it = next(i for i in api('GET', '/shopping') if i['title'] == f'Shared item {stamp}'); made.append(f"/shopping/{it['id']}")
+            assert it['functionId'] == made_fn, it
+            page.unroute('**/api/v1/members')
+    def shop_failure():
+        page.goto(BASE + '/shopping'); settle(page); page.get_by_test_id('add-shop-item').click()
+        page.route('**/api/v1/shopping', lambda r: r.fulfill(status=500, content_type='application/json', body='{"title":"Server down"}') if r.request.method == 'POST' else r.continue_())
+        dlg = page.get_by_role('dialog', name='Shopping item form')
+        dlg.get_by_label('Item title').fill('Keep me'); dlg.get_by_label('Price').fill('1200'); page.get_by_test_id('save-shop').click()
+        expect(dlg.get_by_role('alert')).to_contain_text('Server down')
+        expect(dlg.get_by_label('Item title')).to_have_value('Keep me'); expect(dlg.get_by_label('Price')).to_have_value('1200')
+        expect(page.locator('.toast', has_text='added')).to_have_count(0)
+        fits('mobile-shopping-failed-save.png'); wide(); page.unroute('**/api/v1/shopping')
+        dlg.get_by_role('button', name='Cancel').click(); expect(dlg).to_have_count(0)
+    def registration():
+        if on_api:  # what an older version of the app saved in this browser is dropped too
+            page.evaluate("""() => { const k = 'tfp-variant-a-v2', s = JSON.parse(localStorage.getItem(k)); s.state.regSteps = [{ name: 'Old mock step', date: '2026-12-01', done: false }]; s.state.regDocs = [{ name: 'Old mock paper', uploaded: false }]; localStorage.setItem(k, JSON.stringify(s)); }""")
+        page.goto(BASE + '/documents'); settle(page)
+        expect(page.get_by_role('heading', name='Marriage registration')).to_have_count(0 if on_api else 1)
+        if on_api:
+            expect(page.locator('main, .main').first).not_to_contain_text(re.compile('Poonthoppu|Old mock|Witnesses|banns', re.I))
+            page.get_by_role('tab', name='My private vault').click(); page.wait_for_timeout(300)
+            kept = page.evaluate("localStorage.getItem('tfp-variant-a-v2')"); assert 'regSteps' not in kept and 'Old mock' not in kept, kept[:300]
+        page.goto(BASE + '/documents'); settle(page); page.screenshot(path=str(SHOTS / 'documents-registration.png'), full_page=True)
+    def dead_controls():
+        page.goto(BASE + '/members'); settle(page)
+        for name in ('Reset demo data', 'Export data'): expect(page.get_by_role('button', name=name)).to_have_count(0 if on_api else 1)
+        expect(page.get_by_label('Weekly digest')).to_have_count(0 if on_api else 1)
+        if on_api: assert '(mock)' not in page.content(), 'a (mock) text on Members'
+    def export():
+        if on_api:
+            home = make('/households', name=f'Home {stamp}', side='bride')
+            fn = next(f['id'] for f in api('GET', '/functions') if f['name'] == odd)
+            for name, extra in ((f'=1+1 {stamp}', {}), (f'Comma, "Quote" {stamp}', {'phone': '+91 98470 12345', 'notes': 'line one\nline two', 'relation': '@cousin', 'city': '-Kochi'})):
+                gid = api('POST', '/guests', data={'name': name, 'householdId': home, **extra})['id']
+                if extra: api('PUT', f'/guests/{gid}/rsvp/{fn}', data={'rsvp': 'yes'})
+            names = [f'=1+1 {stamp}', f'Comma, "Quote" {stamp}']
+        page.goto(BASE + '/guests'); settle(page); page.wait_for_timeout(800)
+        table = page.get_by_test_id('guest-table')
+        if not on_api: names = [t.strip() for t in table.locator('tbody td:nth-child(2) > b').all_inner_texts()[:2]]
+        for n in names: table.get_by_label(f'Select {n}').check()
+        page.get_by_label('Search guests').fill('nobody at all')  # the selection outlives a filter
+        with page.expect_download() as d: page.get_by_role('button', name='Export', exact=True).click()
+        assert re.fullmatch(r'guests-\d{4}-\d\d-\d\d\.csv', d.value.suggested_filename), d.value.suggested_filename
+        raw = Path(d.value.path()).read_bytes(); assert raw.startswith(b'\xef\xbb\xbf'), raw[:10]
+        expect(page.locator('.toast')).to_have_text('Exported 2 guests')
+        rows = list(csv.reader(io.StringIO(raw.decode('utf-8-sig'), newline=''))); head = rows[0]
+        assert len(rows) == 3 and all(len(r) == len(head) for r in rows), rows
+        assert not [c for r in rows for c in r if c[:1] in ('=', '+', '-', '@', '\t', '\r')], rows
+        got = {r[0]: dict(zip(head, r)) for r in rows[1:]}
+        if on_api:
+            guest_fns = [f['name'] for f in api('GET', '/functions') if f['guestEvent']]
+            assert [h for h in head if h.startswith('RSVP: ')] == [f'RSVP: {n}' for n in guest_fns], head
+            assert set(got) == {"'" + names[0], names[1]}, got
+            g = got[names[1]]
+            assert (g['phone'], g['notes'], g['relation'], g['city'], g[f'RSVP: {odd}'], g['household']) == ("'+91 98470 12345", 'line one\nline two', "'@cousin", "'-Kochi", 'Yes', f'Home {stamp}'), g
+        else: assert set(got) == set(names) and any(h.startswith('RSVP: ') for h in head), rows
+        # On a phone the cards can be picked too, so Export is within reach.
+        page.get_by_role('button', name='Clear', exact=True).click(); page.get_by_label('Search guests').fill('')
+        page.set_viewport_size({'width': 360, 'height': 844}); page.get_by_test_id('guest-cards').get_by_label(f'Pick {names[0]}').check()
+        button = page.get_by_role('button', name='Export', exact=True); button.scroll_into_view_if_needed(); box = button.bounding_box()
+        assert box['x'] >= 0 and box['x'] + box['width'] <= 360, box
+        fits('mobile-guests-export.png'); wide()
+    mail = lambda who: f'{who}-{stamp}@example.com'
+    def rows(): return page.get_by_test_id('invite-row')
+    def invites():
+        page.goto(BASE + '/members'); settle(page); page.get_by_test_id('invite-someone').click()
+        dlg = page.get_by_role('dialog', name='Invite someone')
+        expect(dlg.get_by_role('tab')).to_have_text(['Family coordinator', 'Helper'])  # there are two Partners already
+        expect(dlg).to_contain_text('They join when they sign in with Google on this email.')
+        dlg.get_by_label('Their email').fill('aunt@'); page.get_by_test_id('save-invite').click()
+        expect(dlg.get_by_role('alert')).to_have_text('Enter a valid email address.')
+        dlg.get_by_label('Their email').fill(mail('aunt')); page.get_by_test_id('save-invite').click()
+        expect(dlg.get_by_role('alert')).to_contain_text('at least one side or function')
+        dlg.get_by_role('button', name="Bride's side").click()
+        fn = odd if on_api else 'Reception'
+        dlg.get_by_role('button', name=fn, exact=True).click(); dlg.get_by_label('Note').fill('Looks after the hall')
+        page.screenshot(path=str(SHOTS / 'members-invite.png')); fits('mobile-members-invite.png'); wide()
+        if on_api:
+            page.route('**/api/v1/invites', lambda r: r.fulfill(status=500, content_type='application/json', body='{"title":"Server down"}') if r.request.method == 'POST' else r.continue_())
+            page.get_by_test_id('save-invite').click(); expect(dlg.get_by_role('alert')).to_have_text('Server down')
+            expect(dlg.get_by_label('Their email')).to_have_value(mail('aunt')); page.unroute('**/api/v1/invites')
+        page.get_by_test_id('save-invite').click(); expect(dlg).to_have_count(0)
+        expect(rows().filter(has_text=mail('aunt'))).to_contain_text(f"Not joined yet · Bride's side · {fn} · Looks after the hall")
+        page.get_by_test_id('invite-someone').click(); dlg.get_by_role('tab', name='Helper').click()
+        if on_api:
+            dlg.get_by_label('Their email').fill(mail('aunt')); page.get_by_test_id('save-invite').click()
+            expect(dlg.get_by_role('alert')).to_have_text('That email has been invited already.')
+        dlg.get_by_label('Their email').fill(mail('helper')); page.get_by_test_id('save-invite').click(); expect(dlg).to_have_count(0)
+        expect(rows()).to_have_count(2)
+        if on_api:
+            page.reload(); settle(page); expect(rows()).to_have_count(2)
+            saved = {i['email']: i for i in api('GET', '/invites')}; aunt = saved[mail('aunt')]
+            fid = next(f['id'] for f in api('GET', '/functions') if f['name'] == odd)
+            assert aunt['role'] == 'coordinator' and aunt['scope'] == {'sides': ['bride'], 'functionIds': [fid], 'note': 'Looks after the hall'}, aunt
+            assert saved[mail('helper')]['role'] == 'helper', saved
+            assert '@example.com' not in page.evaluate('JSON.stringify(localStorage)'), 'an invite is kept in localStorage'
+        page.screenshot(path=str(SHOTS / 'members-invites.png')); fits('mobile-members-invites.png'); wide()
+    def revoke():
+        for who in ('aunt', 'helper'):
+            page.get_by_label(f'Revoke the invite for {mail(who)}').click(); page.get_by_test_id('confirm-yes').click()
+            expect(rows().filter(has_text=mail(who))).to_have_count(0)
+        expect(page.get_by_text('No pending invites.')).to_be_visible()
+        if on_api: assert api('GET', '/invites') == [], 'an invite is left'
+    def partners_only():
+        asked = []; me = api('GET', '/me')['member']['id']
+        def coordinator(r):
+            res = r.fetch(); r.fulfill(response=res, json=[{**m, 'role': 'coordinator'} if m['id'] == me else m for m in res.json()])
+        page.route('**/api/v1/members', coordinator); page.on('request', lambda q: asked.append(q.url) if q.url.endswith('/invites') else None)
+        page.goto(BASE + '/members'); settle(page)
+        expect(page.get_by_role('heading', name='Members', exact=True)).to_be_visible(); expect(page.get_by_test_id('member-count')).to_be_visible()
+        expect(page.get_by_test_id('invites')).to_have_count(0); expect(page.get_by_test_id('invite-someone')).to_have_count(0)
+        assert not asked, asked
+        page.unroute('**/api/v1/members')
+    try:
+        check("shopping: Event and names are the workspace's own (#45)", shop_event)
+        if on_api: check('shopping: a failed save keeps the drawer and its contents (#45)', shop_failure)
+        check('documents: marriage registration is mock only, and nothing of it is kept (#47)', registration)
+        check('members: no control that does nothing on the API (#48)', dead_controls)
+        check('guests: Export downloads the selected guests as a safe CSV (#48)', export)
+        check('members: Partners invite a coordinator or helper, with their scope (#49)', invites)
+        check('members: pending invites can be revoked (#49)', revoke)
+        if on_api: check('members: only Partners see the invites (#49)', partners_only)
+    finally:
+        if on_api:
+            for i in api('GET', '/invites'):
+                if i['email'].endswith(f'-{stamp}@example.com'): api('DELETE', f"/invites/{i['id']}")
+            for path in reversed(made): api('DELETE', path)  # a household takes its guests with it
+    left = [e for e in errors if 'Failed to load resource' not in e]  # the refusals above, which the browser logs
+    assert not left, left
     ctx.close()
 
 def guests_flow(browser):
@@ -1911,6 +2080,13 @@ def onboarding_flow(browser):
         expect(page.get_by_role('heading', name='Your personal prep')).to_be_visible()
         assert len(api('GET', '/invites').json()) == 1
     check('onboarding step 5: invites the partner once, and Back shows the pending invite', invite)
+    def skip_invite():
+        page.get_by_role('button', name='Back').click()
+        page.get_by_test_id('onb-partner-invited').get_by_role('button', name='Change').click()
+        page.get_by_test_id('onb-partner-email').fill(''); page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('heading', name='Your personal prep')).to_be_visible()
+        left = api('GET', '/invites').json(); assert left == [], left
+    check('onboarding step 5: cancelled and left empty, it is skipped', skip_invite)
     def prep():
         expect(page.get_by_test_id('onb-prep-visibility')).to_contain_text('title and progress')
         for name in ('Fitness', 'Skin', 'Hair'):
@@ -1956,6 +2132,22 @@ def onboarding_flow(browser):
         page.reload(); settle(page); assert page.url == BASE + '/', page.url
         assert api('GET', '/me').json()['onboarding'] is None
     check('onboarding: finished, the dashboard counts down and Onboarding never shows again', dashboard)
+    def invite_later():
+        page.goto(BASE + '/members'); settle(page)
+        dlg = page.get_by_role('dialog', name='Invite someone')
+        def roles(*want):
+            page.get_by_test_id('invite-someone').click(); expect(dlg.get_by_role('tab')).to_have_text(list(want))
+        everyone = ('Partner', 'Family coordinator', 'Helper')
+        roles(*everyone); dlg.get_by_label('Their email').fill('partner@example.com')
+        page.screenshot(path=str(SHOTS / 'members-invite-partner.png')); no_overflow_mobile('mobile-members-invite-partner.png')
+        page.get_by_test_id('save-invite').click(); expect(dlg).to_have_count(0)
+        expect(page.get_by_test_id('invite-row')).to_contain_text('partner@example.com')
+        assert [(i['email'], i['role']) for i in api('GET', '/invites').json()] == [('partner@example.com', 'partner')]
+        roles('Family coordinator', 'Helper'); page.keyboard.press('Escape'); expect(dlg).to_have_count(0)  # one is pending
+        page.get_by_label('Revoke the invite for partner@example.com').click(); page.get_by_test_id('confirm-yes').click()
+        expect(page.get_by_test_id('invite-row')).to_have_count(0); left = api('GET', '/invites').json(); assert left == [], left
+        roles(*everyone); page.keyboard.press('Escape'); expect(dlg).to_have_count(0)
+    check('members: step 5 skipped, the partner is invited from Members, and the invite revoked (#49)', invite_later)
     def rsvps():
         page.goto(BASE + '/guests'); settle(page); page.get_by_test_id('add-guest').click()
         dlg = page.get_by_role('dialog'); dlg.get_by_label('Guest name').fill('Asha')
@@ -2190,6 +2382,7 @@ def main():
                 print('Calendar on the API'); calendar_flow(browser)
                 print('Quick add'); quick_add_flow(browser)
                 print('Functions'); functions_flow(browser)
+                print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
                 print('Today on the API'); today_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
@@ -2208,6 +2401,7 @@ def main():
                 print('Tasks'); tasks_flow(browser)
                 print('Quick add'); quick_add_flow(browser)
                 print('Functions'); functions_flow(browser)
+                print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
                 print('Mobile interactions'); mobile_checks(browser)
             browser.close()
     finally:
