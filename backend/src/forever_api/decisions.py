@@ -72,7 +72,7 @@ async def _shape(conn: asyncpg.Connection, rows: list[asyncpg.Record]) -> list[d
     return [{
         "id": r["id"], "question": r["question"], "options": options[r["id"]], "chosenOptionId": r["chosen_option_id"],
         "deciders": deciders[r["id"]], "date": r["date"].isoformat() if r["date"] else None, "reason": r["reason"],
-        "link": _link_json(r), "createdBy": r["created_by"],
+        "link": _link_json(r), "createdBy": r["created_by"], "updatedAt": r["updated_at"].isoformat(),
     } for r in rows]
 
 
@@ -112,11 +112,14 @@ async def _link_columns(conn: asyncpg.Connection, caller: Caller, link: dict[str
 
 
 async def _set_deciders(conn: asyncpg.Connection, caller: Caller, decision_id: str, deciders: list[str]) -> None:
+    """Partners, or someone who already is one of its deciders: they may have been a Partner then."""
     wanted = sorted(set(deciders))
-    partners = await conn.fetchval(
-        "SELECT count(*) FROM members WHERE workspace_id = $1 AND id = ANY($2::text[]) AND role = 'partner'", caller.workspace_id, wanted
+    allowed = await conn.fetchval(
+        "SELECT count(*) FROM members m WHERE m.workspace_id = $1 AND m.id = ANY($2::text[]) AND (m.role = 'partner'"
+        " OR EXISTS (SELECT 1 FROM decision_deciders dd WHERE dd.decision_id = $3 AND dd.member_id = m.id))",
+        caller.workspace_id, wanted, decision_id,
     )
-    if partners != len(wanted):
+    if allowed != len(wanted):
         raise _bad("deciders must be partners")
     await conn.execute("DELETE FROM decision_deciders WHERE decision_id = $1", decision_id)
     await conn.execute("INSERT INTO decision_deciders (decision_id, member_id) SELECT $1, unnest($2::text[])", decision_id, wanted)
@@ -179,10 +182,14 @@ async def create_decision(conn: asyncpg.Connection, caller: Caller, fields: dict
 
 
 async def update_decision(conn: asyncpg.Connection, caller: Caller, decision_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    """`ifUpdatedAt` in the fields: refuse the edit if the decision has changed since then."""
+    seen = fields.pop("ifUpdatedAt", None)
     async with conn.transaction():
         row = await _locked(conn, caller, decision_id)
         if row is None:
             return None
+        if seen is not None and seen != row["updated_at"]:
+            raise Problem(409, "/problems/decision-changed", "This decision was changed. Open it again to see the latest.")
         if fields:
             question = fields.get("question", row["question"])
             before, now = await _write(conn, caller, row, fields)

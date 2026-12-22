@@ -1659,6 +1659,10 @@ class DecisionInput(BaseModel):
         return _changes(self, {"chosenOptionId", "date", "link"})
 
 
+class DecisionEdit(DecisionInput):
+    ifUpdatedAt: AwareDatetime | None = None
+
+
 def _decisions_area(caller: Caller, write: bool = False) -> None:
     """Partners only (docs/access.md)."""
     _require((access.may_edit if write else access.may_read)(caller.role, "decisions"))
@@ -1679,7 +1683,7 @@ async def create_decision(body: DecisionInput, caller: CurrentCaller, conn: Conn
 
 
 @private.patch("/decisions/{decisionId}")
-async def update_decision(decisionId: str, body: DecisionInput, caller: CurrentCaller, conn: Conn):
+async def update_decision(decisionId: str, body: DecisionEdit, caller: CurrentCaller, conn: Conn):
     _decisions_area(caller, write=True)
     return _found(await decisions.update_decision(conn, caller, decisionId, body.fields()))
 

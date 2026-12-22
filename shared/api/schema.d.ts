@@ -3314,7 +3314,7 @@ export interface components {
             options: components["schemas"]["DecisionOption"][];
             /** @description The option the couple chose; null while the decision is open. */
             chosenOptionId: string | null;
-            /** @description Member ids of the Partners who decide it. */
+            /** @description Member ids of the Partners who decide it. One whose role has changed since stays, as the record of who decided. */
             deciders: string[];
             /**
              * Format: date
@@ -3326,6 +3326,11 @@ export interface components {
             link: components["schemas"]["DecisionLink"] | null;
             /** @description Who logged it. */
             createdBy: string | null;
+            /**
+             * Format: date-time
+             * @description When it last changed; send it back as `ifUpdatedAt`.
+             */
+            updatedAt: string;
         };
         DecisionOption: {
             id: components["schemas"]["Id"];
@@ -3352,7 +3357,7 @@ export interface components {
             chosenOptionId?: string | null;
             /** @description The chosen one's place in the `options` sent with it, from 0: for choosing an option that has no id yet. */
             chosenIndex?: number;
-            /** @description Member ids; Partners only. */
+            /** @description Member ids; Partners, or those who already are its deciders. */
             deciders?: string[];
             /**
              * Format: date
@@ -3360,7 +3365,7 @@ export interface components {
              */
             date?: string | null;
             reason?: string;
-            /** @description An item of this workspace the caller may see; null unlinks. */
+            /** @description An item of this workspace the caller may see; null unlinks. A new link replaces the one there, also when that is the other Partner's private task, which reads as null to the caller. */
             link?: {
                 type: components["schemas"]["DecisionLinkType"];
                 id: string;
@@ -8176,7 +8181,13 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DecisionInput"];
+                "application/json": components["schemas"]["DecisionInput"] & {
+                    /**
+                     * Format: date-time
+                     * @description The `updatedAt` this edit started from. If the decision has changed since, nothing is saved (409). Send it with `options`, a choice or a date: a list from before the other Partner's edit would remove their option.
+                     */
+                    ifUpdatedAt?: string;
+                };
             };
         };
         responses: {
@@ -8193,6 +8204,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description `/problems/decision-changed`: it has changed since `ifUpdatedAt`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }

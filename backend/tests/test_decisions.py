@@ -47,6 +47,7 @@ def test_a_decision_stays_open_until_an_option_is_chosen(thomas, helena):
     assert logged == {
         "id": logged["id"], "question": "Which caterer?", "options": logged["options"], "chosenOptionId": None,
         "deciders": [], "date": None, "reason": "", "link": None, "createdBy": my_id(thomas),
+        "updatedAt": logged["updatedAt"],
     }
     assert [o["label"] for o in logged["options"]] == ["Grace Caterers", "Malabar Feast"]
     assert ok(helena.get(DECISIONS)) == [logged]
@@ -116,6 +117,20 @@ def test_removing_the_chosen_option_reopens_it(thomas):
     assert (got["chosenOptionId"], got["date"], len(got["options"])) == (None, None, 1)
 
 
+def test_an_edit_from_before_the_other_partners_is_refused_and_changes_nothing(thomas, helena):
+    logged = decision(thomas)
+    path = f"{DECISIONS}/{logged['id']}"
+    hers = edit(helena, logged, options=[*logged["options"], {"label": "Taj"}], chosenIndex=2, reason="Best", ifUpdatedAt=logged["updatedAt"])
+    grace, malabar = logged["options"]
+    reworded = {"options": [{"id": grace["id"], "label": "Grace"}, malabar]}
+    for stale in (reworded, {"chosenOptionId": grace["id"]}):
+        late = thomas.patch(path, json={**stale, "ifUpdatedAt": logged["updatedAt"]})
+        assert (late.status_code, late.json()["type"]) == (409, "/problems/decision-changed")
+        assert ok(thomas.get(DECISIONS)) == [hers]
+    assert edit(thomas, logged, options=[*hers["options"][1:]], ifUpdatedAt=hers["updatedAt"])["chosenOptionId"] == hers["chosenOptionId"]
+    refused(thomas.patch(path, json={"question": "Q", "ifUpdatedAt": "yesterday"}))
+
+
 def test_a_date_goes_with_a_choice(thomas):
     refused(thomas.post(DECISIONS, json={"question": "Open?", "date": "2026-05-02"}), "date")
     logged = decision(thomas, chosenIndex=0, date="2026-05-02")
@@ -137,6 +152,17 @@ def test_only_partners_decide(api, google, thomas, helena):
     logged = decision(thomas, deciders=[my_id(thomas)])
     assert edit(thomas, logged, deciders=[my_id(helena)])["deciders"] == [my_id(helena)]
     assert edit(thomas, logged, deciders=[])["deciders"] == []
+
+
+def test_a_decider_who_is_no_longer_a_partner_stays_until_removed(thomas, helena):
+    his, hers = my_id(thomas), my_id(helena)
+    logged = decision(thomas, deciders=[hers])
+    other = decision(thomas, "Which church?")
+    ok(thomas.patch(f"/api/v1/members/{hers}", json={"role": "coordinator", "scope": {"sides": ["bride"]}}))
+    assert edit(thomas, logged, deciders=[hers, his])["deciders"] == sorted([his, hers])
+    refused(thomas.patch(f"{DECISIONS}/{other['id']}", json={"deciders": [hers]}), "partners")
+    assert edit(thomas, logged, deciders=[his])["deciders"] == [his]
+    refused(thomas.patch(f"{DECISIONS}/{logged['id']}", json={"deciders": [hers, his]}), "partners")
 
 
 def linkable(browser):
