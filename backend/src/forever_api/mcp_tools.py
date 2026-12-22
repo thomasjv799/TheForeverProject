@@ -323,9 +323,16 @@ async def partner_status(ctx: Context, _a: NoArgs) -> dict[str, Any]:
 
 # The caller's own Forever Challenge (#64): the check-in, without Slack.
 
-async def get_my_challenge(ctx: Context, _a: NoArgs) -> dict[str, Any]:
+async def _own_challenge(ctx: Context) -> None:
+    """The caller has a challenge. A tool never starts one: opening it in the app does."""
     if not access.may_use_my_space(ctx.caller.role):
         raise ToolError("Only partners have a My space.")
+    if not await challenge.started(ctx.conn, ctx.caller):
+        raise ToolError("You haven't started a Forever Challenge. Open it in the app to start one.")
+
+
+async def get_my_challenge(ctx: Context, _a: NoArgs) -> dict[str, Any]:
+    await _own_challenge(ctx)
     return await challenge.get_challenge(ctx.conn, ctx.caller)
 
 
@@ -341,8 +348,7 @@ class LogChallengeDay(Args):
 
 
 async def log_challenge_day(ctx: Context, a: LogChallengeDay) -> dict[str, Any]:
-    if not access.may_use_my_space(ctx.caller.role):
-        raise ToolError("Only partners have a My space.")
+    await _own_challenge(ctx)
     if a.water_ml is not None and a.add_water_ml is not None:
         raise ToolError("Give water_ml (the day's total) or add_water_ml (more on top), not both.")
     given = {"done": a.done, "waterMl": a.water_ml, "addWaterMl": a.add_water_ml, "weightKg": a.weight_kg, "addNote": a.note}
@@ -923,8 +929,8 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          _obj({"goals": {"type": "array", "items": SCHEMAS["Goal"]}}, ["goals"]), list_my_goals, read_only=True, idempotent=True),
     Tool("get_partner_status", "Partner's progress", "The other partner's My space as numbers only (done/total, streaks); never their goals or notes.",
          MYSPACE, NoArgs, SCHEMAS["PartnerStatus"], partner_status, read_only=True, idempotent=True),
-    _read("get_my_challenge", "Get my challenge", "Your own Forever Challenge: its rules with their ids, every day's log, and streaks. "
-          "Starts one today if you haven't got one, as opening it in the app does.", MYSPACE, NoArgs, SCHEMAS["Challenge"], get_my_challenge),
+    _read("get_my_challenge", "Get my challenge", "Your own Forever Challenge: its rules with their ids, every day's log, and streaks.",
+          MYSPACE, NoArgs, SCHEMAS["Challenge"], get_my_challenge),
     Tool("log_challenge_day", "Log a challenge day", "Log your own challenge day: rules done, water, weight or a note. Log only what the member said "
          "they did; ask when it's unclear. Returns the day as saved.", MYSPACE, LogChallengeDay, SCHEMAS["DayLog"], log_challenge_day),
     # Documents and shopping (partners).

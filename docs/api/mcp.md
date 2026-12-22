@@ -74,7 +74,7 @@ The tools are task-shaped, not one per route: what a member would ask a planner 
 | `delete_task` | `workspace:delete` | no | **yes** | yes | `tasks.delete_task` (`DELETE /tasks/{id}`) |
 | `list_my_goals` | `myspace` | yes | no | yes | `myspace.list_goals` (`GET /me/goals`) |
 | `get_partner_status` | `myspace` | yes | no | yes | `myspace.partner_status` (`GET /partner/status`), numbers only |
-| `get_my_challenge` | `myspace` | yes | no | yes | `challenge.get_challenge` (`GET /me/challenge`): the caller's own Forever Challenge, never the partner's |
+| `get_my_challenge` | `myspace` | yes | no | yes | `challenge.get_challenge` (`GET /me/challenge`): the caller's own Forever Challenge, never the partner's. Neither tool starts one; opening it in the app does |
 | `log_challenge_day` | `myspace` | no | no | no | `challenge.log_day` (`PUT /me/challenge/days/{date}`), today unless `date` says otherwise. `add_water_ml` adds to the day's water and `note` goes below any note already there |
 
 With these two, Claude can do the daily check-in without Slack: "log my day: walked, 500 ml more water".

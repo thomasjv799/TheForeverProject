@@ -61,7 +61,7 @@ export function SlackCheckinSection() {
     <section data-testid="slack-checkin"><ScrollHeading title="Slack check-in" />
       <div className="stack slack-checkin">
         <p className="small mute">A bot asks about your Forever Challenge once a day, in a direct message and never a channel. Answer in your own words and it logs your day, then tells you what it logged.</p>
-        <p className="small mute">A language model (through OpenRouter) reads what you send the bot. It gets your message, the names of your rules and today's water, and nothing else from My space. Slack keeps the conversation, as it does any other.</p>
+        <p className="small mute">A language model (through OpenRouter) reads what you send the bot. It gets your message, the names of your rules, and the day's water and target, and nothing else from My space. Slack keeps the conversation, as it does any other.</p>
         {!slack ? (failed
             ? <div className="hstack"><span className="small mute">Couldn't load your Slack check-in.</span><button type="button" className="btn sm" onClick={() => void load()}>Try again</button></div>
             : <div className="small mute">Loading…</div>)

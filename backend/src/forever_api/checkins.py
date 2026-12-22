@@ -115,6 +115,10 @@ class NotToday(Exception):
     """They mean today, but the challenge ended yesterday."""
 
 
+class WhichNight(Exception):
+    """"Yesterday", said after midnight: the evening just gone, or the one before it."""
+
+
 class ModelFailed(Exception):
     """No usable answer came back from the model at all. Its text is safe to log."""
 
@@ -213,7 +217,7 @@ class Reading:
     fields: dict[str, Any]
 
 
-def check(answer: Any, message: str, today: date, standings: dict[date, challenge.Standing]) -> Reading:
+def check(answer: Any, message: str, today: date, standings: dict[date, challenge.Standing], after_midnight: bool = False) -> Reading:
     """The model's JSON, held to what this person could have meant. Raises Unclear otherwise."""
     try:
         read = _Read.model_validate(answer)
@@ -223,14 +227,18 @@ def check(answer: Any, message: str, today: date, standings: dict[date, challeng
     standing = standings.get(d)
     if not read.understood:
         raise Unclear
+    if after_midnight and read.day == "yesterday":
+        raise WhichNight
     if standing is None:
         raise NotToday if read.day == "today" else Unclear
     done: dict[str, bool] = {}
-    theirs = {r["id"] for r in standing.rules if r["kind"] == "check"}
+    that_day = {r["id"] for r in standing.rules if r["kind"] == "check"}
+    theirs = {r["id"] for s in standings.values() for r in s.rules if r["kind"] == "check"}
     for rule in read.rules:
         if rule.id not in theirs or done.get(rule.id, rule.done) != rule.done:
             raise Unclear  # someone else's rule, a made-up one, or both done and not
-        done[rule.id] = rule.done
+        if rule.id in that_day:  # "everything yesterday" isn't about a rule added today
+            done[rule.id] = rule.done
     fields: dict[str, Any] = {"done": done} if done else {}
     if read.water.how == "add" and read.water.ml:
         fields["addWaterMl"] = read.water.ml
@@ -300,12 +308,16 @@ async def _answer(settings: Settings, config: CheckinsConfig, fetch_json: FetchJ
     # Yesterday's, on the day after the challenge ends.
     standing = standings.get(today) or standings[today - timedelta(days=1)]
     try:
-        reading = check(await ask_model(config, fetch_json, message.text, standing), message.text, today, standings)
+        reading = check(await ask_model(config, fetch_json, message.text, standing), message.text, today, standings,
+                        after_midnight=today != now.astimezone(IST).date())
     except ModelFailed as exc:
         logs.failure("checkin_model_failed", exc, reason=str(exc), model=config.model)
         return MODEL_FAILED
     except NotToday:
         return NOT_TODAY
+    except WhichNight:
+        return (f"It's after midnight, and until 4 am I count today as {_said(today)}, so I logged nothing. If you mean that day, "
+                "send it again and say \"today\". For an earlier day, use the app.")
     except Unclear:
         return _unclear(standing)
     return await _log(settings, caller, reading)

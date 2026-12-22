@@ -658,6 +658,35 @@ def test_before_four_in_the_morning_the_day_is_the_one_just_gone(monkeypatch):
     assert checkins.day_of(at.replace(hour=4)) == datetime.date(2026, 12, 23)
 
 
+def test_after_midnight_an_answer_is_for_the_evening_just_gone_and_yesterday_is_asked_about(linked, fake, monkeypatch):
+    monkeypatch.setattr(checkins, "DAY_ENDS_AT", datetime.timedelta(hours=4))
+    midnight = datetime.datetime.now(IST).replace(hour=0, minute=20)
+    evening = (midnight - datetime.timedelta(days=1)).date()
+    settings = linked.app.state.settings_for(None)
+
+    def at_midnight(text, answer):
+        fake.answers = [answer]
+        asyncio.run(checkins.on_message(settings, slack.DirectMessage(f"Ev{next(ids)}", "T1", "U1", "D1", text), midnight))
+        return {d["date"]: d["waterMl"] for d in linked.get(CHALLENGE).json()["log"] if d["waterMl"]}
+
+    assert at_midnight("2 litres", {**NOTHING, "water": {"how": "set", "ml": 2000}}) == {evening.isoformat(): 2000}
+    assert f"Logged for {checkins._said(evening)}" in fake.last()
+    assert at_midnight("1 litre yesterday", {**NOTHING, "day": "yesterday", "water": {"how": "set", "ml": 1000}}) == {evening.isoformat(): 2000}
+    assert fake.last().startswith("It's after midnight") and checkins._said(evening) in fake.last()
+
+
+def test_everything_yesterday_leaves_out_a_rule_added_today(linked, fake):
+    linked.post(f"{CHALLENGE}/rules", json={"label": "Read ten pages"})
+    rules = rules_of(linked)
+    ticked = [rules[label] for label in ("Walk 30 minutes", "Sleep by 11 pm", "Read ten pages")]
+    fake.answers = [{**NOTHING, "day": "yesterday", "water": {"how": "set", "ml": 2500}, "rules": [{"id": i, "done": True} for i in ticked]}]
+
+    say(linked, "did everything yesterday")
+
+    assert day(linked, back=1)["status"] == "done" and not day(linked, back=1)["done"][rules["Read ten pages"]]
+    assert "Read ten pages" not in fake.last()
+
+
 def test_old_event_ids_are_forgotten(linked, fake, migrated_database_url):
     query(migrated_database_url, "INSERT INTO slack_events (event_id, received_at) VALUES ('EvOld', now() - interval '3 days')")
 

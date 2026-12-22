@@ -62,7 +62,7 @@ It has two scopes: `im:history` to receive what people write to the bot, and `ch
 
 - **Linking.** `link CODE` in a direct message links that Slack account to the Partner who made the code. A code works once, for 15 minutes, and only its hash is stored. One Slack account can't be linked to both Partners. `stop` unlinks, and `help` explains.
 - **Asking.** At the Partner's hour (9 PM to begin with, India time) it asks about the day and lists the rules still to do. It doesn't ask on a day outside the challenge, or when everything is done.
-- **The day ends at 4 AM.** Before that, "today" is the evening just gone, both for the question and for answers. The reply always names the date.
+- **The day ends at 4 AM.** Before that, "today" is the evening just gone, both for the question and for answers. The reply always names the date. "Yesterday" could mean either evening then, so the bot asks which. The app and MCP go by the calendar day.
 - **Answering.** "Another 500 ml" adds to the day's water, and "2 litres today" sets it. A note is saved only if the person asks for one, in their own words, below any note already there. "Yesterday" logs yesterday.
 - **Unclear answers log nothing.** The bot says so and asks again. The same goes for a model that fails or takes over 18 seconds.
 - **Someone who hasn't linked** gets linking instructions, and their message goes nowhere.

@@ -3365,7 +3365,9 @@ def main():
                 print('Form errors'); form_errors_flow(browser)
                 print('Today on the API'); today_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
-                print('Slack check-in on the API'); slack_flow(browser)
+                print('Slack check-in on the API')
+                if os.environ.get('SMOKE_API') == 'remote': print('  skipped: only the local API plays Slack')  # and it moves the challenge
+                else: slack_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
                 print('Targets on the API'); targets_flow(browser)
                 print('Guests on the API'); guests_flow(browser)

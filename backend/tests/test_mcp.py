@@ -188,7 +188,15 @@ def test_a_partner_cannot_read_the_other_partners_goals_in_full(thomas, helena):
     assert "Secret" not in json.dumps(status.structured_content)
 
 
+def test_the_challenge_tools_never_start_a_challenge(thomas):
+    async def steps(s):
+        return [await s.call_tool("get_my_challenge", {}), await s.call_tool("log_challenge_day", {"add_water_ml": 250})]
+
+    assert all(r.is_error and "haven't started" in text(r) for r in mcp(thomas, [MYSPACE], steps))
+
+
 def test_a_partner_reads_and_logs_only_their_own_challenge(thomas, helena):
+    thomas.get("/api/v1/me/challenge")
     theirs = helena.get("/api/v1/me/challenge").json()["rules"][0]["id"]
 
     async def steps(s):

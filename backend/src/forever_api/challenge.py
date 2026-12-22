@@ -337,6 +337,10 @@ async def log_day(conn: asyncpg.Connection, caller: Caller, d: date, fields: dic
     return await get_day(conn, caller, d)
 
 
+async def started(conn: asyncpg.Connection, caller: Caller) -> bool:
+    return await _row(conn, caller.workspace_id, caller.member_id) is not None
+
+
 @dataclass(frozen=True)
 class Standing:
     """How one day of a challenge stands, for the check-in (#64)."""
