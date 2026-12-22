@@ -1041,7 +1041,7 @@ export const useStore = create<State>()(
         if (usesApi) mySpaceWrite(() => myspaceApi.deleteHabit(id));
       },
       saveGoal: async (g, isNew) => {
-        if (!usesApi) { get().upsert('goals', g); return; }
+        if (!usesApi) { get().upsert('goals', isNew && g.target !== null ? { ...g, start: g.start ?? g.current } : g); return; }
         const saved = own(isNew ? await myspaceApi.createGoal(g) : await myspaceApi.updateGoal(g));
         set(s => ({ goals: isNew ? [...s.goals, saved] : s.goals.map(x => x.id === g.id ? saved : x) }));
       },

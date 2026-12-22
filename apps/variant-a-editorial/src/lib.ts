@@ -1,5 +1,5 @@
 import { calendar, urgency as urg } from '@mock';
-import type { BudgetCategory, CalendarEvent, WeddingFunction } from '@mock';
+import type { BudgetCategory, CalendarEvent, Goal, WeddingFunction } from '@mock';
 
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const parseISO = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -39,6 +39,18 @@ export function clockValue(time: string): string {
   return `${String(h).padStart(2, '0')}:${m[2]}`;
 }
 export { calendar };
+
+/** Weight goals, and any goal going down, run from where they started; the rest count from zero. */
+export const runsFromStart = (g: Goal) => /^(kgs?|lbs?)$/i.test(g.unit.trim()) || (g.target !== null && (g.start ?? g.current) > g.target);
+/** How far along a goal is, 0 to 100, or null when it can't be told. Same rules as the partner's status (docs/data-model.md, "Goal progress"). */
+export function goalPct(g: Goal): number | null {
+  if (g.target === null) return g.milestones.length ? (g.milestones.filter(m => m.done).length / g.milestones.length) * 100 : null;
+  const start = g.start ?? null;
+  if (g.current === g.target) return 100;
+  if (!runsFromStart(g)) return g.target > 0 ? Math.min(100, Math.max(0, (g.current / g.target) * 100)) : 100;
+  if (start === null) return null;
+  return start === g.target ? 0 : Math.min(100, Math.max(0, ((g.current - start) / (g.target - start)) * 100));
+}
 
 /** "28 Jan" */
 export const dayMonth = (d?: string) => d ? parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';

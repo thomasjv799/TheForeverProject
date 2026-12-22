@@ -124,11 +124,21 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 | **day_log** | `challenge_id`, `date`, `done` (JSON rule id → bool), `water_ml`, `weight_kg`, `note` | → challenge. Computed `status`. |
 | **weekly_photo** | `challenge_id`, `week`, `file_id` | → challenge, → file. |
 | **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done`, `visibility` (`visible`, `private`; default `visible`) | → member. |
-| **goal** | `id`, `owner_id`, `shared`, `visibility` (`visible`, `private`; default `visible`), `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
+| **goal** | `id`, `owner_id`, `shared`, `visibility` (`visible`, `private`; default `visible`), `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `start_value`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
 | **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date`, `visibility` (`visible`, `private`; default `visible`) | → member. Has history. Computed `streak`. |
 | **habit_log** | `habit_id`, `date`, `done` | → habit. |
 | **nudge** | `id`, `workspace_id`, `from_member_id`, `to_member_id`, `at` | → member (both partners). One a day per sender. Not built until notifications exist. |
 | **journal_entry** | `id`, `owner_id`, `date`, `text` | → member. Never leaves its owner: no status, no AI. |
+
+### Goal progress
+
+The app and the partner's status (`goals.progress`, `goals.done`) follow the same rules:
+
+- **A weight goal** (unit kg or lb), or any goal whose `target` is below its `start_value`, runs from `start_value` to `target`, in either direction: 80 → 75 kg is 0% at 80, 40% at 78 and done at 75 or less.
+- **Any other goal with a target** counts from zero: 3 of 8 sessions is 38%.
+- **No target**: the share of its milestones that are done.
+- **It can't be told** for a weight goal, or one with `current` past its `target`, that has no `start_value` (goals made before it was kept). No percentage is shown, it isn't done unless `current` equals `target`, and it's left out of the average in status.
+- `start_value` is set to `current` when a goal first gets a target, and stays put when `current` changes. The owner can correct it.
 
 ### Forever Challenge days
 

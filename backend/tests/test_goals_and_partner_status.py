@@ -174,7 +174,7 @@ def test_partner_status_never_carries_goal_text(thomas, helena):
 def test_goal_done_and_progress_rules(thomas, helena):
     add_goal(helena, title="m", milestones=[{"label": "a", "done": True}])  # done by milestones, 1.0
     add_goal(helena, title="n")                                              # nothing to measure, 0
-    add_goal(helena, title="o", current=7, target=5)                         # past target caps at 1.0
+    add_goal(helena, title="o", startValue=0, current=7, target=5)           # past target caps at 1.0
 
     assert thomas.get(STATUS).json()["goals"] == {"done": 2, "total": 3, "progress": 0.67}
 
@@ -201,6 +201,61 @@ def test_partner_status_works_both_ways(thomas, helena):
 
     assert status["memberId"] == member_id(thomas)
     assert status["goals"] == {"done": 1, "total": 1, "progress": 1.0}
+
+
+# ── Where a goal started (#52) ───────────────────────────────────────────────
+
+def test_a_goal_with_a_target_starts_at_its_current_value_and_keeps_it(thomas):
+    goal = add_goal(thomas, title="Weight", unit="kg", current=80, target=75)
+    assert goal["startValue"] == 80
+
+    url = f"{GOALS}/{goal['id']}"
+    assert thomas.patch(url, json={"current": 78}).json()["startValue"] == 80
+    assert thomas.patch(url, json={"current": 77, "target": 74}).json()["startValue"] == 80
+    assert thomas.patch(url, json={"startValue": 82}).json()["startValue"] == 82
+    assert thomas.patch(url, json={"startValue": None, "target": 74}).json()["startValue"] is None
+    assert add_goal(thomas, unit="kg", current=78, target=75, startValue=81)["startValue"] == 81
+
+
+def test_a_goal_starts_when_it_first_gets_a_target(thomas):
+    for change in ({"target": 5}, {"target": 5, "startValue": None}, {"target": 5, "current": 3}):
+        goal = add_goal(thomas, current=2)
+        assert goal["startValue"] is None
+        edited = thomas.patch(f"{GOALS}/{goal['id']}", json=change).json()
+        assert edited["startValue"] == edited["current"] == change.get("current", 2)
+
+
+@pytest.mark.parametrize("start, target, current, done, progress", [
+    (80, 75, 80, 0, 0.0), (80, 75, 78, 0, 0.4), (80, 75, 75, 1, 1.0), (80, 75, 74, 1, 1.0), (80, 75, 82, 0, 0.0),
+    (75, 75, 76, 0, 0.0), (50, 55, 50, 0, 0.0), (50, 55, 52, 0, 0.4), (50, 55, 56, 1, 1.0),
+])
+def test_a_weight_goal_moves_from_its_start_in_either_direction(thomas, helena, start, target, current, done, progress):
+    goal = add_goal(helena, unit="kg", current=start, target=target)
+    helena.patch(f"{GOALS}/{goal['id']}", json={"current": current})
+
+    assert thomas.get(STATUS).json()["goals"] == {"done": done, "total": 1, "progress": progress}
+
+
+def test_a_weight_goal_without_a_start_claims_no_progress(thomas, helena):
+    old = add_goal(helena, unit="kg", current=80, target=75)  # as one made before starts were kept
+    helena.patch(f"{GOALS}/{old['id']}", json={"startValue": None})
+    assert thomas.get(STATUS).json()["goals"] == {"done": 0, "total": 1, "progress": 0.0}
+
+    add_goal(helena, current=1, target=2)
+
+    assert thomas.get(STATUS).json()["goals"] == {"done": 0, "total": 2, "progress": 0.5}
+
+
+def test_a_private_goals_numbers_never_reach_the_partner(thomas, helena, amma):
+    goal = add_goal(helena, title="Secret", unit="kg", current=91.37, target=83.53, visibility="private")
+    helena.patch(f"{GOALS}/{goal['id']}", json={"current": 88.71})
+
+    for path in (STATUS, "/api/v1/partner/goals", GOALS):
+        body = thomas.get(path)
+        assert body.status_code == 200
+        for secret in ("91.37", "88.71", "83.53", "startValue"):
+            assert secret not in body.text, (path, secret)
+        assert amma.get(path).status_code == 403
 
 
 # ── Coordinators and helpers ─────────────────────────────────────────────────
