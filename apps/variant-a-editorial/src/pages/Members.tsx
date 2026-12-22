@@ -46,11 +46,12 @@ function Invites() {
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [revoking, setRevoking] = useState<Invite | null>(null);
-  // Members too: someone may have joined since the app opened.
-  const load = async () => { setFailed(false); const [ok] = await Promise.all([loadInvites(), loadMembers()]); setFailed(!ok); };
+  const load = async () => { setFailed(false); setFailed(!await loadInvites()); };
+  // Members too, after a refusal: someone may have joined since the page opened.
+  const refresh = async () => { await Promise.all([load(), loadMembers()]); };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const revoke = async (i: Invite) => {
-    try { await revokeInvite(i.id); say(`Invite for ${i.email} revoked`); } catch (e) { say((e as Error).message); void load(); }
+    try { await revokeInvite(i.id); say(`Invite for ${i.email} revoked`); } catch (e) { say((e as Error).message); void refresh(); }
   };
   const scopeLine = (i: Invite) => [
     ...sides.filter(s => i.scope?.sides?.includes(s.id)).map(s => s.label),
@@ -66,7 +67,7 @@ function Invites() {
             <Chip tone={i.role === 'partner' ? 'sage' : 'gold'}>{inviteRole[i.role]}</Chip>
             <button type="button" className="btn sm" aria-label={`Revoke the invite for ${i.email}`} onClick={() => setRevoking(i)}><X size={14} /> Revoke</button>
           </div>)}</div>}
-      {invites && <InviteForm open={open} onClose={() => setOpen(false)} refresh={load} mayInvitePartner={!partner && !invites.some(i => i.role === 'partner')} />}
+      {invites && <InviteForm open={open} onClose={() => setOpen(false)} refresh={refresh} mayInvitePartner={!partner && !invites.some(i => i.role === 'partner')} />}
       <Confirm open={!!revoking} title="Revoke this invite?" text={`${revoking?.email} can no longer join with it. You can invite them again.`} yes="Revoke" onYes={() => { if (revoking) void revoke(revoking); }} onClose={() => setRevoking(null)} />
     </section>
   );

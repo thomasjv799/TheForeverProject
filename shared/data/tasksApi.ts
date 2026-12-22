@@ -7,7 +7,7 @@
  */
 import { must, type Schemas } from '@api/client';
 import type { Task } from '@mock';
-import { api, loadMembers, memberId, slug } from './apiBase';
+import { api, memberId, slug } from './apiBase';
 
 
 type ApiTask = Schemas['Task'];
@@ -57,7 +57,6 @@ export function toApi(p: Partial<Task>): TaskFields {
 }
 
 export async function loadTasks(): Promise<Task[]> {
-  await loadMembers();
   return (await must(api.GET('/tasks'))).map(fromApi);
 }
 

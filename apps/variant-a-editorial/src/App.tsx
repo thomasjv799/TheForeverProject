@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useStore } from './store';
 import Layout from './components/Layout';
+import { Needs } from './components/Needs';
+import type { Slice } from './loads';
 import Dashboard from './pages/Dashboard';
 import { EventsPage, EventDetail, Programme } from './pages/Events';
 import TasksPage from './pages/Tasks';
@@ -25,7 +26,7 @@ export default function App() {
   const status = useSession(s => s.status);
   const check = useSession(s => s.check);
   useEffect(() => { void check(); }, [check]);
-  if (status === 'checking') return null;
+  if (status === 'checking') return <main className="onb-main" style={{ margin: '0 auto', minHeight: '100vh', justifyContent: 'center' }}><p className="mute" role="status">Loading The Forever Project…</p></main>;
   if (status === 'signedOut') return <SignIn />;
   if (status === 'inviteOnly') return <InviteOnly />;
   if (status === 'unreachable') return <Unreachable />;
@@ -42,62 +43,44 @@ function Unreachable() {
   );
 }
 
+/** A page, once what it shows has arrived (#56). */
+const page = (el: ReactElement, ...slices: Slice[]) => <Needs page slices={slices}>{el}</Needs>;
+
 function SignedIn() {
-  // Mock mode keeps its seeded, saved tasks; api mode fetches them once here.
-  const loadTasks = useStore(s => s.loadTasks);
-  const loadCalendar = useStore(s => s.loadCalendar);
-  const loadBudget = useStore(s => s.loadBudget);
-  const loadGuests = useStore(s => s.loadGuests);
-  const loadVendors = useStore(s => s.loadVendors);
-  const loadDocuments = useStore(s => s.loadDocuments);
-  const loadShopping = useStore(s => s.loadShopping);
-  const loadMySpace = useStore(s => s.loadMySpace);
-  const loadJourney = useStore(s => s.loadJourney);
-  const loadTrip = useStore(s => s.loadTrip);
-  const loadConnections = useStore(s => s.loadConnections);
-  const loadMembers = useStore(s => s.loadMembers);
-  // Tasks first: it learns the members the calendar's `who` lists, the trip's votes and the activity feed name.
   // Onboarding (#37, #39): whoever /me says is due it goes there first, whatever they opened.
   const onboardingDue = useSession(s => !!s.me?.onboarding);
   const { pathname } = useLocation();
-  // Members before anything else: they name the viewer, and every slice keys members by their slug (#27).
-  useEffect(() => {
-    void loadMembers().then(() => {
-      void loadTasks().then(() => { void loadCalendar(); void loadTrip(); void loadConnections(); });
-      void loadBudget(); void loadGuests(); void loadVendors(); void loadDocuments(); void loadShopping(); void loadMySpace(); void loadJourney();
-    });
-  }, [loadMembers, loadTasks, loadCalendar, loadBudget, loadGuests, loadVendors, loadDocuments, loadShopping, loadMySpace, loadJourney, loadTrip, loadConnections]);
   if (usesApi && onboardingDue && pathname !== '/onboarding') return <Navigate to="/onboarding" replace />;
   return (
     <Routes>
       <Route path="/onboarding" element={<Onboarding />} />
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
-        <Route path="events" element={<EventsPage />} />
-        <Route path="events/:id" element={<EventDetail />} />
-        <Route path="events/:id/programme" element={<Programme />} />
-        <Route path="tasks" element={<TasksPage />} />
-        <Route path="budget" element={<BudgetPage />} />
-        <Route path="guests" element={<GuestsPage />} />
-        <Route path="logistics" element={<LogisticsPage />} />
-        <Route path="checkin" element={<CheckIn />} />
-        <Route path="vendors" element={<VendorsPage />} />
-        <Route path="vendors/:id" element={<VendorDetail />} />
-        <Route path="documents" element={<DocumentsPage />} />
-        <Route path="vault" element={<DocumentsPage vault />} />
-        <Route path="challenge" element={<ChallengePage />} />
-        <Route path="challenge/setup" element={<ChallengeSetup />} />
-        <Route path="grooming" element={<Grooming />} />
-        <Route path="goals" element={<Goals />} />
-        <Route path="journal" element={<Journal />} />
-        <Route path="shopping" element={<Shopping />} />
+        <Route path="events" element={page(<EventsPage />, 'functions', 'events')} />
+        <Route path="events/:id" element={page(<EventDetail />, 'functions')} />
+        <Route path="events/:id/programme" element={page(<Programme />, 'functions')} />
+        <Route path="tasks" element={page(<TasksPage />, 'tasks', 'functions')} />
+        <Route path="budget" element={page(<BudgetPage />, 'budget', 'vendors')} />
+        <Route path="guests" element={page(<GuestsPage />, 'guests', 'guestSummary', 'functions', 'hotels')} />
+        <Route path="logistics" element={page(<LogisticsPage />, 'guests', 'hotels', 'pickups')} />
+        <Route path="checkin" element={page(<CheckIn />, 'functions')} />
+        <Route path="vendors" element={page(<VendorsPage />, 'vendors', 'vendorSummary', 'functions')} />
+        <Route path="vendors/:id" element={page(<VendorDetail />, 'vendors', 'functions')} />
+        <Route path="documents" element={page(<DocumentsPage />, 'documents')} />
+        <Route path="vault" element={page(<DocumentsPage vault />, 'documents')} />
+        <Route path="challenge" element={page(<ChallengePage />, 'challenge', 'partnerStatus')} />
+        <Route path="challenge/setup" element={page(<ChallengeSetup />, 'challenge')} />
+        <Route path="grooming" element={page(<Grooming />, 'grooming', 'partnerStatus', 'partnerGrooming')} />
+        <Route path="goals" element={page(<Goals />, 'goals', 'habits', 'partnerStatus', 'partnerGoals')} />
+        <Route path="journal" element={page(<Journal />, 'journal')} />
+        <Route path="shopping" element={page(<Shopping />, 'shopping', 'functions')} />
         <Route path="inspiration" element={usesApi ? <ComingSoon /> : <Inspiration />} />
-        <Route path="journey" element={<Journey />} />
-        <Route path="honeymoon" element={<Honeymoon />} />
+        <Route path="journey" element={page(<Journey />, 'memories', 'functions')} />
+        <Route path="honeymoon" element={page(<Honeymoon />, 'trip')} />
         <Route path="decisions" element={usesApi ? <ComingSoon /> : <Decisions />} />
         <Route path="assistant" element={usesApi ? <Navigate to="/" replace /> : <Assistant />} />
-        <Route path="members" element={<MembersPage />} />
-        <Route path="settings" element={<MembersPage />} />
+        <Route path="members" element={page(<MembersPage />, 'members', 'functions', 'connections', 'activity')} />
+        <Route path="settings" element={page(<MembersPage />, 'members', 'functions', 'connections', 'activity')} />
         <Route path="after" element={usesApi ? <ComingSoon /> : <LifeAfter />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

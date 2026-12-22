@@ -79,11 +79,11 @@ const researchFromApi = (r: Schemas['ResearchItem']): ResearchItem => ({
 
 const packFromApi = (p: Schemas['PackingItem']): PackItem => ({ id: p.id, item: p.item ?? '', packed: p.packed ?? false });
 
-export async function loadTrip(): Promise<TripX> {
-  const [t, me, members] = await Promise.all([must(api.GET('/trip')), must(api.GET('/me')), must(api.GET('/members'))]);
-  const other = members.find(m => m.role === 'partner' && m.id !== me.member.id);
+/** `voters`: the two Partners, who vote on the research. */
+export async function loadTrip(voters: TripX['voters']): Promise<TripX> {
+  const t = await must(api.GET('/trip'));
   return {
-    voters: { me: slug(me.member.id), partner: other && { id: slug(other.id), short: other.short ?? other.name?.split(' ')[0] ?? 'Partner' } },
+    voters,
     destination: t.destination ?? '', decided: t.decided ?? false, from: t.from ?? '', to: t.to ?? '',
     budget: t.budget ?? 0, booked: t.booked,
     research: t.research.map(researchFromApi),

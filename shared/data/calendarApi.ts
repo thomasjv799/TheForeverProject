@@ -73,14 +73,8 @@ export async function markTheWedding(functionId: string | null): Promise<Workspa
   return workspaceFromApi(await must(api.PATCH('/workspace', { body: { weddingFunctionId: functionId } })));
 }
 
-/** Functions with their run-sheets, keyed by function id. */
-export async function loadFunctions(): Promise<{ functions: WeddingFunction[]; runSheets: Record<string, RunSheetItem[]> }> {
-  const list = await must(api.GET('/functions'));
-  const sheets = await Promise.all(list.map(f => must(api.GET('/functions/{functionId}/run-sheet', { params: { path: { functionId: f.id } } }))));
-  return {
-    functions: list.map(functionFromApi),
-    runSheets: Object.fromEntries(list.map((f, i) => [f.id, sheets[i].map(runSheetItemFromApi)])),
-  };
+export async function loadFunctions(): Promise<WeddingFunction[]> {
+  return (await must(api.GET('/functions'))).map(functionFromApi);
 }
 
 export async function loadRunSheet(functionId: string): Promise<RunSheetItem[]> {

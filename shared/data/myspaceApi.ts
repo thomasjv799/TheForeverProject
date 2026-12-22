@@ -126,14 +126,11 @@ export const deleteEntry = (id: string) => must(api.DELETE('/me/journal/{entryId
 export type PartnerStatus = Schemas['PartnerStatus'];
 /** The other partner's Visible items, read-only (ADR 0006). Their Private ones only count in PartnerStatus. */
 export interface PartnerItems { goals: Goal[]; habits: Habit[]; routines: GroomingRoutine[]; appointments: Appointment[] }
-export interface PartnerView { status: PartnerStatus; items: PartnerItems }
 
-/** Null with no other partner yet (the API answers 404 then; asking would log an error). */
-export async function loadPartner(): Promise<PartnerView | null> {
-  const partners = (await must(api.GET('/members'))).filter(m => m.role === 'partner');
-  if (partners.length < 2) return null;
-  const [status, goals, habits, grooming] = await Promise.all([
-    must(api.GET('/partner/status')), must(api.GET('/partner/goals')), must(api.GET('/partner/habits')), must(api.GET('/partner/grooming')),
-  ]);
-  return { status, items: { goals: goals.map(goalFromApi), habits: habits.map(habitFromApi), ...groomingFromApi(grooming, slug(status.memberId)) } };
+export const loadPartnerStatus = () => must(api.GET('/partner/status'));
+export async function loadPartnerGoals(): Promise<Pick<PartnerItems, 'goals' | 'habits'>> {
+  const [goals, habits] = await Promise.all([must(api.GET('/partner/goals')), must(api.GET('/partner/habits'))]);
+  return { goals: goals.map(goalFromApi), habits: habits.map(habitFromApi) };
 }
+export const loadPartnerGrooming = async (partner: MemberId): Promise<Pick<PartnerItems, 'routines' | 'appointments'>> =>
+  groomingFromApi(await must(api.GET('/partner/grooming')), partner);

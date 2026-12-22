@@ -9,6 +9,21 @@ import type { MemberId } from '@mock';
 
 export const api = createApi('/api/v1');
 
+let edits = 0, sending = 0;
+/** Counts every edit and every answer to one: a load that saw it change may hold what was there before. */
+export const changes = () => edits;
+/** An edit that is only on screen so far. */
+export const edited = () => { edits += 1; };
+/** Whether a write is under way. */
+export const writing = () => sending > 0;
+const isWrite = (r: Request) => r.method !== 'GET';
+const sent = (r: Request) => { if (isWrite(r)) { edits += 1; sending -= 1; } };
+api.use({
+  onRequest: ({ request }) => { if (isWrite(request)) { edits += 1; sending += 1; } },
+  onResponse: ({ request }) => sent(request),
+  onError: ({ request }) => sent(request),
+});
+
 let toSlug = new Map<string, MemberId>();
 let toId = new Map<string, string>();
 

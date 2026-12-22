@@ -5,6 +5,8 @@ import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, Calendar
 import { ai, member, daysUntil, todayISO } from '@mock';
 import { inDays } from '../dates';
 import { useStore, uid } from '../store';
+import { need, useSlices } from '../loads';
+import { Needs } from './Needs';
 import { ourNav, myNav, footNav, isMySpace, titleFor, showMockOnlyTools } from './nav';
 import type { NavItem } from './nav';
 import { Avatar, Avatars, Drawer, Modal, Field, EASE, Chip, Skel } from './ui';
@@ -103,9 +105,8 @@ function QuickAdd({ children }: { children?: never }) {
 }
 
 export function QuickModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { addTask, addItem, saveGuest, addEntry, categories, functions, say } = useStore();
+  const { addTask, addItem, saveGuest, addEntry, categories, say } = useStore();
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  const budgetLoading = useStore(s => usesApi && s.budgetTotals === null);
   const [kind, setKind] = useState(sessionStorage.getItem('quickKind') ?? 'Task');
   useEffect(() => { const f = () => setKind(sessionStorage.getItem('quickKind') ?? 'Task'); window.addEventListener('quickkind', f); return () => window.removeEventListener('quickkind', f); }, []);
   const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState(() => inDays(7));
@@ -117,7 +118,8 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
   };
   // The budget may load after this mounts, or the category be deleted since it was picked.
   const category = categories.some(c => c.id === cat) ? cat : '';
-  const noCategory = kind === 'Expense' && !categories.length;
+  const budgetReady = useSlices(open && kind === 'Expense' ? ['budget'] : []).ready;
+  const noCategory = kind === 'Expense' && (!budgetReady || !categories.length);
   useEffect(() => setError(''), [kind, open]);
   /** Resolves once it's saved. Throws if it isn't, so the form stays open with what was typed. */
   async function add() {
@@ -133,7 +135,8 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
       addItem(category, { name: title || 'New expense', amount: cost ?? 0 });
       if (!await saved()) throw failed();
     } else if (kind === 'Guest') {
-      const rsvp = Object.fromEntries(functions.filter(f => f.guestEvent && f.status === 'upcoming').map(f => [f.id, 'pending' as const]));
+      await need('functions');
+      const rsvp = Object.fromEntries(useStore.getState().functions.filter(f => f.guestEvent && f.status === 'upcoming').map(f => [f.id, 'pending' as const]));
       await saveGuest({ id: uid('g'), name: title || 'New guest', household: title || 'New', headcount: 1, side: 'friends', relation: 'Friend', city: '', tags: [], diet: 'Non-veg', phone: '', rsvp, accommodation: { needed: false }, pickup: { needed: false } }, true);
     } else if (kind === 'Note') {
       await addEntry(title || 'A note');
@@ -146,8 +149,7 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
       <div className="seg" role="tablist">{['Task', 'Expense', 'Guest', 'Note', 'Memory'].map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
       <Field label={kind === 'Note' || kind === 'Memory' ? 'Write it down' : 'Title'}><input className="input" autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={kind === 'Guest' ? 'Guest name' : kind === 'Expense' ? 'What was it for?' : 'e.g. Confirm tent colours'} /></Field>
       {kind === 'Task' && <Field label="Due"><input className="input" type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>}
-      {noCategory && (budgetLoading ? <p className="small mute">Loading your budget…</p>
-        : <p className="small mute">An expense goes under a budget category, and there are none yet. <Link to="/budget" onClick={onClose} style={{ textDecoration: 'underline' }}>Add one in Budget</Link></p>)}
+      {open && noCategory && <Needs slices={['budget']}><p className="small mute">An expense goes under a budget category, and there are none yet. <Link to="/budget" onClick={onClose} style={{ textDecoration: 'underline' }}>Add one in Budget</Link></p></Needs>}
       {kind === 'Expense' && !noCategory && <div className="grid2" style={{ gap: 12 }}><Field label="Amount (₹)"><input className="input" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} /></Field><Field label="Category"><select className="select" value={category} onChange={e => { setCat(e.target.value); setError(''); }}>{!category && <option value="">Choose a category</option>}{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>}
       {error && <p role="alert" className="small rose">{error}</p>}
     </Modal>
@@ -250,6 +252,7 @@ function CoupleAvatars() {
 }
 
 export default function Layout() {
+  useSlices(['members']); // the names and avatars around every page
   const loc = useLocation();
   const my = isMySpace(loc.pathname);
   const theme = useStore(s => s.theme); const setS = useStore(s => s.set);

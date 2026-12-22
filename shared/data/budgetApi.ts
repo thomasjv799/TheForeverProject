@@ -46,6 +46,8 @@ let failed = 0;
 export const writesStarted = () => started;
 /** Writes that have failed so far. */
 export const writesFailed = () => failed;
+/** Whether a write is waiting or being saved. */
+export const unsaved = () => waiting > 0;
 /** Resolves once every write started so far has landed or failed (never rejects). */
 export const settled = (): Promise<unknown> => queue;
 

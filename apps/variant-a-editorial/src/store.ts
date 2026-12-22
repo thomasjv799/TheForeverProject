@@ -30,9 +30,10 @@ import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
 import * as onboardingApi from '@data/onboardingApi';
-import { loadMembers as fetchMembers, slug } from '@data/apiBase';
+import { edited, loadMembers as fetchMembers, slug, writing } from '@data/apiBase';
 import type { Schemas } from '@api/client';
 import { useSession } from './session';
+import { connect, markReady, need, reload, type Slice } from './loads';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -58,8 +59,8 @@ export interface State {
   viewer: MemberId;
   /** The workspace's members: in api mode from /members (loadMembers), in mock mode the mock couple and family. */
   members: Member[];
-  /** Api mode: learns the members and sets the viewer from the session. App runs it before any other load,
-   * so every slice keys members (and own items) by the right slug. */
+  // In api mode a page loads what it shows with `Needs` (loads.ts, #56). These load<Slice> actions read it again after
+  // a change, for the slices already loaded; in mock mode they do nothing.
   loadMembers: () => Promise<void>;
   /** Step 5 of Onboarding (#39): where the other Partner is; inviting them by email, or cancelling that invite.
    * invitePartner throws a sentence the screen can show. */
@@ -93,6 +94,9 @@ export interface State {
   hotels: Hotel[];
   transport: Transport[];
   arrived: Record<string, boolean>;
+  /** Api mode: the check-in desk's list for each function opened there. */
+  checkins: Record<string, logisticsApi.CheckinStatus>;
+  setArrived: (functionId: string, householdId: string, arrived: boolean) => void;
   updatePickup: (t: Transport) => Promise<void>;
   addHotel: (h: { name: string; rooms: string[]; distance: string }) => Promise<void>;
   vendors: Vendor[];
@@ -141,7 +145,6 @@ export interface State {
   activity: Activity[];
   /** The viewer's connected MCP clients, e.g. Claude Desktop (#20). */
   connections: Connection[];
-  loadConnections: () => Promise<void>;
   revokeConnection: (id: string) => Promise<void>;
   /** The viewer's private calendar feed link (#22); undefined until loaded. Its
    * url is there only right after it's made, and is never saved in this browser. */
@@ -309,6 +312,7 @@ const initial = () => ({
   transport: usesApi ? [] : seedTransport,
   guestSummary: null as guestsApi.GuestSummary | null,
   arrived: {} as Record<string, boolean>,
+  checkins: {} as Record<string, logisticsApi.CheckinStatus>,
   vendors: usesApi ? [] : seedVendors,
   shopping: usesApi ? [] : seedShopping,
   reactions: Object.fromEntries(boards.flatMap(b => b.images.map(i => [i.id, i.reactions]))) as Record<string, Partial<Record<MemberId, Reaction>>>,
@@ -352,7 +356,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs'] as const;
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
 /** Slices this screen never edits, so a saved copy would only go stale. */
 const READ_ONLY = ['members'];
 
@@ -412,14 +416,13 @@ function apiFailed(e: unknown) {
  * server's sheet and totals. A failure says why and reloads. */
 function budgetWrite(write: () => Promise<unknown>) {
   if (!usesApi) return;
+  edited();
   budgetApi.enqueue(write)
     .then(idle => { if (idle) void useStore.getState().loadBudget(); })
     .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void useStore.getState().loadBudget(); });
 }
 
-async function refreshSummary() {
-  try { useStore.setState({ guestSummary: await guestsApi.loadSummary() }); } catch { /* the next load will try again */ }
-}
+const refreshSummary = () => reload('guestSummary');
 
 const ROLE: Record<Schemas['Role'], Member['role']> = { partner: 'owner', coordinator: 'family_coordinator', helper: 'helper' };
 /** An API member as the screens show one: their slug, names, colour and role (a Partner is an owner). */
@@ -455,22 +458,18 @@ function tripWrite(write: () => Promise<unknown>) {
 }
 
 /** A write in api mode that shows its own result: on failure, say so and reload. */
-function apiWrite(write: () => Promise<unknown>, reload: () => Promise<void>) {
-  write().catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); });
+function apiWrite(write: () => Promise<unknown>, again: () => Promise<void>) {
+  write().catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void again(); });
 }
 
 /** Vendors and the summary again from the server: paid and balance are its sums. */
-async function refreshVendors() {
-  const [vendors, vendorSummary] = await Promise.all([vendorsApi.loadVendors(), vendorsApi.loadSummary()]);
-  useStore.setState({ vendors, vendorSummary });
-}
+const refreshVendors = () => reload('vendors', 'vendorSummary');
 
 /** A vendor write in api mode: reload after it, and after a failure too. */
 function vendorWrite(write: () => Promise<unknown>) {
-  const reload = () => refreshVendors().catch(() => undefined);
   write()
-    .then(reload)
-    .catch(e => { useStore.getState().say((e as Error).message || 'Something went wrong'); void reload(); });
+    .catch(e => useStore.getState().say((e as Error).message || 'Something went wrong'))
+    .finally(() => void refreshVendors());
 }
 
 /** A guest write in api mode: refresh the summary after, reload the list if it fails. */
@@ -485,7 +484,7 @@ function guestWrite(write: () => Promise<unknown>) {
 async function slotWrite(fid: string, write: (sheet: RunSheetItem[]) => Promise<RunSheetItem[]>): Promise<boolean> {
   const show = (sheet: RunSheetItem[]) => useStore.setState(s => ({ runSheets: { ...s.runSheets, [fid]: sortSheet(sheet) } }));
   let saved = true;
-  try { show(await write(useStore.getState().runSheets[fid] ?? [])); }
+  try { if (usesApi) await need(`sheet:${fid}`); show(await write(useStore.getState().runSheets[fid] ?? [])); }
   catch (e) { saved = false; useStore.getState().say(`Couldn't save the run-sheet: ${(e as Error).message}`); }
   if (usesApi) try { show(await calendarApi.loadRunSheet(fid)); } catch { /* what's shown stays until the next load */ }
   return saved;
@@ -525,14 +524,7 @@ export const useStore = create<State>()(
         return { [k]: list.some(x => x.id === it.id) ? list.map(x => x.id === it.id ? it : x) : [...list, it] } as Partial<State>;
       }),
       remove: (k, id) => set(s => ({ [k]: (s[k] as unknown as { id: string }[]).filter(x => x.id !== id) }) as Partial<State>),
-      loadMembers: async () => {
-        if (!usesApi) return;
-        try {
-          const list = await fetchMembers();
-          const me = useSession.getState().me?.member.id;
-          set({ members: list.map(memberFromApi), ...(me ? { viewer: slug(me) } : {}) });
-        } catch (e) { get().say(`Couldn't load the members: ${(e as Error).message}`); }
-      },
+      loadMembers: () => reload('members'),
       loadPartnerState: async () => {
         const me = useSession.getState().me?.member.id;
         if (!usesApi || !me) return { kind: 'none' };
@@ -551,20 +543,8 @@ export const useStore = create<State>()(
         if (usesApi) { try { await onboardingApi.revokeInvite(id); } catch { throw new Error("Couldn't cancel that invite. Try again."); } }
         set(s => ({ invites: s.invites && s.invites.filter(i => i.id !== id) }));
       },
-      loadTasks: async () => {
-        if (!usesApi) return;
-        try { set({ tasks: await tasksApi.loadTasks() }); } catch (e) { get().say(`Couldn't load tasks: ${(e as Error).message}`); }
-      },
-      loadCalendar: async () => {
-        if (!usesApi) return;
-        try {
-          const [workspace, { functions, runSheets }, events] = await Promise.all([
-            calendarApi.loadWorkspace(), calendarApi.loadFunctions(),
-            calendarApi.loadEvents(calendarApi.istDay(-CALENDAR_BEFORE), calendarApi.istDay(CALENDAR_AFTER)),
-          ]);
-          set({ workspace, functions, runSheets, events });
-        } catch (e) { get().say(`Couldn't load the calendar: ${(e as Error).message}`); }
-      },
+      loadTasks: () => reload('tasks'),
+      loadCalendar: () => reload('workspace', 'functions', 'events'),
       markTheWedding: async functionId => {
         if (usesApi) {
           try { set({ workspace: await calendarApi.markTheWedding(functionId) }); }
@@ -644,6 +624,7 @@ export const useStore = create<State>()(
       patchTask: (id, p) => {
         set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, ...p })) }));
         if (!usesApi) return;
+        edited();
         const pending = pendingTaskEdits.get(id);
         if (pending) clearTimeout(pending.timer);
         const fields = { ...pending?.fields, ...p };
@@ -829,16 +810,7 @@ export const useStore = create<State>()(
           return budgetApi.writesFailed() === failedBefore;
         };
       },
-      loadBudget: async () => {
-        if (!usesApi) return;
-        try {
-          const before = budgetApi.writesStarted();
-          const b = await budgetApi.loadBudget();
-          // An edit made while this was loading wins: its own write reloads when it lands.
-          if (budgetApi.writesStarted() !== before) return;
-          set({ categories: b.categories, columns: b.columns, sources: b.sources, contributions: b.contributions, budgetTargets: b.targets, budgetTotals: b.totals });
-        } catch (e) { get().say(`Couldn't load the budget: ${(e as Error).message}`); }
-      },
+      loadBudget: () => reload('budget'),
       inviteGuests: async (ids, fid) => {
         // Fresh from the server first: the other partner may have recorded a reply since this page loaded.
         if (usesApi) set({ guests: await guestsApi.loadGuests() });
@@ -849,17 +821,10 @@ export const useStore = create<State>()(
         } else set(s => ({ guests: s.guests.map(g => invite.some(x => x.id === g.id) ? { ...g, rsvp: { ...g.rsvp, [fid]: 'pending' } } : g) }));
         return invite.length;
       },
-      loadGuests: async () => {
-        if (!usesApi) return;
-        try {
-          const [guests, guestSummary, hotels, transport] = await Promise.all([
-            guestsApi.loadGuests(), guestsApi.loadSummary(), logisticsApi.loadHotels(), logisticsApi.loadTransport(),
-          ]);
-          set({ guests, guestSummary, hotels, transport });
-        } catch (e) { get().say(`Couldn't load guests: ${(e as Error).message}`); }
-      },
+      loadGuests: () => reload('guests', 'guestSummary', 'hotels', 'pickups'),
       saveGuest: async (g, isNew) => {
         if (!usesApi) { get().upsert('guests', g); return; }
+        await need('functions'); // RSVPs are kept only for functions known to invite guests
         const before = isNew ? undefined : get().guests.find(x => x.id === g.id);
         const guestFunctions = new Set(get().functions.filter(f => f.guestEvent).map(f => f.id));
         const saved = await guestsApi.saveGuest(g, before, guestFunctions);
@@ -878,15 +843,12 @@ export const useStore = create<State>()(
         const made = usesApi ? await logisticsApi.addHotel(h) : { id: uid('h'), totalRooms: h.rooms.length, ...h };
         set(s => ({ hotels: [...s.hotels, made] }));
       },
-      loadVendors: async () => {
-        if (!usesApi) return;
-        try { await refreshVendors(); } catch (e) { get().say(`Couldn't load vendors: ${(e as Error).message}`); }
-      },
+      loadVendors: () => refreshVendors(),
       saveVendor: async (v, isNew) => {
         if (!usesApi) { get().upsert('vendors', v); return; }
         const saved = await vendorsApi.saveVendor(v, isNew ? undefined : get().vendors.find(x => x.id === v.id));
         if (isNew) set(s => ({ vendors: [...s.vendors, saved] })); else get().upsert('vendors', saved);
-        void refreshVendors().catch(() => undefined);
+        void refreshVendors();
       },
       setVendorStatus: (id, status) => {
         set(s => ({ vendors: s.vendors.map(v => v.id === id ? { ...v, status } : v) }));
@@ -899,7 +861,7 @@ export const useStore = create<State>()(
       addVendorPayment: async (vendorId, p) => {
         if (!usesApi) return;  // mock vendors have a computed schedule, not instalments
         await vendorsApi.addPayment(vendorId, p);
-        await refreshVendors().catch(() => undefined);
+        await refreshVendors();
       },
       setVendorPaymentPaid: (vendorId, paymentId, paidOn) => {
         set(s => ({ vendors: s.vendors.map(v => v.id !== vendorId ? v : { ...v, payments: v.payments?.map(p => p.id === paymentId ? { ...p, paidOn } : p) }) }));
@@ -909,10 +871,7 @@ export const useStore = create<State>()(
         set(s => ({ vendors: s.vendors.map(v => v.id !== vendorId ? v : { ...v, payments: v.payments?.filter(p => p.id !== paymentId) }) }));
         if (usesApi) vendorWrite(() => vendorsApi.deletePayment(paymentId));
       },
-      loadShopping: async () => {
-        if (!usesApi) return;
-        try { set({ shopping: await shoppingApi.loadShopping() }); } catch (e) { get().say(`Couldn't load shopping: ${(e as Error).message}`); }
-      },
+      loadShopping: () => reload('shopping'),
       saveShopping: async (it, isNew) => {
         if (!usesApi) { get().upsert('shopping', it); return; }
         const saved = await shoppingApi.saveItem(it, isNew ? undefined : get().shopping.find(x => x.id === it.id));
@@ -922,10 +881,7 @@ export const useStore = create<State>()(
         get().remove('shopping', id);
         if (usesApi) apiWrite(() => shoppingApi.deleteItem(id), () => get().loadShopping());
       },
-      loadDocuments: async () => {
-        if (!usesApi) return;
-        try { set({ docs: await documentsApi.loadDocuments() }); } catch (e) { get().say(`Couldn't load documents: ${(e as Error).message}`); }
-      },
+      loadDocuments: () => reload('documents'),
       addDocument: async (file, folder, visibility) => {
         if (usesApi) {
           const doc = await documentsApi.addDocument(file, folder, visibility);
@@ -944,6 +900,11 @@ export const useStore = create<State>()(
       deleteDocument: id => {
         get().remove('docs', id);
         if (usesApi) apiWrite(() => documentsApi.deleteDocument(id), () => get().loadDocuments());
+      },
+      setArrived: (fid, householdId, arrived) => {
+        set(s => ({ checkins: { ...s.checkins, [fid]: { ...s.checkins[fid], households: s.checkins[fid]?.households?.map(h => h.householdId === householdId ? { ...h, arrived } : h) } } }));
+        logisticsApi.setArrived(fid, householdId, arrived).then(now => set(s => ({ checkins: { ...s.checkins, [fid]: now } })),
+          e => { get().say((e as Error).message); void reload(`checkin:${fid}`); });
       },
       updatePickup: async t => {
         const saved = usesApi ? await logisticsApi.updatePickup(t) : t;
@@ -965,6 +926,7 @@ export const useStore = create<State>()(
         if (usesApi) mySpaceWrite(() => myspaceApi.addRule(label, detail));
       },
       patchRule: (id, p) => {
+        edited();
         set(s => ({ chal: { ...s.chal, rules: s.chal.rules.map(r => r.id === id && !r.mandatory ? { ...r, ...p, mandatory: false } : r) } }));
       },
       commitRule: id => {
@@ -976,6 +938,7 @@ export const useStore = create<State>()(
         if (usesApi) mySpaceWrite(() => myspaceApi.deleteRule(id));
       },
       patchDay: (date, p, save = true) => {
+        edited();
         set(s => ({ chal: { ...s.chal, log: s.chal.log.map(d => d.date === date ? { ...d, ...p } : d) } }));
         if (usesApi && save) mySpaceWrite(() => myspaceApi.logDay(date, { done: p.done, waterMl: p.waterMl, note: p.note }));
       },
@@ -987,18 +950,7 @@ export const useStore = create<State>()(
         set(s => ({ chal: { ...s.chal, weeklyPhotos: s.chal.weeklyPhotos.map(w => w.week === week ? { ...w, url, uploaded: !!url } : w) } }));
         if (usesApi) mySpaceWrite(() => myspaceApi.setWeeklyPhoto(week, url));
       },
-      loadMySpace: async () => {
-        if (!usesApi) return;
-        try {
-          const [c, grooming, goals, habits, journal] = await Promise.all([
-            myspaceApi.loadChallenge(), myspaceApi.loadGrooming(get().viewer), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
-          ]);
-          set(s => ({ chal: challengeFromApi(c), grooming: { ...grooming, outfits: s.grooming.outfits }, goals: goals.map(own), habits: habits.map(own), journal }));
-        } catch (e) { get().say(`Couldn't load My space: ${(e as Error).message}`); }
-        myspaceApi.loadPartner().then(
-          p => set({ partnerStatus: p?.status ?? null, partnerItems: p?.items ?? null }),
-          () => set({ partnerStatus: null, partnerItems: null }));
-      },
+      loadMySpace: () => reload('challenge', 'grooming', 'goals', 'habits', 'journal'),
       saveHabit: async (h, isNew) => {
         if (!usesApi) { get().upsert('habits', h); return; }
         const saved = own(isNew ? await myspaceApi.createHabit(h) : await myspaceApi.updateHabit(h));
@@ -1052,13 +1004,6 @@ export const useStore = create<State>()(
         set(s => ({ grooming: { ...s.grooming, [k]: (s.grooming[k] as unknown as { id: string }[]).filter(x => x.id !== id) } }));
         if (usesApi && k !== 'outfits') mySpaceWrite(() => myspaceApi.deleteGrooming(id));
       },
-      loadConnections: async () => {
-        if (!usesApi) return;
-        try {
-          const [connections, activity] = await Promise.all([connectionsApi.loadConnections(), connectionsApi.loadActivity()]);
-          set({ connections, activity });
-        } catch (e) { get().say(`Couldn't load connected apps: ${(e as Error).message}`); }
-      },
       revokeConnection: async id => {
         const gone = get().connections.find(c => c.id === id);
         set(s => ({ connections: s.connections.filter(c => c.id !== id) }));
@@ -1087,10 +1032,7 @@ export const useStore = create<State>()(
         set({ calendarFeed: null });
         get().say('Calendar link revoked');
       },
-      loadJourney: async () => {
-        if (!usesApi) return;
-        try { set({ memories: await journeyApi.loadMemories() }); } catch (e) { get().say(`Couldn't load Our Journey: ${(e as Error).message}`); }
-      },
+      loadJourney: () => reload('memories'),
       saveMemory: async (m, isNew) => {
         if (!usesApi) { get().upsert('memories', m); return; }
         const saved = await journeyApi.saveMemory(m, isNew ? undefined : get().memories.find(x => x.id === m.id));
@@ -1101,10 +1043,7 @@ export const useStore = create<State>()(
         get().remove('memories', id);
         if (usesApi) apiWrite(() => journeyApi.deleteMemory(id), () => get().loadJourney());
       },
-      loadTrip: async () => {
-        if (!usesApi) return;
-        try { set({ trip: await journeyApi.loadTrip() }); } catch (e) { get().say(`Couldn't load the honeymoon: ${(e as Error).message}`); }
-      },
+      loadTrip: () => reload('trip'),
       patchTrip: p => {
         set(s => ({ trip: { ...s.trip, ...p } }));
         if (usesApi) tripWrite(() => journeyApi.patchTrip(p));
@@ -1190,6 +1129,81 @@ export const useStore = create<State>()(
     },
   ),
 );
+/** A slice's name in a sentence, the access area (Me.can) that lets a member read it, and its load. */
+const SLICES: Record<Exclude<Slice, `${string}:${string}`>, [name: string, area: string, fetch: () => Promise<Partial<State> | ((s: State) => Partial<State>) | null>]> = {
+  members: ['the members', 'members', async () => {
+    const members = (await fetchMembers()).map(memberFromApi), me = useSession.getState().me?.member.id;
+    return { members, ...(me && { viewer: slug(me) }) };
+  }],
+  workspace: ['the wedding date', 'workspace', async () => ({ workspace: await calendarApi.loadWorkspace() })],
+  functions: ['the functions', 'functions', async () => ({ functions: await calendarApi.loadFunctions() })],
+  events: ['the calendar', 'calendar', async () => ({ events: await calendarApi.loadEvents(calendarApi.istDay(-CALENDAR_BEFORE), calendarApi.istDay(CALENDAR_AFTER)) })],
+  tasks: ['tasks', 'tasks', async () => ({ tasks: await tasksApi.loadTasks() })],
+  budget: ['the budget', 'budget', async () => {
+    const before = budgetApi.writesStarted();
+    const b = await budgetApi.loadBudget();
+    // An edit made while this was loading wins: its own write reloads when it lands.
+    if (budgetApi.writesStarted() !== before) return null;
+    return { categories: b.categories, columns: b.columns, sources: b.sources, contributions: b.contributions, budgetTargets: b.targets, budgetTotals: b.totals };
+  }],
+  guests: ['guests', 'guests', async () => ({ guests: await guestsApi.loadGuests() })],
+  guestSummary: ['guests', 'guests', async () => ({ guestSummary: await guestsApi.loadSummary() })],
+  hotels: ['hotels', 'logistics', async () => ({ hotels: await logisticsApi.loadHotels() })],
+  pickups: ['pickups', 'logistics', async () => ({ transport: await logisticsApi.loadTransport() })],
+  vendors: ['vendors', 'vendors', async () => ({ vendors: await vendorsApi.loadVendors() })],
+  vendorSummary: ['vendors', 'vendors', async () => ({ vendorSummary: await vendorsApi.loadSummary() })],
+  shopping: ['shopping', 'shopping', async () => ({ shopping: await shoppingApi.loadShopping() })],
+  documents: ['documents', 'documents', async () => ({ docs: await documentsApi.loadDocuments() })],
+  challenge: ['your challenge', 'mySpace', async () => ({ chal: challengeFromApi(await myspaceApi.loadChallenge()) })],
+  grooming: ['your grooming plan', 'mySpace', async () => {
+    const g = await myspaceApi.loadGrooming(useStore.getState().viewer);
+    return s => ({ grooming: { ...g, outfits: s.grooming.outfits } });
+  }],
+  goals: ['your goals', 'mySpace', async () => ({ goals: (await myspaceApi.loadGoals()).map(own) })],
+  habits: ['your habits', 'mySpace', async () => ({ habits: (await myspaceApi.loadHabits()).map(own) })],
+  journal: ['your journal', 'mySpace', async () => ({ journal: await myspaceApi.loadJournal() })],
+  // With no other partner yet the API answers 404, so these aren't asked for.
+  partnerStatus: ["your partner's progress", 'partnerStatus', async () => ({ partnerStatus: otherPartner() ? await myspaceApi.loadPartnerStatus() : null })],
+  partnerGoals: ["your partner's goals", 'partnerStatus', async () => withPartner(otherPartner() && await myspaceApi.loadPartnerGoals())],
+  partnerGrooming: ["your partner's grooming plan", 'partnerStatus', async () => {
+    const other = otherPartner();
+    return withPartner(other && await myspaceApi.loadPartnerGrooming(other.id));
+  }],
+  activity: ['the activity', 'workspace', async () => ({ activity: await connectionsApi.loadActivity() })],
+  connections: ['connected apps', 'workspace', async () => ({ connections: await connectionsApi.loadConnections() })],
+  memories: ['Our Journey', 'journey', async () => ({ memories: await journeyApi.loadMemories() })],
+  trip: ['the honeymoon', 'honeymoon', async () => {
+    const other = otherPartner();
+    return { trip: await journeyApi.loadTrip({ me: useStore.getState().viewer, partner: other && { id: other.id, short: other.short } }) };
+  }],
+};
+const otherPartner = () => { const s = useStore.getState(); return s.members.find(m => m.role === 'owner' && m.id !== s.viewer); };
+const withPartner = (items: Partial<myspaceApi.PartnerItems> | undefined) => (s: State): Partial<State> =>
+  ({ partnerItems: items ? { goals: [], habits: [], routines: [], appointments: [], ...s.partnerItems, ...items } : null });
+
+/** Whether the viewer's role lets them read an area of the workspace (docs/access.md, Me.can); mock mode is a Partner's. */
+export const mayRead = (area: string) => !usesApi || !['none', undefined].includes(useSession.getState().me?.can[area]);
+
+/** A slice of its own for each function: its run-sheet, its check-in list. */
+const perFunction = (s: Slice, fid: string): (typeof SLICES)['members'] => s.startsWith('sheet:')
+  ? ['the run-sheet', 'runSheets', async () => { const sheet = sortSheet(await calendarApi.loadRunSheet(fid)); return x => ({ runSheets: { ...x.runSheets, [fid]: sheet } }); }]
+  : ['the check-in list', 'checkin', async () => { const now = await logisticsApi.loadCheckin(fid); return x => ({ checkins: { ...x.checkins, [fid]: now } }); }];
+const sliceOf = (s: Slice) => s.includes(':') ? perFunction(s, s.slice(s.indexOf(':') + 1)) : SLICES[s as keyof typeof SLICES];
+connect({
+  name: s => sliceOf(s)[0],
+  allowed: s => mayRead(sliceOf(s)[1]),
+  fetch: async s => { const got = await sliceOf(s)[2](); return got && (() => useStore.setState(got)); },
+  busy: () => writing() || budgetApi.unsaved() || pendingTaskEdits.size > 0,
+  say: t => useStore.getState().say(t),
+});
+
+// The Workspace comes with /me, so the countdown is known before anything else is asked for.
+if (usesApi) useSession.subscribe((now, was) => {
+  if (!now.me || now.me.workspace === was.me?.workspace) return;
+  useStore.setState({ workspace: calendarApi.workspaceFromApi(now.me.workspace) });
+  markReady('workspace');
+});
+
 export { upcomingPayments };
 
 

@@ -10,7 +10,7 @@ import { usesApi } from '../data/source';
 import { useFunctions } from '../components/shared';
 import { NoGuestFunctions } from '../components/FunctionForm';
 import { useStore, uid } from '../store';
-import { Page, PageHead, Chip, Drawer, Modal, Field, Skel, Empty, Seg } from '../components/ui';
+import { Page, PageHead, Chip, Drawer, Modal, Field, Empty, Seg } from '../components/ui';
 import { Confirm, TagInput, Toggle2 } from '../components/forms';
 import { dayMonth, download, hotelShort, toCsv } from '../lib';
 
@@ -21,7 +21,6 @@ export const Rsvp = ({ v }: { v: RSVP }) => <span className={`rsvp ${v}`}>{v ===
 const sideLabel = { bride: "Bride's", groom: "Groom's", friends: 'Friends' } as const;
 const DIETS: Guest['diet'][] = ['Non-veg', 'Veg', 'Vegan', 'No beef', 'No pork'];
 const MODE_ICON = { train: Train, flight: Plane, bus: Bus, car: Car } as const;
-let seen = false;
 
 /** Smart one-line summaries shared by the list, cards and logistics. */
 export const stayLine = (g: Guest, hotels: Hotel[]): { text: string; tone: '' | 'sage' | 'amber' } => {
@@ -119,10 +118,8 @@ export default function GuestsPage() {
   const { guests, hotels, functions, say, saveGuest, deleteGuest, tagGuests, inviteGuests } = useStore();
   const guestFns = useGuestFns();
   const loaded = useStore(s => s.guestSummary);
-  // Api mode shows the server's numbers only: nothing until they arrive.
+  // Api mode shows the server's numbers only.
   const guestSummary = usesApi ? { ...NO_GUESTS, ...loaded, bySide: { ...NO_GUESTS.bySide, ...loaded?.bySide } } : mockSummary;
-  const [loading, setLoading] = useState(!seen);
-  useEffect(() => { if (!loading) return; const t = setTimeout(() => { seen = true; setLoading(false); }, 600); return () => clearTimeout(t); }, [loading]);
   const [side, setSide] = useState<'all' | Guest['side']>('all');
   const [rsvp, setRsvpF] = useState<'all' | RSVP>('all');
   const [q, setQ] = useState('');
@@ -155,9 +152,6 @@ export default function GuestsPage() {
     say(`Exported ${picked.length} ${picked.length === 1 ? 'guest' : 'guests'}`);
   };
   const people = guests.reduce((a, g) => a + g.headcount, 0);
-  if (loading) return (
-    <Page><div data-testid="guests-skeleton" aria-busy="true"><Skel w={240} h={44} /><div className="stack" style={{ marginTop: 28 }}>{Array.from({ length: 8 }, (_, i) => <Skel key={i} h={48} />)}</div></div></Page>
-  );
   const StayPick = ({ g }: { g: Guest }) => { const st = stayLine(g, hotels); const pu = pickupLine(g); return (
     <div className="stack s" style={{ gap: 4 }}>
       <span className={`chip ${st.tone}`} data-testid="stay-chip" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{st.text}</span>

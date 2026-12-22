@@ -833,6 +833,135 @@ def shared_fixes_flow(browser):
     assert not left, left
     ctx.close()
 
+def loading_flow(browser):
+    """API mode (#56). Each page asks only for what it shows, once; loading is not empty; a failed load says so and
+    offers a retry; an edit survives a refresh under way; and quick adds wait for what they read. Leaves nothing behind."""
+    errors, asked, stamp, made = [], [], int(time.time()), []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    page.on('request', lambda r: asked.append(r.method + ' ' + r.url.split('/api/v1', 1)[1]) if '/api/v1/' in r.url else None)
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    pages = {'Home': '/', 'Tasks': '/tasks', 'Guests': '/guests', 'Events': '/events', 'Vendors': '/vendors', 'Budget': '/budget', 'Guest logistics': '/logistics', 'Check-in': '/checkin',
+             'Documents': '/documents', 'Shopping': '/shopping', 'Our Journey': '/journey', 'Honeymoon': '/honeymoon', 'Forever Challenge': '/challenge', 'Grooming': '/grooming',
+             'Goals & habits': '/goals', 'Private journal': '/journal', 'Members & settings': '/members'}
+    most = {'Home': 12, 'Tasks': 4, 'Guests': 6, 'Events': 4, 'Vendors': 5}
+    def rest(): page.wait_for_load_state('networkidle'); page.wait_for_timeout(500)
+    def cold():
+        wrong = []
+        for name, path in pages.items():
+            asked.clear(); page.goto(BASE + path); settle(page); rest()
+            print(f'       {name}: {len(asked)} requests')
+            wrong += [f'{name}: twice {a}' for a in sorted(set(asked)) if asked.count(a) > 1]
+            wrong += [f'{name}: {len(asked)} requests {asked}'] if len(asked) > most.get(name, 8) else []
+            wrong += [f'{name}: {a}' for a in asked if '/run-sheet' in a]
+        assert not wrong, wrong
+    check('loading: opening any page asks once, only for what it shows', cold)
+    def clicked():
+        page.goto(BASE + '/'); settle(page); wrong = []
+        side = page.get_by_role('navigation', name='Our space')
+        for again in (False, True):
+            for name in ('Tasks', 'Guests', 'Events', 'Vendors', 'Budget', 'Home'):
+                asked.clear(); side.get_by_role('link', name=name, exact=True).click(); page.wait_for_timeout(60)
+                if again: assert page.get_by_test_id('loading').count() == 0, f'{name} loads again from nothing'
+                rest(); wrong += [f'{name}: twice {a}' for a in sorted(set(asked)) if asked.count(a) > 1]
+                assert not any(a.split()[1] in ('/me', '/members') for a in asked), (name, asked)
+        assert not wrong, wrong
+    check('loading: moving between pages asks once, and shows what is already here at once', clicked)
+    def run_sheets():
+        fid = api('GET', '/functions')[0]['id']; asked.clear()
+        page.goto(BASE + f'/events/{fid}'); settle(page); rest()
+        assert [a for a in asked if '/run-sheet' in a] == [f'GET /functions/{fid}/run-sheet'], asked
+    check('loading: a function asks for its own run-sheet only', run_sheets)
+
+    held, holding = [], []
+    def on_hold(url, but=None):
+        """Keeps the answers to these GETs back until let_go."""
+        def keep(route):
+            held.append(route) if holding and route.request.method == 'GET' and not (but and route.request.url.endswith(but)) else route.continue_()
+        holding.append((url, keep)); page.route(url, keep)
+    def let_go(send=lambda route: route.continue_()):
+        url, keep = holding.pop()
+        while held: send(held.pop(0))
+        page.unroute(url, keep)  # last: it lets go of whatever is still held
+    def me_first():
+        on_hold('**/api/v1/**')
+        try:
+            page.goto(BASE + '/'); expect(page.get_by_role('status')).to_have_text(re.compile('Loading The Forever Project'))
+        finally: let_go()
+        expect(page.get_by_test_id('countdown')).to_be_visible()
+    check('loading: something shows while /me is on its way', me_first)
+    empties = ['No guests match', 'No hotels yet', 'No tasks match', 'Nothing here', 'Nothing due this week', 'Nothing planned for this day', 'Nothing to measure yet', 'A quiet day', 'No categories yet',
+               'Set your wedding date', 'Mark one of your functions', 'No apps connected', 'No memories yet', 'No days planned', 'Nothing bought yet', 'not found', 'No run-sheet yet', 'takes RSVPs', 'No one found', 'Not started', '0 functions', '0 households']
+    def waits():
+        for name, path in {**pages, 'a function': f"/events/{api('GET', '/functions')[0]['id']}"}.items():
+            on_hold('**/api/v1/**', but='/api/v1/me')
+            try:
+                page.goto(BASE + path); expect(page.get_by_test_id('loading').first).to_be_visible(); page.wait_for_timeout(250)
+                text = page.locator('.main').inner_text(); seen = [e for e in empties if e.lower() in text.lower()]
+                assert not seen, (name, 'looks empty while loading', seen)
+            finally: let_go()
+            expect(page.get_by_test_id('loading')).to_have_count(0)
+    check('loading: no page looks empty before its data arrives', waits)
+    def fails():
+        broken = lambda route: route.fulfill(status=500, content_type='application/problem+json', body='{"title": "Broken for the test", "status": 500}')
+        for path, what in (('/guests', 'guests'), ('/vendors', 'vendors'), ('/logistics', 'hotels'), ('/tasks', 'tasks'), ('/budget', 'budget')):
+            url = '**/api/v1/' + ('hotels' if what == 'hotels' else what)
+            page.route(url, broken); page.goto(BASE + path)
+            failed = page.get_by_test_id('load-failed'); expect(failed).to_contain_text(f"Couldn't load {'the ' if what == 'budget' else ''}{what}.")
+            text = page.locator('.main').inner_text(); assert not [e for e in empties if e in text], (path, text)
+            if path == '/guests': page.screenshot(path=str(SHOTS / 'loading-failed.png'))
+            page.unroute(url, broken); failed.get_by_role('button', name='Try again').click()
+            expect(failed).to_have_count(0); expect(page.get_by_test_id('loading')).to_have_count(0)
+        page.route('**/api/v1/tasks', broken); page.goto(BASE + '/'); expect(page.get_by_test_id('load-failed').first).to_contain_text('tasks')
+        expect(page.get_by_test_id('dashboard-target')).to_be_visible(); page.unroute('**/api/v1/tasks', broken)
+    check('loading: a failed load says so and can be tried again, and Home keeps its other sections', fails)
+    def edit_stays():
+        task = api('POST', '/tasks', data={'title': f'Load task {stamp}'}); made.append(f"/tasks/{task['id']}")
+        page.goto(BASE + '/tasks'); settle(page); page.wait_for_timeout(1600)
+        side = page.get_by_role('navigation', name='Our space'); side.get_by_role('link', name='Documents', exact=True).click(); rest()
+        on_hold('**/api/v1/tasks'); side.get_by_role('link', name='Tasks', exact=True).click()
+        row = page.get_by_test_id('task-row').filter(has_text=f'Load task {stamp}'); expect(row).to_be_visible()
+        page.wait_for_timeout(300); assert held, 'the list was not refreshed'
+        old = {r: r.fetch() for r in held}  # answered before the edit, arrives after it
+        row.get_by_role('checkbox').click(); expect(row.get_by_role('checkbox')).to_have_attribute('aria-checked', 'true')
+        let_go(lambda r: r.fulfill(response=old[r])); page.wait_for_timeout(250)
+        expect(row.get_by_role('checkbox')).to_have_attribute('aria-checked', 'true'); rest()
+        assert api('GET', f"/tasks/{task['id']}")['status'] == 'done'
+    check('loading: an edit survives a refresh that was already on its way', edit_stays)
+    def quick():
+        def add(kind, title):
+            page.get_by_role('button', name='Quick add', exact=True).click(); page.get_by_role('menuitem', name=kind).click()
+            dlg = page.get_by_role('dialog', name=f'Quick add · {kind}'); dlg.get_by_label('Title').fill(title); return dlg
+        fn = api('POST', '/functions', data={'name': f'Load function {stamp}', 'date': '2027-03-01', 'guestEvent': True}); made.append(f"/functions/{fn['id']}")
+        page.goto(BASE + '/documents'); settle(page)  # a page that needs neither functions nor the budget
+        down = lambda route: route.fulfill(status=500, content_type='application/problem+json', body='{"title": "Broken for the test", "status": 500}')
+        page.route('**/api/v1/functions', down); dlg = add('Guest', f'Load guest {stamp}'); dlg.get_by_role('button', name='Add guest').click()
+        expect(dlg.get_by_role('alert')).to_contain_text("Couldn't load the functions"); expect(dlg.get_by_label('Title')).to_have_value(f'Load guest {stamp}')
+        page.unroute('**/api/v1/functions', down); dlg.get_by_role('button', name='Add guest').click(); expect(dlg).to_have_count(0)
+        guest = next(g for g in api('GET', '/guests') if g['name'] == f'Load guest {stamp}'); made.insert(0, f"/guests/{guest['id']}")
+        assert guest['rsvp'].get(fn['id']) == 'pending', guest['rsvp']
+        cat = api('POST', '/budget/categories', data={'name': f'Load line {stamp}', 'budget': 1000}); made.append(f"/budget/categories/{cat['id']}")
+        page.route('**/api/v1/budget', down); dlg = add('Expense', f'Load expense {stamp}'); expect(dlg.get_by_test_id('load-failed')).to_contain_text('the budget')
+        page.unroute('**/api/v1/budget', down); dlg.get_by_role('button', name='Try again').click()
+        dlg.get_by_label('Category').select_option(label=f'Load line {stamp}'); dlg.get_by_label('Amount').fill('500'); dlg.get_by_role('button', name='Add expense').click(); expect(dlg).to_have_count(0)
+        line = next(c for c in api('GET', '/budget')['categories'] if c['id'] == cat['id']); assert [i['name'] for i in line['items']] == [f'Load expense {stamp}'], line
+        # The run-sheet and guests pages open right after, with everything there.
+        page.get_by_role('navigation', name='Our space').get_by_role('link', name='Guests', exact=True).click()
+        expect(page.get_by_test_id('guest-row').filter(has_text=f'Load guest {stamp}')).to_be_visible()
+    try: check('loading: a guest or expense added from any page waits for what it reads', quick)
+    finally:
+        for path in made: page.request.delete(BASE + '/api/v1' + path)
+    def quiet():
+        bad = [e for e in errors if 'Failed to load resource' not in e]; assert not bad, bad
+        for w in (390, 360):
+            page.set_viewport_size({'width': w, 'height': 844}); on_hold('**/api/v1/guests'); page.goto(BASE + '/guests'); expect(page.get_by_test_id('loading')).to_be_visible()
+            page.screenshot(path=str(SHOTS / f'loading-guests-{w}.png'))
+            let_go()
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'); assert h <= 2, f'{w}px: overflow {h}px'
+    check('loading: no errors, and it fits a phone', quiet)
+    ctx.close()
+
 def planning_flow(browser):
     """Both modes. Tasks belong to whoever adds them and unowned ones show on Home (#57); no page shows the mock couple's
     content in api mode, even to a couple with other names (#46); a partner builds, reorders and prints a run-sheet
@@ -2529,6 +2658,7 @@ def main():
                 print('Functions'); functions_flow(browser)
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
                 print('Planning'); planning_flow(browser)
+                print('Loading and requests'); loading_flow(browser)
                 print('Today on the API'); today_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
                 print('Budget on the API'); budget_flow(browser)

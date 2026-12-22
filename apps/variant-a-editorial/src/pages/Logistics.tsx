@@ -1,14 +1,14 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Train, Plane, Car, Bus, Smartphone } from 'lucide-react';
 import { fmtShort } from '@mock';
 import type { Guest, Transport } from '@mock';
 import { useStore } from '../store';
 import { Page, PageHead, Chip, Seg, ScrollHeading, Empty } from '../components/ui';
+import { Needs } from '../components/Needs';
 import { useGuestFns } from './Guests';
 import { NoGuestFunctions } from '../components/FunctionForm';
 import { usesApi } from '../data/source';
-import * as logisticsApi from '@data/logisticsApi';
 
 const ICON = { train: Train, flight: Plane, bus: Bus, car: Car } as const;
 const roomOf = (g: Guest) => (g.accommodation.needed ? g.accommodation : undefined);
@@ -143,28 +143,23 @@ export function CheckIn() {
 /** The desk on the API: households coming to the function, one tap each. The
  * headcount is the whole function's, for the caterer. */
 function ApiCheckIn() {
-  const say = useStore(s => s.say); const guestFns = useGuestFns();
+  const guestFns = useGuestFns();
   const [q, setQ] = useState(''); const [picked, setPicked] = useState<string | null>(null);
-  const [status, setStatus] = useState<logisticsApi.CheckinStatus | null>(null);
   const fid = picked ?? (guestFns.find(f => /wedding/i.test(f.name)) ?? guestFns[0])?.id ?? '';
-  const load = useCallback(() => { if (fid) logisticsApi.loadCheckin(fid).then(setStatus, e => say((e as Error).message)); }, [fid, say]);
-  useEffect(load, [load]);
-  const toggle = (householdId: string, arrived: boolean) => {
-    setStatus(s => s && { ...s, households: s.households?.map(h => h.householdId === householdId ? { ...h, arrived } : h) });
-    logisticsApi.setArrived(fid, householdId, arrived).then(setStatus, e => { say((e as Error).message); load(); });
-  };
+  const status = useStore(s => s.checkins[fid]); const setArrived = useStore(s => s.setArrived);
   const list = (status?.households ?? []).filter(h => !q || (h.name ?? '').toLowerCase().includes(q.toLowerCase()));
   return (
     <Page>
       <PageHead title="Check-in" sub="For the ushers and the volunteers at the desk. Search a family, tap Arrived. The headcount updates live for the caterer."><Link className="btn" to="/logistics">Back to logistics</Link></PageHead>
       {guestFns.length === 0 ? <NoGuestFunctions /> : <>
       <div className="hstack">{guestFns.map(f => <Chip key={f.id} on={fid === f.id} onClick={() => setPicked(f.id)}>{f.name}</Chip>)}</div>
+      <Needs slices={[`checkin:${fid}`]}>
       <div className="panel" style={{ display: 'flex', gap: 40, alignItems: 'baseline' }} aria-live="polite"><div className="stat"><b data-testid="headcount">{status?.arrived ?? 0}</b><span>arrived</span></div><div className="stat"><b>{status?.expected ?? 0}</b><span>expected (confirmed)</span></div></div>
       <input className="input" style={{ fontSize: 20, padding: '16px 18px', minHeight: 56 }} placeholder="Search a family" aria-label="Search guest" value={q} onChange={e => setQ(e.target.value)} />
       <div className="rows">{list.map(h => (
         <div key={h.householdId} className="row" style={{ minHeight: 72 }}><div className="grow"><b style={{ fontSize: 18 }}>{h.name}</b><div className="small mute">{h.headcount} {h.headcount === 1 ? 'person' : 'people'}</div></div>
-          <button type="button" role="switch" aria-checked={!!h.arrived} aria-label={`Arrived ${h.name}`} className={`btn ${h.arrived ? 'primary' : ''}`} style={h.arrived ? { background: 'var(--sage)', borderColor: 'var(--sage)', color: '#fff' } : undefined} onClick={() => toggle(h.householdId ?? '', !h.arrived)}>{h.arrived ? 'Arrived' : 'Mark arrived'}</button></div>
-      ))}{status && list.length === 0 && <Empty title="No one found" text="Try another name or function." />}</div>
+          <button type="button" role="switch" aria-checked={!!h.arrived} aria-label={`Arrived ${h.name}`} className={`btn ${h.arrived ? 'primary' : ''}`} style={h.arrived ? { background: 'var(--sage)', borderColor: 'var(--sage)', color: '#fff' } : undefined} onClick={() => setArrived(fid, h.householdId ?? '', !h.arrived)}>{h.arrived ? 'Arrived' : 'Mark arrived'}</button></div>
+      ))}{list.length === 0 && <Empty title="No one found" text="Try another name or function." />}</div></Needs>
       </>}
     </Page>
   );

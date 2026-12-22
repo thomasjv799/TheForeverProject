@@ -5,6 +5,8 @@ import { motion, useScroll, useTransform, useReducedMotion } from 'motion/react'
 import { Plus, Flame } from 'lucide-react';
 import { readiness as mockReadiness, guestSummary as mockSummary, challenge, daysUntil, todayISO, fmtDate, fmtShort, inr, urgency } from '@mock';
 import { usesApi } from '../data/source';
+import { Needs } from '../components/Needs';
+import { useSlices } from '../loads';
 import { useStore, useDuePayments } from '../store';
 import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } from '../components/ui';
 import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames, useFunctions, ActivityRow } from '../components/shared';
@@ -58,15 +60,16 @@ function Hero() {
   const n = nextFunction(functions);
   const wedding = functions.find(f => f.id === workspace.weddingFunctionId);
   const { names } = useCouple();
+  const { ready } = useSlices(['functions']);
   return (
     <div ref={ref} className="hero">
       <div className="eyebrow">{[names, workspace.place].filter(Boolean).join(' · ')}</div>
       <motion.div style={{ scale, y, opacity: op }}><Countdown /></motion.div>
-      <div className="mute" style={{ fontSize: 18 }} data-testid="wedding-line">{[workspace.weddingDate ? dateHuman(workspace.weddingDate) : wedding && `${wedding.name}: date not fixed yet`, wedding?.venue].filter(Boolean).join(' · ') || 'Mark one of your functions as The wedding in Events'}</div>
+      <div className="mute" style={{ fontSize: 18 }} data-testid="wedding-line">{[workspace.weddingDate ? dateHuman(workspace.weddingDate) : wedding && `${wedding.name}: date not fixed yet`, wedding?.venue].filter(Boolean).join(' · ') || (ready || !workspace.weddingFunctionId ? 'Mark one of your functions as The wedding in Events' : 'Loading…')}</div>
       <KasavuRule style={{ width: 'min(360px, 70%)' }} />
       <div className="hstack" style={{ justifyContent: 'center' }}>
         {n && <Chip tone="gold"><span className="dotc" style={{ background: 'var(--ok)' }} />Next: {n.name} {nextIn(daysUntil(n.date))} · {fmtDate(n.date)}</Chip>}
-        <Link className="btn" to="/events">View all {functions.length} functions</Link>
+        <Link className="btn" to="/events">View all {ready && `${functions.length} `}functions</Link>
       </div>
     </div>
   );
@@ -132,7 +135,7 @@ export default function Dashboard() {
   const ready = functions.filter(f => f.status === 'upcoming');
   const guestFns = useFunctions().filter(f => f.guestEvent && f.status === 'upcoming');
   const loaded = useStore(s => s.guestSummary);
-  // Api mode shows the server's numbers only: nothing until they arrive.
+  // Api mode shows the server's numbers only.
   const guestSummary = usesApi ? { ...NO_GUESTS, ...loaded, bySide: { ...NO_GUESTS.bySide, ...loaded?.bySide } } : mockSummary;
   const headcount = guests.reduce((a, g) => a + g.headcount, 0);
   const col = (title: string, list: typeof tasks, who: string) => (
@@ -147,7 +150,7 @@ export default function Dashboard() {
 
       <section aria-labelledby="cal-h">
         <ScrollHeading title={<span id="cal-h">Calendar</span>} aside={<button className="btn sm" onClick={() => { setEditing('new'); }}><Plus size={15} /> Event</button>} />
-        <MonthCalendar selected={selected} onSelect={d => { setSelected(d); setEditing(null); }} events={events} />
+        <Needs slices={['events']}><MonthCalendar selected={selected} onSelect={d => { setSelected(d); setEditing(null); }} events={events} />
         <div style={{ marginTop: 28 }} data-testid="day-panel">
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h2" style={{ fontSize: 24 }}>{dateHuman(selected)}</h3><button className="btn sm" onClick={() => setEditing('new')}><Plus size={15} /> Event</button></div>
           <div className="rows" style={{ marginTop: 6 }}>
@@ -167,18 +170,18 @@ export default function Dashboard() {
           <div className="rows">{upcoming.map(e => (
             <div key={e.id} className="row"><span className="dotc" style={{ background: toneColor[eventTone(e)] }} /><span className="grow" style={{ fontWeight: 500, fontSize: 17 }}>{e.title}</span><span className="small mute">{fmtShort(e.date)}</span><Chip tone={e.functionId ? 'plum' : urgency(e.date) === 'now' ? 'rose' : urgency(e.date) === 'soon' ? 'gold' : 'sage'}>{daysUntil(e.date) === 0 ? 'Today' : `in ${daysUntil(e.date)}d`}</Chip></div>
           ))}</div>
-        </div>
+        </div></Needs>
       </section>
 
       <section>
         <ScrollHeading title="This week" aside={<Link to="/tasks" className="small mute">All tasks →</Link>} />
-        <div className="cols c3">{col(`Mine · ${c.me?.short ?? 'You'}`, mine, 'mine')}{col(possessive(c), hers, 'hers')}{col('Shared', shared, 'shared')}</div>
+        <Needs slices={['tasks']}><div className="cols c3">{col(`Mine · ${c.me?.short ?? 'You'}`, mine, 'mine')}{col(possessive(c), hers, 'hers')}{col('Shared', shared, 'shared')}</div></Needs>
       </section>
 
       <section>
         <ScrollHeading title="Where we stand" />
         <div className="grid2" style={{ gap: 56, alignItems: 'center' }}>
-          <Readiness guests={guestSummary} />
+          <Needs slices={['tasks', 'vendors', 'guestSummary', 'functions']}><Readiness guests={guestSummary} /></Needs>
           {ready.length > 0 && <div className="stack">
             <div className="eyebrow">By function</div>
             {ready.map(f => <div key={f.id} className="hstack" style={{ flexWrap: 'nowrap' }}><span style={{ width: 150 }} className="trunc">{f.name}</span><div className="grow"><Bar pct={f.readiness} tone="sage" /></div><span className="small mute num" style={{ width: 44, textAlign: 'right' }}>{f.readiness}%</span></div>)}
@@ -189,34 +192,37 @@ export default function Dashboard() {
       <section className="grid3" style={{ gap: 0 }}>
         <div style={{ paddingRight: 32 }} className="stack">
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h3">Budget</h3><Link to="/budget" className="small mute">Open sheet →</Link></div>
+          <Needs slices={['budget', 'vendors']}>
           <div className="stat" data-testid="dashboard-target"><b>{inr(budgetTotal)}</b><span>{target === null ? 'planned · no target set' : `planned of ${inr(target)} target`}</span></div>
           {target !== null && (budgetTotal > target
             ? <span className="small rose">{inr(budgetTotal - target)} over the Target</span>
             : <span className="small mute">{inr(target - budgetTotal)} left to plan</span>)}
           <div className="bar-seg" aria-label="spent and allotted"><i style={{ width: `${(spent / budgetTotal) * 100}%`, background: 'var(--sage)' }} /><i style={{ width: `${((allotted - spent) / budgetTotal) * 100}%`, background: 'var(--kasavu)' }} /></div>
           <div className="hstack small mute" style={{ gap: 14 }}><span><span className="dotc" style={{ background: 'var(--sage)' }} /> Spent {inr(spent)}</span><span><span className="dotc" style={{ background: 'var(--kasavu)' }} /> Allotted {inr(allotted)}</span></div>
-          <Chip tone="rose">{inr(due30)} due in the next 30 days</Chip>
+          <Chip tone="rose">{inr(due30)} due in the next 30 days</Chip></Needs>
         </div>
         <div className="stack divider-v" style={{ padding: '0 32px' }}>
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h3">Guests</h3><Link to="/guests" className="small mute">Open list →</Link></div>
+          <Needs slices={['guestSummary', 'guests', 'functions']}>
           <div className="stat"><b>{guestSummary.invited}</b><span>invited · {guestSummary.confirmed} confirmed · {guestSummary.pending} pending</span></div>
           {guestFns.map(f => <div key={f.id} className="hstack small" style={{ flexWrap: 'nowrap' }}><span style={{ width: 130 }} className="trunc">{f.name}</span><div className="grow"><Bar pct={f.invited ? (f.confirmed / f.invited) * 100 : 0} tone="sage" /></div><span className="mute num">{f.confirmed}/{f.invited}</span></div>)}
-          <div className="tiny mute">{guests.length} households on the list · {headcount} people</div>
+          <div className="tiny mute">{guests.length} households on the list · {headcount} people</div></Needs>
         </div>
         <div className="stack divider-v" style={{ paddingLeft: 32 }}>
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h3">Forever Challenge</h3><Link to="/challenge" className="small mute">Check in →</Link></div>
+          <Needs slices={['challenge', 'partnerStatus']}>
           <div className="hstack" style={{ gap: 28, flexWrap: 'nowrap' }}>
             <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(doneToday / Math.max(1, chal.rules.length)) * 100} size={88} stroke={8} color="var(--thomas)" label={`${doneToday}/${chal.rules.length}`} /><span className="small"><Avatar id={me} size="sm" /> {c.me?.short ?? 'You'}</span></div>
             {c.partner && <div className="stack s" style={{ alignItems: 'center' }} data-testid="partner-ring"><Ring pct={theirTotal ? (theirDone / theirTotal) * 100 : 0} size={88} stroke={8} color="var(--helena)" label={theirs ? `${theirDone}/${theirTotal}` : '–'} /><span className="small"><Avatar id={c.partner.id} size="sm" /> {c.partner.short}</span></div>}
           </div>
-          <div className="small mute">{chal.length ? <>Day {chal.day} of {chal.length} · {chal.mode} · </> : 'Not started · '}<Flame size={14} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> streak {chal.streak}.{c.partner && ` ${possessive(c)} details stay private; you see status only.`}</div>
+          <div className="small mute">{chal.length ? <>Day {chal.day} of {chal.length} · {chal.mode} · </> : 'Not started · '}<Flame size={14} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> streak {chal.streak}.{c.partner && ` ${possessive(c)} details stay private; you see status only.`}</div></Needs>
         </div>
       </section>
 
       <section className="grid2" style={{ gap: 56 }}>
         <div>
           <ScrollHeading title="Activity" />
-          <div className="rows">{activity.slice(0, 6).map((a, i) => <ActivityRow key={i} a={a} />)}</div>
+          <Needs slices={['activity']}><div className="rows">{activity.slice(0, 6).map((a, i) => <ActivityRow key={i} a={a} />)}</div></Needs>
         </div>
         <div>
           <ScrollHeading title="Quick add" />
