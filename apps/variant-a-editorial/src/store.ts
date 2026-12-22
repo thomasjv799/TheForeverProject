@@ -6,16 +6,15 @@ import {
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
   functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions, budgetTargets as seedTargets, sources as seedSources,
-  hotels as seedHotels, transport as seedTransport, connections as seedConnections, members as seedMembers,
+  hotels as seedHotels, transport as seedTransport, connections as seedConnections, members as seedMembers, todayISO,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
-  RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
+  ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
   WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Member,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
-import { localToday } from './lib';
 import { pickFile, prettySize } from './images';
 import * as tasksApi from '@data/tasksApi';
 import * as calendarApi from '@data/calendarApi';
@@ -168,7 +167,7 @@ export interface State {
   /** Mark a function as The wedding (null: none is); the countdown follows it (#33). */
   markTheWedding: (functionId: string | null) => Promise<void>;
   /** Functions, as Onboarding sets them up (#37). Each resolves once saved (api mode: on the server), or to null/false after saying why not. */
-  createFunction: (name: string) => Promise<WeddingFunction | null>;
+  createFunction: (name: string, fields?: Omit<calendarApi.FunctionFields, 'name'>) => Promise<WeddingFunction | null>;
   updateFunction: (id: string, fields: calendarApi.FunctionFields) => Promise<boolean>;
   deleteFunction: (id: string) => Promise<boolean>;
   toggleTask: (id: string) => void;
@@ -212,7 +211,9 @@ export interface State {
   /** Starts a save made of budget actions (Onboarding, #38): the function it returns resolves once every budget
    * write sent so far has landed and the sheet is reloaded, true if none failed since the start (always true in mock mode). */
   startBudgetSave: () => () => Promise<boolean>;
-  setRsvp: (gid: string, fid: string, v: RSVP) => void;
+  /** Invites (RSVP pending) those of `ids` not yet invited to the function, leaving every reply as it is.
+   * Resolves once saved, to how many were invited. */
+  inviteGuests: (ids: string[], fid: string) => Promise<number>;
   /** In api mode, the server's guest summary (null in mock mode, where the page uses the mock's). */
   guestSummary: guestsApi.GuestSummary | null;
   loadGuests: () => Promise<void>;
@@ -338,14 +339,12 @@ const EMPTY_TRIP: journeyApi.TripX = {
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
 const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
-/** Slices this screen never edits, so a saved copy would only go stale. (The
- * workspace is edited: marking The wedding. Onboarding edits functions, which
- * in mock mode last until a reload.) */
-const READ_ONLY = ['functions', 'runSheets', 'members'];
+/** Slices this screen never edits, so a saved copy would only go stale. */
+const READ_ONLY = ['runSheets', 'members'];
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
-const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
+export const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
 /** Appointments added in api mode, until their POST lands: local id -> the API's copy. */
 const newEvents = new Map<string, Promise<CalendarEvent>>();
 
@@ -364,6 +363,15 @@ const blankFunction: Omit<WeddingFunction, 'id' | 'name'> = {
   subtitle: '', date: '', time: '', venue: '', color: 'var(--gold)', dressCode: '—', swatches: [] as unknown as WeddingFunction['swatches'],
   invited: 0, confirmed: 0, readiness: 0, status: 'upcoming', guestEvent: false,
 };
+
+/** Mock mode: a Function with these fields set, as the API would (null clears one). */
+const withFields = <F extends typeof blankFunction>(f: F, p: calendarApi.FunctionFields): F => ({
+  ...f, ...Object.fromEntries((['subtitle', 'date', 'time', 'venue'] as const).filter(k => p[k] !== undefined).map(k => [k, p[k] ?? ''])),
+  ...(p.guestEvent !== undefined && { guestEvent: p.guestEvent }),
+});
+
+/** An item without its link to a deleted Function. */
+const unlinked = <T extends { functionId?: string }>(x: T, functionId: string): T => x.functionId === functionId ? { ...x, functionId: undefined } : x;
 
 const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
@@ -534,10 +542,10 @@ export const useStore = create<State>()(
         const f = get().functions.find(x => x.id === functionId);
         set(s => ({ workspace: { ...s.workspace, ...weddingFrom(f) } }));
       },
-      createFunction: async name => {
+      createFunction: async (name, fields = {}) => {
         try {
-          const f = usesApi ? await calendarApi.createFunction(name)
-            : { ...blankFunction, id: `fn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name };
+          const f = usesApi ? await calendarApi.createFunction(name, fields)
+            : { ...withFields(blankFunction, fields), id: `fn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name };
           set(s => ({ functions: [...s.functions, f] }));
           return f;
         } catch (e) { get().say(`Couldn't add ${name}: ${(e as Error).message}`); return null; }
@@ -547,9 +555,7 @@ export const useStore = create<State>()(
           const old = get().functions.find(f => f.id === id);
           if (!old) return false;
           const f = usesApi ? await calendarApi.updateFunction(id, fields) : {
-            ...old, ...(fields.name !== undefined && { name: fields.name }),
-            ...(fields.date !== undefined && { date: fields.date ?? '' }), ...(fields.time !== undefined && { time: fields.time ?? '' }),
-            ...(fields.venue !== undefined && { venue: fields.venue ?? '' }),
+            ...withFields(old, fields), ...(fields.name !== undefined && { name: fields.name }),
           };
           set(s => ({ functions: s.functions.map(x => x.id === id ? f : x) }));
           if (get().workspace.weddingFunctionId === id) {
@@ -564,6 +570,13 @@ export const useStore = create<State>()(
           if (usesApi) await calendarApi.deleteFunction(id);
           set(s => ({
             functions: s.functions.filter(f => f.id !== id),
+            // What the API unlinks or deletes with it; api mode reloads these.
+            ...(!usesApi && {
+              events: s.events.filter(e => !(e.functionId === id && e.id === id)).map(e => unlinked(e, id)),
+              tasks: s.tasks.map(t => unlinked(t, id)), shopping: s.shopping.map(x => unlinked(x, id)), boards: s.boards.map(b => unlinked(b, id)),
+              vendors: s.vendors.map(v => ({ ...v, functions: v.functions.filter(f => f !== id) })),
+              guests: s.guests.map(g => ({ ...g, rsvp: Object.fromEntries(Object.entries(g.rsvp).filter(([f]) => f !== id)) })),
+            }),
             ...(s.workspace.weddingFunctionId === id && { workspace: { ...s.workspace, ...weddingFrom(undefined) } }),
           }));
           return true;
@@ -771,9 +784,15 @@ export const useStore = create<State>()(
           set({ categories: b.categories, columns: b.columns, sources: b.sources, contributions: b.contributions, budgetTargets: b.targets, budgetTotals: b.totals });
         } catch (e) { get().say(`Couldn't load the budget: ${(e as Error).message}`); }
       },
-      setRsvp: (gid, fid, v) => {
-        set(s => ({ guests: s.guests.map(g => g.id === gid ? { ...g, rsvp: { ...g.rsvp, [fid]: v } } : g) }));
-        if (usesApi) guestWrite(() => guestsApi.setRsvp(gid, fid, v));
+      inviteGuests: async (ids, fid) => {
+        // Fresh from the server first: the other partner may have recorded a reply since this page loaded.
+        if (usesApi) set({ guests: await guestsApi.loadGuests() });
+        const invite = get().guests.filter(g => ids.includes(g.id) && !g.rsvp[fid]);
+        if (usesApi) {
+          try { await Promise.all(invite.map(async g => get().upsert('guests', await guestsApi.setRsvp(g.id, fid, 'pending')))); }
+          finally { void refreshSummary(); }
+        } else set(s => ({ guests: s.guests.map(g => invite.some(x => x.id === g.id) ? { ...g, rsvp: { ...g.rsvp, [fid]: 'pending' } } : g) }));
+        return invite.length;
       },
       loadGuests: async () => {
         if (!usesApi) return;
@@ -1125,7 +1144,7 @@ export interface DuePayment { id: string; vendorId?: string; vendor: string; ins
  * mode (and ones paid today, so a tick doesn't vanish), the mock's otherwise. */
 export function useDuePayments(): { list: DuePayment[]; markPaid: (p: DuePayment) => void } {
   const vendors = useStore(s => s.vendors); const paidPayments = useStore(s => s.paidPayments);
-  const today = localToday();
+  const today = todayISO();
   const list = usesApi
     ? vendors.flatMap(v => (v.payments ?? []).filter(p => !p.paidOn || p.paidOn >= today).map(p => ({
         id: p.id, vendorId: v.id, vendor: v.name, instalment: p.instalment ?? 'Instalment', amount: p.amount, due: p.due, paid: !!p.paidOn,

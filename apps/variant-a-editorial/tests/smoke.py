@@ -23,7 +23,7 @@ SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited starts the local API signed in as 
 and checks her own two steps of Onboarding (#39): her personal Target, then personal prep, never the couple's steps;
 at mobile width first, then end to end at desktop."""
 import os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'shared', 'testing'))
@@ -202,6 +202,8 @@ def calendar_feed_flow(browser):
     finally:
         app.close(); ctx.close()
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
 def calendar_flow(browser):
     """Api mode only. A function and run-sheet item made through the API show on
     the Events page; an appointment is added, survives a reload, and is deleted
@@ -209,12 +211,14 @@ def calendar_flow(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
     stamp = int(time.time())
-    name, appt, on = f'Smoke function {stamp}', f'Smoke appointment {stamp}', '2026-12-20'
+    # Dated from today, in the month the calendar opens on (its grid runs past the month's end).
+    today = datetime.now(IST).date(); fn_day = today + timedelta(days=4)
+    name, appt, on = f'Smoke function {stamp}', f'Smoke appointment {stamp}', today.isoformat()
     def api(method, path, **kw):
         return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
     made = {}
     def seed():
-        r = api('POST', '/functions', data={'name': name, 'date': '2026-12-28', 'time': '10:00', 'venue': 'Smoke Hall'})
+        r = api('POST', '/functions', data={'name': name, 'date': fn_day.isoformat(), 'time': '10:00', 'venue': 'Smoke Hall'})
         assert r.status == 201, r.text(); made['fn'] = r.json()['id']
         r = api('POST', f"/functions/{made['fn']}/run-sheet", data={'time': '10:30', 'segment': 'Smoke segment', 'status': 'confirmed'})
         assert r.status == 201, r.text()
@@ -227,7 +231,7 @@ def calendar_flow(browser):
         check('calendar: seed a function and run-sheet through the API', seed)
         def functions():
             page.goto(BASE + '/events'); settle(page)
-            page.locator('[data-date="2026-12-28"]').first.click()
+            page.locator(f'[data-date="{fn_day}"]').first.click()
             expect(page.get_by_test_id('day-events').get_by_text(name)).to_be_visible()  # on the calendar too
             page.get_by_test_id('timeline').get_by_text(name).click()
             expect(page.get_by_test_id('runsheet')).to_contain_text('Smoke segment')
@@ -254,7 +258,7 @@ def calendar_flow(browser):
             assert api('GET', '/workspace').json()['weddingFunctionId'] == made['fn']
             page.goto(BASE + '/'); settle(page)
             expect(page.get_by_test_id('wedding-line')).to_contain_text('Smoke Hall')
-            expect(page.get_by_test_id('wedding-line')).to_contain_text('28 December')
+            expect(page.get_by_test_id('wedding-line')).to_contain_text(f'{fn_day.day} {fn_day:%B}')
             page.goto(BASE + '/events'); settle(page)
             expect(page.get_by_test_id('timeline').get_by_test_id('the-wedding')).to_have_count(1)
         check('events: a partner marks The wedding; the dashboard shows its date and venue', mark_the_wedding)
@@ -284,6 +288,83 @@ def calendar_flow(browser):
     finally:
         if 'fn' in made: api('DELETE', f"/functions/{made['fn']}")
         if made.get('wedding'): api('PATCH', '/workspace', data={'weddingFunctionId': made['wedding']})
+    assert not errors, errors
+    ctx.close()
+
+def today_flow(browser):
+    """Api mode only (#41). Pages and form defaults count from the real date in India, not the mock's fixed
+    8 December: checked with the browser's clock three weeks on, at an hour when India is already a day ahead of UTC."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp = int(time.time())
+    now = (datetime.now(timezone.utc) + timedelta(days=21)).replace(hour=20, minute=0, second=0, microsecond=0)
+    today = now.astimezone(IST).date()
+    day = lambda n: (today + timedelta(days=n)).isoformat()
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def make(path, **data):
+        r = api('POST', path, data=data); assert r.status == 201, r.text()
+        made.append(f"{path}/{r.json()['id']}")
+    def goto(path):
+        page.goto(BASE + path); settle(page); page.wait_for_timeout(500)
+    made, starters = [], set()
+    task, fn, habit = f'Smoke overdue {stamp}', f'Smoke function {stamp}', f'Smoke habit {stamp}'
+    try:
+        make('/tasks', title=task, due=day(-6)); make('/functions', name=fn, date=day(3)); make('/me/habits', title=habit, cadence='daily', startDate=day(-30))
+        page.clock.set_fixed_time(now)
+        def counts():
+            goto('/tasks'); expect(page.get_by_test_id('task-row').filter(has_text=task)).to_contain_text('6d overdue')
+            goto('/events'); expect(page.get_by_test_id('timeline').locator('.tl-item', has_text=fn)).to_contain_text(re.compile('in 3 days', re.I))
+            nxt = min((f for f in api('GET', '/functions').json() if f['status'] == 'upcoming' and f['date']), key=lambda f: f['date'])
+            left = (datetime.fromisoformat(nxt['date']).date() - today).days
+            goto('/')
+            if left > 1: expect(page.locator('.hero')).to_contain_text(f'in {left} days')
+            ws = api('GET', '/workspace').json()
+            if ws['weddingFunctionId'] == nxt['id'] and left > 1:
+                assert 0 <= left - int(page.locator('[data-unit=days]').inner_text()) <= 1
+        check('today: overdue tasks and days to functions count from the real date', counts)
+        def calendars():
+            goto('/events')
+            cell = page.locator(f'[data-date="{today}"]')
+            expect(cell).to_have_class(re.compile(r'\btoday\b')); expect(cell).to_have_class(re.compile(r'\bsel\b'))
+            for _ in range(4): page.get_by_role('button', name='Next month').click()
+        check('today: the calendar opens on it and goes months ahead', calendars)
+        def habits():
+            goto('/goals')
+            strip = page.get_by_role('group', name=f'{habit} history').get_by_role('button')
+            expect(strip.last).to_have_attribute('aria-label', f'{habit} {today:%a} {today.day}')
+            page.get_by_test_id('add-habit').click(); expect(page.get_by_label('Start date')).to_have_value(day(0)); page.get_by_role('button', name='Cancel').click()
+            page.get_by_test_id('add-goal').click(); expect(page.get_by_label('Goal start date')).to_have_value(day(0))
+            assert page.get_by_label('Goal target date').input_value() > day(0)
+        check('today: habits end on it, and new habits and goals start on it', habits)
+        def defaults():
+            goto('/grooming'); page.get_by_test_id('add-appointment').click(); expect(page.get_by_label('Appointment date')).to_have_value(day(0))
+            goto('/'); page.get_by_role('button', name='Task', exact=True).click()
+            expect(page.get_by_role('dialog').locator('input[type=date]')).to_have_value(day(7))
+        check('today: new appointments and quick-added tasks are dated from it', defaults)
+        def starter():
+            before = {t['id'] for t in api('GET', '/tasks').json()}
+            wedding = api('GET', '/workspace').json().get('weddingDateTime')
+            goto('/tasks'); page.get_by_role('button', name='Add to plan').last.click(); page.wait_for_timeout(1500)
+            new = [t for t in api('GET', '/tasks').json() if t['id'] not in before]; starters.update(t['id'] for t in new)
+            assert new and all(t['bucket'] == 'Wedding week' for t in new), new
+            if wedding and wedding[:10] > day(0):
+                assert all(day(0) < t['due'] <= wedding[:10] for t in new), (new, wedding)
+            else: assert all(not t.get('due') for t in new), new
+        check('today: starter tasks are due before the wedding, never in the past', starter)
+    finally:
+        for path in made + [f'/tasks/{i}' for i in starters]: api('DELETE', path)
+    # The habit's tick, on the real clock: it lands on today, as the server counts days.
+    ctx.close(); ctx, page = new_page(browser, DESKTOP, errors); made = []
+    try:
+        real = datetime.now(IST).date(); make('/me/habits', title=habit, cadence='daily', startDate=(real - timedelta(days=30)).isoformat())
+        def tick():
+            goto('/goals'); page.get_by_role('group', name=f'{habit} history').get_by_role('button').last.click(); page.wait_for_timeout(800)
+            h = next(x for x in api('GET', '/me/habits').json() if x['title'] == habit)
+            assert [x['date'] for x in h['history'] if x['done']] == [real.isoformat()] and h['streak'] == 1, h
+        check('today: ticking a habit saves today and starts its streak', tick)
+    finally:
+        for path in made: api('DELETE', path)
     assert not errors, errors
     ctx.close()
 
@@ -479,7 +560,7 @@ def quick_add_flow(browser):
             open_kind(kind); dlg().get_by_role('textbox').first.fill(title(kind)); submit(kind); added(kind)
             if on_api: assert len(saved(kind)) == 1, kind
         if on_api:
-            today = page.evaluate("new Date().toLocaleDateString('en-CA')")
+            today = page.evaluate("new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'})")
             m = next(x for x in api('GET', '/memories') if x['title'] == title('Memory')); assert m['date'] == today and not m.get('place'), m
         page.goto(BASE + '/journey'); settle(page)
         row = page.get_by_test_id('memory').filter(has_text=title('Memory')); expect(row).to_have_count(1); expect(row).not_to_contain_text('Alappuzha')
@@ -529,6 +610,60 @@ def quick_add_flow(browser):
             for path, i in dict.fromkeys(made): api('DELETE', f'{path}/{i}')
     ctx.close()
 
+def functions_flow(browser):
+    """Both modes (#42): a partner adds a function; deleting one that tasks, vendors, shopping and RSVPs link to asks
+    first, stays closed while a slow delete runs, and every page still opens afterwards. Leaves nothing behind."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    name = f'Linked party {int(time.time())}'
+    made = {}
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def add():
+        if DATA_SOURCE == 'api':  # its guests: one, so the list shows its columns
+            home = made['/households'] = api('POST', '/households', data={'name': name, 'side': 'bride'})['id']
+            made['/guests'] = api('POST', '/guests', data={'name': name, 'householdId': home})['id']
+        page.goto(BASE + '/events'); settle(page); page.get_by_test_id('add-function').click()
+        page.get_by_label('Function name').fill(name); page.get_by_label('Function date').fill('2027-02-20')
+        page.get_by_test_id('save-function').click()
+        expect(page.get_by_test_id('timeline').get_by_text(name)).to_be_visible()
+        page.goto(BASE + '/guests'); settle(page); expect(page.get_by_test_id('guest-table').locator('th', has_text=name.split()[0])).to_be_visible()
+    def delete_linked():
+        fid, held = 'reception', []  # mock mode: everything links to it
+        if DATA_SOURCE == 'api':
+            fid = next(f['id'] for f in api('GET', '/functions') if f['name'] == name)
+            for path, body in (('/tasks', {'title': name, 'functionId': fid}), ('/vendors', {'name': name, 'category': 'Decor', 'functionIds': [fid]}),
+                               ('/shopping', {'title': name, 'list': 'Gifts', 'functionId': fid})):
+                made[path] = api('POST', path, data=body)['id']
+            api('POST', f'/functions/{fid}/run-sheet', data={'time': '10:30', 'segment': 'Welcome'})
+            api('PUT', f"/guests/{made['/guests']}/rsvp/{fid}", data={'rsvp': 'yes'})
+            page.route(f'**/api/v1/functions/{fid}', lambda r: held.append(r) if r.request.method == 'DELETE' else r.continue_())
+        page.goto(BASE + f'/events/{fid}'); settle(page); page.get_by_test_id('edit-function').click()
+        title = page.get_by_label('Function name').input_value()
+        page.get_by_role('dialog', name='Edit function').get_by_role('button', name='Delete').click()
+        expect(page.get_by_role('dialog', name=re.compile('^Delete '))).to_contain_text('RSVPs'); page.get_by_test_id('confirm-yes').click()
+        if DATA_SOURCE == 'api':
+            page.wait_for_timeout(700); assert len(held) == 1 and fid in page.url, (held, page.url)
+            expect(page.get_by_role('dialog')).to_have_count(0); held[0].continue_()  # no Edit form while it's deleted
+        page.wait_for_url(BASE + '/events'); page.wait_for_timeout(500)
+        page.reload(); settle(page); expect(page.get_by_test_id('timeline').get_by_text(title, exact=True)).to_have_count(0)  # gone for good
+        for path in ('/', '/events', '/tasks', '/guests', '/checkin', '/vendors', '/shopping', '/logistics', '/grooming', '/inspiration'):
+            page.goto(BASE + path); settle(page)
+            assert not errors, (path, errors)
+        if DATA_SOURCE == 'api':
+            assert not next(t for t in api('GET', '/tasks') if t['id'] == made['/tasks']).get('functionId')
+            page.goto(BASE + f"/vendors/{made['/vendors']}"); settle(page); assert not errors, errors
+    try:
+        check('events: a partner adds a function and it gets an RSVP column (#42)', add)
+        check('events: a function with links can be deleted and every page still opens (#42)', delete_linked)
+    finally:
+        if DATA_SOURCE == 'api':
+            for path, i in reversed(made.items()): api('DELETE', f'{path}/{i}')
+            for f in api('GET', '/functions'):
+                if f['name'] == name: api('DELETE', f"/functions/{f['id']}")
+    ctx.close()
+
 def guests_flow(browser):
     """Api mode only. A guest added in the drawer is saved with a household,
     counted by the server, gets an RSVP and survives a reload; a CSV import is
@@ -571,6 +706,26 @@ def guests_flow(browser):
             open_guests()
             expect(page.locator('[data-testid=guest-row]', has_text=name)).to_be_visible()
         check('guests: the guest survives a reload', survives)
+        def invite_again():
+            # Someone who said yes, invited again with a guest not invited yet: only the second is invited (#43).
+            home_id = next(h['id'] for h in api('GET', '/households').json() if h['name'] == home)
+            r = api('POST', '/guests', data={'name': f'Smoke New {stamp}', 'householdId': home_id}); assert r.status == 201, r.text()
+            r = api('POST', '/guests', data={'name': f'Smoke Late {stamp}', 'householdId': home_id}); assert r.status == 201, r.text()
+            late = r.json()['id']
+            open_guests()
+            # Answered elsewhere after this page loaded: kept too.
+            assert api('PUT', f"/guests/{late}/rsvp/{made['fn']}", data={'rsvp': 'no'}).ok
+            names = [name, f'Smoke New {stamp}', f'Smoke Late {stamp}']
+            for n in names: page.get_by_label(f'Select {n}').check()
+            page.get_by_label('Invite to function').select_option(label=wedding)
+            expect(page.get_by_text(f'Invited 1 to {wedding} · 2 already invited')).to_be_visible()
+            got = {g['name']: g['rsvp'].get(made['fn']) for g in api('GET', '/guests').json()}
+            assert [got[n] for n in names] == ['yes', 'pending', 'no'], got
+            page.get_by_label('Invite to function').select_option(label=wedding)
+            expect(page.get_by_text(f'Already invited to {wedding}')).to_be_visible()
+            for g in api('GET', '/guests').json():
+                if g['name'] in names[1:]: api('DELETE', f"/guests/{g['id']}")
+        check('guests: inviting again keeps the replies already given', invite_again)
         def import_csv():
             open_guests()
             page.get_by_role('button', name='Import CSV').click()
@@ -1626,12 +1781,15 @@ def onboarding_flow(browser):
         madhuram.get_by_label('Date').fill('2027-02-13'); madhuram.get_by_label('Not fixed yet').check()
         expect(madhuram.get_by_label('Date')).to_have_value('')  # ticking it clears the date
         madhuram.get_by_label('Venue').fill("Bride's home")
+        for fn in (church, reception, madhuram): expect(fn.get_by_label('Guests are invited')).to_be_checked()
+        madhuram.get_by_label('Guests are invited').uncheck()
         page.screenshot(path=str(SHOTS / 'onboarding-dates.png'), full_page=True)
         page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=3')
         made = functions()
         assert (made['Church wedding']['date'], made['Church wedding']['time'], made['Church wedding']['venue']) == ('2027-02-14', '10:30', "St. Mary's Church, Kottayam"), made['Church wedding']
         assert (made['Reception']['date'], made['Reception'].get('time'), made['Reception']['venue']) == ('2027-02-14', None, 'Lakeside Hall'), made['Reception']
         assert (made['Madhuram Vaikkal'].get('date'), made['Madhuram Vaikkal'].get('time'), made['Madhuram Vaikkal']['venue']) == (None, None, "Bride's home"), made['Madhuram Vaikkal']
+        assert {n: f['guestEvent'] for n, f in made.items()} == {'Church wedding': True, 'Reception': True, 'Madhuram Vaikkal': False}, made
         ws = api('GET', '/workspace').json()
         assert ws['weddingDateTime'] == '2027-02-14T10:30:00+05:30', ws
         assert not ws.get('onboardedAt'), ws
@@ -1798,6 +1956,65 @@ def onboarding_flow(browser):
         page.reload(); settle(page); assert page.url == BASE + '/', page.url
         assert api('GET', '/me').json()['onboarding'] is None
     check('onboarding: finished, the dashboard counts down and Onboarding never shows again', dashboard)
+    def rsvps():
+        page.goto(BASE + '/guests'); settle(page); page.get_by_test_id('add-guest').click()
+        dlg = page.get_by_role('dialog'); dlg.get_by_label('Guest name').fill('Asha')
+        dlg.get_by_label('RSVP Church wedding').get_by_text('Yes').click()
+        expect(dlg.get_by_label('RSVP Madhuram Vaikkal')).to_have_count(0)
+        page.get_by_test_id('save-guest').click(); page.wait_for_timeout(1000)
+        guest = api('GET', '/guests').json()[0]
+        assert guest['rsvp'] == {functions()['Church wedding']['id']: 'yes', functions()['Reception']['id']: 'pending'}, guest
+        page.goto(BASE + '/checkin'); settle(page)
+        expect(page.get_by_role('switch', name='Arrived Asha')).to_be_visible()
+    check('onboarding: its functions take RSVPs and check-ins (#42)', rsvps)
+    def manage():
+        page.goto(BASE + '/events'); settle(page); page.get_by_test_id('add-function').click()
+        dlg = page.get_by_role('dialog', name='Add a function')
+        page.get_by_test_id('save-function').click(); expect(dlg.get_by_role('alert')).to_have_text('Give the function a name.')
+        dlg.get_by_label('Function name').fill('Garden party'); dlg.get_by_label('Function date').fill('2027-02-16'); page.get_by_test_id('save-function').click()
+        expect(dlg).to_have_count(0); made = functions()['Garden party']; assert made['guestEvent'] and made['date'] == '2027-02-16', made
+        page.get_by_test_id('timeline').get_by_text('Garden party').click(); page.get_by_test_id('edit-function').click()
+        dlg = page.get_by_role('dialog', name='Edit function')
+        dlg.get_by_label('Function name').fill('Family lunch'); dlg.get_by_label('Function date').fill(''); dlg.get_by_label('Function venue').fill('The garden')
+        dlg.get_by_label('Function time').fill('13:15'); dlg.get_by_label('Guests are invited').uncheck()
+        page.get_by_test_id('save-function').click(); expect(page.get_by_role('heading', name='Family lunch')).to_be_visible()
+        got = functions()['Family lunch']
+        assert (got['id'], got.get('date'), got['time'], got['venue'], got['guestEvent']) == (made['id'], None, '13:15', 'The garden', False), got
+        page.get_by_test_id('edit-function').click(); page.get_by_role('dialog', name='Edit function').get_by_role('button', name='Delete').click()
+        page.get_by_test_id('confirm-yes').click(); page.wait_for_url(BASE + '/events')
+        expect(page.get_by_test_id('timeline').get_by_text('Family lunch')).to_have_count(0); assert 'Family lunch' not in functions()
+    check('events: a partner adds, edits and deletes a function (#42)', manage)
+    def switch_on():
+        for f in functions().values(): api('PATCH', f"/functions/{f['id']}", data={'guestEvent': False})
+        for path in ('/checkin', '/guests'):
+            page.goto(BASE + path); settle(page)
+            if path == '/guests': page.get_by_test_id('add-guest').click()
+            expect(page.get_by_text('No upcoming function takes RSVPs')).to_be_visible()
+        page.goto(BASE + f"/events/{functions()['Church wedding']['id']}"); settle(page); page.get_by_test_id('edit-function').click()
+        page.get_by_label('Guests are invited').check(); page.get_by_test_id('save-function').click(); page.wait_for_timeout(800)
+        page.goto(BASE + '/guests'); settle(page); expect(page.get_by_test_id('guest-table').locator('th', has_text='Church')).to_be_visible()
+        f = functions()['Church wedding']; assert (f['guestEvent'], f['date'], f['time']) == (True, '2027-02-14', '10:30'), f
+    def replies():
+        ids = {n: f['id'] for n, f in functions().items()}
+        def switch(name, on):
+            page.goto(BASE + f'/events/{ids[name]}'); settle(page); page.get_by_test_id('edit-function').click()
+            page.get_by_label('Guests are invited').set_checked(on)
+            if not on and name == 'Church wedding': expect(page.get_by_text('Replies so far are hidden')).to_be_visible()
+            page.get_by_test_id('save-function').click(); expect(page.get_by_role('dialog')).to_have_count(0)
+        def asha(edit):
+            page.goto(BASE + '/guests'); settle(page); page.get_by_test_id('guest-table').get_by_text('Asha').first.click()
+            dlg = page.get_by_role('dialog'); edit(dlg); page.get_by_test_id('save-guest').click(); expect(dlg).to_have_count(0)
+            return api('GET', '/guests').json()[0]
+        switch('Church wedding', False)
+        assert asha(lambda d: d.get_by_label('Allergies').fill('peanuts'))['allergies'] == 'peanuts'  # still saveable
+        switch('Church wedding', True); switch('Madhuram Vaikkal', True)
+        # Asha was added while Madhuram Vaikkal took no RSVPs, and kept the church reply through the switch.
+        rsvp = asha(lambda d: d.get_by_label('RSVP Madhuram Vaikkal').get_by_text('Yes').click())['rsvp']
+        assert rsvp[ids['Church wedding']] == rsvp[ids['Madhuram Vaikkal']] == 'yes', rsvp
+        page.goto(BASE + '/checkin'); settle(page); page.get_by_role('button', name='Madhuram Vaikkal').click()
+        expect(page.get_by_role('switch', name='Arrived Asha')).to_be_visible()
+    check('events: a function made without RSVPs can be switched to take them (#42)', switch_on)
+    check('guests: replies work after a function is switched off and on (#42)', replies)
     def header_countdown():
         header = page.get_by_test_id('header-countdown')
         days = (datetime(2027, 2, 14, 5, 0, tzinfo=timezone.utc) - datetime.now(timezone.utc)).days
@@ -1972,6 +2189,8 @@ def main():
                 print('Tasks on the API'); tasks_flow(browser)
                 print('Calendar on the API'); calendar_flow(browser)
                 print('Quick add'); quick_add_flow(browser)
+                print('Functions'); functions_flow(browser)
+                print('Today on the API'); today_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
                 print('Targets on the API'); targets_flow(browser)
@@ -1988,6 +2207,7 @@ def main():
                 print('Interactions'); interactions(browser)
                 print('Tasks'); tasks_flow(browser)
                 print('Quick add'); quick_add_flow(browser)
+                print('Functions'); functions_flow(browser)
                 print('Mobile interactions'); mobile_checks(browser)
             browser.close()
     finally:

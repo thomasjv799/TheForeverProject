@@ -6,6 +6,7 @@ import type { Guest, Transport } from '@mock';
 import { useStore } from '../store';
 import { Page, PageHead, Chip, Seg, ScrollHeading, Empty } from '../components/ui';
 import { useGuestFns } from './Guests';
+import { NoGuestFunctions } from '../components/FunctionForm';
 import { usesApi } from '../data/source';
 import * as logisticsApi from '@data/logisticsApi';
 
@@ -156,6 +157,7 @@ function ApiCheckIn() {
   return (
     <Page>
       <PageHead title="Check-in" sub="For the ushers and the volunteers at the desk. Search a family, tap Arrived. The headcount updates live for the caterer."><Link className="btn" to="/logistics">Back to logistics</Link></PageHead>
+      {guestFns.length === 0 ? <NoGuestFunctions /> : <>
       <div className="hstack">{guestFns.map(f => <Chip key={f.id} on={fid === f.id} onClick={() => setPicked(f.id)}>{f.name}</Chip>)}</div>
       <div className="panel" style={{ display: 'flex', gap: 40, alignItems: 'baseline' }} aria-live="polite"><div className="stat"><b data-testid="headcount">{status?.arrived ?? 0}</b><span>arrived</span></div><div className="stat"><b>{status?.expected ?? 0}</b><span>expected (confirmed)</span></div></div>
       <input className="input" style={{ fontSize: 20, padding: '16px 18px', minHeight: 56 }} placeholder="Search a family" aria-label="Search guest" value={q} onChange={e => setQ(e.target.value)} />
@@ -163,6 +165,7 @@ function ApiCheckIn() {
         <div key={h.householdId} className="row" style={{ minHeight: 72 }}><div className="grow"><b style={{ fontSize: 18 }}>{h.name}</b><div className="small mute">{h.headcount} {h.headcount === 1 ? 'person' : 'people'}</div></div>
           <button type="button" role="switch" aria-checked={!!h.arrived} aria-label={`Arrived ${h.name}`} className={`btn ${h.arrived ? 'primary' : ''}`} style={h.arrived ? { background: 'var(--sage)', borderColor: 'var(--sage)', color: '#fff' } : undefined} onClick={() => toggle(h.householdId ?? '', !h.arrived)}>{h.arrived ? 'Arrived' : 'Mark arrived'}</button></div>
       ))}{status && list.length === 0 && <Empty title="No one found" text="Try another name or function." />}</div>
+      </>}
     </Page>
   );
 }

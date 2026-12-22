@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Folder, Lock, FileText, Upload, Check, Pencil, Trash2, Users, Plus, X, ExternalLink } from 'lucide-react';
 import { registration, fmtDate } from '@mock';
+import { targetDay } from '../dates';
 import type { Doc } from '@mock';
 import { usesApi } from '../data/source';
 import type { DocX } from '@data/documentsApi';
@@ -22,7 +23,7 @@ export default function DocumentsPage({ vault = false }: { vault?: boolean }) {
   const [editId, setEditId] = useState<string | null>(null);
   const [name, setName] = useState(''); const [fold, setFold] = useState<Doc['folder']>('Other');
   const [del, setDel] = useState<Doc | null>(null);
-  const [stepName, setStepName] = useState(''); const [stepDate, setStepDate] = useState('2027-01-20'); const [docName, setDocName] = useState(''); const [witness, setWitness] = useState('');
+  const [stepName, setStepName] = useState(''); const [stepDate, setStepDate] = useState(() => targetDay(useStore.getState().workspace.weddingDate)); const [docName, setDocName] = useState(''); const [witness, setWitness] = useState('');
   const [witnesses, setWitnesses] = useState(registration.witnesses);
   const list = (docs as DocX[]).filter(d => (vault ? d.visibility === 'private' : d.visibility !== 'private') && (folder === 'all' || d.folder === folder));
   const uploadFiles = async (files: FileList | null) => {

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { isFunctionRow } from '@data/calendarApi';
 import { motion, useScroll, useTransform, useReducedMotion } from 'motion/react';
 import { Plus, Flame } from 'lucide-react';
-import { readiness, guestSummary as mockSummary, challenge, daysUntil, fmtDate, fmtShort, inr, member, urgency } from '@mock';
+import { readiness, guestSummary as mockSummary, challenge, daysUntil, todayISO, fmtDate, fmtShort, inr, member, urgency } from '@mock';
 import { usesApi } from '../data/source';
 import { useStore, useDuePayments } from '../store';
 import { Page, ScrollHeading, Ring, Bar, Avatar, Chip, KasavuRule, Arch, Lily } from '../components/ui';
@@ -11,6 +11,7 @@ import { MonthCalendar, EventEditor, newEvent, TaskRow, dateHuman, whoNames, use
 import { nextFunction, eventTone, toneColor, catTotals } from '../lib';
 import { useCouple, possessive } from '../people';
 
+const nextIn = (d: number) => d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Ticking countdown to The wedding, using the real clock. After the date: "Married · N days ago".
@@ -64,7 +65,7 @@ function Hero() {
       <div className="mute" style={{ fontSize: 18 }} data-testid="wedding-line">{[workspace.weddingDate ? dateHuman(workspace.weddingDate) : wedding && `${wedding.name}: date not fixed yet`, wedding?.venue].filter(Boolean).join(' · ') || 'Mark one of your functions as The wedding in Events'}</div>
       <KasavuRule style={{ width: 'min(360px, 70%)' }} />
       <div className="hstack" style={{ justifyContent: 'center' }}>
-        {n && <Chip tone="gold"><span className="dotc" style={{ background: 'var(--ok)' }} />Next: {n.name} in {daysUntil(n.date)} days · {fmtDate(n.date)}</Chip>}
+        {n && <Chip tone="gold"><span className="dotc" style={{ background: 'var(--ok)' }} />Next: {n.name} {nextIn(daysUntil(n.date))} · {fmtDate(n.date)}</Chip>}
         <Link className="btn" to="/events">View all {functions.length} functions</Link>
       </div>
     </div>
@@ -77,7 +78,7 @@ export default function Dashboard() {
   const { events, tasks, categories, chal, activity, guests, functions, workspace, budgetTargets, budgetTotals } = useStore();
   const set = useStore(s => s.set);
   const nav = useNavigate();
-  const [selected, setSelected] = useState(workspace.today);
+  const [selected, setSelected] = useState(todayISO);
   const [editing, setEditing] = useState<string | null>(null);
   const dayEvents = events.filter(e => e.date === selected);
   const upcoming = useMemo(() => events.filter(e => daysUntil(e.date) >= 0).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3), [events]);
@@ -100,7 +101,7 @@ export default function Dashboard() {
   const target = budgetTargets.combined;
   const duePayments = useDuePayments();
   const due30 = duePayments.list.filter(p => !p.paid && daysUntil(p.due) <= 30).reduce((s, p) => s + p.amount, 0);
-  const todayLog = chal.log.find(d => d.date === workspace.today);
+  const todayLog = chal.log.find(d => d.date === todayISO());
   const doneToday = todayLog ? chal.rules.filter(r => r.kind === 'water' ? todayLog.waterMl >= challenge.waterTargetMl : todayLog.done[r.id]).length : 0;
   const ready = functions.filter(f => f.status === 'upcoming');
   const guestFns = useFunctions().filter(f => f.guestEvent && f.status === 'upcoming');

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Bell, Search, Plus, Moon, Sun, Wand2, Home, ListChecks, Flame, CalendarDays, Menu, Command, Send, Copy, Pencil, Check, Church, LogOut } from 'lucide-react';
-import { ai, member, daysUntil } from '@mock';
+import { ai, member, daysUntil, todayISO } from '@mock';
+import { inDays } from '../dates';
 import { useStore, uid } from '../store';
 import { ourNav, myNav, footNav, isMySpace, titleFor, showMockOnlyTools } from './nav';
 import type { NavItem } from './nav';
@@ -10,7 +11,7 @@ import { Avatar, Avatars, Drawer, Modal, Field, EASE, Chip, Skel } from './ui';
 import { useCouple } from '../people';
 import { useSession } from '../session';
 import { usesApi } from '../data/source';
-import { localToday, rupees, NOT_RUPEES } from '../lib';
+import { rupees, NOT_RUPEES } from '../lib';
 import { showMemoryDate } from '@data/journeyApi';
 
 /** Ends the session and shows the sign-in screen at /. */
@@ -107,7 +108,7 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
   const budgetLoading = useStore(s => usesApi && s.budgetTotals === null);
   const [kind, setKind] = useState(sessionStorage.getItem('quickKind') ?? 'Task');
   useEffect(() => { const f = () => setKind(sessionStorage.getItem('quickKind') ?? 'Task'); window.addEventListener('quickkind', f); return () => window.removeEventListener('quickkind', f); }, []);
-  const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState('2026-12-20');
+  const [title, setTitle] = useState(''); const [amount, setAmount] = useState(''); const [cat, setCat] = useState(categories[0]?.id ?? ''); const [due, setDue] = useState(() => inDays(7));
   const save = () => {
     if (busy) return;
     setError(''); setBusy(true);
@@ -120,7 +121,7 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
   useEffect(() => setError(''), [kind, open]);
   /** Resolves once it's saved. Throws if it isn't, so the form stays open with what was typed. */
   async function add() {
-    const { startBudgetSave, saveMemory, workspace } = useStore.getState();
+    const { startBudgetSave, saveMemory } = useStore.getState();
     const failed = () => new Error(`The ${kind.toLowerCase()} wasn't saved. Try again.`);
     if (kind === 'Task') {
       if (!await addTask({ title: title || 'Untitled task', due })) throw failed();
@@ -137,7 +138,7 @@ export function QuickModal({ open, onClose }: { open: boolean; onClose: () => vo
     } else if (kind === 'Note') {
       await addEntry(title || 'A note');
     } else if (kind === 'Memory') {
-      await saveMemory({ id: uid('mm'), date: showMemoryDate(usesApi ? localToday() : workspace.today), place: '', title: title || 'A new memory', story: '', tint: '#EFE4D8' }, true);
+      await saveMemory({ id: uid('mm'), date: showMemoryDate(todayISO()), place: '', title: title || 'A new memory', story: '', tint: '#EFE4D8' }, true);
     }
   }
   return (

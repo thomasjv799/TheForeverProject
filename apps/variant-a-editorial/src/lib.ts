@@ -31,10 +31,15 @@ export function rupees(text: string): number | null {
 }
 /** What to say when `rupees` gives NaN. */
 export const NOT_RUPEES = 'Enter an amount in rupees, like 450000 or 4.5L.';
+/** "11:00", "11:00 AM" or "6:30 PM" as an <input type=time> value; '' for anything else ("Sunday Mass"). */
+export function clockValue(time: string): string {
+  const m = /^(\d{1,2}):(\d\d)\s*(AM|PM)?$/i.exec(time.trim());
+  if (!m) return '';
+  const h = !m[3] ? Number(m[1]) : (Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  return `${String(h).padStart(2, '0')}:${m[2]}`;
+}
 export { calendar };
 
 /** "28 Jan" */
 export const dayMonth = (d?: string) => d ? parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
 export const hotelShort = (name: string) => name.split(',')[0];
-/** Today on this device's calendar (not UTC), as an ISO date. */
-export const localToday = () => new Date().toLocaleDateString('en-CA');
