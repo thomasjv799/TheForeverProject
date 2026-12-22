@@ -14,6 +14,22 @@ local couple's first partner, then prints two lines and serves until stopped:
     FOREVER_API_URL=http://127.0.0.1:8788
     FOREVER_SESSION=<a session token>
 
+With --fresh-workspace the first partner signs in to a new, empty workspace
+instead: no other partner, no functions, Onboarding still to do (#37).
+
+With --invited-partner the local couple is set up as usual, except that the
+second partner has only just joined by invite: the session is hers, and her
+personal steps of Onboarding are still to do (#39).
+
+With --signed-out it prints FOREVER_SESSION= (empty) instead, so the app
+starts signed out, and "Continue with Google" works without Google: the
+consent page is a local stand-in that signs in the local couple's first
+partner and sends the browser back to --app-origin's callback. Add
+--sign-in-as EMAIL to have the stand-in sign in someone else: an email with
+no invite that isn't the first partner's gets no workspace, which is how the
+smoke tests reach the invite-only screen (#31). Only the first partner is on
+WORKSPACE_CREATORS here.
+
 The smoke tests start it themselves (shared/testing/local_api.py) with
 --throwaway: a database and uploads folder of its own, named at random and
 removed when it stops, so several smoke runs (one per worktree) can go at once.
@@ -22,6 +38,7 @@ Local runs only: it never touches a deployed database unless --database-url says
 
 import argparse
 import asyncio
+import dataclasses
 import datetime as dt
 import os
 import secrets
@@ -30,7 +47,7 @@ import signal
 import sys
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import asyncpg
 import uvicorn
@@ -38,7 +55,8 @@ import uvicorn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from forever_api import calendar, membership, sessions  # noqa: E402
+from forever_api import calendar, google, membership, myspace, sessions  # noqa: E402
+from forever_api.config import GoogleConfig  # noqa: E402
 from forever_api.google import GoogleIdentity  # noqa: E402
 from forever_api.migrate import migrate  # noqa: E402
 
@@ -49,6 +67,8 @@ PARTNERS = [
     GoogleIdentity(sub="local-thomas", email="thomas@forever.localhost", name="Thomas", avatar_url=None),
     GoogleIdentity(sub="local-helena", email="helena@forever.localhost", name="Helena", avatar_url=None),
 ]
+# Only the first partner may create a workspace (#31), as in prod.
+CREATORS = frozenset({PARTNERS[0].email})
 # The screens default new tasks to the wedding, as on dev.
 FUNCTIONS = [
     {"name": "Holy Matrimony", "subtitle": "Wedding Mass", "date": dt.date(2027, 1, 30), "time": "11:00",
@@ -79,25 +99,91 @@ async def _drop_database(url: str) -> None:
         await conn.close()
 
 
-async def _prepare(url: str) -> str:
+async def _prepare(url: str, fresh_workspace: bool = False, invited_partner: bool = False) -> str:
     """The database ready, the local partner signed in; their session token."""
     await _ensure_database(url)
     await migrate(url)
     conn = await asyncpg.connect(url)
     try:
         me, other = PARTNERS
-        user_id = await membership.sign_in(conn, me)
+        user_id = await membership.sign_in(conn, me, CREATORS)
         caller = await membership.caller_for(conn, user_id)
         assert caller is not None
+        if fresh_workspace:
+            return await sessions.start_session(conn, user_id, "local smoke tests")
         if await membership.other_partner(conn, caller) is None:
             await membership.create_invite(conn, caller, other.email, "partner", [], [], None)
-            await membership.sign_in(conn, other)
+            await membership.sign_in(conn, other, CREATORS)
+        helena_user = await membership.sign_in(conn, other, CREATORS)
+        helena = await membership.caller_for(conn, helena_user)
+        assert helena is not None
+        if not invited_partner:
+            # She has been planning too: her personal steps are done (#39).
+            await membership.finish_personal_onboarding(conn, helena)
+        # The other partner's My space (#36): one goal she shows, one she keeps Private.
+        if not invited_partner and not await myspace.list_goals(conn, helena):
+            await myspace.create_goal(conn, helena, {"title": "Swim twice a week", "period": "month", "current": 3, "target": 8, "unit": "sessions"})
+            await myspace.create_goal(conn, helena, {"title": "Write my vows", "period": "month", "visibility": "private"})
         if not await calendar.list_functions(conn, caller):
             for fields in FUNCTIONS:
                 await calendar.create_function(conn, caller, fields)
-        return await sessions.start_session(conn, user_id, "local smoke tests")
+        # The countdown counts down to The wedding (#33): the first function.
+        if (await membership.workspace(conn, caller.workspace_id))["weddingFunctionId"] is None:
+            listed = await calendar.list_functions(conn, caller)
+            ceremony = next((f for f in listed if f["name"] == FUNCTIONS[0]["name"]), None)
+            if ceremony is not None:
+                await membership.mark_the_wedding(conn, caller.workspace_id, ceremony["id"])
+        # The local couple is set up already: no Onboarding (#37).
+        await membership.finish_onboarding(conn, caller.workspace_id, False)
+        return await sessions.start_session(conn, helena_user if invited_partner else user_id, "local smoke tests")
     finally:
         await conn.close()
+
+
+CONSENT_PATH = "/local-google/consent"
+
+
+def _google_as(email: str):
+    """Google's token and userinfo answers, always for this email (a partner's
+    own account, or a stranger's)."""
+    me = next((p for p in PARTNERS if p.email == email), None) or GoogleIdentity(
+        sub=f"local-{email}", email=email, name=email.split("@")[0].title(), avatar_url=None
+    )
+
+    async def fetch_json(method: str, url: str, headers, body: str | None):
+        if method == "POST" and url == google.TOKEN_URL:
+            return 200, {"access_token": "local", "token_type": "Bearer"}
+        if method == "GET" and url == google.USERINFO_URL:
+            return 200, {"sub": me.sub, "email": me.email, "email_verified": True, "name": me.name}
+        return 404, {"error": "not_found"}
+
+    return fetch_json
+
+
+def _signed_out_app(port: int, app_origin: str, email: str):
+    """The app with sign-in on, Google played locally: the consent page
+    agrees at once, as `email`, and returns to the app's callback with a code."""
+    from fastapi import Request
+    from fastapi.responses import RedirectResponse
+
+    from forever_api.app import create_app
+    from forever_api.config import from_environ
+
+    google.AUTH_URL = f"http://127.0.0.1:{port}{CONSENT_PATH}"
+    settings = dataclasses.replace(
+        from_environ(os.environ),
+        google=GoogleConfig("local", "local", f"{app_origin.rstrip('/')}/api/v1/auth/google/callback"),
+        session_secret=secrets.token_urlsafe(32),
+        fetch_json=_google_as(email),
+    )
+    app = create_app(lambda _request: settings)
+
+    @app.get(CONSENT_PATH)
+    async def consent(request: Request):
+        q = request.query_params
+        return RedirectResponse(f"{q['redirect_uri']}?{urlencode({'code': 'local', 'state': q['state']})}", 302)
+
+    return app
 
 
 def main() -> None:
@@ -107,19 +193,33 @@ def main() -> None:
     parser.add_argument("--files-dir", default=str(ROOT / ".local-files"))
     parser.add_argument("--throwaway", action="store_true",
                         help="use a new database and uploads folder, removed on exit (ignores --database-url and --files-dir)")
+    parser.add_argument("--signed-out", action="store_true",
+                        help="print no session; sign in through a local stand-in for Google")
+    parser.add_argument("--sign-in-as", default=PARTNERS[0].email, metavar="EMAIL",
+                        help="who the stand-in for Google signs in (with --signed-out); default the first partner")
+    parser.add_argument("--fresh-workspace", action="store_true",
+                        help="sign in to a new, empty workspace whose Onboarding is still to do")
+    parser.add_argument("--invited-partner", action="store_true",
+                        help="sign in as the second partner, just joined, whose personal steps are still to do")
+    parser.add_argument("--app-origin", default="http://127.0.0.1:4171",
+                        help="where the app runs, for the sign-in callback (with --signed-out)")
     args = parser.parse_args()
     if args.throwaway:
-        parts = urlsplit(args.database_url)
+        parts = urlsplit(str(args.database_url))
         args.database_url = urlunsplit(parts._replace(path=f"/forever_local_{secrets.token_hex(4)}"))
         args.files_dir = tempfile.mkdtemp(prefix="forever-local-files-")
 
-    token = asyncio.run(_prepare(args.database_url))
-    os.environ.update(DATABASE_URL=args.database_url, APP_VERSION="local", FILES_DIR=args.files_dir)
+    token = asyncio.run(_prepare(args.database_url, args.fresh_workspace, args.invited_partner))
+    os.environ.update(DATABASE_URL=args.database_url, APP_VERSION="local", FILES_DIR=args.files_dir,
+                      WORKSPACE_CREATORS=",".join(CREATORS))
     Path(args.files_dir).mkdir(exist_ok=True)
     print(f"FOREVER_API_URL=http://127.0.0.1:{args.port}", flush=True)
-    print(f"FOREVER_SESSION={token}", flush=True)
+    print(f"FOREVER_SESSION={'' if args.signed_out else token}", flush=True)
 
-    from forever_api.main import app  # reads the environment set above
+    if args.signed_out:
+        app = _signed_out_app(args.port, args.app_origin, args.sign_in_as)
+    else:
+        from forever_api.main import app  # reads the environment set above
 
     # uvicorn shuts down on SIGTERM, then sends it again to this process; exit
     # normally on it, so the clean-up below runs instead of the default kill.

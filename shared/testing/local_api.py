@@ -8,6 +8,21 @@ Helena as partners, signed in as Thomas; the wedding and reception), points FORE
 build and the preview proxy (the environment wins over .env.local), and stops
 it when the test exits.
 
+use_local_api(signed_out=True, app_origin=...) starts it with --signed-out:
+FOREVER_SESSION is empty, so the preview proxy adds no session and passes the
+browser's own cookies; "Continue with Google" signs in as Thomas through a
+local stand-in for Google and returns to app_origin. Add sign_in_as=EMAIL to
+have the stand-in sign in someone else; an email with no invite gets no
+workspace, which reaches the invite-only screen (#31).
+
+use_local_api(fresh_workspace=True) starts it with --fresh-workspace: signed
+in as Thomas to a new, empty workspace (no Helena, no functions) whose
+Onboarding is still to do (#37). Use it with a throwaway database, as here.
+
+use_local_api(invited_partner=True) starts it with --invited-partner: the
+local couple set up as usual, but signed in as Helena, who has just joined by
+invite and whose personal steps of Onboarding are still to do (#39).
+
 SMOKE_API=remote keeps the old behaviour: the API that FOREVER_API_URL names
 (the environment or .env.local), signed in with FOREVER_SESSION. Use it
 sparingly, to check a deploy.
@@ -33,13 +48,23 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def use_local_api() -> None:
+def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:4171', sign_in_as: str | None = None,
+                  fresh_workspace: bool = False, invited_partner: bool = False) -> None:
     if os.environ.get('SMOKE_API') == 'remote':
+        if signed_out or fresh_workspace or invited_partner:
+            raise SystemExit('The signed-out, fresh-workspace and invited-partner smoke tests need the local API (unset SMOKE_API).')
         print('API: the remote one FOREVER_API_URL names (SMOKE_API=remote)')
         return
     port = _free_port()
+    extra = ['--signed-out', '--app-origin', app_origin] if signed_out else []
+    if signed_out and sign_in_as:
+        extra += ['--sign-in-as', sign_in_as]
+    if fresh_workspace:
+        extra.append('--fresh-workspace')
+    if invited_partner:
+        extra.append('--invited-partner')
     proc = subprocess.Popen(
-        ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port), '--throwaway'],
+        ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port), '--throwaway', *extra],
         stdout=subprocess.PIPE, text=True, start_new_session=True,
         # The backend's own environment, even when this test runs under another one.
         env={k: v for k, v in os.environ.items() if k != 'VIRTUAL_ENV'},

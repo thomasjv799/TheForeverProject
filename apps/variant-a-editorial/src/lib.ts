@@ -1,4 +1,4 @@
-import { workspace, calendar, urgency as urg, daysUntil } from '@mock';
+import { calendar, urgency as urg } from '@mock';
 import type { BudgetCategory, CalendarEvent, WeddingFunction } from '@mock';
 
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -11,9 +11,8 @@ export const monthGrid = (year: number, month: number) => {
 export const monthLabel = (year: number, month: number) => new Date(year, month, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 export const eventTone = (e: CalendarEvent) => e.functionId ? 'fn' : urg(e.date);
 export const toneColor: Record<string, string> = { now: 'var(--rose)', soon: 'var(--gold)', later: 'var(--sage)', fn: 'var(--helena)', past: 'var(--faint)' };
-export const daysToWedding = () => daysUntil(workspace.weddingDate);
 export const INR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
-export const nextFunction = (functions: WeddingFunction[]) => functions.filter(f => f.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
+export const nextFunction = (functions: WeddingFunction[]) => functions.filter(f => f.status === 'upcoming' && f.date).sort((a, b) => a.date.localeCompare(b.date))[0];
 
 export const catTotals = (c: BudgetCategory) => {
   const allotted = c.items.reduce((s, i) => s + i.amount, 0);
@@ -21,7 +20,17 @@ export const catTotals = (c: BudgetCategory) => {
   const flag = c.items.length === 0 ? 'No items yet' : allotted > c.budget ? 'Over-allotted' : allotted === c.budget ? 'Fully allotted' : '';
   return { allotted, spent, left: c.budget - spent, flag };
 };
-export const parseMoney = (s: string) => Number(s.replace(/[^0-9.-]/g, '')) || 0;
+/** Rupees as typed anywhere money is entered: "₹4,50,000", "450000", "4.5L", "4.5 lakh" or "1.2cr".
+ * Null when blank (not known yet); NaN when it isn't an amount, so the screen can say so. */
+export function rupees(text: string): number | null {
+  const t = text.replace(/[₹,\s]/g, '').toLowerCase();
+  if (!t) return null;
+  const m = /^(\d+(?:\.\d+)?)(l|lac|lakh|lakhs|cr|crore|crores)?$/.exec(t);
+  if (!m) return NaN;
+  return Math.round(Number(m[1]) * (m[2]?.startsWith('c') ? 1e7 : m[2] ? 1e5 : 1));
+}
+/** What to say when `rupees` gives NaN. */
+export const NOT_RUPEES = 'Enter an amount in rupees, like 450000 or 4.5L.';
 export { calendar };
 
 /** "28 Jan" */

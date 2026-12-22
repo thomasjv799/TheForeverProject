@@ -1,6 +1,7 @@
-"""The home page and privacy policy (#19). Google won't publish the OAuth
-consent screen without both, and prod serves the API only, so the Worker
-serves them. Static text: no session, no database query.
+"""The privacy policy (#19), which Google's OAuth consent screen links to.
+Static text: no session, no database query. The home page is Variant A,
+served as static assets beside the Worker (#29, ADR 0005), so its "Home" link
+goes to the app.
 """
 
 from fastapi import APIRouter
@@ -11,15 +12,6 @@ router = APIRouter()
 
 CONTACT = "thomasjvarghese49@gmail.com"
 UPDATED = "21 December 2026"
-
-_HOME = (
-    "<h1>The Forever Project</h1>"
-    "<p>A private wedding-planning workspace for one couple. <strong>Our space</strong> holds what the two of you "
-    "plan together: guests and RSVPs, events, vendors, budget, tasks, documents and the honeymoon. "
-    "<strong>My space</strong> is private to each partner; the other sees only progress, never the details.</p>"
-    "<p>It's invite-only. Signing in with Google shows you nothing until the couple invites you.</p>"
-    '<p><a href="/privacy">Privacy policy</a> · <a href="mailto:' + CONTACT + '">Contact</a></p>'
-)
 
 _PRIVACY = (
     "<h1>Privacy policy</h1>"
@@ -40,7 +32,8 @@ _PRIVACY = (
     "<li>A record of changes (who changed what, and when), shown to the workspace.</li>"
     "<li>One sign-in cookie, which keeps you signed in for up to 30 days. No advertising or analytics cookies.</li>"
     "</ul>"
-    "<p>What's in one partner's My space is never shown to the other; they see only progress.</p>"
+    "<p>In My space each partner decides, item by item, whether the other partner can see a goal, habit or grooming item. "
+    "Private items show the other partner only as progress, a journal is never shown to anyone but its writer, and nobody but the couple sees any of My space.</p>"
 
     "<h2>Who handles it</h2>"
     "<ul>"
@@ -61,11 +54,6 @@ _PRIVACY = (
     f'anything about this policy, email <a href="mailto:{CONTACT}">{CONTACT}</a>.</p>'
     '<p><a href="/">Home</a></p>'
 )
-
-
-@router.get("/")
-async def home():
-    return page("The Forever Project", _HOME)
 
 
 @router.get("/privacy")

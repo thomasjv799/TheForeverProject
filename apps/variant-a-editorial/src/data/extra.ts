@@ -1,5 +1,5 @@
 // Extra mock data for Variant A only (never edit shared/).
-import type { MemberId } from '@mock';
+import { budgetCategories, type MemberId } from '@mock';
 
 export const starterChecklist: { bucket: string; items: string[] }[] = [
   { bucket: '6+ months', items: ['Fix the date with both parishes', 'Book the church and the auditorium', 'Set the overall budget', 'Draft the first guest list'] },
@@ -9,15 +9,13 @@ export const starterChecklist: { bucket: string; items: string[] }[] = [
   { bucket: 'Wedding week', items: ['Hand over envelopes for choir and altar servers', 'Rehearse the run-sheet', 'Rest: sleep, water, a quiet evening'] },
 ];
 
-export const onboardingFunctions = ['Engagement (Manasammatham)', 'Pre-marriage course', 'Marriage banns', 'Madhuram Vaikkal', 'Holy Matrimony (Wedding Mass)', 'Reception'];
-export const budgetRanges = ['Under ₹5L', '₹5–10L', '₹10–20L', '₹20L+'];
-export const regRoutes = [
-  { id: 'church-local', name: 'Church register, then the local body', line: 'Sign the parish marriage register on the day, then register with the municipality or panchayat.' },
-  { id: 'sma', name: 'Special Marriage Act', line: 'Any faith or inter-faith; a 30-day public notice period applies.' },
-  { id: 'other', name: 'Other', line: 'Another denomination or a community-specific route.' },
-  { id: 'unsure', name: 'Not sure', line: 'We will mark it as a to-decide task in your plan.' },
-];
-export const focusAreas = ['Fitness', 'Skin', 'Hair', 'Mindfulness', 'Other'];
+/** Onboarding step 1 (#37): the Functions offered as presets. The API stores only names, so this list lives in the UI. */
+export const functionPresets = ['Church wedding', 'Hindu wedding', 'Nikah', 'Registered marriage', 'Reception', 'Party', 'Engagement', 'Sangeet', 'Mehendi', 'Haldi'];
+/** Onboarding's personal prep (#39): the picks offered; each becomes a Visible goal in My space. */
+export const prepPresets = ['Fitness', 'Skin', 'Hair', 'Mindfulness'];
+/** Onboarding step 3 (#38): the Sheets template's budget lines (docs/PLAN.md), the same list that seeds the sample
+ * sheet, with its planned amounts as suggestions. A line the template gives a Partner is offered as the viewer's own. */
+export const templateCategories = budgetCategories.map(c => ({ name: c.name, budget: c.budget, personal: !!c.ownerId }));
 
 export const csvImport = {
   fileName: 'cousins-and-friends.csv',

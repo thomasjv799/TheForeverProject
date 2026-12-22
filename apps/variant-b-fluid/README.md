@@ -1,6 +1,6 @@
 # The Forever Project · Variant B · Fluid (Apple-style)
 
-A complete, clickable front-end wireframe of the wedding-planning workspace, built on Apple's fluid-interface principles. Round 2: Thomas & Helena's Kerala Christian (Latin Catholic) wedding, 30 Jan 2027, 11:00 at St. Francis Assisi Church, Poonthoppu; reception at Assisi Auditorium. Palette is white, ivory, kasavu gold `#B08D57` and sage; no scripture verse; no Sangeet, Mehendi, Haldi, Roka or marigold. Runs on mock data by default, or on the Forever API (see "Mock or API"). On mock data, edits live in client state and persist to `localStorage` (`forever-b-v2`; Settings has "Reset demo data").
+A complete, clickable front-end wireframe of the wedding-planning workspace, built on Apple's fluid-interface principles. Round 2: Thomas & Helena's Kerala Christian (Latin Catholic) wedding, 30 Jan 2027, 11:00 at St. Francis Assisi Church, Poonthoppu; reception at Assisi Auditorium. Palette is white, ivory, kasavu gold `#B08D57` and sage; no scripture verse; no Sangeet, Mehendi, Haldi, Roka or marigold. Frozen on mock data (see "Frozen on mock data"); Variant A is the production UI. On mock data, edits live in client state and persist to `localStorage` (`forever-b-v2`; Settings has "Reset demo data").
 
 Stack: Vite, React 18, TypeScript (strict), react-router-dom, `motion` (springs, layout animations, drag), zustand, lucide-react. System font stack, no CDNs.
 
@@ -15,31 +15,15 @@ npm run preview        # http://localhost:4172
 npm run build && python3 tests/smoke.py   # Playwright smoke test (starts its own preview server on :4172)
 ```
 
-Mock data comes from `shared/mock` through the `@mock` alias (vite `resolve.alias`, tsconfig `paths`, `server.fs.allow`). Extra data for this variant (onboarding options, permissions, CSV sample, challenge presets) lives in `src/data/extra.ts`. This variant never edits `shared/mock`; the API adapters it shares with Variant A live in `shared/data` (alias `@data`).
+Mock data comes from the pinned copy in `src/pinned/mock` through the `@mock` alias (vite `resolve.alias`, tsconfig `paths`). Extra data for this variant (onboarding options, permissions, CSV sample, challenge presets) lives in `src/data/extra.ts`.
 
-## Mock or API
+## Frozen on mock data
 
-Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode tasks, the calendar (functions, run-sheets, appointments, the wedding's details), the budget, guests and RSVPs, logistics (hotels, pickups, the check-in desk) vendors (with their instalments, which feed Upcoming payments), documents (uploaded files, private ones only to their owner), shopping (with photos and receipts), My space (the Forever Challenge, grooming, goals, habits, the journal; the partner appears only as counts), Our Journey and the honeymoon (research and votes, days, packing, travel documents) read and write the API, through the shared adapters in `shared/data` (`@data`) and the generated client in `shared/api` (`@api`; `npm install` here runs its `npm ci` too). The screens keep changing the store as in mock mode; the shared `shared/data/sync.ts` (`@data/sync`, also used by Variant C) sends each change to the API in order and then reloads that module from the server. What the API doesn't model yet stays on mock data (inspiration, decisions, notifications, the AI assistant, Life after the wedding, outfits, readiness, the marriage registration checklist), and API data is never saved in localStorage.
+This variant is frozen (#27, #28). **Variant A is the production UI**; B and C stay as design references and run on mock data only. They don't follow the API any more, so API changes are made for Variant A alone.
 
-API mode calls `/api/v1` on this origin, and Vite proxies it (dev and preview) to the API, signed in with your session cookie, as in Variant A:
+It builds from its own pinned copy of the mock data and data layer in `src/pinned/`: `mock/` (copied from `shared/mock`), `data/` (the API adapters, from `shared/data`) and `api/` (the generated client, from `shared/api`), taken on 21 Dec 2026 before #27's API changes. The `@mock`, `@data` and `@api` aliases (`vite.config.ts`, `tsconfig.json`) point there, so changes to `shared/` no longer reach this app. Don't edit `src/pinned/` to follow the API; the smoke test fails if anything here reaches back into `shared/`.
 
-1. Sign in to the API in a browser (dev: `https://forever-api-dev.thomasjvarghese49.workers.dev/api/v1/auth/google/start`).
-2. Copy the `forever_session` cookie's value from the browser's dev tools.
-3. Put both in `.env.local` here (git-ignored); neither is `VITE_`-prefixed, so they never reach the browser:
-
-```
-FOREVER_API_URL=https://forever-api-dev.thomasjvarghese49.workers.dev
-FOREVER_SESSION=<the cookie's value>
-```
-
-```bash
-VITE_DATA_SOURCE=api npm run dev                 # the app on the API
-SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # builds in API mode and runs the API checks
-```
-
-The API-mode smoke test doesn't use `.env.local`: it starts the API on this machine (`backend/scripts/local_api.py`, through `shared/testing/local_api.py`) over a local Postgres (`docker start forever-test-pg`), signed in as Thomas (with Helena as the other partner, and the wedding and reception as functions), and stops it afterwards. A smoke run is thousands of requests, and against the dev Worker they spend the account's daily Hyperdrive queries (100,000, shared with prod). To check a deploy, `SMOKE_API=remote` runs it against `FOREVER_API_URL` as before; use it sparingly.
-
-The API checks make their own rows (a task, an appointment, functions, a budget category, a guest, a hotel, a vendor, a document, a shopping item, a rule, a habit, a goal, an appointment, a memory, research and packing) and delete them again. In API mode the check-in desk lists households, as the API checks them in.
+The API-mode code is still in the source but unsupported: `VITE_DATA_SOURCE=api` builds against the pinned, pre-#27 API and is not tested, and `SMOKE_DATA_SOURCE=api` exits. What bringing this variant back onto the API would take is in [`docs/frozen-variants.md`](../../docs/frozen-variants.md).
 
 ## Routes
 
@@ -77,7 +61,7 @@ AI assistant is a slide-over (desktop) or bottom sheet (mobile), opened from the
 
 ## Tests
 
-`tests/smoke.py` (Playwright, starts its own preview on :4172) visits every route at 1440x900 and 390x844 asserting zero console or page errors and no legacy names, then exercises the gestures and every round-2 flow (countdown tick, decision/guest/vendor/shopping/memory/research/habit/goal CRUD, challenge rules and day sheet, weekly photo upload via `set_input_files`, guest room and flight pickup flowing into Logistics, vendor drag, budget grid keyboard editing and custom column, Bought area). Screenshots are refreshed into `tests/screenshots/` on every run.
+`tests/smoke.py` (Playwright, starts its own preview on :4172) visits every route at 1440x900 and 390x844 asserting zero console or page errors and no legacy names, first checks that nothing reaches into `shared/`, then exercises the gestures and every round-2 flow (countdown tick, decision/guest/vendor/shopping/memory/research/habit/goal CRUD, challenge rules and day sheet, weekly photo upload via `set_input_files`, guest room and flight pickup flowing into Logistics, vendor drag, budget grid keyboard editing and custom column, Bought area). Screenshots are refreshed into `tests/screenshots/` on every run. It runs in mock mode only; the API-mode runs are retired.
 
 
 ## What is unique (physics and gesture features)

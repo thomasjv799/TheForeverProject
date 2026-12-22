@@ -50,12 +50,14 @@ def initials_of(name: str) -> str:
     return (first + last).upper()
 
 
-async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity) -> str:
+async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity, creators: frozenset[str]) -> str:
     """Record the Google account and settle its membership; return the user id.
 
     A member signs straight in. Otherwise a pending invite for the verified
-    email joins its workspace in the invited role, and anyone else gets a new
-    workspace as its first partner.
+    email joins its workspace in the invited role. Without one, an email on
+    `creators` (lower-cased, Settings.workspace_creators) gets a new workspace
+    as its first partner, and anyone else gets none (#31): they're signed in,
+    but every member route answers invite_only().
     """
     try:
         async with conn.transaction():
@@ -83,13 +85,14 @@ async def sign_in(conn: asyncpg.Connection, who: GoogleIdentity) -> str:
                 await conn.execute(
                     "UPDATE invites SET accepted_at = now(), updated_at = now() WHERE id = $1", invite["id"]
                 )
-            else:
+            elif who.email.lower() in creators:
                 workspace_id = new_id()
                 await conn.execute("INSERT INTO workspaces (id) VALUES ($1)", workspace_id)
                 await _add_member(conn, workspace_id, user_id, who.name, "partner", [], [], None)
                 from forever_api import budget  # imports Caller from here
 
                 await budget.seed_columns(conn, workspace_id)
+                await budget.seed_sources(conn, workspace_id)
             return user_id
     except asyncpg.UniqueViolationError as e:
         # Another Google account already holds this email.
@@ -120,6 +123,16 @@ async def _add_member(
         new_id(), workspace_id, user_id, role, name, name.split()[0] if name.split() else name,
         initials_of(name), COLORS[count % len(COLORS)], sides, function_ids, note,
     )
+
+
+# A workspace's partners, earliest-joined first. The first is the one who
+# created the Workspace (whose Onboarding it is, #37). $1 is the workspace.
+PARTNERS_BY_JOINING = "FROM members WHERE workspace_id = $1 AND role = 'partner' ORDER BY joined_at, id"
+
+
+async def workspace_creator(conn: asyncpg.Connection, workspace_id: str) -> str | None:
+    """The member id of the Partner who created the workspace: its earliest-joined."""
+    return await conn.fetchval(f"SELECT id {PARTNERS_BY_JOINING} LIMIT 1", workspace_id)
 
 
 async def other_partner(conn: asyncpg.Connection, caller: Caller) -> str | None:
@@ -179,21 +192,71 @@ async def members(conn: asyncpg.Connection, workspace_id: str) -> list[dict[str,
 
 
 async def workspace(conn: asyncpg.Connection, workspace_id: str) -> dict[str, Any]:
-    row = await _one(conn, "SELECT * FROM workspaces WHERE id = $1", workspace_id)
-    partner_ids = await conn.fetch(
-        "SELECT id FROM members WHERE workspace_id = $1 AND role = 'partner' ORDER BY joined_at, id",
+    row = await _one(
+        conn,
+        "SELECT w.*, f.id AS wedding_function_id,"
+        " (f.date + coalesce(f.time, '00:00')::time) AT TIME ZONE 'Asia/Kolkata' AS wedding_date_time"
+        " FROM workspaces w LEFT JOIN functions f ON f.workspace_id = w.id AND f.is_wedding WHERE w.id = $1",
         workspace_id,
     )
+    partner_ids = await conn.fetch(f"SELECT id {PARTNERS_BY_JOINING}", workspace_id)
     body: dict[str, Any] = {
         "id": row["id"],
         "partnerIds": [r["id"] for r in partner_ids],
+        "weddingFunctionId": row["wedding_function_id"],
         "weddingDateTime": ist(row["wedding_date_time"]),
+        "onboardedAt": ist(row["onboarded_at"]),
+        "onboardingSkipped": row["onboarding_skipped"],
     }
-    for column, field in (("church", "church"), ("reception_venue", "receptionVenue"), ("place", "place"),
-                          ("tradition", "tradition"), ("tagline", "tagline")):
+    for column, field in (("place", "place"), ("tradition", "tradition"), ("tagline", "tagline")):
         if row[column] is not None:
             body[field] = row[column]
     return body
+
+
+# ── Onboarding (#37) ─────────────────────────────────────────────────────────
+
+
+async def onboarding_due(conn: asyncpg.Connection, caller: Caller) -> str | None:
+    """Which Onboarding the caller should see now (Me.onboarding): the
+    workspace's own, for its earliest-joined partner while it isn't over;
+    the personal steps (#39), for the other partner until they finish them."""
+    if caller.role != "partner":
+        return None
+    row = await conn.fetchrow(
+        "SELECT w.onboarded_at, (SELECT personal_onboarded_at FROM members WHERE id = $2) AS personal_onboarded_at"
+        " FROM workspaces w WHERE w.id = $1",
+        caller.workspace_id, caller.member_id,
+    )
+    if row is None:
+        return None
+    if await workspace_creator(conn, caller.workspace_id) == caller.member_id:
+        return "workspace" if row["onboarded_at"] is None else None
+    return "personal" if row["personal_onboarded_at"] is None else None
+
+
+async def personal_onboarded_at(conn: asyncpg.Connection, caller: Caller) -> str | None:
+    """When the caller finished their personal steps (Me.personalOnboardedAt)."""
+    return ist(await conn.fetchval("SELECT personal_onboarded_at FROM members WHERE id = $1", caller.member_id))
+
+
+async def finish_personal_onboarding(conn: asyncpg.Connection, caller: Caller) -> None:
+    """Record that the caller finished their personal steps; the first time stays."""
+    await conn.execute(
+        "UPDATE members SET personal_onboarded_at = now(), updated_at = now()"
+        " WHERE id = $1 AND personal_onboarded_at IS NULL",
+        caller.member_id,
+    )
+
+
+async def finish_onboarding(conn: asyncpg.Connection, workspace_id: str, skipped: bool) -> dict[str, Any]:
+    """End the workspace's Onboarding; the first answer stays."""
+    await conn.execute(
+        "UPDATE workspaces SET onboarded_at = now(), onboarding_skipped = $2, updated_at = now()"
+        " WHERE id = $1 AND onboarded_at IS NULL",
+        workspace_id, skipped,
+    )
+    return await workspace(conn, workspace_id)
 
 
 # ── Invites ──────────────────────────────────────────────────────────────────
@@ -283,9 +346,6 @@ async def revoke_invite(conn: asyncpg.Connection, by: Caller, invite_id: str) ->
 # ── Editing the workspace and its members ────────────────────────────────────
 
 _WORKSPACE_COLUMNS = {
-    "weddingDateTime": "wedding_date_time",
-    "church": "church",
-    "receptionVenue": "reception_venue",
     "place": "place",
     "tradition": "tradition",
     "tagline": "tagline",
@@ -294,6 +354,9 @@ _WORKSPACE_COLUMNS = {
 
 async def update_workspace(conn: asyncpg.Connection, workspace_id: str, changes: dict[str, Any]) -> dict[str, Any]:
     """Set the given WorkspaceInput fields; the ones left out keep their values."""
+    changes = dict(changes)
+    if "weddingFunctionId" in changes:
+        await mark_the_wedding(conn, workspace_id, changes.pop("weddingFunctionId"))
     if changes:
         columns = [_WORKSPACE_COLUMNS[field] for field in changes]
         assignments = ", ".join(f"{column} = ${i}" for i, column in enumerate(columns, start=2))
@@ -302,6 +365,23 @@ async def update_workspace(conn: asyncpg.Connection, workspace_id: str, changes:
             workspace_id, *changes.values(),
         )
     return await workspace(conn, workspace_id)
+
+
+async def mark_the_wedding(conn: asyncpg.Connection, workspace_id: str, function_id: str | None) -> None:
+    """Mark this function as The wedding (None: none is), unmarking the last."""
+    if function_id is not None:
+        await require_functions(conn, workspace_id, [function_id])
+    async with conn.transaction():
+        # Two steps: the one-wedding index is checked row by row.
+        await conn.execute(
+            "UPDATE functions SET is_wedding = false, updated_at = now() WHERE workspace_id = $1 AND is_wedding",
+            workspace_id,
+        )
+        if function_id is not None:
+            await conn.execute(
+                "UPDATE functions SET is_wedding = true, updated_at = now() WHERE workspace_id = $1 AND id = $2",
+                workspace_id, function_id,
+            )
 
 
 async def find_member(conn: asyncpg.Connection, workspace_id: str, member_id: str) -> dict[str, Any] | None:
@@ -341,7 +421,12 @@ async def update_member(
         }
         if role == "partner":
             columns |= {"scope_sides": [], "scope_function_ids": [], "scope_note": None}
-        elif "scope" in changes:
+        elif row["role"] == "partner":
+            # Personal budgets are partners' (#35): their lines go back to
+            # shared, still on the sheet, and their personal Target goes.
+            columns |= {"target": None}
+            await conn.execute("UPDATE budget_categories SET owner_id = NULL WHERE owner_id = $1", member_id)
+        if role != "partner" and "scope" in changes:
             scope = changes["scope"]
             await require_functions(conn, workspace_id, scope.get("functionIds", []))
             columns |= {

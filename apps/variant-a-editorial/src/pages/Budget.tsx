@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { ChevronDown, ChevronRight, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2, Columns3, Eye, EyeOff, Check, ListPlus, X, Pencil } from 'lucide-react';
 import { inr, fmtShort, daysUntil, insights } from '@mock';
-import type { BudgetCategory, BudgetItem, Payment } from '@mock';
+import { showMockOnlyTools } from '../components/nav';
+import type { BudgetCategory, BudgetItem, MemberId, Payment, Source } from '@mock';
 import { useStore, useDuePayments } from '../store';
 import { Page, PageHead, Bar, Chip, Popover, ScrollHeading, Empty } from '../components/ui';
 import { Confirm } from '../components/forms';
-import { catTotals, parseMoney } from '../lib';
+import { catTotals, rupees, NOT_RUPEES } from '../lib';
 
 /* ---------- grid model ---------- */
 type Row =
@@ -22,10 +23,47 @@ const letter = (i: number) => String.fromCharCode(65 + i);
 const WIDTHS: Record<string, number> = { amount: 120, spent: 124, total: 112, note: 220, source: 110 };
 const sumSpent = (it: BudgetItem) => it.payments.reduce((a, p) => a + p.spent, 0);
 
+/** A Target shown as a figure; click to type a new one. Empty clears it. */
+function TargetField({ label, value, onSave }: { label: string; value: number | null; onSave: (v: number | null) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const say = useStore(s => s.say);
+  const save = () => {
+    if (draft === null) return;
+    const v = rupees(draft); setDraft(null);
+    if (Number.isNaN(v)) say(NOT_RUPEES); else if (v !== value) onSave(v);
+  };
+  if (draft !== null) return (
+    <input className="input" style={{ width: 150 }} autoFocus inputMode="numeric" aria-label={label} value={draft} onChange={e => setDraft(e.target.value)}
+      onFocus={e => e.target.select()} onBlur={save}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); setDraft(null); } }} />
+  );
+  return <button type="button" className="btn sm" aria-label={`${label}: ${value === null ? 'not set' : inr(value)}. Change`} onClick={() => setDraft(value === null ? '' : String(value))}>{value === null ? 'Set target' : inr(value)} <Pencil size={13} /></button>;
+}
+
+/** Planned against a Target: a bar and what's left to plan, or how far over. */
+function TargetRow({ testId, title, sub, planned, target, edit }: { testId: string; title: string; sub: string; planned: number; target: number | null; edit: ReactNode }) {
+  const over = target !== null && planned > target;
+  return (
+    <div className="row" data-testid={testId} style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <div className="grow stack s" style={{ minWidth: 220 }}>
+        <b>{title}</b>
+        <span className="small mute">{sub}</span>
+        {target !== null && <Bar pct={target ? Math.min(100, (planned / target) * 100) : 100} tone={over ? 'rose' : 'sage'} />}
+      </div>
+      <div className="stack s" style={{ alignItems: 'flex-end' }}>
+        {edit}
+        <span className="small num" data-testid={`${testId}-planned`}>
+          {inr(planned)} planned{target === null ? '' : over ? <span className="rose"> · {inr(planned - target)} over</span> : <span className="mute"> · {inr(target - planned)} to plan</span>}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function BudgetPage() {
   const s = useStore();
   const duePayments = useDuePayments();
-  const { categories, columns, contributions, budgetTotals, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, say } = s;
+  const { categories, columns, sources, contributions, budgetTotals, budgetTargets, viewer, setTargets, patchCategory, patchItem, patchPayment, addItem, deleteItem, addPayment, addCategory, deleteCategory, deletePayment, addColumn: addCol, patchColumn, removeColumn, say } = s;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState(false);
   const [newCol, setNewCol] = useState('');
@@ -42,7 +80,7 @@ export default function BudgetPage() {
     { key: 'item', label: 'Expense / Item', w: 240, num: false, custom: false },
     ...vis.map(c => ({ key: c.key, label: c.label, w: WIDTHS[c.key] ?? 140, num: ['amount', 'spent', 'total'].includes(c.key), custom: c.custom })),
   ];
-  const ACT_W = 96, RN_W = 44;
+  const ACT_W = 188, RN_W = 44;
   const tableW = RN_W + ACT_W + cols.reduce((a, c) => a + c.w, 0);
 
   // In api mode the figures are the server's (refreshed once each edit lands); in mock mode, added up here.
@@ -54,10 +92,20 @@ export default function BudgetPage() {
   const budget = sheetTotals?.budget ?? categories.reduce((a, c) => a + c.budget, 0);
   const allotted = sheetTotals?.committed ?? totals.reduce((a, c) => a + c.allotted, 0);
   const spent = sheetTotals?.spent ?? totals.reduce((a, c) => a + c.spent, 0);
-  // One bar per source, however many contributions it has.
-  const bySource = Object.entries(contributions.reduce<Record<string, number>>((a, c) => ({ ...a, [c.source]: (a[c.source] ?? 0) + c.amount }), {}))
-    .map(([source, amount]) => ({ source, amount }));
-  const contribTotal = sheetTotals?.contributed ?? contributions.reduce((a, c) => a + c.amount, 0);
+  // Per source, what it pledged against what it has paid: the server's figures in api mode, added up here in mock mode.
+  const allPayments = categories.flatMap(c => c.items.flatMap(i => i.payments));
+  const sourceTotals = (src: Source) => budgetTotals?.sources[src.id] ?? {
+    pledged: contributions.filter(c => c.sourceId === src.id).reduce((a, c) => a + (c.amount ?? 0), 0),
+    paid: allPayments.filter(p => p.sourceId === src.id).reduce((a, p) => a + p.spent, 0),
+  };
+  const sourceName = (id: string | null | undefined) => sources.find(x => x.id === id)?.name ?? '';
+  // Targets (#35): the server's planned figures in api mode; added up here in mock mode.
+  const partners = Object.keys(budgetTargets.personal) as MemberId[];
+  const members = useStore(x => x.members);
+  const person = (id: MemberId) => members.find(m => m.id === id);
+  const shortName = (id: MemberId) => person(id)?.short ?? 'Partner';
+  const plannedAll = budgetTotals?.planned.combined ?? budget;
+  const plannedBy = (id: MemberId) => budgetTotals?.planned.partners[id] ?? categories.filter(c => c.ownerId === id).reduce((a, c) => a + c.budget, 0);
 
   const rows: Row[] = useMemo(() => {
     const r: Row[] = [];
@@ -99,15 +147,17 @@ export default function BudgetPage() {
         if (row.kind === 'grand') return { text: `Budget ${inr(budget)} · left ${inr(budget - spent)}`, raw: '', edit: false, muted: true };
         return row.kind === 'item' || row.kind === 'pay' ? textCell(firstPay?.note ?? '') : textCell('', false);
       case 'source':
-        return row.kind === 'item' || row.kind === 'pay' ? textCell(firstPay?.source ?? '') : textCell('', false);
+        return row.kind === 'item' || row.kind === 'pay' ? { text: sourceName(firstPay?.sourceId), raw: firstPay?.sourceId ?? '', edit: true } : textCell('', false);
       default:
         return row.kind === 'item' || row.kind === 'pay' ? textCell(firstPay?.custom[key] ?? '') : textCell('', false);
     }
   };
 
   const commit = (row: Row, key: string, raw: string) => {
-    const money = parseMoney(raw);
-    const onPay = (patch: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => {
+    const typed = rupees(raw);
+    if ((key === 'amount' || key === 'spent') && Number.isNaN(typed)) { say(NOT_RUPEES); return; }
+    const money = typed ?? 0;
+    const onPay = (patch: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => {
       if (row.kind === 'pay') patchPayment(row.cat.id, row.item.id, row.pay.id, patch);
       else if (row.kind === 'item') { const p0 = row.item.payments[0]; if (p0) patchPayment(row.cat.id, row.item.id, p0.id, patch); else addPayment(row.cat.id, row.item.id, patch); }
     };
@@ -115,7 +165,7 @@ export default function BudgetPage() {
     else if (key === 'amount') { if (row.kind === 'cat') patchCategory(row.cat.id, { budget: money }); else if (row.kind === 'item') patchItem(row.cat.id, row.item.id, { amount: money }); }
     else if (key === 'spent') onPay({ spent: money });
     else if (key === 'note') { if (row.kind === 'cat') patchCategory(row.cat.id, { note: raw }); else onPay({ note: raw }); }
-    else if (key === 'source') onPay({ source: raw });
+    else if (key === 'source') onPay({ sourceId: raw || null });
     else onPay({ custom: { [key]: raw } });
   };
 
@@ -133,7 +183,7 @@ export default function BudgetPage() {
   };
   const startEdit = (initial?: string) => {
     if (!selCell.edit) return;
-    editRef.current = true; setDraft(initial ?? selCell.raw); setEditing(true);
+    editRef.current = true; setDraft(selKey === 'source' ? selCell.raw : initial ?? selCell.raw); setEditing(true);
   };
   const finishEdit = (save: boolean, dr = 0, dc = 0) => {
     if (!editRef.current) return;
@@ -171,7 +221,15 @@ export default function BudgetPage() {
         {ci === 0 && row.kind === 'cat' && (
           <button type="button" className="chev" aria-label={`${collapsed[row.cat.id] ? 'Expand' : 'Collapse'} ${row.cat.name}`} aria-expanded={!collapsed[row.cat.id]} onClick={e => { e.stopPropagation(); setCollapsed(x => ({ ...x, [row.cat.id]: !x[row.cat.id] })); }}>{collapsed[row.cat.id] ? <ChevronRight size={16} /> : <ChevronDown size={16} />}</button>
         )}
-        {isEd ? (
+        {isEd && c.key === 'source' ? (
+          <select autoFocus aria-label={`Edit ${c.label}`} value={draft}
+            onChange={e => { const v = e.target.value; editRef.current = false; commit(row, c.key, v); setEditing(false); focusCell(row.id, ci); }}
+            onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); finishEdit(false); } }}
+            onBlur={() => finishEdit(false)}>
+            <option value="">No source</option>
+            {sources.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        ) : isEd ? (
           <input className={c.num ? 'r' : ''} autoFocus aria-label={`Edit ${c.label}`} inputMode={c.num ? 'numeric' : 'text'} value={draft} onChange={e => setDraft(e.target.value)}
             onFocus={e => e.target.select()}
             onKeyDown={e => {
@@ -182,7 +240,9 @@ export default function BudgetPage() {
             }}
             onBlur={() => finishEdit(true)} />
         ) : (
-          <>{cell.text}{ci === 1 && row.kind === 'cat' ? null : null}{ci === 0 && row.kind === 'cat' && <span className="tagb">Budget ›</span>}</>
+          <>{cell.text}{ci === 0 && row.kind === 'cat' && (row.cat.ownerId
+            ? <span className="tagb" data-testid="owner-tag" style={{ color: person(row.cat.ownerId)?.color }}>{shortName(row.cat.ownerId)}'s ›</span>
+            : <span className="tagb">Budget ›</span>)}</>
         )}
       </td>
     );
@@ -201,10 +261,27 @@ export default function BudgetPage() {
       </div>
       <div className="bar-seg" aria-label="Budget used"><i style={{ width: `${(spent / budget) * 100}%`, background: 'var(--sage)' }} /><i style={{ width: `${((allotted - spent) / budget) * 100}%`, background: 'var(--kasavu)' }} /></div>
 
+      <section data-testid="budget-targets">
+        <ScrollHeading title="Targets" />
+        <div className="rows">
+          <TargetRow testId="target-combined" title="The wedding" sub="Combined Target: every line on the sheet, personal ones included"
+            planned={plannedAll} target={budgetTargets.combined}
+            edit={<TargetField label="Combined Target" value={budgetTargets.combined} onSave={v => { setTargets({ combined: v }); say(v === null ? 'Target cleared' : 'Target saved'); }} />} />
+          {partners.map(id => (
+            <TargetRow key={id} testId={`target-${id}`} title={`${shortName(id)}'s personal budget`}
+              sub={`${categories.filter(c => c.ownerId === id).map(c => c.name).join(', ') || 'No lines of their own yet'}`}
+              planned={plannedBy(id)} target={budgetTargets.personal[id] ?? null}
+              edit={id === viewer
+                ? <TargetField label="My personal Target" value={budgetTargets.personal[id] ?? null} onSave={v => { setTargets({ personal: v }); say(v === null ? 'Target cleared' : 'Target saved'); }} />
+                : <span className="num">{budgetTargets.personal[id] == null ? <span className="mute">No target</span> : inr(budgetTargets.personal[id]!)}</span>} />
+          ))}
+        </div>
+      </section>
+
       <section className="split">
         <div>
-          <ScrollHeading title="Contributions by source" />
-          <div className="stack">{bySource.map(c => <div key={c.source} className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><span>{c.source}</span><span className="num">{inr(c.amount)} · {Math.round((c.amount / contribTotal) * 100)}%</span></div><Bar pct={(c.amount / contribTotal) * 100} tone={c.source === 'Couple' ? '' : c.source.startsWith('Bride') ? 'gold' : 'sage'} /></div>)}</div>
+          <ScrollHeading title="Sources" />
+          <Sources sources={sources} pledgeOf={id => contributions.find(c => c.sourceId === id)?.amount ?? null} totalsOf={sourceTotals} />
         </div>
         <div>
           <ScrollHeading title="Upcoming payments" />
@@ -277,6 +354,11 @@ export default function BudgetPage() {
                     {cols.map((c, ci) => cellEl(row, c, ci))}
                     <td className="act">
                       {row.kind === 'cat' && <>
+                        <select className="own" aria-label={`Whose budget is ${row.cat.name}`} value={row.cat.ownerId ?? ''}
+                          onChange={e => { const v = (e.target.value || null) as MemberId | null; patchCategory(row.cat.id, { ownerId: v }); say(v ? `${row.cat.name} is now ${shortName(v)}'s` : `${row.cat.name} is shared`); }}>
+                          <option value="">Shared</option>
+                          {partners.map(id => <option key={id} value={id}>{shortName(id)}'s</option>)}
+                        </select>
                         <button type="button" aria-label={`Add item to ${row.cat.name}`} title="Add item" onClick={() => { setCollapsed(x => ({ ...x, [row.cat.id]: false })); const id = addItem(row.cat.id); setSel({ rid: 'item-' + id, col: 0 }); focusCell('item-' + id, 0); }}><ListPlus size={17} /></button>
                         <button type="button" aria-label={`Delete category ${row.cat.name}`} title="Delete category" onClick={() => setDelCat(row.cat)}><Trash2 size={16} /></button></>}
                       {row.kind === 'item' && <>
@@ -289,15 +371,69 @@ export default function BudgetPage() {
               })}
             </tbody>
           </table>
-          <datalist id="sources"><option>Salary</option><option>Savings</option><option>Bride's family</option><option>Groom's family</option><option>Gift</option></datalist>
         </div>
         {categories.length === 0 && <Empty title="No categories yet" text="Add your first budget line." />}
       </section>
-      <section>
+      {showMockOnlyTools && <section>
         <ScrollHeading title="Needs attention" />
         {insights.filter(i => i.scope === 'budget').map((i, k) => <div key={k} className="insight"><Chip tone={i.severity === 'warn' ? 'rose' : 'sage'}>{i.severity === 'warn' ? 'Attention' : 'Info'}</Chip><span>{i.text}</span></div>)}
-      </section>
+      </section>}
       <Confirm open={!!delCat} title={`Delete “${delCat?.name}”?`} text="The category, its items and their payments will be removed." onYes={() => { if (delCat) { deleteCategory(delCat.id); say('Category deleted'); } }} onClose={() => setDelCat(null)} />
     </Page>
+  );
+}
+
+/** Where money comes from: each source's pledge (editable, blank while not
+ * known) against what it has paid, with add, rename, reorder and remove. */
+function Sources({ sources, pledgeOf, totalsOf }: { sources: Source[]; pledgeOf: (id: string) => number | null; totalsOf: (s: Source) => { pledged: number; paid: number } }) {
+  const { addSource, renameSource, moveSource, removeSource, setPledge, say } = useStore();
+  const [name, setName] = useState('');
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [pledges, setPledges] = useState<Record<string, string>>({});
+  const savePledge = (src: Source) => {
+    const draft = pledges[src.id];
+    if (draft === undefined) return;
+    const amount = rupees(draft);
+    if (Number.isNaN(amount)) say(NOT_RUPEES);
+    else if (amount !== pledgeOf(src.id)) setPledge(src.id, amount);
+    setPledges(p => { const { [src.id]: _, ...rest } = p; return rest; });
+  };
+  return (
+    <div className="stack" data-testid="sources">
+      <div className="rows">
+        {sources.map((src, i) => {
+          const t = totalsOf(src);
+          const pledge = pledgeOf(src.id);
+          return (
+            <div key={src.id} className="row" data-testid="source-row" style={{ alignItems: 'flex-start' }}>
+              <div className="grow stack s">
+                {renaming?.id === src.id ? (
+                  <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); const n = renaming.name.trim(); if (n && n !== src.name) renameSource(src.id, n); setRenaming(null); }}>
+                    <input className="input" autoFocus aria-label={`New name for ${src.name}`} value={renaming.name} onChange={e => setRenaming({ id: src.id, name: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }} />
+                    <button className="btn sm" type="submit">Save</button>
+                  </form>
+                ) : <b>{src.name}</b>}
+                <div className="small mute"><span data-testid="source-paid">{inr(t.paid)}</span> paid of <span data-testid="source-pledged">{inr(t.pledged)}</span> pledged</div>
+                <Bar pct={t.pledged ? Math.min(100, (t.paid / t.pledged) * 100) : 0} tone={src.side === 'bride' ? 'gold' : src.side === 'groom' ? 'sage' : ''} />
+              </div>
+              <input className="input num" style={{ width: 120 }} inputMode="numeric" placeholder="Not known" aria-label={`Pledged by ${src.name}`}
+                value={pledges[src.id] ?? (pledge === null ? '' : String(pledge))}
+                onChange={e => setPledges(p => ({ ...p, [src.id]: e.target.value }))}
+                onBlur={() => savePledge(src)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+              <div className="hstack" style={{ gap: 0, flexWrap: 'nowrap' }}>
+                <button className="icon-btn sm bare" aria-label={`Move ${src.name} up`} disabled={i === 0} onClick={() => moveSource(src.id, -1)}><ChevronUp size={15} /></button>
+                <button className="icon-btn sm bare" aria-label={`Move ${src.name} down`} disabled={i === sources.length - 1} onClick={() => moveSource(src.id, 1)}><ChevronDown size={15} /></button>
+                <button className="icon-btn sm bare" aria-label={`Rename source ${src.name}`} onClick={() => setRenaming({ id: src.id, name: src.name })}><Pencil size={15} /></button>
+                <button className="icon-btn sm bare" aria-label={`Remove source ${src.name}`} onClick={() => removeSource(src.id)}><X size={16} /></button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <form className="hstack" style={{ flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (name.trim() && addSource(name)) { setName(''); say('Source added'); } }}>
+        <input className="input" aria-label="New source name" placeholder="Add a source, e.g. Savings" value={name} onChange={e => setName(e.target.value)} />
+        <button type="submit" className="btn sm primary">Add source</button>
+      </form>
+    </div>
   );
 }

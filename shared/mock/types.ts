@@ -4,7 +4,9 @@
 export type ID = string;
 export type ISODate = string; // "2027-01-30"
 export type MemberId = 'thomas' | 'helena' | 'amma' | 'jerin';
-export type Visibility = 'private' | 'summary' | 'shared';
+export type Visibility = 'private' | 'shared';
+/** A My space goal, habit or grooming item (ADR 0006): the other partner reads a Visible one, read-only; a Private one only counts in their status. */
+export type MySpaceVisibility = 'visible' | 'private';
 export type Side = 'bride' | 'groom' | 'friends';
 export type RSVP = 'yes' | 'no' | 'maybe' | 'pending';
 
@@ -22,9 +24,8 @@ export interface Workspace {
   couple: [MemberId, MemberId];
   weddingDate: ISODate;
   weddingTime: string;          // "11:00" (24h, local IST) for live countdowns
-  weddingDateTime: string | null; // ISO with offset, e.g. "2027-01-30T11:00:00+05:30"; null until the couple sets it
-  church: string;
-  receptionVenue: string;
+  weddingDateTime: string | null; // ISO with offset, e.g. "2027-01-30T11:00:00+05:30"; derived from The wedding; null while it is unmarked or undated
+  weddingFunctionId: ID | null; // the Function that is The wedding (its venue is the wedding's venue); null until the couple marks one
   place: string;                // "Poonthoppu, Alappuzha"
   today: ISODate;               // fixed "now" for date maths in the mockups
   tagline: string;
@@ -36,8 +37,8 @@ export interface WeddingFunction {
   id: ID;
   name: string;
   subtitle: string;             // e.g. "Manasammatham", "Holy Matrimony"
-  date: ISODate;
-  time: string;
+  date: ISODate | '';            // '' while it is not fixed yet
+  time: string;                 // '' while it is not fixed yet
   venue: string;
   color: string;
   dressCode: string;
@@ -81,11 +82,18 @@ export interface Task {
 
 // Budget follows Thomas's Google Sheets template:
 // Budget line | Budget | Expense / Item | Amount | Amount spent | Total | Notes | Source  (+ user-added columns)
-export interface Payment { id: ID; spent: number; note: string; source: string; custom: Record<string, string>; }
+/** `sourceId` names one of the workspace's Sources (#34), or none. */
+export interface Payment { id: ID; spent: number; note: string; sourceId: ID | null; custom: Record<string, string>; }
 export interface BudgetItem { id: ID; name: string; amount: number; payments: Payment[]; }
-export interface BudgetCategory { id: ID; name: string; budget: number; note?: string; items: BudgetItem[]; }
+/** `budget` is the line's planned amount. `ownerId` makes it that Partner's personal budget (#35); still on the sheet and in every total. */
+export interface BudgetCategory { id: ID; name: string; budget: number; note?: string; ownerId?: MemberId; items: BudgetItem[]; }
+/** The combined Target and each Partner's personal Target (#35); null when not set. Planned amounts are summed from the lines. */
+export interface BudgetTargets { combined: number | null; personal: Partial<Record<MemberId, number | null>>; }
 export interface BudgetColumn { key: 'amount' | 'spent' | 'total' | 'note' | 'source' | string; label: string; visible: boolean; custom: boolean; /** Set when the column comes from the API. */ id?: ID; }
-export interface Contribution { source: 'Couple' | "Bride's family" | "Groom's family"; amount: number; }
+/** Where money comes from (#34). `side` links the seeded family sources to a coordinator's side, kept through renames. */
+export interface Source { id: ID; name: string; side: 'bride' | 'groom' | null; }
+/** What a Source pledged; `amount` is null while not known. */
+export interface Contribution { id: ID; sourceId: ID; amount: number | null; }
 export interface UpcomingPayment { id: ID; vendor: string; instalment: string; amount: number; due: ISODate; }
 
 /** Everything on a guest is editable in the UI, including last-minute changes. */
@@ -167,13 +175,14 @@ export interface Challenge {
   partnerSummary: { member: MemberId; done: number; total: number };
 }
 
-export interface GroomingRoutine { id: ID; title: string; when: string; owner: MemberId; done?: boolean; }
-export interface Appointment { id: ID; title: string; date: ISODate; time: string; place: string; owner: MemberId; }
+export interface GroomingRoutine { id: ID; title: string; when: string; owner: MemberId; done?: boolean; visibility: MySpaceVisibility; }
+export interface Appointment { id: ID; title: string; date: ISODate; time: string; place: string; owner: MemberId; visibility: MySpaceVisibility; }
 export interface OutfitPlan { id: ID; functionId: ID; owner: MemberId; outfit: string; accessories: string; fitting?: ISODate; status: 'idea' | 'ordered' | 'trial' | 'alteration' | 'ready'; }
 
 /** Habits and goals carry explicit periods and dates. */
-export interface Habit { id: ID; owner: MemberId; title: string; cadence: 'daily' | 'weekly' | 'monthly'; startDate: ISODate; streak: number; history: { date: ISODate; done: boolean }[]; }
-export interface Goal { id: ID; owner: MemberId | 'both'; title: string; current: number; target: number; unit: string; visibility: Visibility; startDate: ISODate; targetDate: ISODate; period: string; milestones: { label: string; date: ISODate; done: boolean }[]; }
+export interface Habit { id: ID; owner: MemberId; title: string; cadence: 'daily' | 'weekly' | 'monthly'; startDate: ISODate; visibility: MySpaceVisibility; streak: number; history: { date: ISODate; done: boolean }[]; }
+/** A Shared goal (owner 'both') has visibility 'shared'; every other goal is Visible or Private. */
+export interface Goal { id: ID; owner: MemberId | 'both'; title: string; current: number; target: number; unit: string; visibility: MySpaceVisibility | 'shared'; startDate: ISODate; targetDate: ISODate; period: string; milestones: { label: string; date: ISODate; done: boolean }[]; }
 export interface JournalEntry { id: ID; owner: MemberId; date: ISODate; text: string; }
 
 /**

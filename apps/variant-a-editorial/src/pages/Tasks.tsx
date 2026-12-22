@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
-import { member, members, workspace } from '@mock';
+import { member, workspace } from '@mock';
 import type { Task, MemberId } from '@mock';
 import { starterChecklist } from '../data/extra';
 import { useStore } from '../store';
@@ -8,12 +8,15 @@ import { Page, PageHead, Seg, Chip, Drawer, Avatars, Avatar, CheckBox, Vis, Fiel
 import { Confirm } from '../components/forms';
 import { Trash2 } from 'lucide-react';
 import { TaskRow, MonthCalendar, dueLabel, useFunctions, offerable } from '../components/shared';
+import { useCouple } from '../people';
 
 type View = 'list' | 'board' | 'event' | 'calendar';
 const buckets: Task['bucket'][] = ['6+ months', '3-6 months', '1-3 months', 'Final month', 'Wedding week'];
 const cols: { id: Task['status']; label: string }[] = [{ id: 'todo', label: 'To do' }, { id: 'doing', label: 'Doing' }, { id: 'done', label: 'Done' }];
 
 function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const members = useStore(s => s.members);
+  const couple = useCouple();
   const t = useStore(s => s.tasks.find(x => x.id === id));
   const functions = useFunctions();
   const { patchTask, toggleTask, deleteTask, addSubtask, toggleSubtask, addComment, say } = useStore();
@@ -38,7 +41,7 @@ function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void })
       <div>
         <div className="eyebrow">Comments</div>
         <div className="rows">{t.comments.map((c, i) => <div className="row" key={i} style={{ alignItems: 'flex-start' }}><Avatar id={c.by} size="sm" /><div className="grow"><div className="small"><b>{member(c.by)?.short}</b> <span className="mute">{c.ago}</span></div><div>{c.text.split(/(@\w+)/g).map((p, k) => p.startsWith('@') ? <span key={k} style={{ color: 'var(--rose)', fontWeight: 500 }}>{p}</span> : p)}</div></div></div>)}{t.comments.length === 0 && <div className="small mute" style={{ padding: '10px 0' }}>No comments yet.</div>}</div>
-        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (comment.trim()) { addComment(t.id, comment.trim()); setComment(''); say('Comment added'); } }}><input className="input" placeholder="Write a comment, @mention Helena" aria-label="Write a comment" value={comment} onChange={e => setComment(e.target.value)} /><button className="btn sm" type="submit">Post</button></form>
+        <form className="hstack" style={{ marginTop: 8, flexWrap: 'nowrap' }} onSubmit={e => { e.preventDefault(); if (comment.trim()) { addComment(t.id, comment.trim()); setComment(''); say('Comment added'); } }}><input className="input" placeholder={couple.partner ? `Write a comment, @mention ${couple.partner.short}` : 'Write a comment'} aria-label="Write a comment" value={comment} onChange={e => setComment(e.target.value)} /><button className="btn sm" type="submit">Post</button></form>
       </div>
       <div>
         <div className="eyebrow">Activity</div>
@@ -51,7 +54,7 @@ function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void })
 }
 
 export default function TasksPage() {
-  const { tasks, patchTask, addTask, say } = useStore();
+  const { tasks, patchTask, addTask, say, members } = useStore();
   const functions = useFunctions();
   const [view, setView] = useState<View>('list');
   const [owner, setOwner] = useState<MemberId | 'all'>('all');
@@ -68,7 +71,7 @@ export default function TasksPage() {
         <Seg value={view} onChange={setView} label="View" options={[{ id: 'list', label: 'List' }, { id: 'board', label: 'Board' }, { id: 'event', label: 'By event' }, { id: 'calendar', label: 'Calendar' }]} />
       </PageHead>
       <div className="hstack" style={{ gap: 8 }} aria-label="Filters">
-        {(['all', 'thomas', 'helena', 'amma', 'jerin'] as const).map(o => <Chip key={o} on={owner === o} onClick={() => setOwner(o)}>{o === 'all' ? 'Everyone' : member(o)?.short}</Chip>)}
+        {(['all', ...members.map(m => m.id)] as const).map(o => <Chip key={o} on={owner === o} onClick={() => setOwner(o)}>{o === 'all' ? 'Everyone' : members.find(m => m.id === o)?.short}</Chip>)}
         <select className="select" style={{ width: 'auto' }} aria-label="Filter by event" value={fn} onChange={e => setFn(e.target.value)}><option value="all">All events</option>{functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}<option value="none">No event</option></select>
         <select className="select" style={{ width: 'auto' }} aria-label="Filter by module" value={mod} onChange={e => setMod(e.target.value)}><option value="all">All modules</option>{modules.map(m => <option key={m}>{m}</option>)}</select>
         <span className="spacer" />

@@ -16,6 +16,7 @@ Configuration comes only from the environment, either as variables for a plain p
 | `GOOGLE_REDIRECT_URI` | `{origin}/api/v1/auth/google/callback`, exactly as registered with Google | Var, from CI |
 | `GOOGLE_CLIENT_SECRET` | OAuth client secret | Secret, from CI ([ADR 0002](../docs/adr/0002-worker-secrets-ship-with-each-deploy.md)) |
 | `SESSION_SECRET` | Signs the ten-minute OAuth state cookie. Use any long random string, e.g. `openssl rand -base64 32`. | Secret, from CI |
+| `WORKSPACE_CREATORS` | Comma-separated emails (matched without case) that may create a Workspace at their first sign-in (#31). Anyone else joins by invite or is told it's invite-only. Empty or unset: nobody can create one. In prod, only the creating partner's email. | Secret, from CI (`WORKSPACE_CREATORS` for dev, `PROD_WORKSPACE_CREATORS` for prod); always sent, so clearing the GitHub secret clears the Worker's list |
 | `ALLOWED_ORIGINS` | Comma-separated list of other origins allowed to send POST, PATCH or DELETE. Optional; the API's own origin is always allowed. | Var, once the app needs one |
 | `FILES_DIR` | Local runs only: a directory to keep uploaded files in. Without it, file routes answer 503. The Worker uses the `FILES` R2 binding instead. | Not on Workers |
 | `BACKUPS` | Where the nightly cron writes `forever-YYYY-MM-DD.json` (`forever_api.backup`) | R2 binding only |
@@ -46,11 +47,11 @@ TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/forever_test uv run
 uv run pyright
 ```
 
-The apps' API-mode smoke tests run against this app on your machine, not dev: `uv run python scripts/local_api.py` migrates a local database (`forever_local` in the tests' container), signs in a local couple and serves on 127.0.0.1. The smoke tests start it themselves (`shared/testing/local_api.py`) with `--throwaway`, which gives each run its own database and uploads folder and removes them on exit, so several runs can go at once.
+The apps' API-mode smoke tests run against this app on your machine, not dev: `uv run python scripts/local_api.py` migrates a local database (`forever_local` in the tests' container), signs in a local couple and serves on 127.0.0.1. The smoke tests start it themselves (`shared/testing/local_api.py`) with `--throwaway`, which gives each run its own database and uploads folder and removes them on exit, so several runs can go at once. With `--signed-out` it prints an empty `FOREVER_SESSION` and plays Google itself (a local consent page that signs in Thomas and returns to `--app-origin`), for the sign-in smoke tests.
 
 ## Deploying
 
-GitHub Actions (`.github/workflows/backend.yml`) runs the tests and the Terraform plans on every push. On `main` it migrates the dev database, deploys with `pywrangler deploy --env dev`, and waits until `/api/v1/health` on dev reports the new commit. A `v*` tag of a commit on main does the same for prod (`--env prod`, `PROD_*` secrets). Setting prod up, and restoring a backup, are in [docs/prod-launch.md](../docs/prod-launch.md):
+GitHub Actions (`.github/workflows/backend.yml`) runs the tests and the Terraform plans on every push. On `main` it migrates the dev database, builds Variant A in API mode, deploys both with `pywrangler deploy --env dev`, and runs `scripts/check-deploy.sh` until `/api/v1/health` on dev reports the new commit and `/` serves the app. A `v*` tag of a commit on main does the same for prod (`--env prod`, `PROD_*` secrets). Variant A ships as the Worker's static assets (ADR 0005): `wrangler.jsonc`'s `assets` serves `apps/variant-a-editorial/dist` at `/`, falls back to its `index.html` for app routes, and sends only the API, MCP, OAuth, upload-link, well-known and `/privacy` paths to the Worker (`run_worker_first`; `tests/test_static_assets.py` keeps that list in step with the app's routes). Wrangler needs `dist/` to exist, so run `VITE_DATA_SOURCE=api npm run build` in `apps/variant-a-editorial` before `pywrangler dev` or a manual deploy. Setting prod up, and restoring a backup, are in [docs/prod-launch.md](../docs/prod-launch.md):
 
 ```bash
 DATABASE_URL=postgresql://... PYTHONPATH=src uv run python -m forever_api.backup restore forever-2026-12-16.json

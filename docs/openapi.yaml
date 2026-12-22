@@ -165,6 +165,9 @@ paths:
       tags: [Auth]
       operationId: signOut
       summary: End this device's session
+      description: |
+        Needs a live session, not a workspace: someone signed in without one
+        (`/problems/invite-only`) can sign out too.
       responses:
         '204': { description: 'Signed out; the session cookie is cleared.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -173,6 +176,12 @@ paths:
       tags: [Auth]
       operationId: getMe
       summary: The signed-in member, their workspace and what they may do
+      description: |
+        403 `/problems/invite-only` means signed in but in no workspace: the
+        caller had no invite and isn't allowed to create a workspace
+        (`WORKSPACE_CREATORS`, #31). Every other member route answers the same
+        way. The app shows "This is invite-only. Ask your partner to invite
+        you." with a way to sign out; once invited, signing in again joins.
       responses:
         '200':
           description: Current member.
@@ -180,6 +189,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/InviteOnly' }
   /me/connections:
     get:
       tags: [Auth]
@@ -266,7 +276,11 @@ paths:
     patch:
       tags: [Workspace]
       operationId: updateWorkspace
-      summary: Edit wedding date and time, church, venue, place, tradition (partner)
+      summary: Mark The wedding, edit place, tradition, tagline (partner)
+      description: >-
+        `weddingFunctionId` marks which Function is The wedding (null unmarks it); any id not of a function in
+        this workspace is 400. The fields that left the workspace in #33 (`church`, `receptionVenue`,
+        `weddingDateTime`) are 400 here: venues, dates and times are set on the Function.
       requestBody:
         required: true
         content:
@@ -279,6 +293,47 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Workspace' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /workspace/onboarding:
+    post:
+      tags: [Workspace]
+      operationId: finishOnboarding
+      summary: Finish or skip the workspace's Onboarding (partner)
+      description: >-
+        Records that the Workspace's Onboarding is over, finished or skipped, so `/me` stops sending anyone to it.
+        Each step of Onboarding has already saved through the ordinary endpoints (functions, workspace, ...), so
+        this writes only the marker. Once set it stays: a second call changes nothing and answers the same.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OnboardingInput' }
+      responses:
+        '200':
+          description: The workspace, with `onboardedAt` set.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/onboarding:
+    post:
+      tags: [Auth]
+      operationId: finishPersonalOnboarding
+      summary: Record that you finished your personal steps of Onboarding (partner)
+      description: >-
+        Sets `Me.personalOnboardedAt`, so `/me` stops sending the invited Partner to their personal steps
+        (personal Target, personal prep). Finishing and skipping both call it. The steps have already saved
+        through the ordinary endpoints (`PATCH /budget/targets`, `POST /me/goals`), so this writes only the
+        marker. Once set it stays: a second call changes nothing and answers the same. Coordinators and Helpers: 403.
+      responses:
+        '200':
+          description: You, with `personalOnboardedAt` set.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /members:
@@ -452,7 +507,7 @@ paths:
             schema:
               allOf:
                 - $ref: '#/components/schemas/WeddingFunctionInput'
-                - required: [name, date]
+                - required: [name]
       responses:
         '201':
           description: Created.
@@ -867,14 +922,37 @@ paths:
     get:
       tags: [Budget]
       operationId: getBudget
-      summary: The whole sheet with columns, contributions and server-computed totals (partner)
-      description: Coordinators and helpers get 403; a coordinator reads their side's contributions from `GET /budget/contributions`.
+      summary: The whole sheet with columns, sources, contributions and server-computed totals and Targets (partner)
+      description: Coordinators and helpers get 403; a coordinator reads their side's source from `GET /budget/sources` and its contributions from `GET /budget/contributions`.
       responses:
         '200':
           description: Budget sheet.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Budget' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /budget/targets:
+    patch:
+      tags: [Budget]
+      operationId: updateBudgetTargets
+      summary: Set or clear the combined Target and the caller's personal Target (partner)
+      description: |
+        `combined` is the Workspace's Target for the whole wedding; `personal`
+        is the calling Partner's own. Fields left out keep their values; `null`
+        clears one. Coordinators and helpers get 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BudgetTargetsInput' }
+      responses:
+        '200':
+          description: The Targets with their planned amounts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetTargets' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /budget/categories:
@@ -1099,6 +1177,86 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /budget/sources:
+    get:
+      tags: [Budget]
+      operationId: listSources
+      summary: Sources in order, each with what it pledged and has paid (partner; coordinator gets their side's source only)
+      responses:
+        '200':
+          description: Sources.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Source' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Budget]
+      operationId: createSource
+      summary: Add a source (partner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SourceInput'
+                - required: [name]
+      responses:
+        '201':
+          description: Created, last unless `position` is given.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Source' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Another source already has that name, ignoring case (`/problems/source-exists`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /budget/sources/{sourceId}:
+    parameters: [{ $ref: '#/components/parameters/sourceId' }]
+    patch:
+      tags: [Budget]
+      operationId: updateSource
+      summary: Rename or reorder a source (partner; coordinator for their side's source)
+      description: Renaming keeps a family source's `side`, so its coordinator keeps it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SourceInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Source' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Another source already has that name, ignoring case (`/problems/source-exists`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+    delete:
+      tags: [Budget]
+      operationId: deleteSource
+      summary: Remove a source no payment or contribution uses (partner)
+      responses:
+        '204': { description: 'Removed.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Payments or contributions use the source (`/problems/source-in-use`). The problem's `payments` and `contributions` say how many; move or clear them first.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/SourceInUseProblem' }
   /budget/contributions:
     get:
       tags: [Budget]
@@ -1123,7 +1281,7 @@ paths:
             schema:
               allOf:
                 - $ref: '#/components/schemas/ContributionInput'
-                - required: [source, amount]
+                - required: [sourceId]
       responses:
         '201':
           description: Created.
@@ -2357,7 +2515,7 @@ paths:
     get:
       tags: [My space]
       operationId: listMyGoals
-      summary: Your private goals plus the couple's shared goals
+      summary: Your own goals plus the couple's shared goals
       responses:
         '200':
           description: Goals.
@@ -2578,15 +2736,83 @@ paths:
       operationId: getPartnerStatus
       summary: The other partner's My space as status only (partner)
       description: |
-        The only way to see anything of the other partner's My space. Returns
-        counts, rings and streaks; never titles, logs, notes, photos or journal
-        text. Coordinators and helpers get 403.
+        Counts, rings and streaks over all of the other partner's My space,
+        Private items included; never titles, logs, notes, photos or journal
+        text. Their Visible items are read in full through `/partner/goals`,
+        `/partner/habits` and `/partner/grooming`. Coordinators and helpers
+        get 403.
       responses:
         '200':
           description: Partner status.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PartnerStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: There is no other partner yet (`/problems/no-partner`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /partner/goals:
+    get:
+      tags: [My space]
+      operationId: listPartnerGoals
+      summary: The other partner's Visible goals, read-only (partner)
+      description: |
+        Only the items the other partner marked `visible` (ADR 0006); their
+        Private items never appear here and count only in `/partner/status`. Shared couple goals are not repeated here; they come from `/me/goals`.
+        Coordinators and helpers get 403.
+      responses:
+        '200':
+          description: Visible goals.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Goal' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: There is no other partner yet (`/problems/no-partner`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /partner/habits:
+    get:
+      tags: [My space]
+      operationId: listPartnerHabits
+      summary: The other partner's Visible habits, with history, read-only (partner)
+      description: |
+        Only the items the other partner marked `visible` (ADR 0006); their
+        Private items never appear here and count only in `/partner/status`.
+        Coordinators and helpers get 403.
+      responses:
+        '200':
+          description: Visible habits, with history.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Habit' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: There is no other partner yet (`/problems/no-partner`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /partner/grooming:
+    get:
+      tags: [My space]
+      operationId: listPartnerGrooming
+      summary: The other partner's Visible grooming and prep items, read-only (partner)
+      description: |
+        Only the items the other partner marked `visible` (ADR 0006); their
+        Private items never appear here and count only in `/partner/status`.
+        Coordinators and helpers get 403.
+      responses:
+        '200':
+          description: Visible grooming and prep items.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/GroomingItem' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
@@ -2967,6 +3193,7 @@ components:
     paymentId: { name: paymentId, in: path, required: true, schema: { type: string } }
     columnId: { name: columnId, in: path, required: true, schema: { type: string } }
     contributionId: { name: contributionId, in: path, required: true, schema: { type: string } }
+    sourceId: { name: sourceId, in: path, required: true, schema: { type: string } }
     householdId: { name: householdId, in: path, required: true, schema: { type: string } }
     guestId: { name: guestId, in: path, required: true, schema: { type: string } }
     jobId: { name: jobId, in: path, required: true, schema: { type: string } }
@@ -2997,6 +3224,11 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     Unauthorized:
       description: No valid session.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    InviteOnly:
+      description: Signed in, but in no workspace (`/problems/invite-only`, #31).
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -3065,12 +3297,14 @@ components:
     RSVP: { type: string, enum: [yes, no, maybe, pending] }
     MySpaceVisibility:
       type: string
-      enum: [private, summary]
-      default: summary
+      enum: [visible, private]
+      default: visible
       description: |
-        What the other partner gets of a My space item. `summary`: it counts in
-        their `/partner/status` (numbers only, never its text). `private`: it
-        counts for nobody but its owner, indistinguishable from not existing.
+        What the other partner gets of a My space item (ADR 0006). `visible`:
+        they read it in full, read-only, through `/partner/goals`,
+        `/partner/habits` or `/partner/grooming`. `private`: they never see its
+        title or details; it only counts in their `/partner/status`. Either
+        way it counts in status, and coordinators and helpers see nothing.
     Visibility:
       type: string
       enum: [shared, private]
@@ -3084,24 +3318,31 @@ components:
       allOf:
         - $ref: '#/components/schemas/WorkspaceInput'
         - type: object
-          required: [id, partnerIds, weddingDateTime]
+          required: [id, partnerIds, weddingFunctionId, weddingDateTime, onboardedAt, onboardingSkipped]
           properties:
             id: { $ref: '#/components/schemas/Id' }
+            onboardedAt: { type: [string, 'null'], format: date-time, readOnly: true, description: 'When the Workspace''s Onboarding was finished or skipped (POST /workspace/onboarding); null while it is still to do.' }
+            onboardingSkipped: { type: boolean, readOnly: true, description: 'True if Onboarding was skipped rather than finished; false while it is still to do.' }
             partnerIds:
               type: array
               readOnly: true
               minItems: 1
               maxItems: 2
               items: { type: string }
+            weddingDateTime: { type: [string, 'null'], format: date-time, readOnly: true, description: 'When The wedding starts, with offset; drives the live countdown. Derived from the Function marked as The wedding: its date at its time (IST), or at 00:00 when its time is not fixed yet. Null while no Function is marked or The wedding has no date ("Set your wedding date").' }
     WorkspaceInput:
       type: object
       properties:
-        weddingDateTime: { type: [string, 'null'], format: date-time, description: 'Holy Matrimony start, with offset; drives the live countdown. Null until the couple sets it (a workspace is created at first sign-in).' }
-        church: { type: string }
-        receptionVenue: { type: string }
+        weddingFunctionId: { type: [string, 'null'], description: 'The Function that is The wedding; null until the couple marks one, and again if it is deleted.' }
         place: { type: string }
         tradition: { type: string }
         tagline: { type: string }
+    OnboardingInput:
+      type: object
+      required: [skipped]
+      additionalProperties: false
+      properties:
+        skipped: { type: boolean, description: 'True when the partner chose Skip; false when they finished the last step.' }
     MemberScope:
       type: object
       description: What a coordinator is responsible for. Ignored for partners; helpers are scoped by task assignment instead.
@@ -3145,10 +3386,24 @@ components:
         scope: { $ref: '#/components/schemas/MemberScope' }
     Me:
       type: object
-      required: [member, workspace, can]
+      required: [member, workspace, can, onboarding, personalOnboardedAt]
       properties:
         member: { $ref: '#/components/schemas/Member' }
         workspace: { $ref: '#/components/schemas/Workspace' }
+        onboarding:
+          type: [string, 'null']
+          enum: [workspace, personal, null]
+          description: >-
+            Which Onboarding the app should show this member now, or null for none. `workspace`: the Workspace's
+            own steps (Functions, dates and venues, ..., invite partner, personal prep), for the Partner who
+            created the Workspace (its earliest-joined Partner) until it is finished or skipped. `personal`: the
+            invited Partner's two steps (personal Target, personal prep), until their `personalOnboardedAt` is set.
+            Coordinators and Helpers never get either.
+        personalOnboardedAt:
+          type: [string, 'null']
+          format: date-time
+          readOnly: true
+          description: When this Partner finished their personal steps of Onboarding (POST /me/onboarding; the invited Partner's Skip sets it too); null while not yet, for a creating Partner who skipped the Workspace's Onboarding, and always for Coordinators and Helpers.
         can:
           type: object
           description: Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md.
@@ -3243,13 +3498,13 @@ components:
             invited: { type: integer, readOnly: true, description: 'Heads invited, over the guests the caller may see (guest functions only).' }
             confirmed: { type: integer, readOnly: true, description: 'Heads with RSVP yes, over the guests the caller may see.' }
             readiness: { type: integer, minimum: 0, maximum: 100, readOnly: true, description: 'Share of this function''s tasks done, rounded down, over the tasks the caller may see; 0 when there are none.' }
-            status: { type: string, enum: [done, upcoming], readOnly: true, description: '`done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before.' }
+            status: { type: string, enum: [done, upcoming], readOnly: true, description: '`done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before, and while its date is not fixed yet.' }
     WeddingFunctionInput:
       type: object
       properties:
         name: { type: string }
         subtitle: { type: [string, 'null'] }
-        date: { type: string, format: date }
+        date: { type: [string, 'null'], format: date, description: 'Null while it is not fixed yet; such a function is not on the calendar.' }
         time: { oneOf: [{ $ref: '#/components/schemas/Time' }, { type: 'null' }] }
         timeNote: { type: [string, 'null'], description: 'When there is no clock time, e.g. "Sunday Mass".' }
         venue: { type: [string, 'null'] }
@@ -3383,12 +3638,41 @@ components:
     # ── budget ──
     Budget:
       type: object
-      required: [categories, columns, contributions, totals]
+      required: [categories, columns, sources, contributions, totals, targets]
       properties:
         categories: { type: array, items: { $ref: '#/components/schemas/BudgetCategory' } }
         columns: { type: array, items: { $ref: '#/components/schemas/BudgetColumn' } }
+        sources: { type: array, items: { $ref: '#/components/schemas/Source' } }
         contributions: { type: array, items: { $ref: '#/components/schemas/Contribution' } }
         totals: { $ref: '#/components/schemas/BudgetTotals' }
+        targets: { $ref: '#/components/schemas/BudgetTargets' }
+    BudgetTargets:
+      type: object
+      description: Planned amounts against the Targets (#35). Owned categories count in `combined` too.
+      required: [combined, partners]
+      properties:
+        combined:
+          type: object
+          required: [target, planned]
+          properties:
+            target: { type: [integer, 'null'], minimum: 0, description: 'The Workspace''s combined Target; null when not set.' }
+            planned: { $ref: '#/components/schemas/Money', description: 'Sum of every category''s `budget`.' }
+        partners:
+          type: array
+          description: One entry per Partner, in joining order.
+          items:
+            type: object
+            required: [memberId, target, planned]
+            properties:
+              memberId: { $ref: '#/components/schemas/Id' }
+              target: { type: [integer, 'null'], minimum: 0, description: 'Their personal Target; null when not set.' }
+              planned: { $ref: '#/components/schemas/Money', description: 'Sum of `budget` over the categories they own.' }
+    BudgetTargetsInput:
+      type: object
+      additionalProperties: false
+      properties:
+        combined: { type: [integer, 'null'], minimum: 0 }
+        personal: { type: [integer, 'null'], minimum: 0, description: 'The calling Partner''s own Target.' }
     BudgetTotals:
       type: object
       required: [budget, committed, spent, left]
@@ -3397,7 +3681,7 @@ components:
         committed: { $ref: '#/components/schemas/Money' }
         spent: { $ref: '#/components/schemas/Money' }
         left: { type: integer, description: 'budget − spent; negative when over.' }
-        contributed: { $ref: '#/components/schemas/Money' }
+        contributed: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'Sum of every contribution; one with no amount counts as 0. Per source in `Source.totals`.' }
     BudgetCategory:
       allOf:
         - $ref: '#/components/schemas/BudgetCategoryInput'
@@ -3419,6 +3703,9 @@ components:
         totalNote: { type: [string, 'null'] }
         note: { type: [string, 'null'] }
         position: { type: integer, minimum: 0 }
+        ownerId:
+          type: [string, 'null']
+          description: 'The Partner whose personal budget this line is, or null for a shared line. Must be a Partner of this Workspace.'
     BudgetItem:
       allOf:
         - $ref: '#/components/schemas/BudgetItemInput'
@@ -3450,7 +3737,7 @@ components:
         spent: { $ref: '#/components/schemas/Money' }
         date: { type: [string, 'null'], format: date }
         note: { type: [string, 'null'] }
-        source: { type: [string, 'null'], description: 'Who paid or which account.' }
+        sourceId: { type: [string, 'null'], description: 'The Source that paid, from `GET /budget/sources`; 400 if it is not one of this workspace''s.' }
         custom:
           type: object
           description: Values for custom columns, keyed by column key; any other key is 400. On PATCH the values merge, and an empty string clears one.
@@ -3475,15 +3762,49 @@ components:
       allOf:
         - $ref: '#/components/schemas/ContributionInput'
         - type: object
-          required: [id, source, amount]
+          required: [id, sourceId, amount]
           properties:
             id: { $ref: '#/components/schemas/Id' }
     ContributionInput:
       type: object
       properties:
-        source: { type: string, enum: [Couple, "Bride's family", "Groom's family"], description: 'A bride''s-side coordinator manages Bride''s family; groom''s side, Groom''s family.' }
-        amount: { $ref: '#/components/schemas/Money' }
-        note: { type: string }
+        sourceId: { type: string, description: 'The Source pledging. A coordinator may only use their side''s source.' }
+        amount: { type: [integer, 'null'], minimum: 0, description: 'What the source pledged, in rupees; null while not known.' }
+        note: { type: [string, 'null'] }
+    Source:
+      allOf:
+        - $ref: '#/components/schemas/SourceInput'
+        - type: object
+          required: [id, name, position, side, totals]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            side:
+              type: [string, 'null']
+              enum: [bride, groom, null]
+              readOnly: true
+              description: 'Set on the seeded Bride''s family (`bride`) and Groom''s family (`groom`) sources, and kept through renames: a coordinator with that side in `scope.sides` manages this source and its contributions. Null on every other source.'
+            totals: { $ref: '#/components/schemas/SourceTotals' }
+    SourceInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: 'Unique in the workspace, ignoring case.' }
+        position: { type: integer, minimum: 0 }
+    SourceTotals:
+      type: object
+      readOnly: true
+      required: [pledged, paid]
+      properties:
+        pledged: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'Sum of the source''s contributions; a contribution with no amount counts as 0.' }
+        paid: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'Sum of the budget sheet''s payments made by the source.' }
+    SourceInUseProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [payments, contributions]
+          properties:
+            payments: { type: integer, minimum: 0, description: 'Payments that name the source.' }
+            contributions: { type: integer, minimum: 0, description: 'Contributions of the source.' }
 
     # ── guests ──
     Household:
@@ -3990,7 +4311,7 @@ components:
         current: { type: number, default: 0 }
         target: { type: [number, 'null'], description: 'Null for goals tracked by milestones only.' }
         unit: { type: [string, 'null'] }
-        shared: { type: boolean, description: 'A couple goal both partners see and edit in full. Ignores `visibility` and never counts in status. Setting it to false makes the goal the caller''s own.' }
+        shared: { type: boolean, description: 'A Shared goal both partners see and edit in full. Ignores `visibility`, never counts in status and never appears in `/partner/goals`. Setting it to false makes the goal the caller''s own.' }
         visibility: { $ref: '#/components/schemas/MySpaceVisibility' }
         milestones:
           type: array
@@ -4043,10 +4364,11 @@ components:
       type: object
       description: |
         Status only. This schema deliberately has no titles, notes, logs, photos
-        or text. Counts include only the partner's own items with
-        `visibility: summary`; shared couple goals never count. An area is null
-        when there's nothing to show (not built, not started, or all private).
-        Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.
+        or text. Counts include every one of the partner's own items, Visible
+        and Private alike (ADR 0006); shared couple goals never count. An area
+        is null when there's nothing to show (not built, not started, or no
+        items). Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md,
+        as amended by ADR 0006.
       required: [memberId, challenge, goals, habits, grooming]
       properties:
         memberId: { type: string }

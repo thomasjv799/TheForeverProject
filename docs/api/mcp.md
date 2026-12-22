@@ -39,7 +39,7 @@ A call to `/mcp` without a valid token gets a 401 with `WWW-Authenticate: Bearer
 
 Three layers, all of which must allow a call:
 
-1. **Role.** Every tool runs as the member, through the same domain functions and access policy as the HTTP routes ([`access.md`](../access.md)). A helper sees only their own tasks, and a partner sees only the status of the other partner's My space.
+1. **Role.** Every tool runs as the member, through the same domain functions and access policy as the HTTP routes ([`access.md`](../access.md)). A helper sees only their own tasks, and a partner sees the other partner's My space only as status (the MCP tools don't read their Visible items).
 2. **Scopes**, chosen on the consent screen:
 
    | Scope | Allows | Default |

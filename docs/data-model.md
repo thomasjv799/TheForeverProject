@@ -20,8 +20,8 @@ The SQL dialect (Postgres or D1/SQLite) is chosen in #4; nothing here depends on
 |---|---|---|
 | **user** | `id`, `google_sub` (unique), `email` (unique, verified), `name`, `avatar_url` | One Google account. Has at most one `member` row (one workspace per person). |
 | **session** | `id` (hashed token), `user_id`, `expires_at`, `last_seen_at`, `user_agent` | → user. Deleted on sign-out. 30 days, renewed on use. |
-| **workspace** | `id`, `wedding_date_time`, `church`, `reception_venue`, `place`, `tradition`, `tagline` | Has members, and owns every other row. Created by the first sign-in of someone without an invite. |
-| **member** | `id`, `workspace_id`, `user_id` (unique), `role` (`partner`, `coordinator`, `helper`), `name`, `short`, `initials`, `color`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `joined_at` | → workspace, → user. At most two partners per workspace; the two partners can't be removed. |
+| **workspace** | `id`, `place`, `tradition`, `tagline`, `onboarded_at` (null while Onboarding is to do), `onboarding_skipped` | Has members, and owns every other row. Created by the first sign-in of someone without an invite. Computed: `weddingFunctionId` (the function marked `is_wedding`) and `weddingDateTime` (that function's date and time in IST, null while unmarked or undated). The church, reception venue and wedding date-time moved onto functions in #33. |
+| **member** | `id`, `workspace_id`, `user_id` (unique), `role` (`partner`, `coordinator`, `helper`), `name`, `short`, `initials`, `color`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `joined_at`, `personal_onboarded_at` (partners: when they finished their personal steps of Onboarding, #39) | → workspace, → user. At most two partners per workspace; the two partners can't be removed. |
 | **invite** | `id`, `workspace_id`, `email`, `role`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `invited_by`, `revoked_at`, `accepted_at` | → workspace, → member (`invited_by`, null once that member is removed). Unique pending invite per email per workspace. Accepted when that email signs in with Google. |
 | **activity** | `id`, `workspace_id`, `actor_id`, `verb`, `object_type`, `object_id`, `label`, `field`, `from_value`, `to_value`, `via`, `at` | → member by id, with no foreign key, so entries outlive a removed member. Written by the server inside each change's transaction (tasks, documents, shopping, memories, appointments, budget payments, guests and RSVPs, vendors and their payments; #20). `via` names the MCP client the change came through. Shown to a member if they may see the object now, or made the change. |
 
@@ -41,7 +41,7 @@ See [`api/mcp.md`](api/mcp.md). Codes, tokens and link secrets are stored only a
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **function** (wedding function) | `id`, `name`, `subtitle`, `date`, `time`, `time_note`, `venue`, `notes`, `color`, `dress_code`, `swatches[]`, `guest_event` | Has run-sheet items, RSVPs (if `guest_event`), tasks, calendar events. Computed: `invited`, `confirmed` (from RSVPs × headcount), `readiness` (share of its tasks done), `status` (from date). |
+| **function** (wedding function) | `id`, `name`, `subtitle`, `date` (null: not fixed yet), `time`, `time_note`, `venue`, `notes`, `color`, `dress_code`, `swatches[]`, `guest_event`, `is_wedding` (at most one per workspace: **The wedding**) | Has run-sheet items, RSVPs (if `guest_event`), tasks, calendar events. Computed: `invited`, `confirmed` (from RSVPs × headcount), `readiness` (share of its tasks done), `status` (from date). |
 | **run_sheet_item** | `id`, `function_id`, `time`, `segment`, `note`, `owner_member_id`, `owner_label`, `status` (`confirmed`, `draft`, `pending`), `position` | → function (deleted with it), → member (optional; cleared when the member is removed). |
 | **calendar_event** (appointment) | `id`, `title`, `date`, `time`, `time_note`, `place`, `who[]` (member ids), `function_id` | → function (optional; deleting the function unlinks it), → member (each of `who`; removing a member takes them out of `who`). |
 | **calendar_feed** (private `.ics` link, #22) | `member_id`, `token_hash`, `created_at`, `last_fetched_at` | → member, at most one each (deleted with the member). Only a SHA-256 hash of the URL's token is kept, so the URL is shown once. `last_fetched_at` is recorded at most hourly. |
@@ -63,14 +63,17 @@ Follows the couple's Sheets template: Budget line | Budget | Expense / Item | Am
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **budget_category** (budget line) | `id`, `name`, `budget`, `total`, `total_note`, `note`, `position` | Has items. `total`/`total_note` are the figures typed on the line's Total row ("63,000, Rounded"), kept as entered. Computed `totals`. |
+| **budget_category** (budget line) | `id`, `name`, `budget`, `total`, `total_note`, `note`, `position`, `owner_id` | Has items. `budget` is the line's planned amount. `owner_id` → member (a Partner; null for a shared line, set null if that member is removed): the line is that Partner's personal budget, still on the sheet and in every total. `total`/`total_note` are the figures typed on the line's Total row ("63,000, Rounded"), kept as entered. Computed `totals`. |
 | **budget_item** | `id`, `category_id`, `name`, `amount`, `total`, `position` | → budget_category. Has payments. Computed `spent`. |
-| **payment** | `id`, `item_id`, `spent`, `date`, `note`, `source` | → budget_item. Has custom values. |
+| **payment** | `id`, `item_id`, `spent`, `date`, `note`, `source_id` | → budget_item, → source (optional). Has custom values. |
 | **budget_column** | `id`, `key`, `label`, `visible`, `custom`, `position` | Five template columns (`amount`, `spent`, `total`, `note`, `source`) are seeded with every workspace. Any column can be hidden, renamed or removed; removing a template column keeps its values (totals depend on them) so it can be put back by key. |
 | **payment_custom_value** | `payment_id`, `column_id`, `value` | → payment, → budget_column (custom only). Deleted with its column. |
-| **contribution** | `id`, `source` (`Couple`, `Bride's family`, `Groom's family`), `amount`, `note` | Coordinators see their side's source only: `bride` side ↔ `Bride's family`, `groom` side ↔ `Groom's family`; `friends` has no source. |
+| **source** | `id`, `name`, `side` (`bride`, `groom` or null), `position` | Where money comes from (#34). Every workspace is seeded with Couple, Bride's family (`side` `bride`) and Groom's family (`side` `groom`). Names are unique per workspace, ignoring case. `side` is kept through renames and links a coordinator to the source: `bride` side ↔ the `bride` source, `groom` ↔ `groom`; `friends` has none. A source used by a payment or contribution can't be deleted. Computed `totals { pledged, paid }`. |
+| **contribution** | `id`, `source_id`, `amount` (nullable), `note` | → source. What the source pledged; no amount while it isn't known. Coordinators see their side's source's contributions only. |
 
-Totals (budget, committed, spent, left, contributed) are computed by the server so every variant shows the same numbers.
+Totals (budget, committed, spent, left, contributed, and per source pledged and paid) are computed by the server so every variant shows the same numbers.
+
+Targets (#35): `workspaces.target` is the combined **Target** and `members.target` a Partner's personal Target, both nullable integer rupees. They're returned only in `GET /budget` as `targets`: the combined Target against the planned total of every line, and each Partner's Target against the planned total of the lines they own.
 
 ## Guests and logistics
 
@@ -110,7 +113,7 @@ The category summary is computed from booked vendors and their payments.
 |---|---|---|
 | **shopping_item** | `id`, `title`, `list`, `for_member`, `function_id`, `price`, `stage` (`idea`, `ordered`, `trial`, `alteration`, `ready`), `store`, `tint`, `photo_file_id`, `receipt_file_id`, `receipt_amount`, `hidden_from`, `hidden_until`, `pickup_date`, `trial_date`, `rental_pickup`, `rental_return`, `rental_deposit`, `created_by` | → function, → file (photo, receipt), → member (`hidden_from`, `created_by`). Items at `ready` are shown as Bought. |
 
-## My space (private per partner)
+## My space (per partner)
 
 Every row here has `owner_id` → member (a partner). See the My space rule in [`access.md`](access.md).
 
@@ -120,9 +123,9 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 | **challenge_rule** | `id`, `challenge_id`, `label`, `detail`, `kind` (`check`, `water`), `mandatory`, `position` | → challenge. Three mandatory rules (30-min walk, sleep by 11 pm, 2.5 L water) are seeded and locked. |
 | **day_log** | `challenge_id`, `date`, `done` (JSON rule id → bool), `water_ml`, `weight_kg`, `note` | → challenge. Computed `status`. |
 | **weekly_photo** | `challenge_id`, `week`, `file_id` | → challenge, → file. |
-| **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done`, `visibility` (`private`, `summary`) | → member. |
-| **goal** | `id`, `owner_id`, `shared`, `visibility` (`private`, `summary`), `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
-| **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date`, `visibility` (`private`, `summary`) | → member. Has history. Computed `streak`. |
+| **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done`, `visibility` (`visible`, `private`; default `visible`) | → member. |
+| **goal** | `id`, `owner_id`, `shared`, `visibility` (`visible`, `private`; default `visible`), `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
+| **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date`, `visibility` (`visible`, `private`; default `visible`) | → member. Has history. Computed `streak`. |
 | **habit_log** | `habit_id`, `date`, `done` | → habit. |
 | **nudge** | `id`, `workspace_id`, `from_member_id`, `to_member_id`, `at` | → member (both partners). One a day per sender. Not built until notifications exist. |
 | **journal_entry** | `id`, `owner_id`, `date`, `text` | → member. Never leaves its owner: no status, no AI. |

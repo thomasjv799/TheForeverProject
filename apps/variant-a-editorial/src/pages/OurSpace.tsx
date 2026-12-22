@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, useScroll, useSpring, useReducedMotion } from 'motion/react';
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, useDraggable, useDroppable, DragOverlay, closestCorners } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -8,6 +9,7 @@ import type { ShoppingItem, ShoppingStage, Decision, Memory, ResearchItem, Membe
 import { journeyPhotoTints } from '../data/extra';
 import { usesApi } from '../data/source';
 import { useStore, uid } from '../store';
+import { useCouple, Partner } from '../people';
 import { Page, PageHead, Chip, Bar, Seg, Avatar, Avatars, CheckBox, Modal, Drawer, Field, ScrollHeading, InView, Parallax, Empty, Tabs, Arch, Lily } from '../components/ui';
 import { Confirm, ImageField, FileField, Toggle2, RowActions } from '../components/forms';
 import { dayMonth } from '../lib';
@@ -19,7 +21,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const LISTS = ['Outfits', 'Jewellery', 'Gifts', 'Church & ceremony', 'Return gifts'] as const;
 const stageIdx = (s: ShoppingStage) => shoppingStages.findIndex(x => x.id === s);
 const stageLabel = (s: ShoppingStage) => shoppingStages.find(x => x.id === s)!.label;
-const blankItem = (): ShoppingItem => ({ id: uid('s'), title: '', list: 'Outfits', forMember: 'thomas', price: 0, stage: 'idea', tint: '#F4EFE6' });
+const blankItem = (forMember: MemberId): ShoppingItem => ({ id: uid('s'), title: '', list: 'Outfits', forMember, price: 0, stage: 'idea', tint: '#F4EFE6' });
 const forName = (x: string) => member(x)?.short ?? (x === 'both' ? 'Both of us' : x);
 
 function ShopCard({ it, onEdit, onDelete, onMove, drag }: { it: ShoppingItem; onEdit: () => void; onDelete: () => void; onMove: (s: ShoppingStage) => void; drag?: React.ReactNode }) {
@@ -63,6 +65,7 @@ function PipeColumn({ stage, children, count }: { stage: (typeof shoppingStages)
 
 export function Shopping() {
   const { shopping, viewer, say, saveShopping, deleteShopping } = useStore();
+  const couple = useCouple();
   const [list, setList] = useState<'All' | (typeof LISTS)[number]>('All');
   const [edit, setEdit] = useState<{ it: ShoppingItem; isNew: boolean } | null>(null);
   const [del, setDel] = useState<ShoppingItem | null>(null);
@@ -83,7 +86,7 @@ export function Shopping() {
   return (
     <Page>
       <PageHead title="Shopping" sub="Outfits, jewellery, gifts and church essentials, from first idea through trial and alteration to bought. Drag a card, or use its buttons."><div className="stat" style={{ alignItems: 'flex-end' }}><b style={{ fontSize: 30 }}>{inr(total)}</b><span>in this view</span></div>
-        <button className="btn primary" data-testid="add-shop-item" onClick={() => setEdit({ it: blankItem(), isNew: true })}><Plus size={15} /> Add item</button></PageHead>
+        <button className="btn primary" data-testid="add-shop-item" onClick={() => setEdit({ it: blankItem(viewer), isNew: true })}><Plus size={15} /> Add item</button></PageHead>
       <div className="hstack">{(['All', ...LISTS] as const).map(l => <Chip key={l} on={list === l} onClick={() => setList(l)}>{l}</Chip>)}</div>
 
       {rentals.length > 0 && (
@@ -101,7 +104,7 @@ export function Shopping() {
           </div>
           <DragOverlay>{activeIt ? <div className="kcard-overlay"><b>{activeIt.title}</b><div className="small mute">{inr(activeIt.price)}</div></div> : null}</DragOverlay>
         </DndContext>
-        {locked.map(i => <div key={i.id} className="locked" style={{ marginTop: 20 }} data-testid="locked-item"><Lock size={22} /><b>{i.title}</b><span>Helena is keeping this one a surprise. Hidden from you until the wedding.</span></div>)}
+        {locked.map(i => <div key={i.id} className="locked" style={{ marginTop: 20 }} data-testid="locked-item"><Lock size={22} /><b>{i.title}</b><span>{Partner(couple)} is keeping this one a surprise. Hidden from you until the wedding.</span></div>)}
       </section>
 
       <section data-testid="bought-area">
@@ -121,13 +124,15 @@ export function Shopping() {
 /** canHide: only who added an item makes it a surprise (docs/access.md). */
 function ShopForm({ it, set, canHide }: { it: ShoppingItem; set: (i: ShoppingItem) => void; canHide: boolean }) {
   const p = <K extends keyof ShoppingItem>(k: K, v: ShoppingItem[K]) => set({ ...it, [k]: v });
+  const c = useCouple();
+  const partners = [c.me, c.partner].flatMap(m => m ? [m] : []);
   return (
     <form className="stack l" onSubmit={e => e.preventDefault()}>
       <ImageField label="Photo" testid="shop-photo-input" value={it.photo} tint={it.tint} onChange={u => p('photo', u)} />
       <div className="grid2" style={{ gap: 16 }}>
         <Field label="Title"><input className="input" aria-label="Item title" value={it.title} onChange={e => p('title', e.target.value)} /></Field>
         <Field label="List"><select className="select" style={{ width: '100%' }} aria-label="List" value={it.list} onChange={e => p('list', e.target.value as ShoppingItem['list'])}>{LISTS.map(l => <option key={l}>{l}</option>)}</select></Field>
-        <Field label="For whom"><select className="select" style={{ width: '100%' }} aria-label="For whom" value={it.forMember} onChange={e => p('forMember', e.target.value)}><option value="thomas">Thomas</option><option value="helena">Helena</option><option value="both">Both of us</option><option value="Guests">Guests</option></select></Field>
+        <Field label="For whom"><select className="select" style={{ width: '100%' }} aria-label="For whom" value={it.forMember} onChange={e => p('forMember', e.target.value)}>{partners.map(m => <option key={m.id} value={m.id}>{m.short}</option>)}<option value="both">Both of us</option><option value="Guests">Guests</option></select></Field>
         <Field label="Event"><select className="select" style={{ width: '100%' }} aria-label="Event" value={it.functionId ?? ''} onChange={e => p('functionId', e.target.value || undefined)}><option value="">No event</option>{functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
         <Field label="Store"><input className="input" aria-label="Store" value={it.store ?? ''} onChange={e => p('store', e.target.value)} /></Field>
         <Field label="Price (₹)"><input className="input" inputMode="numeric" aria-label="Price" value={it.price || ''} onChange={e => p('price', Number(e.target.value.replace(/\D/g, '')) || 0)} /></Field>
@@ -147,7 +152,7 @@ function ShopForm({ it, set, canHide }: { it: ShoppingItem; set: (i: ShoppingIte
           </div>
         )}
       </div>
-      {canHide && <label className="hstack" style={{ cursor: 'pointer', minHeight: 44 }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={it.hiddenFrom === 'helena'} onChange={e => p('hiddenFrom', e.target.checked ? 'helena' : undefined)} aria-label="Surprise: hide from Helena" /> Surprise: hide this item from Helena</label>}
+      {canHide && c.partner && <label className="hstack" style={{ cursor: 'pointer', minHeight: 44 }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={!!c.partner && it.hiddenFrom === c.partner.id} onChange={e => p('hiddenFrom', e.target.checked ? c.partner?.id : undefined)} aria-label={`Surprise: hide from ${c.partnerName}`} /> Surprise: hide this item from {c.partnerName}</label>}
     </form>
   );
 }
@@ -234,7 +239,7 @@ export function Journey() {
           {memories.length === 0 && <Empty title="No memories yet" text="Add the first one: where you met, your first trip." />}
         </div>
         <InView><div className="panel" style={{ maxWidth: 600, margin: '0 auto', textAlign: 'center' }}><div className="eyebrow">On this day · {onThisDay.year}</div><p className="display" style={{ fontSize: 26, marginTop: 8 }}>{onThisDay.text}</p></div></InView>
-        <InView><div className="stack" style={{ alignItems: 'center', textAlign: 'center', padding: '24px 0' }}><Arch size={44} /><div className="eyebrow">Next chapter</div><h2 className="display" style={{ fontSize: 48 }}>30 January 2027</h2><div className="mute" style={{ fontSize: 17 }}>Holy Matrimony · {workspace.church}, Poonthoppu</div></div></InView>
+        <InView><div className="stack" style={{ alignItems: 'center', textAlign: 'center', padding: '24px 0' }}><Arch size={44} /><div className="eyebrow">Next chapter</div><NextChapter /></div></InView>
       </div>
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit?.isNew ? 'Add a memory' : 'Edit memory'} label="Memory form"
         foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-memory" onClick={async () => { try { await saveMemory(usesApi ? { ...edit.m, title: edit.m.title.trim() } : { ...edit.m, title: edit.m.title.trim() || 'A new memory', place: edit.m.place || 'Alappuzha', date: edit.m.date || 'Dec 2026' }, edit.isNew); say(edit.isNew ? 'Memory added' : 'Memory saved'); setEdit(null); } catch (e) { say((e as Error).message); } }}>Save memory</button></>}>
@@ -383,6 +388,16 @@ export function Honeymoon() {
 type Trip = import('@mock').Trip;
 
 /* ================= Decisions ================= */
+/** Journey's last line: The wedding's date and venue (#33), or a prompt to set the date. */
+function NextChapter() {
+  const workspace = useStore(s => s.workspace);
+  const wedding = useStore(s => s.functions.find(f => f.id === s.workspace.weddingFunctionId));
+  return <>
+    <h2 className="display" style={{ fontSize: 48 }} data-testid="next-chapter">{workspace.weddingDate ? fmtDate(workspace.weddingDate) : <Link to="/events">Set your wedding date</Link>}</h2>
+    {wedding && <div className="mute" style={{ fontSize: 17 }}>{[wedding.name, wedding.venue].filter(Boolean).join(' · ')}</div>}
+  </>;
+}
+
 const blankDecision = (): Decision => ({ id: uid('dc'), question: '', options: ['', ''], chosen: 0, decidedBy: ['thomas', 'helena'], date: workspace.today, reason: '', linked: '' });
 export function Decisions() {
   const { decisions, say, upsert, remove } = useStore();

@@ -68,7 +68,8 @@ def fixation(thomas):
     """The template's first line, as in the Sheet."""
     line = add_line(thomas, name="Fixation", budget=75000, total=63000, totalNote="Rounded")
     hotel = add_item(thomas, line, name="Hotel advance", amount=2000)
-    pay(thomas, hotel, spent=2000, note="Per plate ₹750 agreed", source="Salary")
+    salary = made(thomas.post(f"{BUDGET}/sources", json={"name": "Salary"}))
+    pay(thomas, hotel, spent=2000, note="Per plate ₹750 agreed", sourceId=salary["id"])
     for name, amount in [("Approx food total", 52000), ("Dress", 4498), ("Family visit food", 2000), ("Grooming", 2300)]:
         add_item(thomas, line, name=name, amount=amount)
     return line
@@ -114,7 +115,8 @@ def test_lines_items_and_payments_are_edited_and_deleted(thomas, fixation):
 
     hotel = sheet(thomas)["categories"][0]["items"][0]
     payment = hotel["payments"][0]
-    assert (payment["spent"], payment["note"], payment["source"], payment["custom"]) == (2000, "Per plate ₹750 agreed", "Salary", {})
+    salary = next(s["id"] for s in sheet(thomas)["sources"] if s["name"] == "Salary")
+    assert (payment["spent"], payment["note"], payment["sourceId"], payment["custom"]) == (2000, "Per plate ₹750 agreed", salary, {})
     changed = thomas.patch(f"{BUDGET}/payments/{payment['id']}", json={"spent": 2500, "date": "2026-12-01"})
     assert changed.status_code == 200 and (changed.json()["spent"], changed.json()["date"]) == (2500, "2026-12-01")
     assert sheet(thomas)["categories"][0]["totals"]["spent"] == 2500
@@ -238,21 +240,26 @@ def test_columns_are_validated(api, google, thomas):
 
 # ── Contributions and who sees the budget ────────────────────────────────────
 
-def contribute(browser, **fields):
-    return made(browser.post(CONTRIBUTIONS, json={"source": "Couple", "amount": 0, **fields}))
+def source_id(browser, name):
+    return next(s["id"] for s in browser.get(f"{BUDGET}/sources").json() if s["name"] == name)
+
+
+def contribute(browser, source="Couple", **fields):
+    return made(browser.post(CONTRIBUTIONS, json={"sourceId": source_id(browser, source), "amount": 0, **fields}))
 
 
 def test_contributions_are_recorded_and_totalled(thomas):
     couple = contribute(thomas, amount=300000, note="Savings")
     contribute(thomas, source="Bride's family", amount=200000)
     assert sheet(thomas)["totals"]["contributed"] == 500000
-    assert [c["source"] for c in sheet(thomas)["contributions"]] == ["Couple", "Bride's family"]
+    bride = source_id(thomas, "Bride's family")
+    assert [c["sourceId"] for c in sheet(thomas)["contributions"]] == [source_id(thomas, "Couple"), bride]
     edited = thomas.patch(f"{CONTRIBUTIONS}/{couple['id']}", json={"amount": 250000})
     assert edited.status_code == 200 and edited.json()["amount"] == 250000
     assert thomas.delete(f"{CONTRIBUTIONS}/{couple['id']}").status_code == 204
     assert sheet(thomas)["totals"]["contributed"] == 200000
-    assert thomas.post(CONTRIBUTIONS, json={"source": "Friends", "amount": 1}).status_code == 400
-    assert thomas.post(CONTRIBUTIONS, json={"source": "Couple"}).status_code == 400
+    assert thomas.post(CONTRIBUTIONS, json={"sourceId": "Friends", "amount": 1}).status_code == 400
+    assert thomas.post(CONTRIBUTIONS, json={"amount": 1}).status_code == 400
 
 
 def test_coordinators_and_helpers_get_403_for_the_whole_sheet(thomas, amma, jerin, fixation):
@@ -283,9 +290,9 @@ def test_a_coordinator_sees_and_manages_only_their_sides_contribution(thomas, am
     assert amma.patch(f"{CONTRIBUTIONS}/{theirs['id']}", json={"amount": 210000}).status_code == 200
     assert amma.patch(f"{CONTRIBUTIONS}/{groom['id']}", json={"amount": 1}).status_code == 404
     assert amma.delete(f"{CONTRIBUTIONS}/{groom['id']}").status_code == 404
-    assert amma.patch(f"{CONTRIBUTIONS}/{theirs['id']}", json={"source": "Couple"}).status_code == 403
-    assert amma.post(CONTRIBUTIONS, json={"source": "Groom's family", "amount": 1}).status_code == 403
-    added = amma.post(CONTRIBUTIONS, json={"source": "Bride's family", "amount": 5000, "note": "Gold"})
+    assert amma.patch(f"{CONTRIBUTIONS}/{theirs['id']}", json={"sourceId": source_id(thomas, "Couple")}).status_code == 403
+    assert amma.post(CONTRIBUTIONS, json={"sourceId": source_id(thomas, "Groom's family"), "amount": 1}).status_code == 403
+    added = amma.post(CONTRIBUTIONS, json={"sourceId": source_id(amma, "Bride's family"), "amount": 5000, "note": "Gold"})
     assert added.status_code == 201, added.text
     assert amma.delete(f"{CONTRIBUTIONS}/{added.json()['id']}").status_code == 204
     assert thomas.get(f"{CONTRIBUTIONS}").json()[1]["amount"] == 210000
@@ -295,9 +302,10 @@ def test_a_friends_side_coordinator_has_no_contribution_and_helpers_none_at_all(
     contribute(thomas, source="Bride's family", amount=1)
     friend = join(api, google, thomas, "friend@example.com", "Anu", "coordinator", scope={"sides": ["friends"]})
     assert friend.get(CONTRIBUTIONS).json() == []
-    assert friend.post(CONTRIBUTIONS, json={"source": "Couple", "amount": 1}).status_code == 403
+    couple = source_id(thomas, "Couple")
+    assert friend.post(CONTRIBUTIONS, json={"sourceId": couple, "amount": 1}).status_code == 403
     assert jerin.get(CONTRIBUTIONS).status_code == 403
-    assert jerin.post(CONTRIBUTIONS, json={"source": "Couple", "amount": 1}).status_code == 403
+    assert jerin.post(CONTRIBUTIONS, json={"sourceId": couple, "amount": 1}).status_code == 403
 
 
 def test_contributions_stay_in_their_workspace(api, google, thomas):

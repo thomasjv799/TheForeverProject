@@ -85,7 +85,7 @@ body[data-space='my'] .topbar { background: color-mix(in srgb, var(--my-tint) 88
 .chip.solid { background: var(--soft); border-color: transparent; }
 .chip.rose { background: var(--rose-soft); color: var(--rose); border-color: transparent; }
 .chip.sage { background: var(--sage-soft); color: var(--sage); border-color: transparent; }
-.chip.gold { background: var(--gold-soft); color: #7A5E27; border-color: transparent; }
+.chip.gold { background: var(--gold-soft); color: var(--gold-ink); border-color: transparent; }
 [data-theme='dark'] .chip.gold { color: var(--gold); }
 .chip.plum { background: var(--plum-soft); color: var(--helena); border-color: transparent; }
 .chip.teal { background: var(--teal-soft); color: var(--thomas); border-color: transparent; }
@@ -144,11 +144,11 @@ label.f { display: flex; flex-direction: column; gap: 6px; font-size: 14px; colo
 .rsvp { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; min-width: 32px; text-align: center; border: 0; }
 .rsvp.yes { background: var(--sage-soft); color: var(--sage); }
 .rsvp.no { background: var(--rose-soft); color: var(--rose); }
-.rsvp.maybe { background: var(--gold-soft); color: #7A5E27; }
+.rsvp.maybe { background: var(--gold-soft); color: var(--gold-ink); }
 [data-theme='dark'] .rsvp.maybe { color: var(--gold); }
 .rsvp.pending { background: var(--soft); color: var(--mute); }
 .vis { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--mute); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
-.vis.private { color: var(--helena); } .vis.summary { color: var(--kasavu); } .vis.shared { color: var(--sage); }
+.vis.private { color: var(--helena); } .vis.visible { color: var(--kasavu); } .vis.shared { color: var(--sage); }
 .banner { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: var(--r-md); background: var(--gold-soft); color: var(--ink); border: 1px solid var(--line); }
 .banner.rose { background: var(--rose-soft); }
 .banner.sage { background: var(--sage-soft); }
@@ -287,6 +287,8 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 .xl .act { padding: 0 4px; text-align: center; }
 .xl .act button { border: 0; background: none; width: 36px; height: 36px; border-radius: 8px; color: var(--mute); display: inline-grid; place-items: center; }
 .xl .act button:hover { background: var(--soft); color: var(--ink); }
+.xl .act select.own { border: 0; background: none; height: 36px; width: 88px; color: var(--mute); font: inherit; font-size: 13px; border-radius: 8px; vertical-align: middle; }
+.xl .act select.own:hover, .xl .act select.own:focus-visible { background: var(--soft); color: var(--ink); }
 .xl .xl-link { border: 0; background: none; color: var(--mute); padding: 0; height: 40px; display: inline-flex; align-items: center; gap: 6px; font-size: 14.5px; }
 .xl .xl-link:hover { color: var(--accent); }
 .xl .chev { border: 0; background: none; width: 30px; height: 30px; display: inline-grid; place-items: center; margin-left: -6px; border-radius: 6px; vertical-align: middle; }
@@ -305,7 +307,7 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 .j-item { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; position: relative; padding: 40px 0; }
 .j-item::before { content: ''; position: absolute; left: 50%; top: 62px; width: 15px; height: 15px; margin-left: -7px; border-radius: 50%; background: var(--kasavu); border: 3px solid var(--bg); }
 .j-item.flip .j-text { order: 2; } .j-item.flip .j-photo { order: 1; }
-.programme { background: #fff; color: #1F1D1A; max-width: 800px; margin: 0 auto; padding: 72px 72px 64px; border: 1px solid #E7E0D5; box-shadow: var(--shadow-pop); font-family: var(--font-display); text-align: center; position: relative; }
+.programme { --mute: #6E675F; background: #fff; color: #1F1D1A; max-width: 800px; margin: 0 auto; padding: 72px 72px 64px; border: 1px solid #E7E0D5; box-shadow: var(--shadow-pop); font-family: var(--font-display); text-align: center; position: relative; }
 .programme::before { content: ''; position: absolute; inset: 14px; border: 1px solid #B08D57; pointer-events: none; }
 .programme::after { content: ''; position: absolute; inset: 19px; border: 1px solid rgba(176,141,87,.45); pointer-events: none; }
 .programme .p-row { display: grid; grid-template-columns: 120px 1fr; gap: 20px; text-align: left; padding: 14px 0; border-bottom: 1px dotted #C9BFAE; font-family: var(--font-ui); }
@@ -317,6 +319,13 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 .onb-main { padding: 48px 64px; display: flex; flex-direction: column; gap: 28px; max-width: 800px; }
 .opt { border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: 16px; min-height: 56px; background: var(--surface); text-align: left; display: flex; flex-direction: column; gap: 4px; }
 .opt.on { border-color: var(--kasavu); background: var(--gold-soft); }
+.onb-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.onb-wedding { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.onb-fn { display: flex; flex-direction: column; gap: 12px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.onb-fn-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.onb-foot { justify-content: space-between; margin-top: auto; }
+.onb-line { gap: 10px; min-height: 56px; flex-wrap: nowrap; }
+.onb-amount { width: 150px; flex: none; text-align: right; }
 .progress-dots { display: flex; gap: 6px; } .progress-dots i { height: 4px; flex: 1; border-radius: 2px; background: var(--line-strong); } .progress-dots i.on { background: var(--kasavu); }
 .mobile-only { display: none; }
 .stage-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 2px 12px; border-radius: 999px; background: var(--soft); color: var(--mute); }
@@ -384,7 +393,7 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
   .j-item { grid-template-columns: 1fr; gap: 16px; padding-left: 28px; }
   .journey::before { left: 6px; } .j-item::before { left: 6px; }
   .j-item.flip .j-text, .j-item.flip .j-photo { order: initial; }
-  .onb { grid-template-columns: 1fr; } .onb-art { display: none; } .onb-main { padding: 28px 20px; }
+  .onb { grid-template-columns: 1fr; } .onb-art { display: none; } .onb-main { padding: 28px 20px; } .onb-amount { width: 112px; }
   .programme { padding: 44px 24px; }
   .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(5, 1fr); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
   .tabbar a, .tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 0; min-height: 52px; font-size: 12px; color: var(--mute); border: 0; background: none; font-weight: 500; }
@@ -402,3 +411,13 @@ table.xl { table-layout: fixed; border-collapse: separate; border-spacing: 0; fo
 }
 .xl td.cell { scroll-margin-top: 80px; scroll-margin-left: 300px; scroll-margin-bottom: 50px; }
 .xl td.cell.fc { position: sticky; }
+
+/* ---------- coming-soon modules (API mode) ---------- */
+.soon-tag { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--gold-soft); color: var(--gold-ink); font-size: 12px; font-weight: 600; letter-spacing: .02em; line-height: 18px; }
+[data-theme='dark'] .soon-tag { color: var(--gold); }
+/* In the sidebar the tag sits over the row's right edge, so a long label like "Life after the wedding" keeps to one line. */
+.nav a { position: relative; }
+.nav-label { white-space: nowrap; }
+.nav a .soon-tag { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding: 0 5px; font-size: 11px; letter-spacing: 0; }
+/* Collapsed sidebar (tablet): a gold dot on the icon's corner; the word stays for screen readers and the hover title. */
+@media (max-width: 1023px) { .sidebar .nav a .soon-tag { top: 6px; right: 6px; transform: none; width: 8px; height: 8px; padding: 0; font-size: 0; line-height: 0; background: var(--gold); } }

@@ -9,6 +9,7 @@ import { useStore } from '../store';
 import { pickImage } from '../images';
 import { Page, PageHead, Ring, Chip, CheckBox, ScrollHeading, Field, Seg, Drawer } from '../components/ui';
 import { motion } from 'motion/react';
+import { useCouple, Partner } from '../people';
 
 const TARGET = challenge.waterTargetMl;
 /** Today in India in api mode, as the server counts days; the mock's fixed today otherwise. */
@@ -50,6 +51,7 @@ function WaterStepper({ ml, onChange, disabled }: { ml: number; onChange: (n: nu
 }
 
 function DayPanel({ date, onClose }: { date: string | null; onClose: () => void }) {
+  const couple = useCouple();
   const { chal, patchDay, commitDay } = useStore();
   const d = chal.log.find(x => x.date === date);
   const idx = d ? chal.log.indexOf(d) : -1;
@@ -82,7 +84,7 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
               {editable
                 ? <Field label="Note for today"><textarea className="textarea" aria-label="Day note" placeholder="How did today go?" value={d.note ?? ''} onChange={e => patchDay(d.date, { note: e.target.value }, false)} onBlur={() => commitDay(d.date)} /></Field>
                 : <div className="stack s"><span className="eyebrow">Note</span><p>{d.note || <span className="mute">No note for this day.</span>}</p></div>}
-              <p className="small mute"><Lock size={12} style={{ verticalAlign: -1 }} /> Private. Helena sees only your daily status.</p>
+              <p className="small mute"><Lock size={12} style={{ verticalAlign: -1 }} /> Private. {Partner(couple)} sees only your daily status.</p>
             </>
           )}
         </div>
@@ -92,6 +94,7 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
 }
 
 export default function ChallengePage() {
+  const couple = useCouple();
   const { chal, nudged, say, patchDay, setChallengeMode, addRule, patchRule, commitRule, removeRule, setWeeklyPhoto, partnerStatus } = useStore();
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -169,11 +172,11 @@ export default function ChallengePage() {
         <section className="stack l">
           <div><ScrollHeading title="Couple" />
             <div className="hstack" style={{ gap: 28, flexWrap: 'nowrap' }}>
-              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(done / total) * 100} size={96} stroke={9} color="var(--thomas)" label={`${done}/${total}`} /><span className="small">Thomas</span></div>
-              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={herTotal ? (herDone / herTotal) * 100 : 0} size={96} stroke={9} color="var(--helena)" label={herTotal ? `${herDone}/${herTotal}` : '–'} /><span className="small">Helena</span></div>
-              <div className="stack s"><div className="small"><Flame size={15} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> {usesApi ? 'Together' : 'Streak'} <b>{coupleStreak}</b></div><button className="btn sm" disabled={nudged} onClick={() => { useStore.setState({ nudged: true }); say('Nudge sent to Helena'); }}><Bell size={14} /> {nudged ? 'Nudged' : 'Nudge Helena'}</button></div>
+              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(done / total) * 100} size={96} stroke={9} color="var(--thomas)" label={`${done}/${total}`} /><span className="small">{couple.me?.short ?? 'You'}</span></div>
+              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={herTotal ? (herDone / herTotal) * 100 : 0} size={96} stroke={9} color="var(--helena)" label={herTotal ? `${herDone}/${herTotal}` : '–'} /><span className="small">{Partner(couple)}</span></div>
+              <div className="stack s"><div className="small"><Flame size={15} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> {usesApi ? 'Together' : 'Streak'} <b>{coupleStreak}</b></div><button className="btn sm" disabled={nudged} onClick={() => { useStore.setState({ nudged: true }); say(`Nudge sent to ${couple.partnerName}`); }}><Bell size={14} /> {nudged ? 'Nudged' : `Nudge ${couple.partnerName}`}</button></div>
             </div>
-            <p className="small mute" style={{ marginTop: 10 }}><Lock size={12} style={{ verticalAlign: -1 }} /> You see Helena's status only, never her rules, notes or photos.</p>
+            <p className="small mute" style={{ marginTop: 10 }}><Lock size={12} style={{ verticalAlign: -1 }} /> You see {couple.partnerName === 'your partner' ? "your partner's" : `${couple.partnerName}'s`} status only, never their rules, notes or photos.</p>
           </div>
           <div className="grid2" style={{ gap: 16 }}><div className="stat"><b>{chal.streak}</b><span>current streak</span></div><div className="stat"><b>{chal.best}</b><span>best streak · {chal.restarts} restarts</span></div></div>
         </section>
@@ -229,6 +232,7 @@ export default function ChallengePage() {
 }
 
 export function ChallengeSetup() {
+  const couple = useCouple();
   const { chal, say, setChallengeMode, addRule } = useStore();
   const [len, setLen] = useState(chal.log.length); const [preset, setPreset] = useState('gentle'); const [doc, setDoc] = useState(false);
   const p = challengePresets.find(x => x.id === preset)!;
@@ -236,7 +240,7 @@ export function ChallengeSetup() {
   return (
     <Page>
       <div><Link to="/challenge" className="small mute"><ArrowLeft size={14} style={{ verticalAlign: -2 }} /> Back to challenge</Link></div>
-      <PageHead title="Set up your Forever Challenge" sub="Pick a length, a mode and any rules of your own. Three rules are mandatory for everyone. Only you see the details; Helena sees how many you completed." />
+      <PageHead title="Set up your Forever Challenge" sub={`Pick a length, a mode and any rules of your own. Three rules are mandatory for everyone. Only you see the details; ${Partner(couple)} sees how many you completed.`} />
       <div className="split">
         <div className="stack l">
           <Field label="Length"><div className="hstack"><Seg value={String(len)} onChange={v => setLen(Number(v))} label="Length" options={[{ id: '30', label: '30 days' }, { id: '45', label: '45 days' }, { id: '60', label: '60 days' }, { id: '75', label: '75 days' }]} /></div></Field>

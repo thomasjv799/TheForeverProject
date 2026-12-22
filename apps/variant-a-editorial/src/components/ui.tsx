@@ -2,7 +2,8 @@ import { Children, useEffect, useRef, useState, type ReactNode, type CSSProperti
 import { motion, AnimatePresence, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { Check, Lock, Eye, Users, X } from 'lucide-react';
 import { member } from '@mock';
-import type { MemberId, Visibility } from '@mock';
+import { useStore } from '../store';
+import type { MemberId, MySpaceVisibility, Visibility } from '@mock';
 
 export const EASE = [0.2, 0.8, 0.2, 1] as const;
 
@@ -58,14 +59,15 @@ export function Parallax({ children, speed = 40, className, style }: { children:
 
 /* ---- atoms ---- */
 export const Avatar = ({ id, size = '' }: { id: MemberId | string; size?: '' | 'sm' | 'lg' }) => {
-  const m = member(id);
+  const known = useStore(s => s.members.find(x => x.id === id));
+  const m = known ?? member(id);
   return <span className={`avatar ${size}`} style={{ background: m?.color ?? 'var(--faint)' }} title={m?.name ?? String(id)}>{m?.initials ?? String(id)[0]?.toUpperCase()}</span>;
 };
 export const Avatars = ({ ids }: { ids: (MemberId | string)[] }) => <span className="avatars">{ids.map(i => <Avatar key={i} id={i} size="sm" />)}</span>;
 export const Chip = ({ children, tone = '', onClick, on, title }: { children: ReactNode; tone?: string; onClick?: () => void; on?: boolean; title?: string }) =>
   onClick ? <button type="button" title={title} className={`chip btnlike ${tone} ${on ? 'on' : ''}`} onClick={onClick}>{children}</button> : <span className={`chip ${tone}`} title={title}>{children}</span>;
-export const Vis = ({ v }: { v: Visibility }) => (
-  <span className={`vis ${v}`}>{v === 'private' ? <Lock size={12} /> : v === 'summary' ? <Eye size={12} /> : <Users size={12} />}{v === 'private' ? 'Private' : v === 'summary' ? 'Shared summary' : 'Shared'}</span>
+export const Vis = ({ v }: { v: Visibility | MySpaceVisibility }) => (
+  <span className={`vis ${v}`}>{v === 'private' ? <Lock size={12} /> : v === 'visible' ? <Eye size={12} /> : <Users size={12} />}{v === 'private' ? 'Private' : v === 'visible' ? 'Visible' : 'Shared'}</span>
 );
 export const Bar = ({ pct, tone = '' }: { pct: number; tone?: string }) => <div className={`bar ${tone}`} role="progressbar" aria-valuenow={Math.round(pct)}><i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>;
 export const Ring = ({ pct, size = 112, stroke = 10, color = 'var(--rose)', label, sub }: { pct: number; size?: number; stroke?: number; color?: string; label?: ReactNode; sub?: string }) => {

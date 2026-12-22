@@ -77,7 +77,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** End this device's session */
+        /**
+         * End this device's session
+         * @description Needs a live session, not a workspace: someone signed in without one
+         *     (`/problems/invite-only`) can sign out too.
+         */
         post: operations["signOut"];
         delete?: never;
         options?: never;
@@ -92,7 +96,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The signed-in member, their workspace and what they may do */
+        /**
+         * The signed-in member, their workspace and what they may do
+         * @description 403 `/problems/invite-only` means signed in but in no workspace: the
+         *     caller had no invite and isn't allowed to create a workspace
+         *     (`WORKSPACE_CREATORS`, #31). Every other member route answers the same
+         *     way. The app shows "This is invite-only. Ask your partner to invite
+         *     you." with a way to sign out; once invited, signing in again joins.
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
@@ -186,8 +197,51 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Edit wedding date and time, church, venue, place, tradition (partner) */
+        /**
+         * Mark The wedding, edit place, tradition, tagline (partner)
+         * @description `weddingFunctionId` marks which Function is The wedding (null unmarks it); any id not of a function in this workspace is 400. The fields that left the workspace in #33 (`church`, `receptionVenue`, `weddingDateTime`) are 400 here: venues, dates and times are set on the Function.
+         */
         patch: operations["updateWorkspace"];
+        trace?: never;
+    };
+    "/workspace/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish or skip the workspace's Onboarding (partner)
+         * @description Records that the Workspace's Onboarding is over, finished or skipped, so `/me` stops sending anyone to it. Each step of Onboarding has already saved through the ordinary endpoints (functions, workspace, ...), so this writes only the marker. Once set it stays: a second call changes nothing and answers the same.
+         */
+        post: operations["finishOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that you finished your personal steps of Onboarding (partner)
+         * @description Sets `Me.personalOnboardedAt`, so `/me` stops sending the invited Partner to their personal steps (personal Target, personal prep). Finishing and skipping both call it. The steps have already saved through the ordinary endpoints (`PATCH /budget/targets`, `POST /me/goals`), so this writes only the marker. Once set it stays: a second call changes nothing and answers the same. Coordinators and Helpers: 403.
+         */
+        post: operations["finishPersonalOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/members": {
@@ -632,8 +686,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The whole sheet with columns, contributions and server-computed totals (partner)
-         * @description Coordinators and helpers get 403; a coordinator reads their side's contributions from `GET /budget/contributions`.
+         * The whole sheet with columns, sources, contributions and server-computed totals and Targets (partner)
+         * @description Coordinators and helpers get 403; a coordinator reads their side's source from `GET /budget/sources` and its contributions from `GET /budget/contributions`.
          */
         get: operations["getBudget"];
         put?: never;
@@ -642,6 +696,28 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/budget/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set or clear the combined Target and the caller's personal Target (partner)
+         * @description `combined` is the Workspace's Target for the whole wedding; `personal`
+         *     is the calling Partner's own. Fields left out keep their values; `null`
+         *     clears one. Coordinators and helpers get 403.
+         */
+        patch: operations["updateBudgetTargets"];
         trace?: never;
     };
     "/budget/categories": {
@@ -800,6 +876,47 @@ export interface paths {
         head?: never;
         /** Rename, show, hide or reorder a column */
         patch: operations["updateBudgetColumn"];
+        trace?: never;
+    };
+    "/budget/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sources in order, each with what it pledged and has paid (partner; coordinator gets their side's source only) */
+        get: operations["listSources"];
+        put?: never;
+        /** Add a source (partner) */
+        post: operations["createSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budget/sources/{sourceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: components["parameters"]["sourceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a source no payment or contribution uses (partner) */
+        delete: operations["deleteSource"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename or reorder a source (partner; coordinator for their side's source)
+         * @description Renaming keeps a family source's `side`, so its coordinator keeps it.
+         */
+        patch: operations["updateSource"];
         trace?: never;
     };
     "/budget/contributions": {
@@ -1614,7 +1731,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Your private goals plus the couple's shared goals */
+        /** Your own goals plus the couple's shared goals */
         get: operations["listMyGoals"];
         put?: never;
         /** Add a goal with a date, month or week */
@@ -1750,11 +1867,79 @@ export interface paths {
         };
         /**
          * The other partner's My space as status only (partner)
-         * @description The only way to see anything of the other partner's My space. Returns
-         *     counts, rings and streaks; never titles, logs, notes, photos or journal
-         *     text. Coordinators and helpers get 403.
+         * @description Counts, rings and streaks over all of the other partner's My space,
+         *     Private items included; never titles, logs, notes, photos or journal
+         *     text. Their Visible items are read in full through `/partner/goals`,
+         *     `/partner/habits` and `/partner/grooming`. Coordinators and helpers
+         *     get 403.
          */
         get: operations["getPartnerStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The other partner's Visible goals, read-only (partner)
+         * @description Only the items the other partner marked `visible` (ADR 0006); their
+         *     Private items never appear here and count only in `/partner/status`. Shared couple goals are not repeated here; they come from `/me/goals`.
+         *     Coordinators and helpers get 403.
+         */
+        get: operations["listPartnerGoals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner/habits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The other partner's Visible habits, with history, read-only (partner)
+         * @description Only the items the other partner marked `visible` (ADR 0006); their
+         *     Private items never appear here and count only in `/partner/status`.
+         *     Coordinators and helpers get 403.
+         */
+        get: operations["listPartnerHabits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner/grooming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The other partner's Visible grooming and prep items, read-only (partner)
+         * @description Only the items the other partner marked `visible` (ADR 0006); their
+         *     Private items never appear here and count only in `/partner/status`.
+         *     Coordinators and helpers get 403.
+         */
+        get: operations["listPartnerGrooming"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2040,13 +2225,15 @@ export interface components {
         /** @enum {string} */
         RSVP: "yes" | "no" | "maybe" | "pending";
         /**
-         * @description What the other partner gets of a My space item. `summary`: it counts in
-         *     their `/partner/status` (numbers only, never its text). `private`: it
-         *     counts for nobody but its owner, indistinguishable from not existing.
-         * @default summary
+         * @description What the other partner gets of a My space item (ADR 0006). `visible`:
+         *     they read it in full, read-only, through `/partner/goals`,
+         *     `/partner/habits` or `/partner/grooming`. `private`: they never see its
+         *     title or details; it only counts in their `/partner/status`. Either
+         *     way it counts in status, and coordinators and helpers see nothing.
+         * @default visible
          * @enum {string}
          */
-        MySpaceVisibility: "private" | "summary";
+        MySpaceVisibility: "visible" | "private";
         /**
          * @description `shared`: everyone with access to the area; `private`: the item's owner only.
          * @enum {string}
@@ -2056,19 +2243,30 @@ export interface components {
         Role: "partner" | "coordinator" | "helper";
         Workspace: components["schemas"]["WorkspaceInput"] & {
             id: components["schemas"]["Id"];
-            readonly partnerIds: string[];
-        };
-        WorkspaceInput: {
             /**
              * Format: date-time
-             * @description Holy Matrimony start, with offset; drives the live countdown. Null until the couple sets it (a workspace is created at first sign-in).
+             * @description When the Workspace's Onboarding was finished or skipped (POST /workspace/onboarding); null while it is still to do.
              */
-            weddingDateTime?: string | null;
-            church?: string;
-            receptionVenue?: string;
+            readonly onboardedAt: string | null;
+            /** @description True if Onboarding was skipped rather than finished; false while it is still to do. */
+            readonly onboardingSkipped: boolean;
+            readonly partnerIds: string[];
+            /**
+             * Format: date-time
+             * @description When The wedding starts, with offset; drives the live countdown. Derived from the Function marked as The wedding: its date at its time (IST), or at 00:00 when its time is not fixed yet. Null while no Function is marked or The wedding has no date ("Set your wedding date").
+             */
+            readonly weddingDateTime: string | null;
+        };
+        WorkspaceInput: {
+            /** @description The Function that is The wedding; null until the couple marks one, and again if it is deleted. */
+            weddingFunctionId?: string | null;
             place?: string;
             tradition?: string;
             tagline?: string;
+        };
+        OnboardingInput: {
+            /** @description True when the partner chose Skip; false when they finished the last step. */
+            skipped: boolean;
         };
         /** @description What a coordinator is responsible for. Ignored for partners; helpers are scoped by task assignment instead. */
         MemberScope: {
@@ -2111,6 +2309,16 @@ export interface components {
         Me: {
             member: components["schemas"]["Member"];
             workspace: components["schemas"]["Workspace"];
+            /**
+             * @description Which Onboarding the app should show this member now, or null for none. `workspace`: the Workspace's own steps (Functions, dates and venues, ..., invite partner, personal prep), for the Partner who created the Workspace (its earliest-joined Partner) until it is finished or skipped. `personal`: the invited Partner's two steps (personal Target, personal prep), until their `personalOnboardedAt` is set. Coordinators and Helpers never get either.
+             * @enum {string|null}
+             */
+            onboarding: "workspace" | "personal" | null;
+            /**
+             * Format: date-time
+             * @description When this Partner finished their personal steps of Onboarding (POST /me/onboarding; the invited Partner's Skip sets it too); null while not yet, for a creating Partner who skipped the Workspace's Onboarding, and always for Coordinators and Helpers.
+             */
+            readonly personalOnboardedAt: string | null;
             /** @description Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md. */
             can: {
                 [key: string]: "full" | "scoped" | "read" | "status" | "none";
@@ -2191,7 +2399,7 @@ export interface components {
             /** @description Share of this function's tasks done, rounded down, over the tasks the caller may see; 0 when there are none. */
             readonly readiness: number;
             /**
-             * @description `done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before.
+             * @description `done` once its date is before today (Asia/Kolkata); `upcoming` on the day and before, and while its date is not fixed yet.
              * @enum {string}
              */
             readonly status: "done" | "upcoming";
@@ -2199,8 +2407,11 @@ export interface components {
         WeddingFunctionInput: {
             name?: string;
             subtitle?: string | null;
-            /** Format: date */
-            date?: string;
+            /**
+             * Format: date
+             * @description Null while it is not fixed yet; such a function is not on the calendar.
+             */
+            date?: string | null;
             time?: components["schemas"]["Time"] | null;
             /** @description When there is no clock time, e.g. "Sunday Mass". */
             timeNote?: string | null;
@@ -2323,8 +2534,32 @@ export interface components {
         Budget: {
             categories: components["schemas"]["BudgetCategory"][];
             columns: components["schemas"]["BudgetColumn"][];
+            sources: components["schemas"]["Source"][];
             contributions: components["schemas"]["Contribution"][];
             totals: components["schemas"]["BudgetTotals"];
+            targets: components["schemas"]["BudgetTargets"];
+        };
+        /** @description Planned amounts against the Targets (#35). Owned categories count in `combined` too. */
+        BudgetTargets: {
+            combined: {
+                /** @description The Workspace's combined Target; null when not set. */
+                target: number | null;
+                /** @description Sum of every category's `budget`. */
+                planned: components["schemas"]["Money"];
+            };
+            /** @description One entry per Partner, in joining order. */
+            partners: {
+                memberId: components["schemas"]["Id"];
+                /** @description Their personal Target; null when not set. */
+                target: number | null;
+                /** @description Sum of `budget` over the categories they own. */
+                planned: components["schemas"]["Money"];
+            }[];
+        };
+        BudgetTargetsInput: {
+            combined?: number | null;
+            /** @description The calling Partner's own Target. */
+            personal?: number | null;
         };
         BudgetTotals: {
             budget: components["schemas"]["Money"];
@@ -2332,6 +2567,7 @@ export interface components {
             spent: components["schemas"]["Money"];
             /** @description budget − spent; negative when over. */
             left: number;
+            /** @description Sum of every contribution; one with no amount counts as 0. Per source in `Source.totals`. */
             contributed?: components["schemas"]["Money"];
         };
         BudgetCategory: components["schemas"]["BudgetCategoryInput"] & {
@@ -2347,6 +2583,8 @@ export interface components {
             totalNote?: string | null;
             note?: string | null;
             position?: number;
+            /** @description The Partner whose personal budget this line is, or null for a shared line. Must be a Partner of this Workspace. */
+            ownerId?: string | null;
         };
         BudgetItem: components["schemas"]["BudgetItemInput"] & {
             id: components["schemas"]["Id"];
@@ -2372,8 +2610,8 @@ export interface components {
             /** Format: date */
             date?: string | null;
             note?: string | null;
-            /** @description Who paid or which account. */
-            source?: string | null;
+            /** @description The Source that paid, from `GET /budget/sources`; 400 if it is not one of this workspace's. */
+            sourceId?: string | null;
             /** @description Values for custom columns, keyed by column key; any other key is 400. On PATCH the values merge, and an empty string clears one. */
             custom?: {
                 [key: string]: string;
@@ -2399,13 +2637,37 @@ export interface components {
             id: components["schemas"]["Id"];
         };
         ContributionInput: {
+            /** @description The Source pledging. A coordinator may only use their side's source. */
+            sourceId?: string;
+            /** @description What the source pledged, in rupees; null while not known. */
+            amount?: number | null;
+            note?: string | null;
+        };
+        Source: components["schemas"]["SourceInput"] & {
+            id: components["schemas"]["Id"];
             /**
-             * @description A bride's-side coordinator manages Bride's family; groom's side, Groom's family.
-             * @enum {string}
+             * @description Set on the seeded Bride's family (`bride`) and Groom's family (`groom`) sources, and kept through renames: a coordinator with that side in `scope.sides` manages this source and its contributions. Null on every other source.
+             * @enum {string|null}
              */
-            source?: "Couple" | "Bride's family" | "Groom's family";
-            amount?: components["schemas"]["Money"];
-            note?: string;
+            readonly side: "bride" | "groom" | null;
+            totals: components["schemas"]["SourceTotals"];
+        };
+        SourceInput: {
+            /** @description Unique in the workspace, ignoring case. */
+            name?: string;
+            position?: number;
+        };
+        SourceTotals: {
+            /** @description Sum of the source's contributions; a contribution with no amount counts as 0. */
+            pledged: components["schemas"]["Money"];
+            /** @description Sum of the budget sheet's payments made by the source. */
+            paid: components["schemas"]["Money"];
+        };
+        SourceInUseProblem: components["schemas"]["Problem"] & {
+            /** @description Payments that name the source. */
+            payments: number;
+            /** @description Contributions of the source. */
+            contributions: number;
         };
         Household: components["schemas"]["HouseholdInput"] & {
             id: components["schemas"]["Id"];
@@ -2839,7 +3101,7 @@ export interface components {
             /** @description Null for goals tracked by milestones only. */
             target?: number | null;
             unit?: string | null;
-            /** @description A couple goal both partners see and edit in full. Ignores `visibility` and never counts in status. Setting it to false makes the goal the caller's own. */
+            /** @description A Shared goal both partners see and edit in full. Ignores `visibility`, never counts in status and never appears in `/partner/goals`. Setting it to false makes the goal the caller's own. */
             shared?: boolean;
             visibility?: components["schemas"]["MySpaceVisibility"];
             milestones?: {
@@ -2878,10 +3140,11 @@ export interface components {
         };
         /**
          * @description Status only. This schema deliberately has no titles, notes, logs, photos
-         *     or text. Counts include only the partner's own items with
-         *     `visibility: summary`; shared couple goals never count. An area is null
-         *     when there's nothing to show (not built, not started, or all private).
-         *     Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md.
+         *     or text. Counts include every one of the partner's own items, Visible
+         *     and Private alike (ADR 0006); shared couple goals never count. An area
+         *     is null when there's nothing to show (not built, not started, or no
+         *     items). Rules: docs/superpowers/specs/2026-12-09-partner-status-design.md,
+         *     as amended by ADR 0006.
          */
         PartnerStatus: {
             memberId: string;
@@ -3020,6 +3283,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Signed in, but in no workspace (`/problems/invite-only`, */
+        InviteOnly: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The caller may see this but not change it, or their role has no access to this area. */
         Forbidden: {
             headers: {
@@ -3078,6 +3350,7 @@ export interface components {
         paymentId: string;
         columnId: string;
         contributionId: string;
+        sourceId: string;
         householdId: string;
         guestId: string;
         jobId: string;
@@ -3245,6 +3518,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["InviteOnly"];
         };
     };
     listConnections: {
@@ -3405,6 +3679,55 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    finishOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingInput"];
+            };
+        };
+        responses: {
+            /** @description The workspace, with `onboardedAt` set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    finishPersonalOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description You, with `personalOnboardedAt` set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
@@ -4262,6 +4585,33 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    updateBudgetTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetTargetsInput"];
+            };
+        };
+        responses: {
+            /** @description The Targets with their planned amounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetTargets"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     createBudgetCategory: {
         parameters: {
             query?: never;
@@ -4595,6 +4945,135 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceInput"] & unknown;
+            };
+        };
+        responses: {
+            /** @description Created, last unless `position` is given. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Another source already has that name, ignoring case (`/problems/source-exists`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: components["parameters"]["sourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Payments or contributions use the source (`/problems/source-in-use`). The problem's `payments` and `contributions` say how many; move or clear them first. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SourceInUseProblem"];
+                };
+            };
+        };
+    };
+    updateSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: components["parameters"]["sourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceInput"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Another source already has that name, ignoring case (`/problems/source-exists`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listContributions: {
@@ -6869,6 +7348,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartnerStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description There is no other partner yet (`/problems/no-partner`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPartnerGoals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible goals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description There is no other partner yet (`/problems/no-partner`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPartnerHabits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible habits, with history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Habit"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description There is no other partner yet (`/problems/no-partner`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPartnerGrooming: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible grooming and prep items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroomingItem"][];
                 };
             };
             401: components["responses"]["Unauthorized"];

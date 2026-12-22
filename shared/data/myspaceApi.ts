@@ -1,10 +1,11 @@
 /**
  * My space through the API (#7, #15), in the mock's shapes: the Forever
- * Challenge, grooming, goals, habits and the journal. Every route is the
- * caller's own; the other partner arrives only as numbers (partnerStatus).
+ * Challenge, grooming, goals, habits and the journal. The /me routes are the
+ * caller's own. The other partner arrives as numbers over everything
+ * (partnerStatus) plus their Visible items, read-only (ADR 0006).
  */
 import { must, type Schemas } from '@api/client';
-import type { Appointment, ChallengeRule, DayLog, Goal, GroomingRoutine, Habit, JournalEntry, MemberId } from '@mock';
+import type { Appointment, ChallengeRule, DayLog, Goal, GroomingRoutine, Habit, JournalEntry, MemberId, MySpaceVisibility } from '@mock';
 import { api, slug } from './apiBase';
 import { isLocal, uploadFromUrl } from './filesApi';
 
@@ -46,11 +47,13 @@ export async function setWeeklyPhoto(week: number, url: string | undefined): Pro
 
 type ApiGrooming = Schemas['GroomingItem'];
 
-/** /me/grooming is the viewer's own, so every item is theirs (`owner`). */
+const vis = (v: Schemas['MySpaceVisibility'] | undefined): MySpaceVisibility => v ?? 'visible';
+
+/** Grooming items carry no owner on the wire: /me/grooming is the viewer's own and /partner/grooming the partner's (`owner`). */
 export function groomingFromApi(items: ApiGrooming[], owner: MemberId): { routines: GroomingRoutine[]; appointments: Appointment[] } {
   return {
-    routines: items.filter(x => x.kind === 'routine').map(x => ({ id: x.id, title: x.title ?? '', when: x.when ?? '', owner, done: x.done })),
-    appointments: items.filter(x => x.kind === 'appointment').map(x => ({ id: x.id, title: x.title ?? '', date: x.date ?? '', time: x.time ?? '', place: x.place ?? '', owner })),
+    routines: items.filter(x => x.kind === 'routine').map(x => ({ id: x.id, title: x.title ?? '', when: x.when ?? '', owner, done: x.done, visibility: vis(x.visibility) })),
+    appointments: items.filter(x => x.kind === 'appointment').map(x => ({ id: x.id, title: x.title ?? '', date: x.date ?? '', time: x.time ?? '', place: x.place ?? '', owner, visibility: vis(x.visibility) })),
   };
 }
 
@@ -59,10 +62,10 @@ export const loadGrooming = async (owner: MemberId) => groomingFromApi(await mus
 export function groomingBody(kind: 'routines' | 'appointments', item: GroomingRoutine | Appointment): Schemas['GroomingItemInput'] {
   if (kind === 'routines') {
     const r = item as GroomingRoutine;
-    return { kind: 'routine', title: r.title, when: r.when, done: !!r.done };
+    return { kind: 'routine', title: r.title, when: r.when, done: !!r.done, visibility: r.visibility };
   }
   const a = item as Appointment;
-  return { kind: 'appointment', title: a.title, date: a.date || null, time: a.time || null, place: a.place };
+  return { kind: 'appointment', title: a.title, date: a.date || null, time: a.time || null, place: a.place, visibility: a.visibility };
 }
 
 export const createGrooming = (body: Schemas['GroomingItemInput']) => must(api.POST('/me/grooming', { body: body as never }));
@@ -74,7 +77,7 @@ export const deleteGrooming = (id: string) => must(api.DELETE('/me/grooming/{gro
 
 export const goalFromApi = (g: Schemas['Goal']): Goal => ({
   id: g.id, owner: g.shared ? 'both' : slug(g.owner ?? ''), title: g.title ?? '', current: g.current ?? 0, target: g.target ?? 0,
-  unit: g.unit ?? '', visibility: g.shared ? 'shared' : (g.visibility ?? 'summary'), startDate: g.startDate ?? '', targetDate: g.targetDate ?? '',
+  unit: g.unit ?? '', visibility: g.shared ? 'shared' : vis(g.visibility), startDate: g.startDate ?? '', targetDate: g.targetDate ?? '',
   period: '', milestones: (g.milestones ?? []).map(m => ({ label: m.label, date: m.date ?? '', done: m.done })),
 });
 
@@ -82,7 +85,7 @@ export function goalBody(g: Goal): Schemas['GoalInput'] {
   const shared = g.owner === 'both' || g.visibility === 'shared';
   return {
     title: g.title, period: 'date', startDate: g.startDate || null, targetDate: g.targetDate || null, current: g.current,
-    target: g.target, unit: g.unit || null, shared, ...(shared ? {} : { visibility: g.visibility === 'private' ? 'private' : 'summary' }),
+    target: g.target, unit: g.unit || null, shared, ...(shared ? {} : { visibility: g.visibility === 'private' ? 'private' : 'visible' }),
     milestones: g.milestones.map(m => ({ label: m.label, done: m.done, ...(m.date ? { date: m.date } : {}) })),
   };
 }
@@ -95,10 +98,11 @@ export const deleteGoal = (id: string) => must(api.DELETE('/me/goals/{goalId}', 
 // ── Habits ───────────────────────────────────────────────────────────────────
 
 export const habitFromApi = (h: Schemas['Habit']): Habit => ({
-  id: h.id, owner: slug(h.owner), title: h.title ?? '', cadence: h.cadence ?? 'daily', startDate: h.startDate ?? '', streak: h.streak, history: h.history,
+  id: h.id, owner: slug(h.owner), title: h.title ?? '', cadence: h.cadence ?? 'daily', startDate: h.startDate ?? '', visibility: vis(h.visibility),
+  streak: h.streak, history: h.history,
 });
 
-const habitBody = (h: Habit): Schemas['HabitInput'] => ({ title: h.title, cadence: h.cadence, ...(h.startDate ? { startDate: h.startDate } : {}) });
+const habitBody = (h: Habit): Schemas['HabitInput'] => ({ title: h.title, cadence: h.cadence, visibility: h.visibility, ...(h.startDate ? { startDate: h.startDate } : {}) });
 
 export const loadHabits = async () => (await must(api.GET('/me/habits'))).map(habitFromApi);
 export const createHabit = async (h: Habit) => habitFromApi(await must(api.POST('/me/habits', { body: habitBody(h) as never })));
@@ -120,8 +124,16 @@ export const deleteEntry = (id: string) => must(api.DELETE('/me/journal/{entryId
 // ── The other partner ────────────────────────────────────────────────────────
 
 export type PartnerStatus = Schemas['PartnerStatus'];
+/** The other partner's Visible items, read-only (ADR 0006). Their Private ones only count in PartnerStatus. */
+export interface PartnerItems { goals: Goal[]; habits: Habit[]; routines: GroomingRoutine[]; appointments: Appointment[] }
+export interface PartnerView { status: PartnerStatus; items: PartnerItems }
+
 /** Null with no other partner yet (the API answers 404 then; asking would log an error). */
-export async function loadPartnerStatus(): Promise<PartnerStatus | null> {
+export async function loadPartner(): Promise<PartnerView | null> {
   const partners = (await must(api.GET('/members'))).filter(m => m.role === 'partner');
-  return partners.length > 1 ? must(api.GET('/partner/status')) : null;
+  if (partners.length < 2) return null;
+  const [status, goals, habits, grooming] = await Promise.all([
+    must(api.GET('/partner/status')), must(api.GET('/partner/goals')), must(api.GET('/partner/habits')), must(api.GET('/partner/grooming')),
+  ]);
+  return { status, items: { goals: goals.map(goalFromApi), habits: habits.map(habitFromApi), ...groomingFromApi(grooming, slug(status.memberId)) } };
 }

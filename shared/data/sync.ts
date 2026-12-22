@@ -150,9 +150,9 @@ export function budgetChanged(prev: BudgetCategory[], next: BudgetCategory[], re
       const pays = byId(old?.payments ?? []), keptPays = byId(it.payments);
       for (const pay of it.payments) {
         const oldPay = pays.get(pay.id);
-        if (!oldPay) send(() => budgetApi.addPayment(it.id, pay.id, { spent: pay.spent, note: pay.note, source: pay.source, custom: pay.custom }));
+        if (!oldPay) send(() => budgetApi.addPayment(it.id, pay.id, { spent: pay.spent, note: pay.note, sourceId: pay.sourceId, custom: pay.custom }));
         else {
-          const p = pick(pay, oldPay, ['spent', 'note', 'source', 'custom']);
+          const p = pick(pay, oldPay, ['spent', 'note', 'sourceId', 'custom']);
           if (Object.keys(p).length) send(() => budgetApi.patchPayment(pay.id, p));
         }
       }

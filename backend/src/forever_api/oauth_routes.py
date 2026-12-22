@@ -15,6 +15,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from forever_api import db, membership, oauth, sessions
+from forever_api.problems import invite_only
 from forever_api.config import Settings
 
 router = APIRouter()
@@ -159,6 +160,11 @@ async def _signed_in(conn, request: Request) -> tuple[str, membership.Caller] | 
     return (token, caller) if caller else None
 
 
+async def _without_a_workspace(conn, request: Request) -> bool:
+    token = request.cookies.get(sessions.SESSION_COOKIE)
+    return bool(token) and await sessions.session_user(conn, token) is not None
+
+
 @router.get("/oauth/authorize")
 async def authorize(request: Request):
     settings = _settings(request)
@@ -172,6 +178,9 @@ async def authorize(request: Request):
         except oauth.RedirectError as e:
             return _redirect(e.redirect_uri, {"error": e.error, "error_description": e.description, "state": e.state})
         signed_in = await _signed_in(conn, request)
+        if signed_in is None and await _without_a_workspace(conn, request):
+            # Signed in but refused a workspace (#31); signing in again won't help.
+            return error_page(invite_only().title, 403)
         if signed_in is None:
             here = f"{request.url.path}?{request.url.query}"
             return RedirectResponse(f"/api/v1/auth/google/start?{urlencode({'returnTo': here})}", 302)

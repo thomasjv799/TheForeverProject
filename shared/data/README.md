@@ -1,6 +1,6 @@
 # shared/data
 
-The API adapters every variant uses in API mode (`VITE_DATA_SOURCE=api`). Each
+The API adapters Variant A uses in API mode (B and C are frozen on pinned copies, see `docs/frozen-variants.md`) (`VITE_DATA_SOURCE=api`). Each
 module calls the generated client in `shared/api` and hands the screens data in
 the mock's shapes from `shared/mock`, so a variant's pages work the same on
 either source.
@@ -14,8 +14,18 @@ either source.
   activity feed, with `via` for changes made through MCP, #20), and
   `calendarFeedApi` (the caller's private `.ics` link for Google and Apple
   Calendar; its URL comes back only when it's made, #22).
+- `sessionApi.ts`: who is signed in (`currentSession` from `/me`, a 401 means
+  signed out), `signInHref(returnTo)`, `signOut`, and `onSignedOut`, called on
+  any 401 from the client, so an expired session can show the sign-in screen (#30).
+- `onboardingApi.ts`: `finishOnboarding(skipped)`, which ends the Workspace's
+  Onboarding; whether the caller is due it is `Me.onboarding` (#37). Its steps
+  save through the other modules (`calendarApi.createFunction`, ...). #39 adds
+  `finishPersonalOnboarding()` (`POST /me/onboarding`: the caller's personal
+  steps, `Me.personalOnboardedAt`), step 5's `partnerState`, `invitePartner`
+  and `revokeInvite`, and `personalTarget`/`setPersonalTarget` for the
+  invited Partner's first step.
 
-- `sync.ts`: for a variant whose screens edit a local store (B, C). Diff
+- `sync.ts`: for a variant whose screens edit a local store (written for B and C, which are now frozen on their own pinned copies of it, #28; no current app imports this one). Diff
   functions compare a slice before and after a change and send the difference
   through the adapters above, in one ordered write queue, then reload that
   slice. `fromServer` applies loads without echoing them back; `apiId` maps a

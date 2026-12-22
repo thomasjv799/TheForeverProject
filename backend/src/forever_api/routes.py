@@ -15,13 +15,13 @@ import asyncpg
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from forever_api import access, activity, budget, calendar, calendar_feed, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
-from forever_api.problems import Problem, forbidden, not_found, unauthenticated
+from forever_api.problems import Problem, forbidden, invite_only, not_found, unauthenticated
 
 
 def settings_of(request: Request) -> Settings:
@@ -52,8 +52,10 @@ async def current_caller(
     if found is None:
         raise unauthenticated()
     caller = await membership.caller_for(conn, found.user_id)
-    if caller is None:  # removed from the workspace
-        raise unauthenticated()
+    if caller is None:
+        # Signed in but refused a workspace (#31). Someone removed from one has
+        # no session left (membership.remove_member), so they get the 401 above.
+        raise invite_only()
     if found.renewed:
         # The app's middleware re-sets the cookie on whatever response goes
         # out, including problems and routes that return a Response.
@@ -113,7 +115,7 @@ async def finish_google_sign_in(request: Request, state: str, code: str | None =
         raise Problem(400, "/problems/sign-in-failed", str(e)) from e
 
     async with db.connect(settings.database_url) as conn:
-        user_id = await membership.sign_in(conn, who)
+        user_id = await membership.sign_in(conn, who, settings.workspace_creators)
         token = await sessions.start_session(conn, user_id, request.headers.get("user-agent"))
 
     response = RedirectResponse(pending.return_to, 302)
@@ -128,9 +130,13 @@ def _same(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode(), b.encode())
 
 
-@private.post("/auth/signout", status_code=204)
-async def sign_out(request: Request, conn: Conn):
-    await sessions.end_session(conn, request.cookies.get(sessions.SESSION_COOKIE, ""))
+# Public, but needs a live session: someone signed in without a workspace (#31)
+# must be able to sign out too.
+@public.post("/auth/signout", status_code=204)
+async def sign_out(token: Annotated[str, Depends(session_token)], conn: Conn):
+    if await sessions.session_user(conn, token) is None:
+        raise unauthenticated()
+    await sessions.end_session(conn, token)
     response = Response(status_code=204)
     sessions.clear_session_cookie(response)
     return response
@@ -144,7 +150,17 @@ async def get_me(caller: CurrentCaller, conn: Conn):
         "member": await membership.member(conn, caller.workspace_id, caller.member_id),
         "workspace": await membership.workspace(conn, caller.workspace_id),
         "can": access.can(caller.role),
+        "onboarding": await membership.onboarding_due(conn, caller),
+        "personalOnboardedAt": await membership.personal_onboarded_at(conn, caller),
     }
+
+
+@private.post("/me/onboarding")
+async def finish_personal_onboarding(caller: CurrentCaller, conn: Conn):
+    """Record that the caller finished their personal steps of Onboarding (#39); partners only."""
+    _require(access.may_onboard_personally(caller.role))
+    await membership.finish_personal_onboarding(conn, caller)
+    return await get_me(caller, conn)
 
 
 # ── Connected MCP clients (#20) ──────────────────────────────────────────────
@@ -229,11 +245,12 @@ class ScopeInput(BaseModel):
 
 class WorkspaceInput(BaseModel):
     """docs/openapi.yaml WorkspaceInput. Fields left out keep their values;
-    only the wedding time can be cleared, with null."""
+    only The wedding can be unmarked, with null. Unknown fields are 400, so a
+    caller still sending church or weddingDateTime (gone in #33) hears so."""
 
-    weddingDateTime: AwareDatetime | None = None
-    church: str = Field(default="", max_length=200)
-    receptionVenue: str = Field(default="", max_length=200)
+    model_config = ConfigDict(extra="forbid")
+
+    weddingFunctionId: str | None = None
     place: str = Field(default="", max_length=200)
     tradition: str = Field(default="", max_length=200)
     tagline: str = Field(default="", max_length=300)
@@ -243,6 +260,20 @@ class WorkspaceInput(BaseModel):
 async def update_workspace(body: WorkspaceInput, caller: CurrentCaller, conn: Conn):
     _require(access.may_edit(caller.role, "workspace"))
     return await membership.update_workspace(conn, caller.workspace_id, body.model_dump(exclude_unset=True))
+
+
+class OnboardingInput(BaseModel):
+    """docs/openapi.yaml OnboardingInput."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    skipped: bool
+
+
+@private.post("/workspace/onboarding")
+async def finish_onboarding(body: OnboardingInput, caller: CurrentCaller, conn: Conn):
+    _require(access.may_edit(caller.role, "workspace"))
+    return await membership.finish_onboarding(conn, caller.workspace_id, body.skipped)
 
 
 class MemberInput(BaseModel):
@@ -392,13 +423,38 @@ async def delete_goal(goalId: str, caller: CurrentCaller, conn: Conn):
 
 # ── Partner status (#7) ──────────────────────────────────────────────────────
 
-@private.get("/partner/status")
-async def get_partner_status(caller: CurrentCaller, conn: Conn):
+async def _the_other_partner(conn: asyncpg.Connection, caller: Caller) -> str:
+    """The other partner's member id, for a partner caller; 403 for anyone
+    else, 404 while there's no other partner yet."""
     _require(access.may_see_partner_status(caller.role))
     partner_id = await membership.other_partner(conn, caller)
     if partner_id is None:
         raise Problem(404, "/problems/no-partner", "There's no other partner yet")
+    return partner_id
+
+
+@private.get("/partner/status")
+async def get_partner_status(caller: CurrentCaller, conn: Conn):
+    partner_id = await _the_other_partner(conn, caller)
     return await myspace.partner_status(conn, caller.workspace_id, partner_id, caller.member_id)
+
+
+# The other partner's Visible items, read-only (#36, ADR 0006). There is no
+# /partner/journal: the Journal goes to nobody but its owner.
+
+@private.get("/partner/goals")
+async def list_partner_goals(caller: CurrentCaller, conn: Conn):
+    return await myspace.partner_goals(conn, caller.workspace_id, await _the_other_partner(conn, caller))
+
+
+@private.get("/partner/habits")
+async def list_partner_habits(caller: CurrentCaller, conn: Conn):
+    return await habits.partner_habits(conn, caller.workspace_id, await _the_other_partner(conn, caller))
+
+
+@private.get("/partner/grooming")
+async def list_partner_grooming(caller: CurrentCaller, conn: Conn):
+    return await grooming.partner_items(conn, caller.workspace_id, await _the_other_partner(conn, caller))
 
 
 # ── Tasks (#8) ───────────────────────────────────────────────────────────────
@@ -543,7 +599,7 @@ def _require_fields(fields: dict[str, object], *names: str) -> None:
 
 class FunctionInput(BaseModel):
     """docs/openapi.yaml WeddingFunctionInput. PATCH takes any subset; POST
-    also needs name and date."""
+    also needs a name. A date left out or null is not fixed yet."""
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
     subtitle: str | None = Field(default=None, max_length=200)
@@ -558,7 +614,7 @@ class FunctionInput(BaseModel):
     guestEvent: bool | None = None
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"subtitle", "time", "timeNote", "venue", "notes", "color", "dressCode"})
+        return _changes(self, {"subtitle", "date", "time", "timeNote", "venue", "notes", "color", "dressCode"})
 
 
 @private.get("/functions")
@@ -569,7 +625,7 @@ async def list_functions(caller: CurrentCaller, conn: Conn):
 @private.post("/functions", status_code=201)
 async def create_function(body: FunctionInput, caller: CurrentCaller, conn: Conn):
     fields = body.fields()
-    _require_fields(fields, "name", "date")
+    _require_fields(fields, "name")
     return await calendar.create_function(conn, caller, fields)
 
 
@@ -694,9 +750,10 @@ class CategoryInput(BaseModel):
     totalNote: str | None = Field(default=None, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
     position: int | None = Field(default=None, ge=0)
+    ownerId: str | None = Field(default=None, max_length=100)
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"total", "totalNote", "note"})
+        return _changes(self, {"total", "totalNote", "note", "ownerId"})
 
 
 class ItemInput(BaseModel):
@@ -714,17 +771,33 @@ class PaymentInput(BaseModel):
     spent: Money | None = None
     date: datetime.date | None = None
     note: str | None = Field(default=None, max_length=2000)
-    source: str | None = Field(default=None, max_length=200)
+    sourceId: str | None = Field(default=None, max_length=100)
     custom: dict[str, Annotated[str, Field(max_length=2000)]] | None = Field(default=None, max_length=50)
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"date", "note", "source"})
+        return _changes(self, {"date", "note", "sourceId"})
 
 
 @private.get("/budget")
 async def get_budget(caller: CurrentCaller, conn: Conn):
     _budget_sheet(caller)
     return await budget.get_budget(conn, caller)
+
+
+class TargetsInput(BaseModel):
+    """docs/openapi.yaml BudgetTargetsInput: null clears a Target. Unknown
+    fields are 400, so a misspelt Target isn't taken as no change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    combined: Money | None = None
+    personal: Money | None = None
+
+
+@private.patch("/budget/targets")
+async def update_budget_targets(body: TargetsInput, caller: CurrentCaller, conn: Conn):
+    _budget_sheet(caller, write=True)
+    return await budget.update_targets(conn, caller, body.model_dump(exclude_unset=True))
 
 
 @private.post("/budget/categories", status_code=201)
@@ -829,18 +902,58 @@ async def delete_budget_column(columnId: str, caller: CurrentCaller, conn: Conn)
     return Response(status_code=204)
 
 
+class SourceInput(BaseModel):
+    """docs/openapi.yaml SourceInput. Unknown fields are 400 (a pledge is a Contribution)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    position: int | None = Field(default=None, ge=0)
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, set())
+
+
 class ContributionInput(BaseModel):
-    source: Literal["Couple", "Bride's family", "Groom's family"] | None = None
+    sourceId: str | None = Field(default=None, max_length=100)
     amount: Money | None = None
     note: str | None = Field(default=None, max_length=500)
 
     def fields(self) -> dict[str, object]:
-        return _changes(self, {"note"})
+        return _changes(self, {"amount", "note"})
 
 
 def _contributions(caller: Caller) -> None:
-    """Partners and coordinators (scoped by side); helpers get 403."""
+    """Sources and contributions: partners and coordinators (scoped by side); helpers get 403."""
     _require(access.may_read(caller.role, "contributions"))
+
+
+@private.get("/budget/sources")
+async def list_sources(caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    return await budget.list_sources(conn, caller)
+
+
+@private.post("/budget/sources", status_code=201)
+async def create_source(body: SourceInput, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    fields = body.fields()
+    _require_fields(fields, "name")
+    return await budget.create_source(conn, caller, fields)
+
+
+@private.patch("/budget/sources/{sourceId}")
+async def update_source(sourceId: str, body: SourceInput, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    return _found(await budget.update_source(conn, caller, sourceId, body.fields()))
+
+
+@private.delete("/budget/sources/{sourceId}", status_code=204)
+async def delete_source(sourceId: str, caller: CurrentCaller, conn: Conn):
+    _contributions(caller)
+    if not await budget.delete_source(conn, caller, sourceId):
+        raise not_found()
+    return Response(status_code=204)
 
 
 @private.get("/budget/contributions")
@@ -853,7 +966,7 @@ async def list_contributions(caller: CurrentCaller, conn: Conn):
 async def create_contribution(body: ContributionInput, caller: CurrentCaller, conn: Conn):
     _contributions(caller)
     fields = body.fields()
-    _require_fields(fields, "source", "amount")
+    _require_fields(fields, "sourceId")
     return await budget.create_contribution(conn, caller, fields)
 
 
@@ -1699,8 +1812,8 @@ async def delete_trip_document(tripDocumentId: str, caller: CurrentCaller, conn:
 
 
 # ── The rest of My space (#15): challenge, grooming, habits, journal ─────────
-# Every route acts on the caller's own My space; the partner gets numbers only,
-# through /partner/status.
+# Every route acts on the caller's own My space; the other partner reads it
+# only through /partner/* (status, and their Visible items).
 
 class ChallengeInput(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)

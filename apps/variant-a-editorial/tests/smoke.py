@@ -4,7 +4,24 @@ python3 tests/smoke.py
 
 SMOKE_DATA_SOURCE=api runs only the modules switched to the API (Tasks), against a local API it
 starts (shared/testing/local_api.py); with SMOKE_API=remote, against the API that FOREVER_API_URL names,
-signed in with FOREVER_SESSION (see README: "Mock or API")."""
+signed in with FOREVER_SESSION (see README: "Mock or API").
+
+SMOKE_DATA_SOURCE=api SMOKE_AUTH=signed-out starts the local API with nobody signed in and checks sign-in
+(the sign-in screen, the privacy link, landing back on the asked-for page), sign-out and an expired session,
+at desktop and mobile width.
+
+SMOKE_DATA_SOURCE=api SMOKE_AUTH=invite-only does the same with a stranger (no invite, not allowed to
+create a workspace): signing in shows the invite-only screen, and its Sign out returns to the sign-in screen.
+
+SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=fresh starts the local API signed in as Thomas to a new, empty workspace and
+checks Onboarding (#37) end to end: sent there from any route, step 1 (Functions and The wedding), step 2 (dates,
+times and venues, "not fixed yet"), step 3 (the combined Target, template categories with planned amounts, the
+personal Target), step 4 (Sources and Contributions), saving as it goes, Back, step 5 (inviting Helena, #39), step 6
+(personal prep, each pick a Visible goal), finishing, the budget sheet afterwards, and never again; at mobile width first.
+
+SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited starts the local API signed in as Helena, who has just joined by invite,
+and checks her own two steps of Onboarding (#39): her personal Target, then personal prep, never the couple's steps;
+at mobile width first, then end to end at desktop."""
 import os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,16 +40,22 @@ PORT = int(os.environ.get('SMOKE_PORT') or free_port())
 BASE = f'http://127.0.0.1:{PORT}'
 SCRATCH = Path(tempfile.mkdtemp(prefix='tfp-smoke-'))
 DATA_SOURCE = os.environ.get('SMOKE_DATA_SOURCE', 'mock')
+INVITE_ONLY = os.environ.get('SMOKE_AUTH') == 'invite-only'
+SIGNED_OUT = os.environ.get('SMOKE_AUTH') == 'signed-out' or INVITE_ONLY  # both start with nobody signed in
+STRANGER = 'stranger@forever.localhost'
+FRESH = os.environ.get('SMOKE_WORKSPACE') == 'fresh'
+INVITED = os.environ.get('SMOKE_WORKSPACE') == 'invited'
 ROUTES = ['/onboarding', '/', '/events', '/events/wedding', '/events/wedding/programme', '/tasks', '/budget', '/guests', '/logistics', '/checkin',
           '/vendors', '/vendors/v4', '/documents', '/vault', '/challenge', '/challenge/setup', '/grooming', '/goals', '/journal', '/shopping',
           '/inspiration', '/journey', '/honeymoon', '/decisions', '/assistant', '/members', '/settings', '/after']
 DESKTOP = {'width': 1440, 'height': 900}
 MOBILE = {'width': 390, 'height': 844}
+TABLET = {'width': 900, 'height': 1000}
 def tiny_png(path):
     def chunk(t, d): c = struct.pack('>I', len(d)) + t + d; return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
     raw = b''.join(b'\x00' + b'\xc9\xa1\x5b' * 8 for _ in range(8))
     open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
-PNG = str(SCRATCH / 'test.png'); tiny_png(PNG)
+PNG = str(SCRATCH / 'tfp-test.png'); tiny_png(PNG)
 results = {'pass': 0, 'fail': 0}
 failures = []
 
@@ -215,13 +238,34 @@ def calendar_flow(browser):
             cd = page.get_by_test_id('countdown')
             at = ws.get('weddingDateTime')
             if not at:
-                expect(cd).to_contain_text('Set the wedding date'); return
+                expect(cd).to_contain_text('Set your wedding date'); return
             left = datetime.fromisoformat(at) - datetime.now(timezone.utc)
             if left.total_seconds() <= 0:
                 expect(cd).to_contain_text('Married'); return
             shown = int(cd.locator('[data-unit=days]').inner_text())
             assert abs(shown - left.days) <= 1, (shown, left.days, at)
         check('dashboard: the countdown follows the workspace', countdown)
+        made['wedding'] = api('GET', '/workspace').json().get('weddingFunctionId')
+        def mark_the_wedding():
+            page.goto(BASE + f"/events/{made['fn']}"); settle(page)
+            page.get_by_role('button', name='Mark as The wedding').click()
+            expect(page.get_by_test_id('the-wedding')).to_be_visible()
+            page.wait_for_timeout(800)
+            assert api('GET', '/workspace').json()['weddingFunctionId'] == made['fn']
+            page.goto(BASE + '/'); settle(page)
+            expect(page.get_by_test_id('wedding-line')).to_contain_text('Smoke Hall')
+            expect(page.get_by_test_id('wedding-line')).to_contain_text('28 December')
+            page.goto(BASE + '/events'); settle(page)
+            expect(page.get_by_test_id('timeline').get_by_test_id('the-wedding')).to_have_count(1)
+        check('events: a partner marks The wedding; the dashboard shows its date and venue', mark_the_wedding)
+        def undated_wedding():
+            r = api('PATCH', f"/functions/{made['fn']}", data={'date': None, 'time': None})
+            assert r.status == 200, r.text()
+            page.goto(BASE + '/'); settle(page); page.wait_for_timeout(800)
+            expect(page.get_by_test_id('countdown')).to_contain_text('Set your wedding date')
+            page.goto(BASE + '/events'); settle(page)
+            expect(page.get_by_test_id('timeline').locator('.tl-item', has_text=name)).to_contain_text('Date not fixed yet')
+        check('dashboard: an undated wedding shows "Set your wedding date"', undated_wedding)
         def appointment():
             day_view()
             page.get_by_role('button', name='Add event').first.click()
@@ -239,6 +283,60 @@ def calendar_flow(browser):
         check('calendar: add, reload, delete an appointment', appointment)
     finally:
         if 'fn' in made: api('DELETE', f"/functions/{made['fn']}")
+        if made.get('wedding'): api('PATCH', '/workspace', data={'weddingFunctionId': made['wedding']})
+    assert not errors, errors
+    ctx.close()
+
+def targets_flow(browser):
+    """Api mode only (#35). The combined Target, a line made Thomas's own and his
+    personal Target are set on the budget page, saved, and totalled by the
+    server; the dashboard shows planned against the combined Target."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    line = f'Smoke attire {int(time.time())}'
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    thomas = api('GET', '/me').json()['member']['id']
+    before = api('GET', '/budget').json()['targets']
+    made = api('POST', '/budget/categories', data={'name': line, 'budget': 40000}).json()
+    def targets():
+        return api('GET', '/budget').json()['targets']
+    def mine(t):
+        return next(p for p in t['partners'] if p['memberId'] == thomas)
+    def set_target(label, value):
+        page.get_by_role('button', name=re.compile(f'^{label}:')).click()
+        page.get_by_label(label, exact=True).fill(value); page.keyboard.press('Enter')
+    try:
+        def combined():
+            page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+            set_target('Combined Target', '2500000')
+            page.wait_for_timeout(2500)
+            t = targets()
+            assert t['combined']['target'] == 2500000, t
+            expect(page.get_by_test_id('target-combined')).to_contain_text('25,00,000')
+        check('targets: the combined Target is set on the budget page and saved', combined)
+        def owned():
+            planned_before = mine(targets())['planned']
+            page.get_by_label(f'Whose budget is {line}').select_option('thomas')
+            page.wait_for_timeout(2500)
+            got = [c for c in api('GET', '/budget').json()['categories'] if c['id'] == made['id']][0]
+            assert got['ownerId'] == thomas, got
+            assert mine(targets())['planned'] == planned_before + 40000, targets()
+            expect(page.get_by_test_id('budget-sheet').locator('[data-testid="owner-tag"]').first).to_be_visible()
+            set_target('My personal Target', '150000')
+            page.wait_for_timeout(2500)
+            assert mine(targets())['target'] == 150000, targets()
+            page.reload(); settle(page); page.wait_for_timeout(1000)
+            expect(page.get_by_test_id('target-thomas')).to_contain_text('1,50,000')
+            expect(page.get_by_test_id('target-thomas')).to_contain_text(line)
+        check('targets: a line made Thomas\'s own and his personal Target, totalled by the server', owned)
+        def dashboard():
+            page.goto(BASE + '/'); settle(page); page.wait_for_timeout(1000)
+            expect(page.get_by_test_id('dashboard-target')).to_contain_text('of ₹25,00,000 target')
+        check('targets: the dashboard shows planned against the combined Target', dashboard)
+    finally:
+        api('DELETE', f"/budget/categories/{made['id']}")
+        api('PATCH', '/budget/targets', data={'combined': before['combined']['target'], 'personal': mine(before)['target']})
     assert not errors, errors
     ctx.close()
 
@@ -248,7 +346,7 @@ def budget_flow(browser):
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
     stamp = int(time.time())
-    line, item, col = f'Smoke line {stamp}', f'Smoke item {stamp}', f'Smoke col {stamp}'
+    line, item, col, src = f'Smoke line {stamp}', f'Smoke item {stamp}', f'Smoke col {stamp}', f'Smoke source {stamp}'
     def api(method, path, **kw):
         return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
     def sheet():
@@ -298,12 +396,33 @@ def budget_flow(browser):
             settled()
             assert [c for c in api('GET', '/budget').json()['columns'] if c['label'] == col + ' x'], 'rename not saved'
         check('budget: add, fill and rename a custom column', custom_column)
+        def sources():
+            page.get_by_label('New source name').fill(src)
+            page.get_by_role('button', name='Add source').click()
+            row = page.get_by_test_id('source-row').filter(has_text=src)
+            expect(row).to_be_visible()
+            cell_of(item, 'source').click(); page.keyboard.press('Enter')
+            page.get_by_label('Edit Source').select_option(label=src)
+            expect(cell_of(item, 'source')).to_have_text(src)
+            page.get_by_label(f'Pledged by {src}').fill('10000'); page.keyboard.press('Enter')
+            settled()
+            saved = [x for x in api('GET', '/budget/sources').json() if x['name'] == src]
+            assert saved and saved[0]['totals'] == {'pledged': 10000, 'paid': 2000}, saved
+            expect(row).to_contain_text('2,000 paid of ₹10,000 pledged')
+            page.get_by_label(f'Remove source {src}').click()
+            expect(page.get_by_role('status')).to_contain_text('still used by 1 payment and 1 contribution')
+            expect(row).to_be_visible()
+            page.get_by_label(f'Move {src} up').click(); settled()
+            names = [x['name'] for x in api('GET', '/budget/sources').json()]
+            assert names.index(src) == len(names) - 2, names
+        check('budget: add a source, pay and pledge from it, totals per source, removal refused while in use', sources)
         def survives():
             open_budget()
             expect(cell_of(line, 'amount')).to_contain_text('75,000')
             expect(cell_of(item, 'spent')).to_contain_text('2,000')
             expect(sheet().locator('th', has_text=col + ' x')).to_be_visible()
             expect(sheet()).to_contain_text('Paid by Thomas')
+            expect(cell_of(item, 'source')).to_have_text(src)
             payment = server_line()['items'][0]['payments'][0]
             assert list(payment['custom'].values()) == ['Paid by Thomas'], payment
         check('budget: it all survives a reload', survives)
@@ -322,6 +441,11 @@ def budget_flow(browser):
         if left: api('DELETE', f"/budget/categories/{left['id']}")
         for c in api('GET', '/budget').json()['columns']:
             if c['label'].startswith(col): api('DELETE', f"/budget/columns/{c['id']}")
+        for x in api('GET', '/budget/sources').json():
+            if x['name'].startswith(src):
+                for k in api('GET', '/budget/contributions').json():
+                    if k['sourceId'] == x['id']: api('DELETE', f"/budget/contributions/{k['id']}")
+                api('DELETE', f"/budget/sources/{x['id']}")
     assert not errors, errors
     ctx.close()
 
@@ -572,8 +696,9 @@ def files_flow(browser):
 def myspace_flow(browser):
     """Api mode only. The challenge's mandatory rules have no remove control,
     a custom rule and today's water are saved, a weekly photo is stored; a
-    grooming appointment, a habit and a journal entry are saved. What the
-    flow adds is removed afterwards."""
+    grooming appointment (Visible, then Private), a Private habit and a
+    journal entry are saved; the partner's Visible goal shows, read-only.
+    What the flow adds is removed afterwards."""
     errors = []
     ctx, page = new_page(browser, DESKTOP, errors)
     stamp = int(time.time())
@@ -624,20 +749,35 @@ def myspace_flow(browser):
             page.get_by_test_id('add-appointment').click()
             page.get_by_label('Appointment title').fill(appt)
             page.get_by_test_id('save-appointment').click(); page.wait_for_timeout(1000)
-            assert any(g['title'] == appt and g['kind'] == 'appointment' for g in api('GET', '/me/grooming').json())
+            saved = lambda: next(g for g in api('GET', '/me/grooming').json() if g['title'] == appt and g['kind'] == 'appointment')
+            assert saved()['visibility'] == 'visible', saved()
             open_page('/grooming')
             expect(page.get_by_test_id('appointments')).to_contain_text(appt)
             expect(page.get_by_test_id('outfits')).to_have_count(0)
-        check('grooming: an appointment is saved and survives a reload', grooming)
+            page.get_by_label(f'{appt} is visible to Helena. Make it private').click(); page.wait_for_timeout(1000)
+            assert saved()['visibility'] == 'private', saved()
+            open_page('/grooming')
+            expect(page.get_by_label(f'{appt} is private. Make it visible to Helena')).to_be_visible()
+        check('grooming: an appointment is saved Visible, switched to Private, and survives a reload', grooming)
         def habits():
             open_page('/goals')
             page.get_by_test_id('add-habit').click()
             page.get_by_label('Habit title').fill(habit)
+            page.get_by_label('Visibility').select_option('private')
             page.get_by_test_id('save-habit').click(); page.wait_for_timeout(1000)
-            assert any(h['title'] == habit for h in api('GET', '/me/habits').json())
+            assert any(h['title'] == habit and h['visibility'] == 'private' for h in api('GET', '/me/habits').json())
             open_page('/goals')
             expect(page.get_by_test_id('habits')).to_contain_text(habit)
-        check('habits: a habit is saved and survives a reload', habits)
+        check('habits: a Private habit is saved and survives a reload', habits)
+        def partner():
+            # The local API seeds Helena with one Visible and one Private goal (backend/scripts/local_api.py).
+            assert [g['title'] for g in api('GET', '/partner/goals').json()] == ['Swim twice a week']
+            open_page('/goals')
+            theirs = page.get_by_test_id('partner-goals')
+            expect(theirs).to_contain_text('Swim twice a week')
+            expect(theirs).not_to_contain_text('Write my vows')
+            expect(theirs.get_by_test_id('partner-private-count')).to_contain_text('1 more goal or habit private')
+        check("partner: Helena's Visible goal shows read-only, her Private one only as a count", partner)
         def journal():
             open_page('/journal')
             page.get_by_label('Journal entry').fill(entry)
@@ -769,6 +909,11 @@ def interactions(browser):
         assert page.locator('[data-testid=verse]').count() == 0 and "beloved" not in page.inner_text('body')
         page.screenshot(path=str(SHOTS / 'desktop-dashboard.png'))
     check('dashboard: hero, wedding line, no verse', dash)
+    def header_days():
+        page.goto(BASE + '/'); settle(page)
+        # The mock's fixed today (2026-12-08) to its wedding (2027-01-30), so screenshots don't change from day to day.
+        expect(page.get_by_test_id('header-countdown')).to_have_text('53 days to go')
+    check('header: counts down from the mock\'s fixed today', header_days)
     def tick_cd():
         page.goto(BASE + '/'); settle(page)
         sec = page.locator('[data-testid=countdown] [data-unit=seconds]')
@@ -776,6 +921,17 @@ def interactions(browser):
         assert a != b, f'seconds did not change {a} {b}'
         assert page.locator('[data-testid=countdown] [data-unit=days]').inner_text().strip().isdigit()
     check('countdown seconds tick', tick_cd)
+    def mark_reception():
+        page.goto(BASE + '/events/reception'); settle(page)
+        page.get_by_role('button', name='Mark as The wedding').click()
+        expect(page.get_by_test_id('the-wedding')).to_be_visible()
+        page.goto(BASE + '/'); settle(page)
+        expect(page.get_by_test_id('wedding-line')).to_contain_text('Assisi Auditorium')
+        page.goto(BASE + '/events/wedding'); settle(page)
+        page.get_by_role('button', name='Mark as The wedding').click()
+        page.goto(BASE + '/'); settle(page)
+        expect(page.get_by_test_id('wedding-line')).to_contain_text('St. Francis Assisi')
+    check('events: marking The wedding moves the dashboard to it', mark_reception)
     def cal():
         page.goto(BASE + '/'); settle(page)
         page.locator('[data-date="2026-12-19"]').click()
@@ -912,6 +1068,43 @@ def interactions(browser):
         page.keyboard.press('Escape')
         page.screenshot(path=str(SHOTS / 'desktop-budget.png'))
     check('budget: select cell, arrows, Enter-edit-commit, total updates, custom column', budget)
+    def targets():
+        page.goto(BASE + '/'); settle(page)
+        expect(page.get_by_test_id('dashboard-target')).to_contain_text('of ₹12,00,000 target')
+        page.goto(BASE + '/budget'); settle(page)
+        expect(page.get_by_test_id('target-combined')).to_contain_text('12,00,000')
+        expect(page.get_by_test_id('target-combined-planned')).to_contain_text('9,95,000 planned')
+        expect(page.get_by_test_id('target-thomas')).to_contain_text('Body & Grooming')
+        expect(page.get_by_test_id('target-thomas-planned')).to_contain_text('1,00,000 planned')
+        expect(page.get_by_test_id('owner-tag')).to_have_text("Thomas's ›")
+        page.get_by_label('Whose budget is Photography').select_option('helena')
+        expect(page.get_by_test_id('target-helena-planned')).to_contain_text('70,000 planned')
+        page.get_by_role('button', name=re.compile('^Combined Target:')).click()
+        page.get_by_label('Combined Target', exact=True).fill('900000'); page.keyboard.press('Enter')
+        expect(page.get_by_test_id('target-combined-planned')).to_contain_text('95,000 over')
+        page.screenshot(path=str(SHOTS / 'desktop-budget-targets.png'))
+    check('targets: owned lines, both Targets and planned against them, on the budget page and dashboard', targets)
+    def budget_sources():
+        page.goto(BASE + '/budget'); settle(page)
+        rows = page.get_by_test_id('source-row')
+        expect(rows.filter(has_text='Salary')).to_contain_text('57,621 paid of ₹0 pledged')
+        page.get_by_label('Remove source Salary').click()
+        expect(page.get_by_role('status')).to_contain_text('Salary is still used by 9 payments')
+        page.get_by_label('New source name').fill('Savings'); page.get_by_role('button', name='Add source').click()
+        page.get_by_label('Pledged by Savings').fill('50000'); page.keyboard.press('Enter')
+        expect(rows.filter(has_text='Savings')).to_contain_text('₹0 paid of ₹50,000 pledged')
+        page.get_by_label('Move Savings up').click()
+        expect(rows.nth(3)).to_contain_text('Savings')
+        page.get_by_label('Rename source Savings').click(); page.get_by_label('New name for Savings').fill('Our savings')
+        page.get_by_role('button', name='Save').click()
+        expect(rows.nth(3)).to_contain_text('Our savings')
+        page.get_by_label('Remove source Our savings').click()
+        expect(page.get_by_role('status')).to_contain_text('still used by 0 payments and 1 contribution')
+        page.get_by_label('Pledged by Our savings').fill(''); page.keyboard.press('Enter')
+        page.get_by_label('New source name').fill('Gift'); page.get_by_role('button', name='Add source').click()
+        page.get_by_label('Remove source Gift').click()
+        expect(rows.filter(has_text='Gift')).to_have_count(0)
+    check('budget: sources with pledged against paid, add, pledge, reorder, rename, removal refused in use', budget_sources)
     def shopping():
         page.goto(BASE + '/shopping'); settle(page)
         page.get_by_test_id('add-shop-item').click()
@@ -971,12 +1164,30 @@ def interactions(browser):
         page.get_by_label('Appointment title').fill('Test barber')
         page.get_by_test_id('save-appointment').click()
         expect(page.get_by_test_id('appointments')).to_contain_text('Test barber')
-    check('grooming: add appointment', grooming)
+        toggle = page.get_by_label('Test barber is visible to Helena. Make it private')
+        toggle.click()
+        expect(page.get_by_label('Test barber is private. Make it visible to Helena')).to_be_visible()
+    check('grooming: add appointment, Visible by default, switched to Private', grooming)
+    def partner_grooming():
+        page.goto(BASE + '/grooming'); settle(page)
+        theirs = page.get_by_test_id('partner-grooming')
+        expect(theirs).to_contain_text('Facial')
+        expect(theirs).to_contain_text('Makeup trial')
+        expect(theirs).not_to_contain_text('Hair spa')
+        expect(theirs.get_by_test_id('partner-private-count')).to_contain_text('1 more item private')
+        expect(theirs.get_by_test_id('vis-toggle')).to_have_count(0)
+    check("grooming: Helena's Visible items read-only, her Private ones only counted", partner_grooming)
     def goals():
         page.goto(BASE + '/goals'); settle(page)
         expect(page.locator('[data-testid=habit-strip]').first).to_be_visible()
         expect(page.locator('[data-testid=goal-dates]').first).to_be_visible()
-    check('goals: dated habit strips and goal dates', goals)
+        theirs = page.get_by_test_id('partner-goals')
+        expect(theirs).to_contain_text('Swim twice a week')
+        expect(theirs).to_contain_text('Morning yoga')
+        expect(theirs).not_to_contain_text('Write my vows')
+        expect(theirs).not_to_contain_text('Journal before bed')
+        expect(theirs.get_by_test_id('partner-private-count')).to_contain_text('2 more goals and habits private')
+    check("goals: dated habit strips and goal dates; Helena's Visible goals and habits", goals)
     def docs():
         page.goto(BASE + '/documents'); settle(page)
         page.get_by_test_id('doc-upload').set_input_files(PNG); page.wait_for_timeout(500)
@@ -1015,12 +1226,107 @@ def interactions(browser):
         page.goto(BASE + '/onboarding'); settle(page)
         expect(page.get_by_test_id('verse')).to_have_count(0)
         page.get_by_test_id('onb-start').click()
-        for _ in range(6):
-            page.get_by_test_id('onb-next').click(); page.wait_for_timeout(350)
-        page.get_by_test_id('onb-finish').click(); page.wait_for_url(BASE + '/')
+        expect(page.get_by_role('button', name='Holy Matrimony')).to_have_attribute('aria-pressed', 'true')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+        expect(page.get_by_role('region', name='Holy Matrimony').get_by_label('Date')).to_have_value('2027-01-30')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=3')
+        # The sample sheet's lines are the template, so all are ticked with their planned amounts.
+        expect(page.get_by_role('checkbox', name='Marriage Food')).to_be_checked()
+        expect(page.get_by_label('Planned for Marriage Food')).to_have_value('450000')
+        expect(page.get_by_label('Combined Target')).to_have_value('900000')  # as the budget interaction above set it
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=4')
+        expect(page.get_by_label('Source name').first).to_be_visible()
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=5')
+        expect(page.get_by_role('heading', name='Invite your partner')).to_be_visible()
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=6')
+        expect(page.get_by_role('heading', name='Your personal prep')).to_be_visible()
+        page.get_by_role('button', name='Skin', exact=True).click()
+        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
     check('onboarding flow', onboarding)
+    def onboarding_personal():
+        page.goto(BASE + '/onboarding?flow=personal'); settle(page)
+        expect(page.get_by_role('heading', name=re.compile("Let's set up your side"))).to_be_visible()
+        page.get_by_test_id('onb-start').click()
+        expect(page.get_by_text('Step 1 of 2 · Your budget')).to_be_visible()
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_text('Step 2 of 2 · Personal prep')).to_be_visible()
+    check("onboarding: the invited partner's two steps (?flow=personal)", onboarding_personal)
+    def onboarding_skip():
+        page.goto(BASE + '/onboarding?step=1'); settle(page)
+        page.get_by_test_id('onb-skip').click(); page.wait_for_url(BASE + '/')
+    check('onboarding: Skip goes to the dashboard', onboarding_skip)
     assert not errors, errors
     ctx.close()
+
+def coming_soon_flow(browser):
+    """Api mode only (#32). Inspiration, Decisions and Life after the wedding are Coming-soon modules: a "Soon"
+    tag in the navigation and a placeholder page, never the mock couple's data. The AI assistant, notifications
+    and search buttons aren't rendered, and Cmd/Ctrl+K does nothing."""
+    errors = []
+    modules = [('/inspiration', 'Inspiration', 'Church decor'), ('/decisions', 'Decisions', 'Which caterer?'),
+               ('/after', 'Life after the wedding', 'Electricity')]
+    ctx, page = new_page(browser, TABLET, errors)
+    def tablet_tags():
+        page.goto(BASE + '/'); settle(page)
+        nav = page.get_by_role('complementary', name='Sidebar')
+        for _, name, _ in modules:
+            expect(nav.locator(f'[data-module="{name}"]').get_by_test_id('soon-tag')).to_be_visible()
+        expect(nav.get_by_test_id('soon-tag')).to_have_count(3)
+        nav.screenshot(path=str(SHOTS / 'tablet-coming-soon-nav.png'))
+    check('coming soon: tablet\'s collapsed sidebar still shows the three "Soon" tags', tablet_tags)
+    ctx.close()
+    for label, viewport in [('desktop', DESKTOP), ('mobile', MOBILE)]:
+        ctx, page = new_page(browser, viewport, errors)
+        def tags(page=page, label=label):
+            page.goto(BASE + '/'); settle(page)
+            if label == 'mobile':
+                page.get_by_role('button', name='More').click()
+                nav = page.get_by_role('dialog', name='More')
+            else:
+                nav = page.get_by_role('complementary', name='Sidebar')
+            for _, name, _ in modules:
+                expect(nav.locator(f'[data-module="{name}"]').get_by_test_id('soon-tag')).to_have_text('Soon')
+            expect(nav.get_by_test_id('soon-tag')).to_have_count(3)
+            expect(nav.get_by_text('AI assistant')).to_have_count(0)
+            if label == 'desktop':
+                link = nav.locator('[data-module="Life after the wedding"]')
+                lines = link.locator('.nav-label').evaluate("e => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map(c => Math.round(c.top))).size; }")
+                assert lines == 1, f'"Life after the wedding" wraps onto {lines} lines'
+                tag, box = link.get_by_test_id('soon-tag').bounding_box(), link.bounding_box()
+                assert tag['x'] + tag['width'] <= box['x'] + box['width'] + 0.5, f'the tag overflows its row {tag} {box}'
+                text = link.locator('.nav-label').bounding_box()
+                assert tag['x'] >= text['x'] + text['width'] + 4, f'the tag covers the label {tag} {text}'
+            if label == 'mobile': page.keyboard.press('Escape')
+        check(f'coming soon: {label} nav tags the three modules "Soon" and drops the assistant', tags)
+        def pages(page=page, label=label):
+            for path, name, mock_text in modules:
+                errors.clear()
+                page.goto(BASE + path); settle(page)
+                expect(page.get_by_test_id('coming-soon')).to_be_visible()
+                expect(page.get_by_role('heading', level=1)).to_have_text(name)
+                expect(page.locator('body')).not_to_contain_text(mock_text)
+                assert not errors, errors
+            page.screenshot(path=str(SHOTS / f'{label}-coming-soon.png'))
+        check(f'coming soon: {label} placeholder pages show no mock data', pages)
+        def header(page=page):
+            page.goto(BASE + '/'); settle(page)
+            for name in ['Open search', 'Open AI assistant', 'Notifications']:
+                expect(page.get_by_role('button', name=name, exact=True)).to_have_count(0)
+            page.keyboard.press('Control+k'); page.keyboard.press('Meta+k'); page.wait_for_timeout(300)
+            expect(page.get_by_role('dialog', name='Search')).to_have_count(0)
+            page.goto(BASE + '/assistant'); settle(page)
+            expect(page.get_by_role('dialog', name='AI planning assistant')).to_have_count(0)
+            expect(page.get_by_role('dialog', name='AI assistant')).to_have_count(0)
+        check(f'coming soon: {label} header has no search, assistant or notifications; Cmd+K is inert', header)
+        def insights(page=page):
+            for path, mock_text in [('/', 'Church decor'), ('/', 'Which caterer?'), ('/', 'Electricity'),
+                                    ('/events', 'The reception has no cake vendor booked yet.'), ('/budget', 'Body & Grooming is fully allotted')]:
+                page.goto(BASE + path); settle(page)
+                if path != '/': expect(page.get_by_text('Needs attention')).to_have_count(0)
+                expect(page.locator('body')).not_to_contain_text(mock_text)
+        check(f'coming soon: {label} dashboard, events and budget show no inspiration, decisions, home space or insights', insights)
+        assert not errors, errors
+        ctx.close()
 
 def mobile_checks(browser):
     errors = []
@@ -1051,12 +1357,513 @@ def mobile_checks(browser):
     assert not errors, errors
     ctx.close()
 
+def signed_out_flow(browser, label, viewport):
+    """Api mode, nobody signed in (SMOKE_AUTH=signed-out). Any route shows the sign-in screen; its privacy link
+    opens the privacy policy; Continue with Google (a local stand-in) lands back on the route asked for; signing
+    out shows the sign-in screen and ends the session; a session that ends on the server while the page is open
+    sends the next call that needs it to the sign-in screen."""
+    errors = []
+    ctx, page = new_page(browser, viewport, errors)
+    sign_in_screen = lambda: page.get_by_test_id('sign-in')
+    def signed_out_route():
+        page.goto(BASE + '/guests')
+        expect(sign_in_screen()).to_be_visible()
+        expect(page.get_by_role('heading', name='The Forever Project')).to_be_visible()
+        expect(page.get_by_role('link', name='Continue with Google')).to_be_visible()
+        expect(page.get_by_role('navigation', name='Primary')).to_have_count(0)
+        assert page.url == BASE + '/guests', page.url
+        page.screenshot(path=str(SHOTS / f'sign-in-{label}.png'))
+    check(f'{label} signed out: /guests shows the sign-in screen', signed_out_route)
+    def privacy():
+        page.get_by_role('link', name='Privacy policy').click()
+        page.wait_for_url(BASE + '/privacy')
+        expect(page.get_by_role('heading', name='Privacy policy')).to_be_visible()
+        page.go_back(); expect(sign_in_screen()).to_be_visible()
+    check(f'{label} signed out: privacy policy link works', privacy)
+    def sign_in():
+        page.get_by_role('link', name='Continue with Google').click()
+        page.wait_for_url(BASE + '/guests')
+        expect(page.get_by_role('heading', name='Guests', exact=True)).to_be_visible()
+        expect(sign_in_screen()).to_have_count(0)
+    check(f'{label} sign in returns to /guests', sign_in)
+    def sign_out():
+        if viewport is MOBILE:
+            page.get_by_role('button', name='More').click()
+            page.get_by_role('dialog', name='More').get_by_role('button', name='Sign out').click()
+        else:
+            page.get_by_role('button', name='Sign out').click()
+        expect(sign_in_screen()).to_be_visible()
+        page.wait_for_url(BASE + '/')
+        page.reload(); expect(sign_in_screen()).to_be_visible()  # the session is gone, not just hidden
+        assert not [c for c in ctx.cookies() if c['name'] == 'forever_session'], ctx.cookies()
+    check(f'{label} sign out lands on the sign-in screen', sign_out)
+    def expired():
+        page.goto(BASE + '/tasks'); page.get_by_role('link', name='Continue with Google').click()
+        page.wait_for_url(BASE + '/tasks'); expect(page.get_by_label('New task title')).to_be_visible()
+        # The session ends on the server (expired, or signed out elsewhere) while this page still holds its cookie.
+        kept = [c for c in ctx.cookies() if c['name'] == 'forever_session']
+        assert kept, 'no session cookie after signing in'
+        assert page.evaluate("fetch('/api/v1/auth/signout', {method: 'POST'}).then(r => r.status)") == 204
+        ctx.add_cookies(kept)
+        page.get_by_label('New task title').fill('After the session ended'); page.get_by_label('New task title').press('Enter')
+        expect(sign_in_screen()).to_be_visible()
+        assert page.url == BASE + '/tasks', page.url
+        page.reload(); expect(sign_in_screen()).to_be_visible()
+    check(f'{label} an expired session shows the sign-in screen', expired)
+    # Signed out, the API answers 401 by design; the browser logs those loads.
+    real = [e for e in errors if 'status of 401' not in e]
+    assert not real, real
+    ctx.close()
+
+def invite_only_flow(browser, label, viewport):
+    """Api mode, SMOKE_AUTH=invite-only: the stand-in for Google signs in a stranger, who has no invite and isn't
+    allowed to create a workspace (#31). They see the invite-only screen, not the app, at the address they asked
+    for; Sign out ends the session and shows the sign-in screen."""
+    errors = []
+    ctx, page = new_page(browser, viewport, errors)
+    screen = lambda: page.get_by_test_id('invite-only')
+    def refused():
+        page.goto(BASE + '/guests')
+        page.get_by_role('link', name='Continue with Google').click()
+        page.wait_for_url(BASE + '/guests')
+        expect(screen()).to_be_visible()
+        expect(page.get_by_role('heading', name='This is invite-only')).to_be_visible()
+        expect(screen()).to_contain_text('Ask your partner to invite you.')
+        expect(page.get_by_role('navigation', name='Primary')).to_have_count(0)
+        page.reload(); expect(screen()).to_be_visible()  # still signed in, still no workspace
+        page.screenshot(path=str(SHOTS / f'invite-only-{label}.png'))
+    check(f'{label} a stranger sees the invite-only screen', refused)
+    def sign_out():
+        page.get_by_role('button', name='Sign out').click()
+        expect(page.get_by_test_id('sign-in')).to_be_visible()
+        page.wait_for_url(BASE + '/')
+        page.reload(); expect(page.get_by_test_id('sign-in')).to_be_visible()
+        assert not [c for c in ctx.cookies() if c['name'] == 'forever_session'], ctx.cookies()
+    check(f'{label} invite-only: sign out lands on the sign-in screen', sign_out)
+    # Signed out the API answers 401, and invite-only 403, by design; the browser logs those loads.
+    real = [e for e in errors if 'status of 401' not in e and 'status of 403' not in e]
+    assert not real, real
+    ctx.close()
+
+def finish_onboarding(page):
+    """Continue through the steps after the one on screen (later tickets add more) until Onboarding ends."""
+    for _ in range(10):
+        if '/onboarding' not in page.url: return
+        before = page.url
+        page.get_by_test_id('onb-next').click()
+        page.wait_for_function('(u) => location.href !== u', arg=before)
+    assert '/onboarding' not in page.url, page.url
+
+def onboarding_preview(browser):
+    """Fresh workspace, mobile width: any route sends Thomas to Onboarding; its welcome and step 1 fit the screen.
+    Saves nothing, so the desktop run starts from an empty workspace."""
+    errors = []
+    ctx, page = new_page(browser, MOBILE, errors)
+    def no_overflow():
+        h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+        assert h <= 2, f'horizontal overflow {h}px'
+    def sent_there():
+        page.goto(BASE + '/guests'); page.wait_for_url(BASE + '/onboarding')
+        expect(page.get_by_role('heading', name="Welcome. Let's set up your wedding.")).to_be_visible()
+        expect(page.get_by_role('navigation', name='Primary')).to_have_count(0)
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-welcome.png'))
+    check('mobile fresh workspace: any route opens Onboarding', sent_there)
+    def step_one():
+        page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
+        page.get_by_role('button', name='Hindu wedding').click()
+        page.get_by_role('button', name='Reception').click()
+        expect(page.get_by_role('radio', name='Hindu wedding')).to_be_visible()
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-functions.png'), full_page=True)
+    check('mobile onboarding: step 1 fits the screen', step_one)
+    assert not errors, errors
+    ctx.close()
+
+def onboarding_flow(browser):
+    """Fresh workspace, desktop: step 1 creates the chosen Functions and marks The wedding, step 2 saves dates,
+    times and venues ("not fixed yet" too); a reload and Back keep what was saved without adding it twice;
+    Finish lands on the dashboard and Onboarding never shows again."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def functions():
+        return {f['name']: f for f in api('GET', '/functions').json()}
+    def due():
+        page.goto(BASE + '/tasks'); page.wait_for_url(BASE + '/onboarding')
+        assert api('GET', '/me').json()['onboarding'] == 'workspace'
+        page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
+        expect(page.get_by_text(re.compile(r'Step 1 of \d · Functions'))).to_be_visible()
+    check('onboarding: a fresh workspace opens it at step 1', due)
+    def needs_a_choice():
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('alert')).to_have_text('Choose at least one function.')
+        assert '?step=1' in page.url and functions() == {}
+    check('onboarding step 1: Continue needs a function', needs_a_choice)
+    def step_one():
+        for name in ('Church wedding', 'Reception', 'Party'):
+            page.get_by_role('button', name=name, exact=True).click()
+        page.get_by_role('button', name='Party', exact=True).click()  # changed their mind
+        expect(page.get_by_role('button', name='Party', exact=True)).to_have_attribute('aria-pressed', 'false')
+        page.get_by_label('Add your own function').fill('Madhuram Vaikkal'); page.get_by_label('Add your own function').press('Enter')
+        expect(page.get_by_role('button', name='Madhuram Vaikkal')).to_have_attribute('aria-pressed', 'true')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('alert')).to_have_text('Choose which function is The wedding.')
+        page.get_by_role('radio', name='Church wedding').check()
+        page.screenshot(path=str(SHOTS / 'onboarding-functions.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+        made = functions()
+        assert sorted(made) == ['Church wedding', 'Madhuram Vaikkal', 'Reception'], sorted(made)
+        assert api('GET', '/workspace').json()['weddingFunctionId'] == made['Church wedding']['id']
+    check('onboarding step 1: creates the chosen functions and marks The wedding', step_one)
+    def step_two_mobile():
+        page.set_viewport_size(MOBILE)
+        try:
+            expect(page.get_by_role('region', name='Church wedding')).to_be_visible()
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+            assert h <= 2, f'horizontal overflow {h}px'
+            page.screenshot(path=str(SHOTS / 'mobile-onboarding-dates.png'), full_page=True)
+        finally:
+            page.set_viewport_size(DESKTOP)
+    check('mobile onboarding: step 2 fits the screen', step_two_mobile)
+    def kept():
+        page.reload(); expect(page.get_by_text(re.compile(r'Step 2 of \d · Dates and venues'))).to_be_visible()
+        for name in ('Church wedding', 'Reception', 'Madhuram Vaikkal'):
+            expect(page.get_by_role('region', name=name)).to_be_visible()
+        page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=1')
+        for name in ('Church wedding', 'Reception', 'Madhuram Vaikkal'):
+            expect(page.get_by_role('button', name=name, exact=True)).to_have_attribute('aria-pressed', 'true')
+        expect(page.get_by_role('radio', name='Church wedding')).to_be_checked()
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+        assert len(api('GET', '/functions').json()) == 3
+    check('onboarding: a reload and Back keep what was saved, with nothing added twice', kept)
+    def step_two():
+        church, reception, madhuram = (page.get_by_role('region', name=n) for n in ('Church wedding', 'Reception', 'Madhuram Vaikkal'))
+        expect(church.get_by_text('The wedding')).to_be_visible()
+        church.get_by_label('Date').fill('2027-02-14'); church.get_by_label('Time').fill('10:30')
+        church.get_by_label('Venue').fill("St. Mary's Church, Kottayam")
+        reception.get_by_label('Date').fill('2027-02-14'); reception.get_by_label('Venue').fill('Lakeside Hall')
+        expect(church.get_by_label('Not fixed yet')).not_to_be_checked()  # a date unticks it
+        madhuram.get_by_label('Date').fill('2027-02-13'); madhuram.get_by_label('Not fixed yet').check()
+        expect(madhuram.get_by_label('Date')).to_have_value('')  # ticking it clears the date
+        madhuram.get_by_label('Venue').fill("Bride's home")
+        page.screenshot(path=str(SHOTS / 'onboarding-dates.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=3')
+        made = functions()
+        assert (made['Church wedding']['date'], made['Church wedding']['time'], made['Church wedding']['venue']) == ('2027-02-14', '10:30', "St. Mary's Church, Kottayam"), made['Church wedding']
+        assert (made['Reception']['date'], made['Reception'].get('time'), made['Reception']['venue']) == ('2027-02-14', None, 'Lakeside Hall'), made['Reception']
+        assert (made['Madhuram Vaikkal'].get('date'), made['Madhuram Vaikkal'].get('time'), made['Madhuram Vaikkal']['venue']) == (None, None, "Bride's home"), made['Madhuram Vaikkal']
+        ws = api('GET', '/workspace').json()
+        assert ws['weddingDateTime'] == '2027-02-14T10:30:00+05:30', ws
+        assert not ws.get('onboardedAt'), ws
+    check('onboarding step 2: saves dates, times and venues, "not fixed yet" too', step_two)
+    def no_overflow_mobile(shot):
+        page.set_viewport_size(MOBILE)
+        try:
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+            assert h <= 2, f'horizontal overflow {h}px'
+            page.screenshot(path=str(SHOTS / shot), full_page=True)
+        finally:
+            page.set_viewport_size(DESKTOP)
+    thomas = api('GET', '/me').json()['member']['id']
+    def budget():
+        return api('GET', '/budget').json()
+    def mine(b):
+        return next(p for p in b['targets']['partners'] if p['memberId'] == thomas)
+    TEMPLATE = ['Fixation', 'Marriage Food', 'Auditorium and Decor', 'Photography', 'Body & Grooming']
+    def step_three():
+        expect(page.get_by_role('heading', name='Plan the budget')).to_be_visible()
+        offered = page.get_by_role('group', name='Budget categories').get_by_role('checkbox')
+        assert [offered.nth(i).get_attribute('aria-label') or '' for i in range(offered.count())] == TEMPLATE, \
+            [offered.nth(i).get_attribute('aria-label') for i in range(offered.count())]
+        page.get_by_label('Combined Target').fill('1200000')
+        page.get_by_role('checkbox', name='Fixation').check(); page.get_by_label('Planned for Fixation').fill('75000')
+        page.get_by_role('checkbox', name='Photography').check(); page.get_by_label('Planned for Photography').fill('70000')
+        page.get_by_role('checkbox', name='Marriage Food').check()
+        page.get_by_role('checkbox', name='Marriage Food').uncheck()  # changed their mind
+        page.get_by_role('checkbox', name='Body & Grooming').check(); page.get_by_label('Planned for Body & Grooming').fill('100000')
+        page.get_by_label('Your personal Target').fill('120000')
+        expect(page.get_by_test_id('onb-planned')).to_contain_text('2,45,000')
+        page.screenshot(path=str(SHOTS / 'onboarding-budget.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=4')
+        b = budget()
+        lines = {c['name']: c for c in b['categories']}
+        assert sorted(lines) == ['Body & Grooming', 'Fixation', 'Photography'], sorted(lines)
+        assert (lines['Fixation']['budget'], lines['Photography']['budget'], lines['Body & Grooming']['budget']) == (75000, 70000, 100000), lines
+        assert lines['Body & Grooming']['ownerId'] == thomas and lines['Fixation']['ownerId'] is None, lines
+        assert b['targets']['combined']['target'] == 1200000, b['targets']
+        assert mine(b)['target'] == 120000 and mine(b)['planned'] == 100000, b['targets']
+    check('onboarding step 3: sets the combined Target, creates the ticked template categories, sets the personal Target', step_three)
+    def step_four():
+        expect(page.get_by_role('heading', name='Where is the money coming from?')).to_be_visible()
+        names = page.get_by_label('Source name')
+        expect(names).to_have_count(3)
+        assert [names.nth(i).input_value() for i in range(3)] == ['Couple', "Bride's family", "Groom's family"]
+        names.nth(0).fill('Thomas and Helena')
+        page.get_by_role('button', name="Remove Groom's family").click()
+        page.get_by_label('Add a source').fill('Savings'); page.get_by_label('Add a source').press('Enter')
+        page.get_by_label('Add a source').fill('savings'); page.get_by_label('Add a source').press('Enter')
+        expect(names).to_have_count(3)  # no second Savings
+        page.get_by_label("Contribution from Bride's family").fill('300000')
+        page.get_by_label('Contribution from Savings').fill('200000')
+        page.screenshot(path=str(SHOTS / 'onboarding-sources.png'), full_page=True)
+        page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=3')
+    check('onboarding step 4: renames, removes and adds Sources with Contributions', step_four)
+    def back_to_three():
+        # Step 4 wasn't saved (Back), and step 3 shows what was saved.
+        expect(page.get_by_role('checkbox', name='Fixation')).to_be_checked()
+        expect(page.get_by_role('checkbox', name='Marriage Food')).not_to_be_checked()
+        expect(page.get_by_label('Planned for Photography')).to_have_value('70000')
+        expect(page.get_by_label('Combined Target')).to_have_value('1200000')
+        expect(page.get_by_label('Your personal Target')).to_have_value('120000')
+        page.get_by_label('Planned for Photography').fill('80000')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=4')
+        lines = {c['name']: c for c in budget()['categories']}
+        assert len(budget()['categories']) == 3 and lines['Photography']['budget'] == 80000, lines
+    check('onboarding: Back to step 3 shows what was saved, and Continue adds nothing twice', back_to_three)
+    def step_four_mobile():
+        page.set_viewport_size(MOBILE)
+        try:
+            expect(page.get_by_label('Source name').first).to_be_visible()
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+            assert h <= 2, f'horizontal overflow {h}px'
+            page.screenshot(path=str(SHOTS / 'mobile-onboarding-sources.png'), full_page=True)
+            page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=3')
+            expect(page.get_by_label('Planned for Fixation')).to_be_visible()
+            h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+            assert h <= 2, f'horizontal overflow {h}px'
+            page.screenshot(path=str(SHOTS / 'mobile-onboarding-budget.png'), full_page=True)
+            page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=4')
+        finally:
+            page.set_viewport_size(DESKTOP)
+    check('mobile onboarding: steps 3 and 4 fit the screen', step_four_mobile)
+    def sources_saved():
+        names = page.get_by_label('Source name')
+        names.nth(0).fill('Thomas and Helena')
+        page.get_by_role('button', name="Remove Groom's family").click()
+        page.get_by_label('Add a source').fill('Savings'); page.get_by_label('Add a source').press('Enter')
+        page.get_by_label("Contribution from Bride's family").fill('300000')
+        page.get_by_label('Contribution from Savings').fill('200000')
+        page.get_by_test_id('onb-next').click()
+        page.wait_for_function("() => !location.search.includes('step=4')")
+        b = budget()
+        assert [x['name'] for x in b['sources']] == ['Thomas and Helena', "Bride's family", 'Savings'], b['sources']
+        by_id = {x['id']: x['name'] for x in b['sources']}
+        pledged = sorted((by_id[c['sourceId']], c['amount']) for c in b['contributions'])
+        assert pledged == [("Bride's family", 300000), ('Savings', 200000)], pledged
+        page.wait_for_url('**/onboarding?step=5')
+        expect(page.get_by_role('heading', name='Invite your partner')).to_be_visible()
+        assert not api('GET', '/workspace').json().get('onboardedAt')
+    check('onboarding step 4: saves the Sources and Contributions, then goes on to step 5', sources_saved)
+    def invite():
+        email = page.get_by_test_id('onb-partner-email')
+        email.fill('helena@')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('alert')).to_have_text('Enter a valid email address.')
+        email.fill('helena@forever.localhost')
+        page.screenshot(path=str(SHOTS / 'onboarding-invite.png'), full_page=True)
+        no_overflow_mobile('mobile-onboarding-invite.png')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('heading', name='Your personal prep')).to_be_visible()
+        invites = api('GET', '/invites').json()
+        assert [(i['email'], i['role']) for i in invites] == [('helena@forever.localhost', 'partner')], invites
+        # Back shows the pending Invite; Continue doesn't send it twice.
+        page.get_by_role('button', name='Back').click()
+        expect(page.get_by_test_id('onb-partner-invited')).to_contain_text('helena@forever.localhost')
+        page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('heading', name='Your personal prep')).to_be_visible()
+        assert len(api('GET', '/invites').json()) == 1
+    check('onboarding step 5: invites the partner once, and Back shows the pending invite', invite)
+    def prep():
+        expect(page.get_by_test_id('onb-prep-visibility')).to_contain_text('title and progress')
+        for name in ('Fitness', 'Skin', 'Hair'):
+            page.get_by_role('button', name=name, exact=True).click()
+        page.get_by_role('button', name='Hair', exact=True).click()  # changed their mind
+        page.get_by_label('Add your own').fill('Learn to dance'); page.get_by_label('Add your own').press('Enter')
+        expect(page.get_by_role('button', name='Learn to dance')).to_have_attribute('aria-pressed', 'true')
+        page.screenshot(path=str(SHOTS / 'onboarding-prep.png'), full_page=True)
+        no_overflow_mobile('mobile-onboarding-prep.png')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
+        goals = [g for g in api('GET', '/me/goals').json() if not g.get('shared')]
+        assert sorted((g['title'], g['visibility']) for g in goals) == [('Fitness', 'visible'), ('Learn to dance', 'visible'), ('Skin', 'visible')], goals
+        me = api('GET', '/me').json()
+        assert me['personalOnboardedAt'], me
+        ws = me['workspace']
+        assert ws['onboardedAt'] and ws['onboardingSkipped'] is False, ws
+    check('onboarding step 6: each pick is a Visible goal, then Finish ends Onboarding', prep)
+    def goals_after():
+        page.goto(BASE + '/goals'); settle(page)
+        mine = page.get_by_test_id('personal-goals')
+        for title in ('Fitness', 'Skin', 'Learn to dance'):
+            expect(mine.get_by_text(title, exact=True)).to_be_visible()
+        page.get_by_role('button', name='Delete Learn to dance').click()
+        page.get_by_test_id('confirm-yes').click(); page.wait_for_timeout(800)
+        assert sorted(g['title'] for g in api('GET', '/me/goals').json()) == ['Fitness', 'Skin']
+    check('onboarding: the prep goals are in My space, and deletable', goals_after)
+    def sheet():
+        page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+        lines = page.get_by_test_id('budget-sheet').locator('td[data-cell^="cat-"][data-cell$=":item"]')
+        expect(lines).to_contain_text(['Fixation', 'Photography', 'Body & Grooming'])
+        expect(lines).to_have_count(3)
+        expect(page.get_by_test_id('target-combined')).to_contain_text('12,00,000')
+        expect(page.get_by_test_id('target-thomas')).to_contain_text('1,20,000')
+        expect(page.get_by_test_id('sources').locator('b')).to_have_text(['Thomas and Helena', "Bride's family", 'Savings'])
+        expect(page.get_by_label("Pledged by Bride's family")).to_have_value('300000')
+        expect(page.get_by_label('Pledged by Thomas and Helena')).to_have_value('')
+    check('onboarding: the budget sheet afterwards has the plan, the Target and the Sources', sheet)
+    def dashboard():
+        page.goto(BASE + '/'); settle(page)
+        expect(page.get_by_test_id('countdown')).to_have_attribute('role', 'timer')
+        expect(page.get_by_test_id('wedding-line')).to_contain_text("St. Mary's Church")
+        page.goto(BASE + '/onboarding'); page.wait_for_url(BASE + '/')
+        page.reload(); settle(page); assert page.url == BASE + '/', page.url
+        assert api('GET', '/me').json()['onboarding'] is None
+    check('onboarding: finished, the dashboard counts down and Onboarding never shows again', dashboard)
+    def header_countdown():
+        header = page.get_by_test_id('header-countdown')
+        days = (datetime(2027, 2, 14, 5, 0, tzinfo=timezone.utc) - datetime.now(timezone.utc)).days
+        expect(header).to_have_text(f'{days} days to go')
+        api('PATCH', '/workspace', data={'weddingFunctionId': None})
+        page.reload(); settle(page)
+        expect(page.get_by_test_id('header-countdown')).to_have_text('Set your wedding date')
+        expect(page.get_by_text(re.compile(r'\d+ days to go'))).to_have_count(0)
+    check('onboarding: the header counts down to The wedding, and asks for a date once it is unmarked', header_countdown)
+    assert not errors, errors
+    ctx.close()
+
+def invited_preview(browser):
+    """Helena, just joined by invite, mobile width: any route sends her to her own Onboarding; its welcome and both
+    steps fit the screen, and none of the couple's steps is shown. Saves nothing, so the desktop run starts afresh."""
+    errors = []
+    ctx, page = new_page(browser, MOBILE, errors)
+    def no_overflow():
+        h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+        assert h <= 2, f'horizontal overflow {h}px'
+    def sent_there():
+        page.goto(BASE + '/budget'); page.wait_for_url(BASE + '/onboarding')
+        expect(page.get_by_role('heading', name="Welcome, Helena. Let's set up your side.")).to_be_visible()
+        expect(page.get_by_role('navigation', name='Primary')).to_have_count(0)
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-invited-welcome.png'))
+    check('mobile invited partner: any route opens her Onboarding', sent_there)
+    def steps():
+        page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
+        expect(page.get_by_text('Step 1 of 2 · Your budget')).to_be_visible()
+        expect(page.get_by_test_id('onb-personal-target')).to_be_visible()
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-invited-target.png'), full_page=True)
+        page.goto(BASE + '/onboarding?step=2'); settle(page)
+        expect(page.get_by_text('Step 2 of 2 · Personal prep')).to_be_visible()
+        expect(page.get_by_role('button', name='Fitness', exact=True)).to_be_visible()
+        no_overflow(); page.screenshot(path=str(SHOTS / 'mobile-onboarding-invited-prep.png'), full_page=True)
+        page.goto(BASE + '/onboarding?step=3'); settle(page)  # no third step: back to the welcome
+        expect(page.get_by_role('heading', name=re.compile("Let's set up your side"))).to_be_visible()
+    check("mobile invited partner: her two steps fit the screen, and the couple's aren't there", steps)
+    assert not errors, errors
+    ctx.close()
+
+def invited_flow(browser):
+    """Helena, just joined by invite, desktop: step 1 saves her personal Target, step 2 makes each pick a Visible goal
+    in her My space; Finish records her personal steps, lands on the dashboard, and Onboarding never shows again.
+    Thomas's Onboarding was over before she joined, and stays so."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    def api(method, path, **kw):
+        return page.request.fetch(BASE + '/api/v1' + path, method=method, **kw)
+    def my_target():
+        me = api('GET', '/me').json()['member']['id']
+        return next(p['target'] for p in api('GET', '/budget').json()['targets']['partners'] if p['memberId'] == me)
+    def due():
+        me = api('GET', '/me').json()
+        assert (me['onboarding'], me['personalOnboardedAt'], me['member']['role']) == ('personal', None, 'partner'), me
+        page.goto(BASE + '/'); page.wait_for_url(BASE + '/onboarding')
+        page.get_by_test_id('onb-start').click(); page.wait_for_url('**/onboarding?step=1')
+        expect(page.get_by_role('heading', name='Your own budget')).to_be_visible()
+        expect(page.get_by_text(re.compile('Functions|Dates and venues|Invite your partner'))).to_have_count(0)
+    check('invited partner: sent to her two steps, never the couple\'s', due)
+    def target():
+        field = page.get_by_test_id('onb-personal-target')
+        field.fill('lots'); page.get_by_test_id('onb-next').click()
+        expect(page.get_by_role('alert')).to_contain_text('Enter an amount in rupees')
+        assert my_target() is None
+        field.fill('4.5L')
+        page.screenshot(path=str(SHOTS / 'onboarding-invited-target.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+        assert my_target() == 450000, my_target()
+        page.get_by_role('button', name='Back').click(); page.wait_for_url('**/onboarding?step=1')
+        expect(page.get_by_test_id('onb-personal-target')).to_have_value('450000')
+        page.get_by_test_id('onb-next').click(); page.wait_for_url('**/onboarding?step=2')
+    check('invited partner step 1: saves her personal Target, kept on Back', target)
+    def prep():
+        expect(page.get_by_test_id('onb-prep-visibility')).to_contain_text('Visible to your partner')
+        for name in ('Skin', 'Mindfulness'):
+            page.get_by_role('button', name=name, exact=True).click()
+        page.screenshot(path=str(SHOTS / 'onboarding-invited-prep.png'), full_page=True)
+        page.get_by_test_id('onb-next').click(); page.wait_for_url(BASE + '/')
+        goals = [g for g in api('GET', '/me/goals').json() if not g.get('shared')]
+        assert sorted((g['title'], g['visibility']) for g in goals) == [('Mindfulness', 'visible'), ('Skin', 'visible')], goals
+        me = api('GET', '/me').json()
+        assert me['onboarding'] is None and me['personalOnboardedAt'], me
+    check('invited partner step 2: each pick is a Visible goal, then Finish records her personal steps', prep)
+    def after():
+        settle(page)
+        page.goto(BASE + '/onboarding'); page.wait_for_url(BASE + '/')
+        page.goto(BASE + '/goals'); settle(page)
+        mine = page.get_by_test_id('personal-goals')
+        for title in ('Skin', 'Mindfulness'):
+            expect(mine.get_by_text(title, exact=True)).to_be_visible()
+        page.get_by_role('button', name='Edit Skin').click()
+        page.get_by_label('Goal title').fill('Skin: weekly facial'); page.get_by_test_id('save-goal').click(); page.wait_for_timeout(800)
+        assert sorted(g['title'] for g in api('GET', '/me/goals').json() if not g.get('shared')) == ['Mindfulness', 'Skin: weekly facial']
+    check('invited partner: Onboarding never shows again, and her prep goals are hers to edit', after)
+    # Now a full Partner: every screen is hers, and names Thomas as the other partner (#27).
+    def targets():
+        return api('GET', '/budget').json()['targets']['partners']
+    def myspace_names_thomas():
+        page.goto(BASE + '/goals'); settle(page)
+        expect(page.get_by_text('My space · you choose what Thomas sees')).to_be_visible()
+        expect(page.get_by_role('heading', name="Thomas's goals & habits")).to_be_visible()
+        expect(page.get_by_label('Skin: weekly facial is visible to Thomas. Make it private')).to_be_visible()
+        page.goto(BASE + '/grooming'); settle(page)
+        expect(page.get_by_role('heading', name="Thomas's plan")).to_be_visible()
+        assert 'Helena' not in page.locator('main, .main').first.inner_text().replace("Helena's", ''), 'My space names Helena to herself'
+    check('invited partner: My space names Thomas as the other partner, never herself', myspace_names_thomas)
+    def her_budget_row():
+        me = api('GET', '/me').json()['member']['id']
+        before = {p['memberId']: p['target'] for p in targets()}
+        page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+        expect(page.get_by_test_id('target-helena')).to_contain_text("Helena's personal budget")
+        expect(page.get_by_test_id('target-thomas').get_by_role('button', name=re.compile('^My personal Target'))).to_have_count(0)
+        page.get_by_test_id('target-helena').get_by_role('button', name=re.compile('^My personal Target:')).click()
+        page.get_by_label('My personal Target', exact=True).fill('1.5L'); page.keyboard.press('Enter')
+        page.wait_for_timeout(2500)
+        after = {p['memberId']: p['target'] for p in targets()}
+        assert after[me] == 150000, after
+        assert all(after[k] == v for k, v in before.items() if k != me), (before, after)
+        page.reload(); settle(page); page.wait_for_timeout(1000)
+        expect(page.get_by_test_id('target-helena')).to_contain_text('1,50,000')
+    check('invited partner: her personal Target is the editable row, and "1.5L" saves to hers alone', her_budget_row)
+    def shared_screens():
+        page.goto(BASE + '/'); settle(page)
+        expect(page.get_by_text('Mine · Helena')).to_be_visible()
+        expect(page.get_by_text("Thomas's", exact=True)).to_be_visible()
+        expect(page.locator('.sidebar')).to_contain_text('2 members')
+        page.goto(BASE + '/members'); settle(page)
+        expect(page.get_by_text('Viewing as (demo)')).to_have_count(0)
+        expect(page.get_by_text('Amma')).to_have_count(0)
+        expect(page.locator('main, .main').first).to_contain_text('Thomas')
+    check('invited partner: the dashboard and members page use the API\'s couple, not the demo', shared_screens)
+    assert not errors, errors
+    ctx.close()
+
 def main():
+    if (SIGNED_OUT or FRESH or INVITED) and DATA_SOURCE != 'api':
+        raise SystemExit('SMOKE_AUTH=signed-out/invite-only and SMOKE_WORKSPACE=fresh/invited need SMOKE_DATA_SOURCE=api')
+    if SIGNED_OUT and (FRESH or INVITED):
+        raise SystemExit('Pick one of SMOKE_AUTH and SMOKE_WORKSPACE')
     if DATA_SOURCE == 'api':
-        use_local_api()
+        use_local_api(signed_out=SIGNED_OUT, app_origin=BASE, sign_in_as=STRANGER if INVITE_ONLY else None,
+                      fresh_workspace=FRESH, invited_partner=INVITED)
         # Vite reads them from the environment or .env.local; check both the same way.
         local = (ROOT / '.env.local').read_text() if (ROOT / '.env.local').exists() else ''
-        for key in ['FOREVER_API_URL', 'FOREVER_SESSION']:
+        for key in ['FOREVER_API_URL'] + ([] if SIGNED_OUT else ['FOREVER_SESSION']):
             if not (os.environ.get(key) or re.search(rf'^{key}=\S', local, re.M)):
                 raise SystemExit(f'SMOKE_DATA_SOURCE=api needs {key} (see README: "Mock or API")')
     srv = None
@@ -1069,17 +1876,31 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch()
             print(f'Data source: {DATA_SOURCE}')
-            if DATA_SOURCE == 'api':
+            if INVITE_ONLY:
+                print('Invite-only, desktop 1440x900'); invite_only_flow(browser, 'desktop', DESKTOP)
+                print('Invite-only, mobile 390x844'); invite_only_flow(browser, 'mobile', MOBILE)
+            elif FRESH:
+                print('Fresh workspace, mobile 390x844'); onboarding_preview(browser)
+                print('Fresh workspace, desktop 1440x900'); onboarding_flow(browser)
+            elif INVITED:
+                print('Invited partner, mobile 390x844'); invited_preview(browser)
+                print('Invited partner, desktop 1440x900'); invited_flow(browser)
+            elif SIGNED_OUT:
+                print('Signed out, desktop 1440x900'); signed_out_flow(browser, 'desktop', DESKTOP)
+                print('Signed out, mobile 390x844'); signed_out_flow(browser, 'mobile', MOBILE)
+            elif DATA_SOURCE == 'api':
                 print('Tasks on the API'); tasks_flow(browser)
                 print('Calendar on the API'); calendar_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
+                print('Targets on the API'); targets_flow(browser)
                 print('Guests on the API'); guests_flow(browser)
                 print('Logistics on the API'); logistics_flow(browser)
                 print('Vendors on the API'); vendors_flow(browser)
                 print('Files, documents and shopping on the API'); files_flow(browser)
                 print('My space on the API'); myspace_flow(browser)
                 print('Our Journey and the honeymoon on the API'); journey_flow(browser)
+                print('Coming-soon modules'); coming_soon_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)

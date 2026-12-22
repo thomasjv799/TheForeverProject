@@ -25,8 +25,7 @@ export function workspaceFromApi(w: Schemas['Workspace']): Workspace {
     weddingDateTime: at,
     weddingDate: at ? istDate(Date.parse(at)) : '',
     weddingTime: at ? istTime(Date.parse(at)) : '',
-    church: w.church ?? '',
-    receptionVenue: w.receptionVenue ?? '',
+    weddingFunctionId: w.weddingFunctionId ?? null,
     place: w.place ?? '',
     tradition: w.tradition ?? '',
     tagline: w.tagline ?? '',
@@ -69,6 +68,11 @@ export async function loadWorkspace(): Promise<Workspace> {
   return workspaceFromApi(await must(api.GET('/workspace')));
 }
 
+/** Mark a function as The wedding (null: none is); the workspace with its new countdown date. */
+export async function markTheWedding(functionId: string | null): Promise<Workspace> {
+  return workspaceFromApi(await must(api.PATCH('/workspace', { body: { weddingFunctionId: functionId } })));
+}
+
 /** Functions with their run-sheets, keyed by function id. */
 export async function loadFunctions(): Promise<{ functions: WeddingFunction[]; runSheets: Record<string, RunSheetItem[]> }> {
   const list = await must(api.GET('/functions'));
@@ -96,4 +100,19 @@ export async function updateEvent(e: CalendarEvent): Promise<CalendarEvent> {
 
 export async function deleteEvent(id: string): Promise<void> {
   await must(api.DELETE('/events/{eventId}', { params: { path: { eventId: id } } }));
+}
+
+/** What Onboarding (#37) sets on a Function. Null date and time: "not fixed yet". */
+export interface FunctionFields { name?: string; date?: string | null; time?: string | null; venue?: string | null }
+
+export async function createFunction(name: string): Promise<WeddingFunction> {
+  return functionFromApi(await must(api.POST('/functions', { body: { name } })));
+}
+
+export async function updateFunction(id: string, fields: FunctionFields): Promise<WeddingFunction> {
+  return functionFromApi(await must(api.PATCH('/functions/{functionId}', { params: { path: { functionId: id } }, body: fields })));
+}
+
+export async function deleteFunction(id: string): Promise<void> {
+  await must(api.DELETE('/functions/{functionId}', { params: { path: { functionId: id } } }));
 }

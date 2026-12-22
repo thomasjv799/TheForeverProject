@@ -5,13 +5,13 @@ import {
   vendors as seedVendors, shopping as seedShopping, boards, challenge, habits as seedHabits, journal as seedJournal,
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
-  functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions,
-  hotels as seedHotels, transport as seedTransport, connections as seedConnections,
+  functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions, budgetTargets as seedTargets, sources as seedSources,
+  hotels as seedHotels, transport as seedTransport, connections as seedConnections, members as seedMembers,
 } from '@mock';
 import type {
-  Task, CalendarEvent, BudgetCategory, BudgetColumn, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
+  Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   RSVP, ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Hotel, Transport, Connection, CalendarFeed,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Member,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -29,6 +29,10 @@ import * as myspaceApi from '@data/myspaceApi';
 import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
+import * as onboardingApi from '@data/onboardingApi';
+import { loadMembers as fetchMembers, slug } from '@data/apiBase';
+import type { Schemas } from '@api/client';
+import { useSession } from './session';
 
 export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
 
@@ -50,7 +54,18 @@ type ListItem<K extends ListKey> = State[K] extends (infer U)[] ? U : never;
 
 export interface State {
   theme: 'light' | 'dark';
+  /** Who is looking: in api mode the signed-in member (from /me, set by loadMembers); in mock mode the demo's pick. */
   viewer: MemberId;
+  /** The workspace's members: in api mode from /members (loadMembers), in mock mode the mock couple and family. */
+  members: Member[];
+  /** Api mode: learns the members and sets the viewer from the session. App runs it before any other load,
+   * so every slice keys members (and own items) by the right slug. */
+  loadMembers: () => Promise<void>;
+  /** Step 5 of Onboarding (#39): where the other Partner is; inviting them by email, or cancelling that invite.
+   * invitePartner throws a sentence the screen can show. */
+  loadPartnerState: () => Promise<onboardingApi.PartnerState>;
+  invitePartner: (email: string) => Promise<onboardingApi.PartnerInvite>;
+  revokeInvite: (id: string) => Promise<void>;
   onboarded: boolean;
   tasks: Task[];
   events: CalendarEvent[];
@@ -60,7 +75,11 @@ export interface State {
   workspace: Workspace;
   categories: BudgetCategory[];
   columns: BudgetColumn[];
+  /** Where money comes from (#34); payments and contributions name one. */
+  sources: Source[];
   contributions: Contribution[];
+  /** The combined Target and each Partner's personal Target (#35). */
+  budgetTargets: BudgetTargets;
   /** In api mode, the server's totals from the last load (null in mock mode, where the page adds up). */
   budgetTotals: budgetApi.Sheet['totals'] | null;
   paidPayments: Record<string, boolean>;
@@ -88,6 +107,8 @@ export interface State {
   chal: ChallengeState;
   /** The other partner's My space as numbers (api mode); null until loaded or with no partner. */
   partnerStatus: myspaceApi.PartnerStatus | null;
+  /** The other partner's Visible goals, habits and grooming, read-only (api mode; ADR 0006). */
+  partnerItems: myspaceApi.PartnerItems | null;
   loadMySpace: () => Promise<void>;
   saveHabit: (h: Habit, isNew: boolean) => Promise<void>;
   tickHabit: (h: Habit, date: string, done: boolean) => void;
@@ -144,6 +165,12 @@ export interface State {
   // tasks: local in mock mode; through the API in api mode (data/source.ts)
   loadTasks: () => Promise<void>;
   loadCalendar: () => Promise<void>;
+  /** Mark a function as The wedding (null: none is); the countdown follows it (#33). */
+  markTheWedding: (functionId: string | null) => Promise<void>;
+  /** Functions, as Onboarding sets them up (#37). Each resolves once saved (api mode: on the server), or to null/false after saying why not. */
+  createFunction: (name: string) => Promise<WeddingFunction | null>;
+  updateFunction: (id: string, fields: calendarApi.FunctionFields) => Promise<boolean>;
+  deleteFunction: (id: string) => Promise<boolean>;
   toggleTask: (id: string) => void;
   patchTask: (id: string, p: Partial<Task>) => void;
   addTask: (t: Partial<Task> & { title: string }) => void;
@@ -153,19 +180,37 @@ export interface State {
   addComment: (id: string, text: string) => void;
   saveEvent: (e: CalendarEvent) => void;
   deleteEvent: (id: string) => void;
-  patchCategory: (id: string, p: Partial<BudgetCategory>) => void;
+  /** `ownerId: null` makes the line shared again. */
+  patchCategory: (id: string, p: Partial<Omit<BudgetCategory, 'ownerId'>> & { ownerId?: MemberId | null }) => void;
+  /** The combined Target, and the viewer's own personal Target; null clears one. */
+  setTargets: (p: { combined?: number | null; personal?: number | null }) => void;
   deleteCategory: (id: string) => void;
   patchItem: (cid: string, iid: string, p: { name?: string; amount?: number }) => void;
-  patchPayment: (cid: string, iid: string, pid: string, p: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => void;
+  patchPayment: (cid: string, iid: string, pid: string, p: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => void;
   addItem: (cid: string, p?: { name?: string; amount?: number }) => string;
   deleteItem: (cid: string, iid: string) => void;
-  addPayment: (cid: string, iid: string, p?: { spent?: number; note?: string; source?: string; custom?: Record<string, string> }) => string;
-  addCategory: () => void;
+  addPayment: (cid: string, iid: string, p?: { spent?: number; note?: string; sourceId?: string | null; custom?: Record<string, string> }) => string;
+  /** Adds a budget line ('New category' with nothing planned unless given) and returns its id. */
+  addCategory: (p?: { name: string; budget: number; ownerId?: MemberId }) => string;
   deletePayment: (cid: string, iid: string, pid: string) => void;
   addColumn: (label: string) => void;
   patchColumn: (key: string, p: { label?: string; visible?: boolean }) => void;
   removeColumn: (key: string) => void;
   loadBudget: () => Promise<void>;
+  /** Adds a source and returns its id, or null (after saying why) if the name is taken. */
+  addSource: (name: string) => string | null;
+  renameSource: (id: string, name: string) => void;
+  /** Moves a source up (-1) or down (+1) the list. */
+  moveSource: (id: string, by: -1 | 1) => void;
+  /** Removes a source; refused, saying why, while payments or contributions use it. */
+  removeSource: (id: string) => void;
+  /** What a source pledged (its contribution); null while not known. */
+  setPledge: (sourceId: string, amount: number | null) => void;
+  /** Removes a contribution (a pledge), so its source can go. */
+  removeContribution: (id: string) => void;
+  /** Starts a save made of budget actions (Onboarding, #38): the function it returns resolves once every budget
+   * write sent so far has landed and the sheet is reloaded, true if none failed since the start (always true in mock mode). */
+  startBudgetSave: () => () => Promise<boolean>;
   setRsvp: (gid: string, fid: string, v: RSVP) => void;
   /** In api mode, the server's guest summary (null in mock mode, where the page uses the mock's). */
   guestSummary: guestsApi.GuestSummary | null;
@@ -227,6 +272,7 @@ const challengeFromApi = (c: myspaceApi.ApiChallenge): ChallengeState => ({
 const initial = () => ({
   theme: 'light' as const,
   viewer: 'thomas' as MemberId,
+  members: usesApi ? [] : seedMembers,
   onboarded: false,
   // In api mode, tasks come only from the API (App loads them), never the seed.
   tasks: usesApi ? [] : seedTasks,
@@ -237,7 +283,9 @@ const initial = () => ({
   workspace: usesApi ? calendarApi.workspaceFromApi({ name: '', weddingDateTime: null } as never) : seedWorkspace,
   categories: usesApi ? [] : budgetCategories,
   columns: usesApi ? [] : budgetColumns,
+  sources: usesApi ? [] : seedSources,
   contributions: usesApi ? [] : seedContributions,
+  budgetTargets: usesApi ? { combined: null, personal: {} } : seedTargets,
   budgetTotals: null as budgetApi.Sheet['totals'] | null,
   paidPayments: {} as Record<string, boolean>,
   guests: usesApi ? [] : seedGuests,
@@ -251,6 +299,7 @@ const initial = () => ({
   boards,
   chal: usesApi ? NO_CHALLENGE : seedChallenge(),
   partnerStatus: null as myspaceApi.PartnerStatus | null,
+  partnerItems: null as myspaceApi.PartnerItems | null,
   nudged: false,
   habits: usesApi ? [] : seedHabits,
   goals: usesApi ? [] : seedGoals,
@@ -287,9 +336,11 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'contributions', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
-/** Slices this screen never edits, so a saved copy would only go stale. */
-const READ_ONLY = ['functions', 'runSheets', 'workspace'];
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed'] as const;
+/** Slices this screen never edits, so a saved copy would only go stale. (The
+ * workspace is edited: marking The wedding. Onboarding edits functions, which
+ * in mock mode last until a reload.) */
+const READ_ONLY = ['functions', 'runSheets', 'members'];
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
@@ -297,10 +348,27 @@ const CALENDAR_BEFORE = 60, CALENDAR_AFTER = 300;
 /** Appointments added in api mode, until their POST lands: local id -> the API's copy. */
 const newEvents = new Map<string, Promise<CalendarEvent>>();
 
+/** Mock mode: the workspace's countdown fields from The wedding, as the API
+ * derives them (its date at its clock time, else midnight; none if undated). */
+function weddingFrom(f: WeddingFunction | undefined): Pick<Workspace, 'weddingFunctionId' | 'weddingDateTime' | 'weddingDate' | 'weddingTime'> {
+  if (!f?.date) return { weddingFunctionId: f?.id ?? null, weddingDateTime: null, weddingDate: '', weddingTime: '' };
+  const m = /^(\d{1,2}):(\d\d)\s*(AM|PM)?$/i.exec(f.time.trim());
+  const h = !m ? 0 : !m[3] ? Number(m[1]) : (Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  const clock = m ? `${String(h).padStart(2, '0')}:${m[2]}` : '00:00';
+  return { weddingFunctionId: f.id, weddingDateTime: `${f.date}T${clock}:00+05:30`, weddingDate: f.date, weddingTime: clock };
+}
+
+/** Mock mode: a new Function as the API makes one, with only its name. */
+const blankFunction: Omit<WeddingFunction, 'id' | 'name'> = {
+  subtitle: '', date: '', time: '', venue: '', color: 'var(--gold)', dressCode: '—', swatches: [] as unknown as WeddingFunction['swatches'],
+  invited: 0, confirmed: 0, readiness: 0, status: 'upcoming', guestEvent: false,
+};
+
 const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
 
-/** Persist key and version. Bumped from v1 (previous data shape): old saved state is dropped on load. */
+/** Persist key and version. Bumped from v1 (previous data shape): old saved state is dropped on load.
+ * The version went to 3 when My space items gained Visible/Private (#36). */
 export const PERSIST_KEY = 'tfp-variant-a-v2';
 try { localStorage.removeItem('tfp-variant-a-v1'); } catch { /* storage unavailable */ }
 
@@ -328,6 +396,24 @@ function budgetWrite(write: () => Promise<unknown>) {
 
 async function refreshSummary() {
   try { useStore.setState({ guestSummary: await guestsApi.loadSummary() }); } catch { /* the next load will try again */ }
+}
+
+const ROLE: Record<Schemas['Role'], Member['role']> = { partner: 'owner', coordinator: 'family_coordinator', helper: 'helper' };
+/** An API member as the screens show one: their slug, names, colour and role (a Partner is an owner). */
+function memberFromApi(m: Schemas['Member']): Member {
+  const name = m.name ?? m.email;
+  const short = m.short ?? name.split(' ')[0];
+  return {
+    id: slug(m.id), name, short, initials: m.initials ?? short[0]?.toUpperCase() ?? '?', color: m.color ?? 'var(--faint)',
+    role: ROLE[m.role ?? 'helper'], scope: m.role === 'partner' ? 'Everything in Our space' : m.scope?.note ?? '',
+  };
+}
+
+/** The /me routes return only the caller's own items (and shared goals), so in
+ * api mode they belong to the viewer, as grooming does: whichever Partner is
+ * signed in sees theirs as their own (#39, the invited Partner's prep goals). */
+function own<T extends { owner: string }>(x: T): T {
+  return x.owner === 'both' ? x : { ...x, owner: useStore.getState().viewer };
 }
 
 /** A My space write in api mode: afterwards (or on failure, after saying so),
@@ -406,6 +492,24 @@ export const useStore = create<State>()(
         return { [k]: list.some(x => x.id === it.id) ? list.map(x => x.id === it.id ? it : x) : [...list, it] } as Partial<State>;
       }),
       remove: (k, id) => set(s => ({ [k]: (s[k] as unknown as { id: string }[]).filter(x => x.id !== id) }) as Partial<State>),
+      loadMembers: async () => {
+        if (!usesApi) return;
+        try {
+          const list = await fetchMembers();
+          const me = useSession.getState().me?.member.id;
+          set({ members: list.map(memberFromApi), ...(me ? { viewer: slug(me) } : {}) });
+        } catch (e) { get().say(`Couldn't load the members: ${(e as Error).message}`); }
+      },
+      loadPartnerState: async () => {
+        const me = useSession.getState().me?.member.id;
+        if (!usesApi || !me) return { kind: 'none' };
+        try { return await onboardingApi.partnerState(me); } catch { return { kind: 'none' }; }
+      },
+      invitePartner: async email => usesApi ? onboardingApi.invitePartner(email) : { id: uid('inv'), email },
+      revokeInvite: async id => {
+        if (!usesApi) return;
+        try { await onboardingApi.revokeInvite(id); } catch { throw new Error("Couldn't cancel that invite. Try again."); }
+      },
       loadTasks: async () => {
         if (!usesApi) return;
         try { set({ tasks: await tasksApi.loadTasks() }); } catch (e) { get().say(`Couldn't load tasks: ${(e as Error).message}`); }
@@ -419,6 +523,50 @@ export const useStore = create<State>()(
           ]);
           set({ workspace, functions, runSheets, events });
         } catch (e) { get().say(`Couldn't load the calendar: ${(e as Error).message}`); }
+      },
+      markTheWedding: async functionId => {
+        if (usesApi) {
+          try { set({ workspace: await calendarApi.markTheWedding(functionId) }); }
+          catch (e) { get().say(`Couldn't mark the wedding: ${(e as Error).message}`); }
+          return;
+        }
+        const f = get().functions.find(x => x.id === functionId);
+        set(s => ({ workspace: { ...s.workspace, ...weddingFrom(f) } }));
+      },
+      createFunction: async name => {
+        try {
+          const f = usesApi ? await calendarApi.createFunction(name)
+            : { ...blankFunction, id: `fn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name };
+          set(s => ({ functions: [...s.functions, f] }));
+          return f;
+        } catch (e) { get().say(`Couldn't add ${name}: ${(e as Error).message}`); return null; }
+      },
+      updateFunction: async (id, fields) => {
+        try {
+          const old = get().functions.find(f => f.id === id);
+          if (!old) return false;
+          const f = usesApi ? await calendarApi.updateFunction(id, fields) : {
+            ...old, ...(fields.name !== undefined && { name: fields.name }),
+            ...(fields.date !== undefined && { date: fields.date ?? '' }), ...(fields.time !== undefined && { time: fields.time ?? '' }),
+            ...(fields.venue !== undefined && { venue: fields.venue ?? '' }),
+          };
+          set(s => ({ functions: s.functions.map(x => x.id === id ? f : x) }));
+          if (get().workspace.weddingFunctionId === id) {
+            if (usesApi) set({ workspace: await calendarApi.loadWorkspace() });
+            else set(s => ({ workspace: { ...s.workspace, ...weddingFrom(f) } }));
+          }
+          return true;
+        } catch (e) { get().say(`Couldn't save the function: ${(e as Error).message}`); return false; }
+      },
+      deleteFunction: async id => {
+        try {
+          if (usesApi) await calendarApi.deleteFunction(id);
+          set(s => ({
+            functions: s.functions.filter(f => f.id !== id),
+            ...(s.workspace.weddingFunctionId === id && { workspace: { ...s.workspace, ...weddingFrom(undefined) } }),
+          }));
+          return true;
+        } catch (e) { get().say(`Couldn't remove the function: ${(e as Error).message}`); return false; }
       },
       toggleTask: id => {
         const t = get().tasks.find(x => x.id === id);
@@ -439,7 +587,7 @@ export const useStore = create<State>()(
           return;
         }
         set(s => ({
-          tasks: [{ id: uid('t'), owners: ['thomas'], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...t }, ...s.tasks],
+          tasks: [{ id: uid('t'), owners: [s.viewer], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...t }, ...s.tasks],
         }));
       },
       deleteTask: id => {
@@ -495,9 +643,16 @@ export const useStore = create<State>()(
         (created ? created.then(c => calendarApi.deleteEvent(c.id)) : calendarApi.deleteEvent(id)).catch(calendarFailed);
       },
       patchCategory: (id, p) => {
-        set(s => mapCat(s, id, c => ({ ...c, ...p })));
-        const { name, budget, note } = p;
-        budgetWrite(() => budgetApi.patchCategory(id, Object.fromEntries(Object.entries({ name, budget, note }).filter(([, v]) => v !== undefined))));
+        set(s => mapCat(s, id, c => ({ ...c, ...p, ownerId: p.ownerId === undefined ? c.ownerId : p.ownerId ?? undefined })));
+        const { name, budget, note, ownerId } = p;
+        budgetWrite(() => budgetApi.patchCategory(id, Object.fromEntries(Object.entries({ name, budget, note, ownerId }).filter(([, v]) => v !== undefined))));
+      },
+      setTargets: p => {
+        set(s => ({ budgetTargets: {
+          combined: p.combined === undefined ? s.budgetTargets.combined : p.combined,
+          personal: p.personal === undefined ? s.budgetTargets.personal : { ...s.budgetTargets.personal, [s.viewer]: p.personal },
+        } }));
+        budgetWrite(() => budgetApi.setTargets(p));
       },
       deleteCategory: id => { set(s => ({ categories: s.categories.filter(c => c.id !== id) })); budgetWrite(() => budgetApi.deleteCategory(id)); },
       patchItem: (cid, iid, p) => {
@@ -517,14 +672,15 @@ export const useStore = create<State>()(
       deleteItem: (cid, iid) => { set(s => mapCat(s, cid, c => ({ ...c, items: c.items.filter(i => i.id !== iid) }))); budgetWrite(() => budgetApi.deleteItem(iid)); },
       addPayment: (cid, iid, p = {}) => {
         const id = uid('p');
-        set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: [...i.payments, { id, spent: 0, note: '', source: '', custom: {}, ...p }] }) })));
+        set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: [...i.payments, { id, spent: 0, note: '', sourceId: null, custom: {}, ...p }] }) })));
         budgetWrite(() => budgetApi.addPayment(iid, id, p));
         return id;
       },
-      addCategory: () => {
+      addCategory: (p = { name: 'New category', budget: 0 }) => {
         const id = uid('c');
-        set(s => ({ categories: [...s.categories, { id, name: 'New category', budget: 0, items: [] }] }));
-        budgetWrite(() => budgetApi.addCategory(id, { name: 'New category', budget: 0 }));
+        set(s => ({ categories: [...s.categories, { id, name: p.name, budget: p.budget, ownerId: p.ownerId, items: [] }] }));
+        budgetWrite(() => budgetApi.addCategory(id, p));
+        return id;
       },
       deletePayment: (cid, iid, pid) => {
         set(s => mapCat(s, cid, c => ({ ...c, items: c.items.map(i => i.id !== iid ? i : { ...i, payments: i.payments.filter(p => p.id !== pid) }) })));
@@ -545,6 +701,64 @@ export const useStore = create<State>()(
         set(s => ({ columns: s.columns.filter(c => c.key !== key) }));
         if (column) budgetWrite(() => budgetApi.deleteColumn(column));
       },
+      addSource: name => {
+        const taken = get().sources.find(x => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+        if (taken) { get().say(`There is already a source called ${taken.name}`); return null; }
+        const id = uid('s');
+        set(s => ({ sources: [...s.sources, { id, name: name.trim(), side: null }] }));
+        budgetWrite(() => budgetApi.addSource(id, name.trim()));
+        return id;
+      },
+      renameSource: (id, name) => {
+        const taken = get().sources.find(x => x.id !== id && x.name.trim().toLowerCase() === name.trim().toLowerCase());
+        if (taken) { get().say(`There is already a source called ${taken.name}`); return; }
+        set(s => ({ sources: s.sources.map(x => x.id === id ? { ...x, name: name.trim() } : x) }));
+        budgetWrite(() => budgetApi.patchSource(id, { name: name.trim() }));
+      },
+      moveSource: (id, by) => {
+        const list = [...get().sources]; const from = list.findIndex(x => x.id === id); const to = from + by;
+        if (from < 0 || to < 0 || to >= list.length) return;
+        list.splice(to, 0, ...list.splice(from, 1));
+        set({ sources: list });
+        budgetWrite(() => budgetApi.patchSource(id, { position: to }));
+      },
+      removeSource: id => {
+        const s = get(); const source = s.sources.find(x => x.id === id);
+        if (!source) return;
+        const payments = s.categories.flatMap(c => c.items.flatMap(i => i.payments)).filter(p => p.sourceId === id).length;
+        const contributions = s.contributions.filter(c => c.sourceId === id).length;
+        if (payments || contributions) {
+          const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
+          s.say(`${source.name} is still used by ${n(payments, 'payment')} and ${n(contributions, 'contribution')}. Move or clear them first.`);
+          return;
+        }
+        set(st => ({ sources: st.sources.filter(x => x.id !== id) }));
+        budgetWrite(() => budgetApi.deleteSource(id));
+      },
+      setPledge: (sourceId, amount) => {
+        const existing = get().contributions.find(c => c.sourceId === sourceId);
+        if (existing) {
+          set(s => ({ contributions: s.contributions.map(c => c === existing ? { ...c, amount } : c) }));
+          budgetWrite(() => budgetApi.patchContribution(existing.id, amount));
+        } else {
+          const id = uid('k');
+          set(s => ({ contributions: [...s.contributions, { id, sourceId, amount }] }));
+          budgetWrite(() => budgetApi.addContribution(id, sourceId, amount));
+        }
+      },
+      removeContribution: id => {
+        set(s => ({ contributions: s.contributions.filter(c => c.id !== id) }));
+        budgetWrite(() => budgetApi.deleteContribution(id));
+      },
+      startBudgetSave: () => {
+        const failedBefore = budgetApi.writesFailed();
+        return async () => {
+          if (!usesApi) return true;
+          await budgetApi.settled();
+          await get().loadBudget();
+          return budgetApi.writesFailed() === failedBefore;
+        };
+      },
       loadBudget: async () => {
         if (!usesApi) return;
         try {
@@ -552,7 +766,7 @@ export const useStore = create<State>()(
           const b = await budgetApi.loadBudget();
           // An edit made while this was loading wins: its own write reloads when it lands.
           if (budgetApi.writesStarted() !== before) return;
-          set({ categories: b.categories, columns: b.columns, contributions: b.contributions, budgetTotals: b.totals });
+          set({ categories: b.categories, columns: b.columns, sources: b.sources, contributions: b.contributions, budgetTargets: b.targets, budgetTotals: b.totals });
         } catch (e) { get().say(`Couldn't load the budget: ${(e as Error).message}`); }
       },
       setRsvp: (gid, fid, v) => {
@@ -703,13 +917,15 @@ export const useStore = create<State>()(
           const [c, grooming, goals, habits, journal] = await Promise.all([
             myspaceApi.loadChallenge(), myspaceApi.loadGrooming(get().viewer), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
           ]);
-          set(s => ({ chal: challengeFromApi(c), grooming: { ...grooming, outfits: s.grooming.outfits }, goals, habits, journal }));
+          set(s => ({ chal: challengeFromApi(c), grooming: { ...grooming, outfits: s.grooming.outfits }, goals: goals.map(own), habits: habits.map(own), journal }));
         } catch (e) { get().say(`Couldn't load My space: ${(e as Error).message}`); }
-        myspaceApi.loadPartnerStatus().then(partnerStatus => set({ partnerStatus }), () => set({ partnerStatus: null }));
+        myspaceApi.loadPartner().then(
+          p => set({ partnerStatus: p?.status ?? null, partnerItems: p?.items ?? null }),
+          () => set({ partnerStatus: null, partnerItems: null }));
       },
       saveHabit: async (h, isNew) => {
         if (!usesApi) { get().upsert('habits', h); return; }
-        const saved = isNew ? await myspaceApi.createHabit(h) : await myspaceApi.updateHabit(h);
+        const saved = own(isNew ? await myspaceApi.createHabit(h) : await myspaceApi.updateHabit(h));
         set(s => ({ habits: isNew ? [...s.habits, saved] : s.habits.map(x => x.id === h.id ? saved : x) }));
       },
       tickHabit: (h, date, done) => {
@@ -724,7 +940,7 @@ export const useStore = create<State>()(
       },
       saveGoal: async (g, isNew) => {
         if (!usesApi) { get().upsert('goals', g); return; }
-        const saved = isNew ? await myspaceApi.createGoal(g) : await myspaceApi.updateGoal(g);
+        const saved = own(isNew ? await myspaceApi.createGoal(g) : await myspaceApi.updateGoal(g));
         set(s => ({ goals: isNew ? [...s.goals, saved] : s.goals.map(x => x.id === g.id ? saved : x) }));
       },
       deleteGoal: id => {
@@ -885,7 +1101,7 @@ export const useStore = create<State>()(
     }),
     {
       name: PERSIST_KEY,
-      version: 2,
+      version: 3, // 3: payments and contributions name a Source (#34); My space visible or private (#36)
       storage: safeStorage,
       migrate: () => ({}) as Partial<State>,
       // In api mode, never bring back server data a mock-mode session saved here;

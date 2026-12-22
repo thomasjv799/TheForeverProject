@@ -603,12 +603,18 @@ class RecordBudgetPayment(Args):
     spent: Money
     date: dt.date | None = None
     note: str | None = Field(None, max_length=2000)
-    source: str | None = Field(None, max_length=200, description="Who paid, e.g. Bride's family.")
+    source_id: str | None = Field(None, max_length=100, description="Who paid: a source's id, from get_budget's sources[].")
 
 
 async def record_budget_payment(ctx: Context, a: RecordBudgetPayment) -> dict[str, Any]:
     _area(ctx, "budget", write=True)
-    made = await budget.create_payment(ctx.conn, ctx.caller, a.item_id, _changes(a, {"item_id"}, frozenset({"date", "note", "source"})))
+    fields = _changes(a, {"item_id"}, frozenset({"date", "note", "source_id"}))
+    try:
+        made = await budget.create_payment(ctx.conn, ctx.caller, a.item_id, fields)
+    except Problem as e:
+        if e.type == "/problems/validation":
+            raise ToolError(f"No source {a.source_id}. Call get_budget for the sources' ids.") from None
+        raise
     return _found(made, "budget item", a.item_id, "get_budget")
 
 
