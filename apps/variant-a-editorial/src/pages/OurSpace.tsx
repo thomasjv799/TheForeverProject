@@ -10,7 +10,7 @@ import { journeyPhotoTints } from '../data/extra';
 import { usesApi } from '../data/source';
 import { useStore, uid } from '../store';
 import { useCouple, Partner } from '../people';
-import { Page, PageHead, Chip, Bar, Seg, Avatar, Avatars, CheckBox, Modal, Drawer, Field, ScrollHeading, InView, Parallax, Empty, Tabs, Arch, Lily, useSaving } from '../components/ui';
+import { Page, PageHead, Chip, Bar, Seg, Avatar, Avatars, CheckBox, Modal, Drawer, Field, RupeesField, ScrollHeading, InView, Parallax, Empty, Tabs, Arch, Lily, useSaving } from '../components/ui';
 import { Confirm, ImageField, FileField, Toggle2, RowActions } from '../components/forms';
 import { useFunctions } from '../components/shared';
 import { dayMonth, rupees, NOT_RUPEES, webLink, NOT_A_LINK } from '../lib';
@@ -88,6 +88,7 @@ export function Shopping() {
   // The drawer closes only once the item is saved; a failure keeps what was typed (#45).
   const submit = async () => {
     if (!edit) return;
+    if (Number.isNaN(edit.it.price) || Number.isNaN(edit.it.rental?.deposit)) { setError('Check the amounts.'); return; }
     if (edit.it.rental && rentalError(edit.it.rental)) { setError('Check the rental dates.'); return; }
     setBusy(true); setError('');
     try {
@@ -154,7 +155,7 @@ function ShopForm({ it, set, canHide }: { it: ShoppingItem; set: (i: ShoppingIte
         <Field label="For whom"><select className="select" style={{ width: '100%' }} aria-label="For whom" value={it.forMember} onChange={e => p('forMember', e.target.value)}>{partners.map(m => <option key={m.id} value={m.id}>{m.short}</option>)}<option value="both">Both of us</option><option value="Guests">Guests</option></select></Field>
         <Field label="Event"><select className="select" style={{ width: '100%' }} aria-label="Event" value={it.functionId ?? ''} onChange={e => p('functionId', e.target.value || undefined)}><option value="">No event</option>{functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
         <Field label="Store"><input className="input" aria-label="Store" value={it.store ?? ''} onChange={e => p('store', e.target.value)} /></Field>
-        <Field label="Price (₹)"><input className="input" inputMode="numeric" aria-label="Price" value={it.price || ''} onChange={e => p('price', Number(e.target.value.replace(/\D/g, '')) || 0)} /></Field>
+        <RupeesField key={`p${it.id}`} label="Price (₹)" name="Price" value={it.price} onValue={n => p('price', n ?? 0)} />
         <Field label="Stage"><select className="select" style={{ width: '100%' }} aria-label="Stage" value={it.stage} onChange={e => p('stage', e.target.value as ShoppingStage)}>{shoppingStages.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></Field>
         <Field label="Trial date"><input className="input" type="date" aria-label="Trial date" value={it.trialDate ?? ''} onChange={e => p('trialDate', e.target.value || undefined)} /></Field>
         <Field label="Pickup date"><input className="input" type="date" aria-label="Pickup date" value={it.pickupDate ?? ''} onChange={e => p('pickupDate', e.target.value || undefined)} /></Field>
@@ -167,7 +168,7 @@ function ShopForm({ it, set, canHide }: { it: ShoppingItem; set: (i: ShoppingIte
           <div className="grid3" style={{ gap: 12 }}>
             <Field label="Rental pickup"><input className="input" type="date" aria-label="Rental pickup date" value={it.rental.pickup} onChange={e => p('rental', { ...it.rental!, pickup: e.target.value })} /></Field>
             <Field label="Return date" error={rentalError(it.rental)}><input className="input" type="date" aria-label="Rental return date" value={it.rental.return} onChange={e => p('rental', { ...it.rental!, return: e.target.value })} /></Field>
-            <Field label="Deposit (₹)"><input className="input" inputMode="numeric" aria-label="Rental deposit" value={it.rental.deposit ?? ''} onChange={e => p('rental', { ...it.rental!, deposit: Number(e.target.value.replace(/\D/g, '')) || undefined })} /></Field>
+            <RupeesField key={`d${it.id}`} label="Deposit (₹)" name="Rental deposit" value={it.rental.deposit} onValue={n => p('rental', { ...it.rental!, deposit: n })} />
           </div>
         )}
       </div>
@@ -383,12 +384,12 @@ export function Honeymoon() {
       </section>
 
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit?.isNew ? 'Add to the research board' : 'Edit idea'} label="Research form"
-        foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-research" disabled={busy} onClick={() => void run(async () => { if (link === null) { setEdit({ ...edit, tried: true }); return; } if (await upsertResearch({ ...edit.r, title: edit.r.title.trim() || 'Untitled idea', link: link || undefined })) { say(edit.isNew ? 'Idea added' : 'Idea saved'); setEdit(null); } })}>{edit.isNew ? 'Add idea' : 'Save changes'}</button></>}>
+        foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-research" disabled={busy} onClick={() => void run(async () => { if (link === null || Number.isNaN(edit.r.price)) { setEdit({ ...edit, tried: true }); return; } if (await upsertResearch({ ...edit.r, title: edit.r.title.trim() || 'Untitled idea', link: link || undefined })) { say(edit.isNew ? 'Idea added' : 'Idea saved'); setEdit(null); } })}>{edit.isNew ? 'Add idea' : 'Save changes'}</button></>}>
         {edit && <>
           <Field label="Title"><input className="input" aria-label="Idea title" value={edit.r.title} onChange={e => setEdit({ ...edit, r: { ...edit.r, title: e.target.value } })} autoFocus /></Field>
           <div className="grid2" style={{ gap: 12 }}><Field label="Kind"><select className="select" style={{ width: '100%' }} aria-label="Kind" value={edit.r.kind} onChange={e => setEdit({ ...edit, r: { ...edit.r, kind: e.target.value as ResearchItem['kind'] } })}>{KINDS.map(k => <option key={k} value={k}>{cap(k)}</option>)}</select></Field><Field label="Status"><select className="select" style={{ width: '100%' }} aria-label="Idea status" value={edit.r.status} onChange={e => setEdit({ ...edit, r: { ...edit.r, status: e.target.value as ResearchItem['status'] } })}>{RSTATUS.map(k => <option key={k} value={k}>{cap(k)}</option>)}</select></Field></div>
           <Field label="Link" error={edit.tried && link === null && NOT_A_LINK}><input className="input" type="url" aria-label="Link" placeholder="example.com" value={edit.r.link ?? ''} onChange={e => setEdit({ ...edit, r: { ...edit.r, link: e.target.value } })} /></Field>
-          <Field label="Price (₹)"><input className="input" inputMode="numeric" aria-label="Idea price" value={edit.r.price ?? ''} onChange={e => setEdit({ ...edit, r: { ...edit.r, price: Number(e.target.value.replace(/\D/g, '')) || undefined } })} /></Field>
+          <RupeesField key={edit.r.id} label="Price (₹)" name="Idea price" value={edit.r.price} onValue={n => setEdit({ ...edit, r: { ...edit.r, price: n } })} />
           <Field label="Notes"><textarea className="textarea" aria-label="Idea notes" value={edit.r.notes} onChange={e => setEdit({ ...edit, r: { ...edit.r, notes: e.target.value } })} /></Field>
         </>}
       </Drawer>

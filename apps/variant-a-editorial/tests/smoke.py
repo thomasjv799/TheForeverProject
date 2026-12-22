@@ -1075,6 +1075,21 @@ def form_errors_flow(browser):
         dlg.get_by_role('alert').scroll_into_view_if_needed(); shots('milestone')
         dlg.get_by_label('Milestone 1 label').fill('Halfway'); page.get_by_test_id('save-goal').click(); expect(dlg).to_have_count(0)
         expect(page.get_by_test_id('goal-row').filter(has_text=name('goal'))).to_contain_text('Halfway')
+    def amounts():
+        """What a vendor, a purchase and a trip idea cost, as people write it: "4.5L" was saved as 45."""
+        for where, add, form, save, field, label in (('/vendors', page.get_by_test_id('add-vendor'), 'Vendor form', 'save-vendor', 'Vendor name', 'Quote'),
+                                                     ('/shopping', page.get_by_test_id('add-shop-item'), 'Shopping item form', 'save-shop', 'Item title', 'Price')):
+            goto(where); add.click(); dlg = page.get_by_role('dialog', name=form)
+            dlg.get_by_label(field).fill(name('amount')); dlg.get_by_label(label, exact=True).fill('about 4 lakhs'); page.get_by_test_id(save).click()
+            expect(dlg.get_by_role('alert').first).to_have_text('Enter an amount in rupees, like 450000 or 4.5L.')
+            dlg.get_by_label(label, exact=True).fill('4.5L'); page.get_by_test_id(save).click(); expect(dlg).to_have_count(0)
+            if on_api:
+                it = one(where, name('amount'), 'name' if where == '/vendors' else 'title')
+                made.append(f"{where}/{it['id']}")
+                assert it.get('quote' if where == '/vendors' else 'price') == 450000, it
+            else:
+                page.wait_for_function("([title, slice, key]) => JSON.parse(localStorage.getItem('tfp-variant-a-v2')).state[slice].some(x => (x.name ?? x.title) === title && x[key] === 450000)",
+                                       arg=[name('amount'), where[1:], 'quote' if where == '/vendors' else 'price'], timeout=5000)
     def task_title():
         title = name('task'); goto('/tasks')
         page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
@@ -1161,6 +1176,7 @@ def form_errors_flow(browser):
         check('forms: a honeymoon day needs a date, and the trip readable dates and budget (#53)', trip_day)
         check('forms: a link gets https:// and javascript: is refused (#53)', link)
         check('forms: a milestone needs a name (#53)', milestone)
+        check('forms: "4.5L" is 4,50,000, and an amount that can\'t be read is refused (#53)', amounts)
         check('forms: a cleared task title is never saved, and the old one comes back (#53)', task_title)
         if on_api:
             check("forms: the API's own errors name the field; invites still say what's wrong (#53)", named)

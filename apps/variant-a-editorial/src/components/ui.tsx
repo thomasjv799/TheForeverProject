@@ -3,6 +3,7 @@ import { motion, AnimatePresence, useReducedMotion, useScroll, useTransform } fr
 import { Check, Lock, Eye, Users, X } from 'lucide-react';
 import { member } from '@mock';
 import { useStore } from '../store';
+import { rupees, NOT_RUPEES } from '../lib';
 import type { MemberId, MySpaceVisibility, Visibility } from '@mock';
 
 export const EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -107,6 +108,17 @@ export function useSaving() {
 /** `error` shows under the control, for a value to fix before saving. */
 export const Field = ({ label, children, error }: { label: string; children: ReactNode; error?: string | false | null }) =>
   <label className="f">{label}{children}{error && <span role="alert" className="small rose">{error}</span>}</label>;
+/** An amount in rupees as people write it ("4,50,000", "4.5L"). What it can't read is given as NaN, which mustn't be saved. */
+export function RupeesField({ label, name, value, onValue }: { label: string; name: string; value?: number; onValue: (n: number | undefined) => void }) {
+  const [text, setText] = useState(value ? String(value) : '');
+  const [left, setLeft] = useState(false);
+  return (
+    <Field label={label} error={left && Number.isNaN(rupees(text)) && NOT_RUPEES}>
+      <input className="input" inputMode="text" aria-label={name} value={text} onBlur={() => setLeft(true)} onKeyDown={e => { if (e.key === 'Enter') setLeft(true); }}
+        onChange={e => { setText(e.target.value); setLeft(false); onValue(rupees(e.target.value) ?? undefined); }} />
+    </Field>
+  );
+}
 export const PageHead = ({ title, sub, children, eyebrow }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; eyebrow?: ReactNode }) => (
   <div className="page-head">
     <div>{eyebrow && <div className="eyebrow" style={{ marginBottom: 8 }}>{eyebrow}</div>}<h1>{title}</h1>{sub && <p>{sub}</p>}</div>

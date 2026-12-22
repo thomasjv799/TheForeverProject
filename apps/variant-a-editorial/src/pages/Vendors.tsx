@@ -10,7 +10,7 @@ import type { Vendor } from '@mock';
 import { usesApi } from '../data/source';
 import { vendorSchedule } from '../data/extra';
 import { useStore, uid } from '../store';
-import { Page, PageHead, Chip, ScrollHeading, Empty, Field, Drawer, Popover, useSaving } from '../components/ui';
+import { Page, PageHead, Chip, ScrollHeading, Empty, Field, RupeesField, Drawer, Popover, useSaving } from '../components/ui';
 import { rupees, NOT_RUPEES } from '../lib';
 import { Confirm } from '../components/forms';
 
@@ -31,7 +31,7 @@ export function VendorDrawer({ vendor, isNew, onClose }: { vendor: Vendor | null
   const save = () => run(async () => {
     if (!d) return;
     setTried(true);
-    if (!d.category.trim()) return;
+    if (!d.category.trim() || Number.isNaN(d.quote) || Number.isNaN(d.paid)) return;
     await saveVendor({ ...d, name: d.name.trim() || 'Unnamed vendor', category: d.category.trim(), quote: d.quote || undefined }, isNew)
       .then(() => { say(isNew ? 'Vendor added' : 'Vendor saved'); onClose(); }, e => say((e as Error).message));
   });
@@ -44,8 +44,8 @@ export function VendorDrawer({ vendor, isNew, onClose }: { vendor: Vendor | null
             <Field label="Name"><input className="input" aria-label="Vendor name" value={d.name} onChange={e => p('name', e.target.value)} /></Field>
             <Field label="Category" error={tried && !d.category.trim() && 'Give the vendor a category.'}><input className="input" list="vendor-cats" aria-label="Category" value={d.category} onChange={e => p('category', e.target.value)} /></Field>
             <Field label="Status"><select className="select" style={{ width: '100%' }} aria-label="Status" value={d.status} onChange={e => p('status', e.target.value as Vendor['status'])}>{cols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
-            <Field label="Quote (₹)"><input className="input" inputMode="numeric" aria-label="Quote" value={d.quote ?? ''} onChange={e => p('quote', Number(e.target.value.replace(/\D/g, '')) || undefined)} /></Field>
-            {!usesApi && <Field label="Paid so far (₹)"><input className="input" inputMode="numeric" aria-label="Paid so far" value={d.paid ?? ''} onChange={e => p('paid', Number(e.target.value.replace(/\D/g, '')) || undefined)} /></Field>}
+            <RupeesField key={`q${d.id}`} label="Quote (₹)" name="Quote" value={d.quote} onValue={n => p('quote', n)} />
+            {!usesApi && <RupeesField key={`p${d.id}`} label="Paid so far (₹)" name="Paid so far" value={d.paid} onValue={n => p('paid', n)} />}
             <Field label="Rating"><select className="select" style={{ width: '100%' }} aria-label="Rating" value={d.rating} onChange={e => p('rating', Number(e.target.value))}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} of 5</option>)}</select></Field>
             <Field label="Contact person"><input className="input" aria-label="Contact" value={d.contact ?? ''} onChange={e => p('contact', e.target.value)} /></Field>
             <Field label="Phone"><input className="input" inputMode="tel" aria-label="Phone" value={d.phone ?? ''} onChange={e => p('phone', e.target.value)} /></Field>
