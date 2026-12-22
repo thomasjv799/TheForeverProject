@@ -45,7 +45,7 @@ Last updated: 7 Dec 2026
 | 14 | Inspiration | `Inspiration` | Empty state only |
 | 15 | Our Journey | `Journey` | Done |
 | 16 | Honeymoon | `Honeymoon` | Empty state only |
-| 17 | Decisions | `Decisions` | Empty state only |
+| 17 | Decisions | `Decisions` | Built in Variant A, on the API (#64) |
 | 18 | AI assistant | `AIAssistant` (panel over a loading state) | Done |
 | 19 | Members & settings | `Members` | Done |
 | 20 | Life after the wedding | `LifeAfter` | Done (concept) |
@@ -143,7 +143,6 @@ The budget uses Thomas's real (Kerala) sample; the rest of the mockups use the s
 - Shopping: lists by event and by person; item cards with photo, for whom, event, price, status Idea → Shortlisted → Ordered → Bought → Altered.
 - Inspiration: masonry boards, partner reactions (heart / maybe / no), private board ("Outfit reveal: hidden from partner").
 - Honeymoon: trip card, day-by-day itinerary, packing lists (Mine / Partner's / Shared), travel documents.
-- Decisions: decision cards (question, options, chosen one, who, date, reason, linked item).
 - Grooming: countdown routines, appointments, outfit plan per function.
 - Goals & habits: habit streaks, personal goals, shared couple goals, private journal editor.
 
