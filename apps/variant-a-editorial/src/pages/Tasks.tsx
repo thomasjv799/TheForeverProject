@@ -1,20 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
-import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { todayISO } from '@mock';
 import { starterDue } from '../dates';
 import type { Task, MemberId } from '@mock';
 import { starterChecklist } from '../data/extra';
 import { useStore } from '../store';
-import { Page, PageHead, Seg, Chip, Drawer, Avatars, Avatar, CheckBox, Vis, Field, Empty, ScrollHeading } from '../components/ui';
+import { Page, PageHead, Seg, Chip, Drawer, Avatar, CheckBox, Vis, Field, Empty, ScrollHeading } from '../components/ui';
 import { Confirm } from '../components/forms';
 import { Trash2 } from 'lucide-react';
 import { TaskRow, MonthCalendar, dueLabel, useFunctions, offerable } from '../components/shared';
-import { useCouple, shortName, useMayPlan } from '../people';
+import { TaskBoard, statuses as cols } from '../components/TaskBoard';
+import { useCouple, shortName, useMayPlan, useIsPartner } from '../people';
 import { parseISO } from '../lib';
 
 type View = 'list' | 'board' | 'event' | 'calendar';
 const buckets: Task['bucket'][] = ['6+ months', '3-6 months', '1-3 months', 'Final month', 'Wedding week'];
-const cols: { id: Task['status']; label: string }[] = [{ id: 'todo', label: 'To do' }, { id: 'doing', label: 'Doing' }, { id: 'done', label: 'Done' }];
 
 /** Saves as it's typed, but never an empty title: cleared, the task keeps the title it had when the field was entered,
  * and the field shows it again if it's left empty (#53). */
@@ -75,10 +75,10 @@ function TaskDetail({ id, onClose }: { id: string | null; onClose: () => void })
 }
 
 export default function TasksPage() {
-  const { tasks, patchTask, addTask, say, members, workspace } = useStore();
+  const { tasks, addTask, say, members, workspace, viewer } = useStore();
   const functions = useFunctions();
-  const mayPlan = useMayPlan();
-  const [view, setView] = useState<View>('list');
+  const mayPlan = useMayPlan(), isPartner = useIsPartner();
+  const [view, setView] = useState<View>('board');
   const [owner, setOwner] = useState<MemberId | 'all'>('all');
   const [fn, setFn] = useState('all'); const [mod, setMod] = useState('all');
   const [open, setOpen] = useState<string | null>(null);
@@ -96,11 +96,16 @@ export default function TasksPage() {
   };
   const modules = useMemo(() => Array.from(new Set(tasks.map(t => t.module))), [tasks]);
   const list = tasks.filter(t => (owner === 'all' || t.owners.includes(owner)) && (fn === 'all' || t.functionId === fn || (fn === 'none' && !t.functionId)) && (mod === 'all' || t.module === mod));
-  const move = (t: Task, dir: number) => { const i = cols.findIndex(c => c.id === t.status); const n = cols[Math.min(2, Math.max(0, i + dir))]; patchTask(t.id, { status: n.id }); };
+  const filtered = owner !== 'all' || fn !== 'all' || mod !== 'all';
+  /** A task added on the board matches the filters, so it shows where it was added. A Coordinator keeps it theirs, or they couldn't see it. */
+  const added: Partial<Task> = {
+    ...(owner !== 'all' && { owners: isPartner || owner === viewer ? [owner] : [viewer, owner] }),
+    ...(fn !== 'all' && fn !== 'none' && { functionId: fn }), ...(mod !== 'all' && { module: mod }),
+  };
   return (
     <Page>
-      <PageHead title="Tasks" sub={`Everything on the way to ${workspace.weddingDate ? parseISO(workspace.weddingDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : 'the wedding'}, grouped the way you will feel it: months out, final month, wedding week.`}>
-        <Seg value={view} onChange={setView} label="View" options={[{ id: 'list', label: 'List' }, { id: 'board', label: 'Board' }, { id: 'event', label: 'By event' }, { id: 'calendar', label: 'Calendar' }]} />
+      <PageHead title="Tasks" sub={`Everything on the way to ${workspace.weddingDate ? parseISO(workspace.weddingDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : 'the wedding'}${view === 'board' ? '. Drag a task along, or use its Move button.' : ', grouped the way you will feel it: months out, final month, wedding week.'}`}>
+        <Seg value={view} onChange={setView} label="View" options={[{ id: 'board', label: 'Board' }, { id: 'list', label: 'List' }, { id: 'event', label: 'By event' }, { id: 'calendar', label: 'Calendar' }]} />
       </PageHead>
       <div className="hstack" style={{ gap: 8 }} aria-label="Filters">
         {(['all', ...members.map(m => m.id)] as const).map(o => <Chip key={o} on={owner === o} onClick={() => setOwner(o)}>{o === 'all' ? 'Everyone' : members.find(m => m.id === o)?.short}</Chip>)}
@@ -119,21 +124,9 @@ export default function TasksPage() {
         </div>
       )}
 
-      {view === 'board' && (
-        <div className="kanban" data-testid="board">
-          {cols.map(c => (
-            <div key={c.id} className="kcol"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>{c.label}</b><span className="tiny mute">{list.filter(t => t.status === c.id).length}</span></div>
-              {list.filter(t => t.status === c.id).map(t => (
-                <div key={t.id} className="kcard" onClick={() => setOpen(t.id)}>
-                  <div className="kt" style={{ fontWeight: 500 }}>{t.title}</div>
-                  <div className="hstack" style={{ justifyContent: 'space-between', marginTop: 6 }}><span className="tiny mute">{functions.find(x => x.id === t.functionId)?.name ?? t.module} · {dueLabel(t.due)}</span><Avatars ids={t.owners} /></div>
-                  <div className="hstack" style={{ marginTop: 6 }}><button className="btn sm ghost" aria-label="Move left" disabled={c.id === 'todo'} onClick={e => { e.stopPropagation(); move(t, -1); }}><ChevronLeft size={15} /></button><button className="btn sm ghost" aria-label="Move right" disabled={c.id === 'done'} onClick={e => { e.stopPropagation(); move(t, 1); }}><ChevronRight size={13} /></button></div>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
+      {view === 'board' && (list.length === 0 && !mayPlan
+        ? <Empty title={tasks.length ? 'No tasks match' : 'No tasks yet'} text={tasks.length ? 'Try a different filter.' : 'Tasks the couple give you show here.'} />
+        : <TaskBoard list={list} filtered={filtered} onOpen={setOpen} add={mayPlan ? added : undefined} />)}
 
       {view === 'event' && (
         <div className="stack l">
