@@ -49,7 +49,7 @@ function FunctionDetail({ f }: { f: M.WeddingFunction }) {
   const [tab, setTab] = useState('run'); const { tasks, guests, vendors, shopping, boards } = useStore(); const nav = useNavigate();
   const rs = runSheet(f.id); const gs = guests;
   const counts = (['yes', 'maybe', 'no', 'pending'] as const).map(r => [r, gs.filter(g => g.rsvp[f.id] === r).reduce((a, g) => a + g.headcount, 0)] as const);
-  const vs = vendors.filter(v => v.functions.includes(f.id)); const ts = tasks.filter(t => t.functionId === f.id); const sh = shopping.filter(s => s.functionId === f.id && s.hiddenFrom !== 'thomas');
+  const vs = vendors.filter(v => v.functions.includes(f.id)); const ts = tasks.filter(t => t.functionId === f.id); const sh = shopping.filter(s => s.functionId === f.id && s.hiddenFrom !== 'joel');
   const bs = boards.filter(b => b.functionId === f.id);
   const quote = vs.reduce((a, v) => a + (v.quote ?? 0), 0), paid = vs.reduce((a, v) => a + (v.paid ?? 0), 0);
   const opts = [{ value: 'run', label: 'Run-sheet' }, ...(f.guestEvent ? [{ value: 'guests', label: 'Guests' }] : []), { value: 'tasks', label: 'Tasks' }, { value: 'vendors', label: 'Vendors' }, { value: 'budget', label: 'Budget' }, { value: 'shop', label: 'Shopping' }, { value: 'inspo', label: 'Inspiration' }];

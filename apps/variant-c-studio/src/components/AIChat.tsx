@@ -11,7 +11,7 @@ const all: AISuggestion[] = [...ai, ...extraAI];
 type Msg = { who: 'me' | 'ai'; text: string; s?: AISuggestion; created?: boolean };
 
 export function AIChat({ compact }: { compact?: boolean }) {
-  const [msgs, setMsgs] = useState<Msg[]>([{ who: 'ai', text: 'Hi Thomas. I can see everything in Our space: tasks, budget, guests and vendors. I cannot see your private notes, journal or challenge details.' }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ who: 'ai', text: 'Hi Joel. I can see everything in Our space: tasks, budget, guests and vendors. I cannot see your private notes, journal or challenge details.' }]);
   const [q, setQ] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const addTask = useStore(s => s.addTask); const removeItem = useStore(s => s.remove);
@@ -33,7 +33,7 @@ export function AIChat({ compact }: { compact?: boolean }) {
         {msgs.map((m, i) => (
           <div key={i} className="flex col g8" style={{ alignItems: m.who === 'me' ? 'flex-end' : 'flex-start' }}>
             <div className="flex g8 ai-s" style={{ maxWidth: '92%', flexDirection: m.who === 'me' ? 'row-reverse' : 'row' }}>
-              {m.who === 'me' ? <Avatar id="thomas" size={24} /> : <span className="avatar" style={{ width: 24, height: 24, background: 'var(--rose)' }}><Sparkles size={12} /></span>}
+              {m.who === 'me' ? <Avatar id="joel" size={24} /> : <span className="avatar" style={{ width: 24, height: 24, background: 'var(--rose)' }}><Sparkles size={12} /></span>}
               <div style={{ background: m.who === 'me' ? 'var(--ink)' : 'var(--sunk)', color: m.who === 'me' ? 'var(--bg)' : 'var(--ink)', padding: '9px 13px', borderRadius: 14, fontSize: 13.5 }}>{m.text}</div>
             </div>
             {m.s?.tasks && (

@@ -47,38 +47,38 @@ def pay(browser, item, **fields):
 
 
 @pytest.fixture
-def thomas(api, google):
+def joel(api, google):
     browser = api()
-    sign_in(browser, google, "thomas@example.com", "Thomas Varghese")
+    sign_in(browser, google, "joel@example.com", "Joel Maruthodi")
     return browser
 
 
 @pytest.fixture
-def amma(api, google, thomas):
-    return join(api, google, thomas, "amma@example.com", "Mary Joseph", "coordinator", scope={"sides": ["bride"]})
+def susan(api, google, joel):
+    return join(api, google, joel, "susan@example.com", "Mary Karott", "coordinator", scope={"sides": ["bride"]})
 
 
 @pytest.fixture
-def jerin(api, google, thomas):
-    return join(api, google, thomas, "jerin@example.com", "Jerin", "helper")
+def nevin(api, google, joel):
+    return join(api, google, joel, "nevin@example.com", "Nevin", "helper")
 
 
 @pytest.fixture
-def fixation(thomas):
-    """The template's first line, as in the Sheet."""
-    line = add_line(thomas, name="Fixation", budget=75000, total=63000, totalNote="Rounded")
-    hotel = add_item(thomas, line, name="Hotel advance", amount=2000)
-    salary = made(thomas.post(f"{BUDGET}/sources", json={"name": "Salary"}))
-    pay(thomas, hotel, spent=2000, note="Per plate ₹750 agreed", sourceId=salary["id"])
-    for name, amount in [("Approx food total", 52000), ("Dress", 4498), ("Family visit food", 2000), ("Grooming", 2300)]:
-        add_item(thomas, line, name=name, amount=amount)
+def engagement(joel):
+    """A line as the template lays one out: items, a payment with its Source, and a rounded total."""
+    line = add_line(joel, name="Engagement", budget=160000, total=150000, totalNote="Rounded")
+    hall = add_item(joel, line, name="Hall advance", amount=3000)
+    joint = made(joel.post(f"{BUDGET}/sources", json={"name": "Joint account"}))
+    pay(joel, hall, spent=3000, note="Half day, with chairs", sourceId=joint["id"])
+    for name, amount in [("Lunch for 150", 108000), ("Stage flowers", 16400), ("Programme cards", 3500), ("Candles", 1200)]:
+        add_item(joel, line, name=name, amount=amount)
     return line
 
 
 # ── The sheet ────────────────────────────────────────────────────────────────
 
-def test_a_new_workspace_has_the_five_template_columns_and_nothing_else(thomas):
-    budget = sheet(thomas)
+def test_a_new_workspace_has_the_five_template_columns_and_nothing_else(joel):
+    budget = sheet(joel)
     assert [(c["key"], c["label"], c["visible"], c["custom"]) for c in budget["columns"]] == [
         (key, label, True, False) for key, label in TEMPLATE
     ]
@@ -86,85 +86,85 @@ def test_a_new_workspace_has_the_five_template_columns_and_nothing_else(thomas):
     assert budget["totals"] == {"budget": 0, "committed": 0, "spent": 0, "left": 0, "contributed": 0}
 
 
-def test_the_server_totals_a_line_and_the_sheet(thomas, fixation):
-    add_item(thomas, add_line(thomas, name="Marriage Food", budget=450000), name="Caterer advance", amount=100000)
-    budget = sheet(thomas)
+def test_the_server_totals_a_line_and_the_sheet(joel, engagement):
+    add_item(joel, add_line(joel, name="Catering", budget=540000), name="Caterer advance", amount=100000)
+    budget = sheet(joel)
 
     line = budget["categories"][0]
-    assert (line["name"], line["budget"], line["total"], line["totalNote"]) == ("Fixation", 75000, 63000, "Rounded")
-    assert [i["name"] for i in line["items"]] == ["Hotel advance", "Approx food total", "Dress", "Family visit food", "Grooming"]
-    assert line["items"][0]["spent"] == 2000 and line["items"][1]["spent"] == 0
-    assert line["totals"] == {"budget": 75000, "committed": 62798, "spent": 2000, "left": 73000}
-    assert budget["categories"][1]["totals"] == {"budget": 450000, "committed": 100000, "spent": 0, "left": 450000}
-    assert budget["totals"] == {"budget": 525000, "committed": 162798, "spent": 2000, "left": 523000, "contributed": 0}
+    assert (line["name"], line["budget"], line["total"], line["totalNote"]) == ("Engagement", 160000, 150000, "Rounded")
+    assert [i["name"] for i in line["items"]] == ["Hall advance", "Lunch for 150", "Stage flowers", "Programme cards", "Candles"]
+    assert line["items"][0]["spent"] == 3000 and line["items"][1]["spent"] == 0
+    assert line["totals"] == {"budget": 160000, "committed": 132100, "spent": 3000, "left": 157000}
+    assert budget["categories"][1]["totals"] == {"budget": 540000, "committed": 100000, "spent": 0, "left": 540000}
+    assert budget["totals"] == {"budget": 700000, "committed": 232100, "spent": 3000, "left": 697000, "contributed": 0}
 
 
-def test_left_goes_negative_when_a_line_is_overspent(thomas):
-    line = add_line(thomas, budget=1000)
-    pay(thomas, add_item(thomas, line, amount=1500), spent=1500)
-    assert sheet(thomas)["categories"][0]["totals"]["left"] == -500
-    assert sheet(thomas)["totals"]["left"] == -500
+def test_left_goes_negative_when_a_line_is_overspent(joel):
+    line = add_line(joel, budget=1000)
+    pay(joel, add_item(joel, line, amount=1500), spent=1500)
+    assert sheet(joel)["categories"][0]["totals"]["left"] == -500
+    assert sheet(joel)["totals"]["left"] == -500
 
 
 # ── Lines, items and payments ────────────────────────────────────────────────
 
-def test_lines_items_and_payments_are_edited_and_deleted(thomas, fixation):
-    edited = thomas.patch(f"{CATEGORIES}/{fixation['id']}", json={"name": "Fixation day", "budget": 80000, "total": None})
+def test_lines_items_and_payments_are_edited_and_deleted(joel, engagement):
+    edited = joel.patch(f"{CATEGORIES}/{engagement['id']}", json={"name": "Engagement day", "budget": 80000, "total": None})
     assert edited.status_code == 200, edited.text
-    assert (edited.json()["name"], edited.json()["budget"], edited.json()["total"]) == ("Fixation day", 80000, None)
+    assert (edited.json()["name"], edited.json()["budget"], edited.json()["total"]) == ("Engagement day", 80000, None)
 
-    hotel = sheet(thomas)["categories"][0]["items"][0]
-    payment = hotel["payments"][0]
-    salary = next(s["id"] for s in sheet(thomas)["sources"] if s["name"] == "Salary")
-    assert (payment["spent"], payment["note"], payment["sourceId"], payment["custom"]) == (2000, "Per plate ₹750 agreed", salary, {})
-    changed = thomas.patch(f"{BUDGET}/payments/{payment['id']}", json={"spent": 2500, "date": "2026-12-01"})
+    hall = sheet(joel)["categories"][0]["items"][0]
+    payment = hall["payments"][0]
+    joint = next(s["id"] for s in sheet(joel)["sources"] if s["name"] == "Joint account")
+    assert (payment["spent"], payment["note"], payment["sourceId"], payment["custom"]) == (3000, "Half day, with chairs", joint, {})
+    changed = joel.patch(f"{BUDGET}/payments/{payment['id']}", json={"spent": 2500, "date": "2026-12-01"})
     assert changed.status_code == 200 and (changed.json()["spent"], changed.json()["date"]) == (2500, "2026-12-01")
-    assert sheet(thomas)["categories"][0]["totals"]["spent"] == 2500
+    assert sheet(joel)["categories"][0]["totals"]["spent"] == 2500
 
-    renamed = thomas.patch(f"{BUDGET}/items/{hotel['id']}", json={"name": "Hotel", "amount": 3000})
-    assert renamed.status_code == 200 and renamed.json()["amount"] == 3000 and renamed.json()["spent"] == 2500
+    renamed = joel.patch(f"{BUDGET}/items/{hall['id']}", json={"name": "Hall", "amount": 4000})
+    assert renamed.status_code == 200 and renamed.json()["amount"] == 4000 and renamed.json()["spent"] == 2500
 
-    assert thomas.delete(f"{BUDGET}/payments/{payment['id']}").status_code == 204
-    assert thomas.delete(f"{BUDGET}/payments/{payment['id']}").status_code == 404
-    assert thomas.delete(f"{BUDGET}/items/{hotel['id']}").status_code == 204
-    assert sheet(thomas)["categories"][0]["totals"]["committed"] == 60798
-    assert thomas.delete(f"{CATEGORIES}/{fixation['id']}").status_code == 204
-    assert sheet(thomas)["categories"] == []
-    assert thomas.patch(f"{BUDGET}/items/{hotel['id']}", json={"name": "x"}).status_code == 404
+    assert joel.delete(f"{BUDGET}/payments/{payment['id']}").status_code == 204
+    assert joel.delete(f"{BUDGET}/payments/{payment['id']}").status_code == 404
+    assert joel.delete(f"{BUDGET}/items/{hall['id']}").status_code == 204
+    assert sheet(joel)["categories"][0]["totals"]["committed"] == 129100
+    assert joel.delete(f"{CATEGORIES}/{engagement['id']}").status_code == 204
+    assert sheet(joel)["categories"] == []
+    assert joel.patch(f"{BUDGET}/items/{hall['id']}", json={"name": "x"}).status_code == 404
 
 
-def test_an_item_moves_to_another_line(thomas, fixation):
-    other = add_line(thomas, name="Marriage Food", budget=450000)
-    dress = sheet(thomas)["categories"][0]["items"][2]
-    moved = thomas.patch(f"{BUDGET}/items/{dress['id']}", json={"categoryId": other["id"]})
+def test_an_item_moves_to_another_line(joel, engagement):
+    other = add_line(joel, name="Catering", budget=540000)
+    flowers = sheet(joel)["categories"][0]["items"][2]
+    moved = joel.patch(f"{BUDGET}/items/{flowers['id']}", json={"categoryId": other["id"]})
     assert moved.status_code == 200 and moved.json()["categoryId"] == other["id"]
-    lines = sheet(thomas)["categories"]
-    assert lines[0]["totals"]["committed"] == 58300 and lines[1]["totals"]["committed"] == 4498
+    lines = sheet(joel)["categories"]
+    assert lines[0]["totals"]["committed"] == 115700 and lines[1]["totals"]["committed"] == 16400
 
 
-def test_lines_and_items_keep_their_order(thomas):
-    first, second = add_line(thomas, name="First"), add_line(thomas, name="Second")
-    thomas.patch(f"{CATEGORIES}/{first['id']}", json={"position": 5})
-    assert [c["name"] for c in sheet(thomas)["categories"]] == ["Second", "First"]
+def test_lines_and_items_keep_their_order(joel):
+    first, second = add_line(joel, name="First"), add_line(joel, name="Second")
+    joel.patch(f"{CATEGORIES}/{first['id']}", json={"position": 5})
+    assert [c["name"] for c in sheet(joel)["categories"]] == ["Second", "First"]
     assert second["position"] < 5
 
 
-def test_the_sheet_is_validated(api, google, thomas, fixation):
-    assert thomas.post(CATEGORIES, json={"budget": 10}).status_code == 400
-    assert thomas.post(CATEGORIES, json={"name": "x", "budget": -1}).status_code == 400
-    assert thomas.patch(f"{CATEGORIES}/{fixation['id']}", json={"name": None}).status_code == 400
-    item = sheet(thomas)["categories"][0]["items"][0]
-    assert thomas.post(f"{CATEGORIES}/{fixation['id']}/items", json={"amount": 5}).status_code == 400
-    assert thomas.post(f"{BUDGET}/items/{item['id']}/payments", json={}).status_code == 400
-    assert thomas.post(f"{BUDGET}/items/{item['id']}/payments", json={"spent": -5}).status_code == 400
-    assert thomas.patch(f"{BUDGET}/items/{item['id']}", json={"categoryId": "no-such-line"}).status_code == 400
-    assert thomas.post(f"{CATEGORIES}/no-such-line/items", json={"name": "x"}).status_code == 404
+def test_the_sheet_is_validated(api, google, joel, engagement):
+    assert joel.post(CATEGORIES, json={"budget": 10}).status_code == 400
+    assert joel.post(CATEGORIES, json={"name": "x", "budget": -1}).status_code == 400
+    assert joel.patch(f"{CATEGORIES}/{engagement['id']}", json={"name": None}).status_code == 400
+    item = sheet(joel)["categories"][0]["items"][0]
+    assert joel.post(f"{CATEGORIES}/{engagement['id']}/items", json={"amount": 5}).status_code == 400
+    assert joel.post(f"{BUDGET}/items/{item['id']}/payments", json={}).status_code == 400
+    assert joel.post(f"{BUDGET}/items/{item['id']}/payments", json={"spent": -5}).status_code == 400
+    assert joel.patch(f"{BUDGET}/items/{item['id']}", json={"categoryId": "no-such-line"}).status_code == 400
+    assert joel.post(f"{CATEGORIES}/no-such-line/items", json={"name": "x"}).status_code == 404
 
     stranger = api()
     sign_in(stranger, google, "other@example.com", "Someone Else")
     theirs = add_line(stranger)
-    assert thomas.patch(f"{BUDGET}/items/{item['id']}", json={"categoryId": theirs["id"]}).status_code == 400
-    assert stranger.patch(f"{CATEGORIES}/{fixation['id']}", json={"name": "x"}).status_code == 404
+    assert joel.patch(f"{BUDGET}/items/{item['id']}", json={"categoryId": theirs["id"]}).status_code == 400
+    assert stranger.patch(f"{CATEGORIES}/{engagement['id']}", json={"name": "x"}).status_code == 404
     assert stranger.patch(f"{BUDGET}/items/{item['id']}", json={"name": "x"}).status_code == 404
     assert sheet(stranger)["categories"][0]["id"] == theirs["id"] and len(sheet(stranger)["categories"]) == 1
 
@@ -175,63 +175,63 @@ def columns(browser):
     return {c["key"]: c for c in sheet(browser)["columns"]}
 
 
-def test_a_custom_column_is_added_renamed_filled_and_removed_with_its_values(thomas, fixation):
-    paid_by = made(thomas.post(COLUMNS, json={"label": "Paid by"}))
+def test_a_custom_column_is_added_renamed_filled_and_removed_with_its_values(joel, engagement):
+    paid_by = made(joel.post(COLUMNS, json={"label": "Paid by"}))
     assert paid_by["custom"] is True and paid_by["visible"] is True and paid_by["key"] not in dict(TEMPLATE)
     assert paid_by["position"] == 5
     key = paid_by["key"]
 
-    payment = sheet(thomas)["categories"][0]["items"][0]["payments"][0]
-    filled = thomas.patch(f"{BUDGET}/payments/{payment['id']}", json={"custom": {key: "Thomas"}})
-    assert filled.status_code == 200 and filled.json()["custom"] == {key: "Thomas"}
+    payment = sheet(joel)["categories"][0]["items"][0]["payments"][0]
+    filled = joel.patch(f"{BUDGET}/payments/{payment['id']}", json={"custom": {key: "Joel"}})
+    assert filled.status_code == 200 and filled.json()["custom"] == {key: "Joel"}
 
-    renamed = thomas.patch(f"{COLUMNS}/{paid_by['id']}", json={"label": "Who paid", "visible": False, "position": 1})
+    renamed = joel.patch(f"{COLUMNS}/{paid_by['id']}", json={"label": "Who paid", "visible": False, "position": 1})
     assert renamed.status_code == 200
     assert (renamed.json()["key"], renamed.json()["label"], renamed.json()["visible"]) == (key, "Who paid", False)
-    assert sheet(thomas)["categories"][0]["items"][0]["payments"][0]["custom"] == {key: "Thomas"}  # keyed by key, which a rename keeps
+    assert sheet(joel)["categories"][0]["items"][0]["payments"][0]["custom"] == {key: "Joel"}  # keyed by key, which a rename keeps
 
-    assert thomas.patch(f"{BUDGET}/payments/{payment['id']}", json={"custom": {key: ""}}).json()["custom"] == {}
-    thomas.patch(f"{BUDGET}/payments/{payment['id']}", json={"custom": {key: "Helena"}})
-    assert thomas.delete(f"{COLUMNS}/{paid_by['id']}").status_code == 204
-    assert key not in columns(thomas)
-    assert sheet(thomas)["categories"][0]["items"][0]["payments"][0]["custom"] == {}
-    again = made(thomas.post(COLUMNS, json={"label": "Who paid"}))
+    assert joel.patch(f"{BUDGET}/payments/{payment['id']}", json={"custom": {key: ""}}).json()["custom"] == {}
+    joel.patch(f"{BUDGET}/payments/{payment['id']}", json={"custom": {key: "Tara"}})
+    assert joel.delete(f"{COLUMNS}/{paid_by['id']}").status_code == 204
+    assert key not in columns(joel)
+    assert sheet(joel)["categories"][0]["items"][0]["payments"][0]["custom"] == {}
+    again = made(joel.post(COLUMNS, json={"label": "Who paid"}))
     assert again["key"] != key
 
 
-def test_a_payment_takes_values_only_for_current_custom_columns(thomas, fixation):
-    item = sheet(thomas)["categories"][0]["items"][0]
-    assert thomas.post(f"{BUDGET}/items/{item['id']}/payments", json={"spent": 5, "custom": {"nope": "x"}}).status_code == 400
-    assert thomas.post(f"{BUDGET}/items/{item['id']}/payments", json={"spent": 5, "custom": {"note": "x"}}).status_code == 400
-    via = made(thomas.post(COLUMNS, json={"label": "Via"}))
-    paid = pay(thomas, item, spent=5, custom={via["key"]: "UPI"})
+def test_a_payment_takes_values_only_for_current_custom_columns(joel, engagement):
+    item = sheet(joel)["categories"][0]["items"][0]
+    assert joel.post(f"{BUDGET}/items/{item['id']}/payments", json={"spent": 5, "custom": {"nope": "x"}}).status_code == 400
+    assert joel.post(f"{BUDGET}/items/{item['id']}/payments", json={"spent": 5, "custom": {"note": "x"}}).status_code == 400
+    via = made(joel.post(COLUMNS, json={"label": "Via"}))
+    paid = pay(joel, item, spent=5, custom={via["key"]: "UPI"})
     assert paid["custom"] == {via["key"]: "UPI"}
 
 
-def test_a_template_column_is_removed_and_put_back_with_its_values(thomas, fixation):
-    spent = columns(thomas)["spent"]
-    assert thomas.delete(f"{COLUMNS}/{spent['id']}").status_code == 204
-    assert "spent" not in columns(thomas)
-    assert sheet(thomas)["totals"]["spent"] == 2000  # values kept: totals depend on them
+def test_a_template_column_is_removed_and_put_back_with_its_values(joel, engagement):
+    spent = columns(joel)["spent"]
+    assert joel.delete(f"{COLUMNS}/{spent['id']}").status_code == 204
+    assert "spent" not in columns(joel)
+    assert sheet(joel)["totals"]["spent"] == 3000  # values kept: totals depend on them
 
-    back = made(thomas.post(COLUMNS, json={"key": "spent", "label": "Paid so far"}))
+    back = made(joel.post(COLUMNS, json={"key": "spent", "label": "Paid so far"}))
     assert (back["key"], back["label"], back["custom"]) == ("spent", "Paid so far", False)
-    assert sheet(thomas)["categories"][0]["items"][0]["payments"][0]["spent"] == 2000
-    assert thomas.post(COLUMNS, json={"key": "spent", "label": "Twice"}).status_code == 409
+    assert sheet(joel)["categories"][0]["items"][0]["payments"][0]["spent"] == 3000
+    assert joel.post(COLUMNS, json={"key": "spent", "label": "Twice"}).status_code == 409
 
 
-def test_template_columns_are_renamed_and_hidden_but_keep_their_key(thomas):
-    note = columns(thomas)["note"]
-    changed = thomas.patch(f"{COLUMNS}/{note['id']}", json={"label": "Remarks", "visible": False})
+def test_template_columns_are_renamed_and_hidden_but_keep_their_key(joel):
+    note = columns(joel)["note"]
+    changed = joel.patch(f"{COLUMNS}/{note['id']}", json={"label": "Remarks", "visible": False})
     assert (changed.json()["key"], changed.json()["label"], changed.json()["visible"]) == ("note", "Remarks", False)
 
 
-def test_columns_are_validated(api, google, thomas):
-    assert thomas.post(COLUMNS, json={}).status_code == 400
-    assert thomas.post(COLUMNS, json={"label": ""}).status_code == 400
-    assert thomas.post(COLUMNS, json={"label": "x", "key": "colour"}).status_code == 400
-    note = columns(thomas)["note"]
-    assert thomas.patch(f"{COLUMNS}/{note['id']}", json={"label": None}).status_code == 400
+def test_columns_are_validated(api, google, joel):
+    assert joel.post(COLUMNS, json={}).status_code == 400
+    assert joel.post(COLUMNS, json={"label": ""}).status_code == 400
+    assert joel.post(COLUMNS, json={"label": "x", "key": "colour"}).status_code == 400
+    note = columns(joel)["note"]
+    assert joel.patch(f"{COLUMNS}/{note['id']}", json={"label": None}).status_code == 400
     stranger = api()
     sign_in(stranger, google, "other@example.com", "Someone Else")
     assert stranger.patch(f"{COLUMNS}/{note['id']}", json={"label": "x"}).status_code == 404
@@ -248,25 +248,25 @@ def contribute(browser, source="Couple", **fields):
     return made(browser.post(CONTRIBUTIONS, json={"sourceId": source_id(browser, source), "amount": 0, **fields}))
 
 
-def test_contributions_are_recorded_and_totalled(thomas):
-    couple = contribute(thomas, amount=300000, note="Savings")
-    contribute(thomas, source="Bride's family", amount=200000)
-    assert sheet(thomas)["totals"]["contributed"] == 500000
-    bride = source_id(thomas, "Bride's family")
-    assert [c["sourceId"] for c in sheet(thomas)["contributions"]] == [source_id(thomas, "Couple"), bride]
-    edited = thomas.patch(f"{CONTRIBUTIONS}/{couple['id']}", json={"amount": 250000})
+def test_contributions_are_recorded_and_totalled(joel):
+    couple = contribute(joel, amount=300000, note="Savings")
+    contribute(joel, source="Bride's family", amount=200000)
+    assert sheet(joel)["totals"]["contributed"] == 500000
+    bride = source_id(joel, "Bride's family")
+    assert [c["sourceId"] for c in sheet(joel)["contributions"]] == [source_id(joel, "Couple"), bride]
+    edited = joel.patch(f"{CONTRIBUTIONS}/{couple['id']}", json={"amount": 250000})
     assert edited.status_code == 200 and edited.json()["amount"] == 250000
-    assert thomas.delete(f"{CONTRIBUTIONS}/{couple['id']}").status_code == 204
-    assert sheet(thomas)["totals"]["contributed"] == 200000
-    assert thomas.post(CONTRIBUTIONS, json={"sourceId": "Friends", "amount": 1}).status_code == 400
-    assert thomas.post(CONTRIBUTIONS, json={"amount": 1}).status_code == 400
+    assert joel.delete(f"{CONTRIBUTIONS}/{couple['id']}").status_code == 204
+    assert sheet(joel)["totals"]["contributed"] == 200000
+    assert joel.post(CONTRIBUTIONS, json={"sourceId": "Friends", "amount": 1}).status_code == 400
+    assert joel.post(CONTRIBUTIONS, json={"amount": 1}).status_code == 400
 
 
-def test_coordinators_and_helpers_get_403_for_the_whole_sheet(thomas, amma, jerin, fixation):
-    line = fixation["id"]
-    item = sheet(thomas)["categories"][0]["items"][0]
-    column = columns(thomas)["note"]
-    for browser in (amma, jerin):
+def test_coordinators_and_helpers_get_403_for_the_whole_sheet(joel, susan, nevin, engagement):
+    line = engagement["id"]
+    item = sheet(joel)["categories"][0]["items"][0]
+    column = columns(joel)["note"]
+    for browser in (susan, nevin):
         assert browser.get(BUDGET).status_code == 403
         assert browser.post(CATEGORIES, json={"name": "x"}).status_code == 403
         assert browser.patch(f"{CATEGORIES}/{line}", json={"name": "x"}).status_code == 403
@@ -280,36 +280,36 @@ def test_coordinators_and_helpers_get_403_for_the_whole_sheet(thomas, amma, jeri
         assert browser.delete(f"{COLUMNS}/{column['id']}").status_code == 403
 
 
-def test_a_coordinator_sees_and_manages_only_their_sides_contribution(thomas, amma):
-    contribute(thomas, source="Couple", amount=300000)
-    theirs = contribute(thomas, source="Bride's family", amount=200000)
-    groom = contribute(thomas, source="Groom's family", amount=150000)
+def test_a_coordinator_sees_and_manages_only_their_sides_contribution(joel, susan):
+    contribute(joel, source="Couple", amount=300000)
+    theirs = contribute(joel, source="Bride's family", amount=200000)
+    groom = contribute(joel, source="Groom's family", amount=150000)
 
-    listed = amma.get(CONTRIBUTIONS)
+    listed = susan.get(CONTRIBUTIONS)
     assert listed.status_code == 200 and [c["id"] for c in listed.json()] == [theirs["id"]]
-    assert amma.patch(f"{CONTRIBUTIONS}/{theirs['id']}", json={"amount": 210000}).status_code == 200
-    assert amma.patch(f"{CONTRIBUTIONS}/{groom['id']}", json={"amount": 1}).status_code == 404
-    assert amma.delete(f"{CONTRIBUTIONS}/{groom['id']}").status_code == 404
-    assert amma.patch(f"{CONTRIBUTIONS}/{theirs['id']}", json={"sourceId": source_id(thomas, "Couple")}).status_code == 403
-    assert amma.post(CONTRIBUTIONS, json={"sourceId": source_id(thomas, "Groom's family"), "amount": 1}).status_code == 403
-    added = amma.post(CONTRIBUTIONS, json={"sourceId": source_id(amma, "Bride's family"), "amount": 5000, "note": "Gold"})
+    assert susan.patch(f"{CONTRIBUTIONS}/{theirs['id']}", json={"amount": 210000}).status_code == 200
+    assert susan.patch(f"{CONTRIBUTIONS}/{groom['id']}", json={"amount": 1}).status_code == 404
+    assert susan.delete(f"{CONTRIBUTIONS}/{groom['id']}").status_code == 404
+    assert susan.patch(f"{CONTRIBUTIONS}/{theirs['id']}", json={"sourceId": source_id(joel, "Couple")}).status_code == 403
+    assert susan.post(CONTRIBUTIONS, json={"sourceId": source_id(joel, "Groom's family"), "amount": 1}).status_code == 403
+    added = susan.post(CONTRIBUTIONS, json={"sourceId": source_id(susan, "Bride's family"), "amount": 5000, "note": "Gold"})
     assert added.status_code == 201, added.text
-    assert amma.delete(f"{CONTRIBUTIONS}/{added.json()['id']}").status_code == 204
-    assert thomas.get(f"{CONTRIBUTIONS}").json()[1]["amount"] == 210000
+    assert susan.delete(f"{CONTRIBUTIONS}/{added.json()['id']}").status_code == 204
+    assert joel.get(f"{CONTRIBUTIONS}").json()[1]["amount"] == 210000
 
 
-def test_a_friends_side_coordinator_has_no_contribution_and_helpers_none_at_all(api, google, thomas, jerin):
-    contribute(thomas, source="Bride's family", amount=1)
-    friend = join(api, google, thomas, "friend@example.com", "Anu", "coordinator", scope={"sides": ["friends"]})
+def test_a_friends_side_coordinator_has_no_contribution_and_helpers_none_at_all(api, google, joel, nevin):
+    contribute(joel, source="Bride's family", amount=1)
+    friend = join(api, google, joel, "friend@example.com", "Anu", "coordinator", scope={"sides": ["friends"]})
     assert friend.get(CONTRIBUTIONS).json() == []
-    couple = source_id(thomas, "Couple")
+    couple = source_id(joel, "Couple")
     assert friend.post(CONTRIBUTIONS, json={"sourceId": couple, "amount": 1}).status_code == 403
-    assert jerin.get(CONTRIBUTIONS).status_code == 403
-    assert jerin.post(CONTRIBUTIONS, json={"sourceId": couple, "amount": 1}).status_code == 403
+    assert nevin.get(CONTRIBUTIONS).status_code == 403
+    assert nevin.post(CONTRIBUTIONS, json={"sourceId": couple, "amount": 1}).status_code == 403
 
 
-def test_contributions_stay_in_their_workspace(api, google, thomas):
-    mine = contribute(thomas, amount=10)
+def test_contributions_stay_in_their_workspace(api, google, joel):
+    mine = contribute(joel, amount=10)
     stranger = api()
     sign_in(stranger, google, "other@example.com", "Someone Else")
     assert stranger.get(CONTRIBUTIONS).json() == []

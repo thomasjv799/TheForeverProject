@@ -116,7 +116,7 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boo
   );
 }
 export function VisChip({ v }: { v: 'private' | 'summary' | 'shared' }) {
-  const [icon, label, cls] = v === 'private' ? [<Lock size={11} key="i" />, 'Private', ''] : v === 'summary' ? [<Eye size={11} key="i" />, 'Summary', 'gold'] : [<span key="i" style={{ display: 'inline-flex' }}><i className="dot" style={{ width: 8, height: 8, background: 'var(--thomas)' }} /><i className="dot" style={{ width: 8, height: 8, background: 'var(--helena)', marginLeft: -3 }} /></span>, 'Shared', 'sage'];
+  const [icon, label, cls] = v === 'private' ? [<Lock size={11} key="i" />, 'Private', ''] : v === 'summary' ? [<Eye size={11} key="i" />, 'Summary', 'gold'] : [<span key="i" style={{ display: 'inline-flex' }}><i className="dot" style={{ width: 8, height: 8, background: 'var(--joel)' }} /><i className="dot" style={{ width: 8, height: 8, background: 'var(--tara)', marginLeft: -3 }} /></span>, 'Shared', 'sage'];
   return <span className={cx('chip', cls)}>{icon}{label}</span>;
 }
 

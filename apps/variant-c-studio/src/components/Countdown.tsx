@@ -21,5 +21,5 @@ export function Countdown({ size = 'lg', center }: { size?: 'lg' | 'md' | 'sm'; 
   );
 }
 export function WeddingLine({ church = true }: { church?: boolean }) {
-  return <div className="small ink2">Sat 30 Jan 2027 · 11:00 AM{church ? <> · {workspace.church}, {workspace.place}</> : null}</div>;
+  return <div className="small ink2">Sat 13 Feb 2027 · 11:00 AM{church ? <> · {workspace.church}, {workspace.place}</> : null}</div>;
 }

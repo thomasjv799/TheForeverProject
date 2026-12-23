@@ -31,106 +31,106 @@ def set_side(browser, member, side):
 
 
 @pytest.fixture
-def thomas(api, google):
+def joel(api, google):
     browser = api()
-    sign_in(browser, google, "thomas@example.com", "Thomas")
+    sign_in(browser, google, "joel@example.com", "Joel")
     return browser
 
 
 @pytest.fixture
-def helena(api, google, thomas):
-    return join(api, google, thomas, "helena@example.com", "Helena", "partner")
+def tara(api, google, joel):
+    return join(api, google, joel, "tara@example.com", "Tara", "partner")
 
 
 @pytest.fixture
-def amma(api, google, thomas):
-    return join(api, google, thomas, "amma@example.com", "Amma", "coordinator", scope={"sides": ["bride"]})
+def susan(api, google, joel):
+    return join(api, google, joel, "susan@example.com", "Susan", "coordinator", scope={"sides": ["bride"]})
 
 
 @pytest.fixture
-def jerin(api, google, thomas):
-    return join(api, google, thomas, "jerin@example.com", "Jerin", "helper")
+def nevin(api, google, joel):
+    return join(api, google, joel, "nevin@example.com", "Nevin", "helper")
 
 
-def test_a_wedding_side_is_unset_until_someone_says(thomas, helena, amma):
-    assert sides(thomas) == {"Thomas": None, "Helena": None, "Amma": None}
+def test_a_wedding_side_is_unset_until_someone_says(joel, tara, susan):
+    assert sides(joel) == {"Joel": None, "Tara": None, "Susan": None}
 
 
-def test_either_partner_sets_it_for_themselves_and_for_the_other(thomas, helena):
-    mine = set_side(thomas, member_id(thomas), "groom")
+def test_either_partner_sets_it_for_themselves_and_for_the_other(joel, tara):
+    mine = set_side(joel, member_id(joel), "groom")
     assert (mine.status_code, mine.json()["weddingSide"]) == (200, "groom")
-    assert set_side(thomas, member_id(helena), "bride").status_code == 200
-    assert sides(helena) == {"Thomas": "groom", "Helena": "bride"}
+    assert set_side(joel, member_id(tara), "bride").status_code == 200
+    assert sides(tara) == {"Joel": "groom", "Tara": "bride"}
 
-    assert set_side(helena, member_id(thomas), None).status_code == 200
-    assert sides(thomas) == {"Thomas": None, "Helena": "bride"}
-
-
-def test_both_partners_may_have_the_same_side(thomas, helena):
-    for partner in (thomas, helena):
-        assert set_side(thomas, member_id(partner), "bride").status_code == 200
-    assert sides(thomas) == {"Thomas": "bride", "Helena": "bride"}
+    assert set_side(tara, member_id(joel), None).status_code == 200
+    assert sides(joel) == {"Joel": None, "Tara": "bride"}
 
 
-def test_other_changes_leave_it_alone(thomas):
-    set_side(thomas, member_id(thomas), "groom")
-    assert thomas.patch(f"{MEMBERS}/{member_id(thomas)}", json={"short": "Tom"}).json()["weddingSide"] == "groom"
+def test_both_partners_may_have_the_same_side(joel, tara):
+    for partner in (joel, tara):
+        assert set_side(joel, member_id(partner), "bride").status_code == 200
+    assert sides(joel) == {"Joel": "bride", "Tara": "bride"}
+
+
+def test_other_changes_leave_it_alone(joel):
+    set_side(joel, member_id(joel), "groom")
+    assert joel.patch(f"{MEMBERS}/{member_id(joel)}", json={"short": "Tom"}).json()["weddingSide"] == "groom"
 
 
 @pytest.mark.parametrize("side", ["friends", "", "Bride", 1])
-def test_only_bride_or_groom_is_taken(thomas, side):
-    assert set_side(thomas, member_id(thomas), side).status_code == 400
-    assert sides(thomas) == {"Thomas": None}
+def test_only_bride_or_groom_is_taken(joel, side):
+    assert set_side(joel, member_id(joel), side).status_code == 400
+    assert sides(joel) == {"Joel": None}
 
 
-def test_coordinators_and_helpers_read_it_but_cannot_set_it(thomas, helena, amma, jerin):
-    set_side(thomas, member_id(helena), "bride")
-    for browser in (amma, jerin):
-        assert sides(browser)["Helena"] == "bride"
-        for who in (thomas, helena, browser):
+def test_coordinators_and_helpers_read_it_but_cannot_set_it(joel, tara, susan, nevin):
+    set_side(joel, member_id(tara), "bride")
+    for browser in (susan, nevin):
+        assert sides(browser)["Tara"] == "bride"
+        for who in (joel, tara, browser):
             assert set_side(browser, member_id(who), "groom").status_code == 403
-    assert sides(thomas) == {"Thomas": None, "Helena": "bride", "Amma": None, "Jerin": None}
+    assert sides(joel) == {"Joel": None, "Tara": "bride", "Susan": None, "Nevin": None}
 
 
-def test_only_a_partner_has_one(thomas, amma, jerin):
-    for browser in (amma, jerin):
-        assert set_side(thomas, member_id(browser), "bride").status_code == 400
-    assert sides(thomas) == {"Thomas": None, "Amma": None, "Jerin": None}
+def test_only_a_partner_has_one(joel, susan, nevin):
+    for browser in (susan, nevin):
+        assert set_side(joel, member_id(browser), "bride").status_code == 400
+    assert sides(joel) == {"Joel": None, "Susan": None, "Nevin": None}
 
 
-def test_a_partner_cannot_change_the_others_name_along_with_it(thomas, helena):
-    both = thomas.patch(f"{MEMBERS}/{member_id(helena)}", json={"weddingSide": "bride", "name": "Lena"})
+def test_a_partner_cannot_change_the_others_name_along_with_it(joel, tara):
+    both = joel.patch(f"{MEMBERS}/{member_id(tara)}", json={"weddingSide": "bride", "name": "Lena"})
     assert both.status_code == 403
-    assert sides(thomas) == {"Thomas": None, "Helena": None}
+    assert sides(joel) == {"Joel": None, "Tara": None}
 
 
-def test_stepping_down_as_a_partner_clears_it(thomas, helena):
-    set_side(thomas, member_id(helena), "bride")
-    assert thomas.patch(f"{MEMBERS}/{member_id(helena)}", json={"role": "helper"}).json()["weddingSide"] is None
-    assert thomas.patch(f"{MEMBERS}/{member_id(helena)}", json={"role": "partner"}).json()["weddingSide"] is None
+def test_stepping_down_as_a_partner_clears_it(joel, tara):
+    set_side(joel, member_id(tara), "bride")
+    assert joel.patch(f"{MEMBERS}/{member_id(tara)}", json={"role": "helper"}).json()["weddingSide"] is None
+    assert joel.patch(f"{MEMBERS}/{member_id(tara)}", json={"role": "partner"}).json()["weddingSide"] is None
 
 
-def test_partners_of_another_workspace_are_not_found(api, google, thomas):
+def test_partners_of_another_workspace_are_not_found(api, google, joel):
     other = api()
     sign_in(other, google, "other@example.com", "Other")
-    assert set_side(other, member_id(thomas), "groom").status_code == 404
-    assert sides(thomas) == {"Thomas": None}
+    assert set_side(other, member_id(joel), "groom").status_code == 404
+    assert sides(joel) == {"Joel": None}
 
 
-def test_the_parts_add_up_to_the_sheet(thomas, helena):
+def test_the_parts_add_up_to_the_sheet(joel, tara):
     """What the dashboard's Combined, groom's, bride's and Shared figures rest on."""
-    lines = [(75000, None, 52000, 2000), (100000, member_id(thomas), 130000, 45621), (60000, member_id(helena), 60000, 0)]
+    lines = [(70000, None, 48000, 3000), (100000, member_id(joel), 130000, 41150), (60000, member_id(tara), 60000, 0)]
     for budget, owner, amount, spent in lines:
-        line = thomas.post("/api/v1/budget/categories", json={"name": f"Line {budget}", "budget": budget, "ownerId": owner}).json()
-        item = thomas.post(f"/api/v1/budget/categories/{line['id']}/items", json={"name": "Item", "amount": amount}).json()
-        thomas.post(f"/api/v1/budget/items/{item['id']}/payments", json={"spent": spent})
+        line = joel.post("/api/v1/budget/categories", json={"name": f"Line {budget}", "budget": budget, "ownerId": owner}).json()
+        item = joel.post(f"/api/v1/budget/categories/{line['id']}/items", json={"name": "Item", "amount": amount}).json()
+        joel.post(f"/api/v1/budget/items/{item['id']}/payments", json={"spent": spent})
 
-    sheet = helena.get("/api/v1/budget").json()
+    sheet = tara.get("/api/v1/budget").json()
     parts: dict[str | None, dict[str, int]] = {}
     for c in sheet["categories"]:
         part = parts.setdefault(c["ownerId"], dict.fromkeys(("budget", "committed", "spent", "left"), 0))
         for figure in part:
             part[figure] += c["totals"][figure]
-    assert parts[member_id(thomas)] == {"budget": 100000, "committed": 130000, "spent": 45621, "left": 54379}
+    assert parts[member_id(joel)] == {"budget": 100000, "committed": 130000, "spent": 41150, "left": 58850}
     for figure in ("budget", "committed", "spent", "left"):
         assert sum(p[figure] for p in parts.values()) == sheet["totals"][figure]

@@ -108,7 +108,7 @@ export function useSaving() {
 /** `error` shows under the control, for a value to fix before saving. */
 export const Field = ({ label, children, error }: { label: string; children: ReactNode; error?: string | false | null }) =>
   <label className="f">{label}{children}{error && <span role="alert" className="small rose">{error}</span>}</label>;
-/** An amount in rupees as people write it ("4,50,000", "4.5L"). What it can't read is given as NaN, which mustn't be saved. */
+/** An amount in rupees as people write it ("3,80,000", "3.8L"). What it can't read is given as NaN, which mustn't be saved. */
 export function RupeesField({ label, name, value, onValue }: { label: string; name: string; value?: number; onValue: (n: number | undefined) => void }) {
   const [text, setText] = useState(value ? String(value) : '');
   const [left, setLeft] = useState(false);

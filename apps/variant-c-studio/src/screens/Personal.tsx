@@ -12,7 +12,7 @@ const statusKind: Record<string, string> = { idea: '', ordered: 'gold', trial: '
 const IconBtn = ({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) => <button className="btn ghost icon sm" aria-label={label} title={label} onClick={onClick}>{children}</button>;
 const fnOptions = () => functions.filter(f => f.status === 'upcoming' && f.id !== 'banns').map(f => ({ v: f.id, label: f.name }));
 
-const routineF: FieldSpec[] = [{ key: 'title', label: 'Routine' }, { key: 'when', label: 'When', placeholder: '2 days before (28 Jan)' }];
+const routineF: FieldSpec[] = [{ key: 'title', label: 'Routine' }, { key: 'when', label: 'When', placeholder: '2 days before (11 Feb)' }];
 const apptF: FieldSpec[] = [{ key: 'title', label: 'Appointment' }, { key: 'place', label: 'Place' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'time', label: 'Time', placeholder: '5:00 PM' }];
 const outfitF = (): FieldSpec[] => [{ key: 'functionId', label: 'Event', type: 'select', options: fnOptions() }, { key: 'status', label: 'Status', type: 'select', options: ['idea', 'ordered', 'trial', 'alteration', 'ready'].map(v => ({ v, label: v })) }, { key: 'outfit', label: 'Outfit', span: 2 }, { key: 'accessories', label: 'Accessories', span: 2 }, { key: 'fitting', label: 'Fitting date', type: 'date' }];
 
@@ -44,7 +44,7 @@ export function Grooming() {
 
 const cadenceLabel = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
 const habitF: FieldSpec[] = [{ key: 'title', label: 'Habit', span: 2 }, { key: 'cadence', label: 'Cadence', type: 'select', options: [{ v: 'daily', label: 'Daily' }, { v: 'weekly', label: 'Weekly' }, { v: 'monthly', label: 'Monthly' }] }, { key: 'startDate', label: 'Start date', type: 'date' }];
-const goalF = (): FieldSpec[] => [{ key: 'title', label: 'Goal', span: 2 }, { key: 'current', label: 'Current', type: 'number' }, { key: 'target', label: 'Target', type: 'number' }, { key: 'unit', label: 'Unit', placeholder: 'kg, sessions, ₹' }, { key: 'owner', label: 'Whose goal', type: 'select', options: [{ v: me, label: 'Mine (private)' }, { v: 'both', label: `Shared with ${short(partner)}` }] }, { key: 'startDate', label: 'Start date', type: 'date' }, { key: 'targetDate', label: 'Target date', type: 'date' }, { key: 'period', label: 'Period label', placeholder: 'Dec 2026 – Jan 2027', span: 2 }];
+const goalF = (): FieldSpec[] => [{ key: 'title', label: 'Goal', span: 2 }, { key: 'current', label: 'Current', type: 'number' }, { key: 'target', label: 'Target', type: 'number' }, { key: 'unit', label: 'Unit', placeholder: 'kg, sessions, ₹' }, { key: 'owner', label: 'Whose goal', type: 'select', options: [{ v: me, label: 'Mine (private)' }, { v: 'both', label: `Shared with ${short(partner)}` }] }, { key: 'startDate', label: 'Start date', type: 'date' }, { key: 'targetDate', label: 'Target date', type: 'date' }, { key: 'period', label: 'Period label', placeholder: 'Dec 2026 – Feb 2027', span: 2 }];
 const streakOf = (h: Habit['history']) => { let n = 0; for (let i = h.length - 1; i >= 0 && h[i].done; i--) n++; return n; };
 
 export function Goals() {
@@ -52,7 +52,7 @@ export function Goals() {
   const [m, setM] = useState<{ k: 'h' | 'g'; item?: Habit | Goal } | null>(null); const [ms, setMs] = useState<Record<string, { label: string; date: string }>>({});
   const mineH = habits.filter(h => h.owner === me), mine = goals.filter(g => g.owner === me), shared = goals.filter(g => g.owner === 'both');
   const fmt = (g: Goal) => g.unit === '₹' ? `${inr(g.current)} of ${inr(g.target)}` : `${g.current} of ${g.target} ${g.unit}`;
-  const pctOf = (g: Goal) => g.unit === 'kg' ? ((81.4 - g.current) / (81.4 - g.target)) * 100 : (g.current / g.target) * 100;
+  const pctOf = (g: Goal) => g.unit === 'kg' ? ((72.6 - g.current) / (72.6 - g.target)) * 100 : (g.current / g.target) * 100;
   const logHabit = (h: Habit) => { const i = h.history.findIndex(x => x.date === TODAY); const history = i >= 0 ? h.history.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) : [...h.history, { date: TODAY, done: true }]; patch('habits', h.id, { history, streak: streakOf(history) }); done(`${h.title} logged for ${fmtShort(TODAY)}`); };
   const flip = (h: Habit, idx: number) => { const history = h.history.map((x, j) => (j === idx ? { ...x, done: !x.done } : x)); patch('habits', h.id, { history, streak: streakOf(history) }); };
   const bump = (g: Goal) => { const cur = Math.min(g.target, g.unit === 'kg' ? +(g.current - 0.4).toFixed(1) : g.unit === '₹' ? g.current + 20000 : g.current + 1); patch('goals', g.id, { current: g.unit === 'kg' ? Math.max(g.target, cur) : cur }); done('Progress logged'); };
@@ -84,7 +84,7 @@ export function Goals() {
             </div>))}
           {!mineH.length && <Empty sub="No habits yet." />}</div>
         <div className="flex col g16">
-          <div className="card"><div className="card-h"><span className="h3">Personal goals</span><span className="flex ai-c g8"><Vis v="private" /><button className="btn sm" onClick={() => setM({ k: 'g' })}><Plus size={12} />Add goal</button></span></div>{mine.map(g => goalCard(g, 'var(--thomas)'))}{!mine.length && <Empty sub="No personal goals yet." />}</div>
+          <div className="card"><div className="card-h"><span className="h3">Personal goals</span><span className="flex ai-c g8"><Vis v="private" /><button className="btn sm" onClick={() => setM({ k: 'g' })}><Plus size={12} />Add goal</button></span></div>{mine.map(g => goalCard(g, 'var(--joel)'))}{!mine.length && <Empty sub="No personal goals yet." />}</div>
           <div className="card"><div className="card-h"><span className="h3">Shared with {short(partner)}</span><Vis v="shared" /></div>{shared.map(g => goalCard(g))}</div>
         </div>
       </div>

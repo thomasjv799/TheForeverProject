@@ -33,13 +33,13 @@ export let tables: Table[] = layout.map(t => ({ ...t, cap: TABLE_CAP }));
 /** Api mode: household name -> id (seating names households as the guest list does). */
 export let householdIds: Record<string, string> = {};
 export let tripMeta: TripMeta = {};
-/** The signed-in partner (api mode learns it; Thomas in the mock). */
-export let me: MemberId = 'thomas';
+/** The signed-in partner (api mode learns it; Joel in the mock). */
+export let me: MemberId = 'joel';
 /** Mock insights describe mock numbers, so api mode shows none until the API has them. */
 export const insights = usesApi ? [] : M.insights;
-/** The other partner (api mode learns it; Helena in the mock). */
-export let partner: MemberId = 'helena';
-/** A member's short name, e.g. "Helena". */
+/** The other partner (api mode learns it; Tara in the mock). */
+export let partner: MemberId = 'tara';
+/** A member's short name, e.g. "Tara". */
 export const short = (id: MemberId) => M.members.find(m => m.id === id)?.short ?? id;
 
 export interface Live {

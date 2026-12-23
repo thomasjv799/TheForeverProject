@@ -118,7 +118,7 @@ def google():
 # Who may create a Workspace (#31) in tests that aren't about the allowlist:
 # the people they sign in as their own couple. test_invite_only.py sets its own.
 TEST_CREATORS = frozenset({
-    "thomas@example.com", "helena@example.com", "other@example.com", "someone@example.com",
+    "joel@example.com", "tara@example.com", "other@example.com", "someone@example.com",
     "attacker@example.com", "third@example.com", "someone-else@example.com", "x@example.com", "anu@example.com",
 })
 

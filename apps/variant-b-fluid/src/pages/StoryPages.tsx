@@ -52,7 +52,7 @@ export function JourneyPage() {
 function MemorySheet({ target, onClose, onSave, onDelete }: { target: M.Memory | 'new' | null; onClose: () => void; onSave: (m: M.Memory) => void; onDelete: (id: string) => void }) {
   const [f, p, isNew] = useDraft(target, blankMemory);
   return (
-    <EditSheet open={!!target} onClose={onClose} title={isNew ? 'New memory' : 'Edit memory'} testId="memory-sheet" canSave={!!f.title.trim()} onSave={() => onSave({ ...f, title: f.title.trim(), date: f.date || 'Today', place: f.place || 'Poonthoppu' })} onDelete={isNew ? undefined : () => onDelete(f.id)}>
+    <EditSheet open={!!target} onClose={onClose} title={isNew ? 'New memory' : 'Edit memory'} testId="memory-sheet" canSave={!!f.title.trim()} onSave={() => onSave({ ...f, title: f.title.trim(), date: f.date || 'Today', place: f.place || 'Mayilkara' })} onDelete={isNew ? undefined : () => onDelete(f.id)}>
       <Field label="Photo"><ImagePicker testId="memory-photo-input" value={f.photo} height={150} onPick={async file => p({ photo: await fileToDataUrl(file) })} onClear={() => p({ photo: undefined })} /></Field>
       <Field label="Title"><input className="field" data-testid="memory-title" value={f.title} onChange={e => p({ title: e.target.value })} /></Field>
       <div className="hstack"><div className="grow"><Field label="When"><input className="field" placeholder="Dec 2026" value={f.date} onChange={e => p({ date: e.target.value })} /></Field></div><div className="grow"><Field label="Where"><input className="field" value={f.place} onChange={e => p({ place: e.target.value })} /></Field></div></div>
@@ -74,7 +74,7 @@ export function HoneymoonPage() {
   const setTrip = (p: Partial<M.Trip>) => set({ trip: { ...trip, ...p } });
   const nights = daysUntil(trip.to) - daysUntil(trip.from);
   const research = trip.research.filter(r => kind === 'all' || r.kind === kind);
-  const vote = (id: string, v: 'up' | 'down') => setTrip({ research: trip.research.map(r => (r.id === id ? { ...r, votes: { ...r.votes, thomas: r.votes.thomas === v ? undefined : v } } : r)) });
+  const vote = (id: string, v: 'up' | 'down') => setTrip({ research: trip.research.map(r => (r.id === id ? { ...r, votes: { ...r.votes, joel: r.votes.joel === v ? undefined : v } } : r)) });
   const prog = (k: 'mine' | 'partner' | 'shared') => { if (k === 'partner' && trip.partnerPacked) return [trip.partnerPacked.packed, trip.partnerPacked.total] as const; const l = trip.packing[k]; return [l.filter(x => x.packed).length, l.length] as const; };
   const packList = trip.packing[who];
   const setPack = (k: 'mine' | 'partner' | 'shared', list: { id?: string; item: string; packed: boolean }[]) => setTrip({ packing: { ...trip.packing, [k]: list } });
@@ -101,9 +101,9 @@ export function HoneymoonPage() {
                 {r.link && <a className="s link" href={r.link} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ display: 'inline-flex', gap: 3, alignItems: 'center' }}><ExternalLink size={11} />Open link</a>}
               </div>
               <div className="hstack" style={{ gap: 4 }} onPointerDown={e => e.stopPropagation()}>
-                <Avatar id="helena" size={20} /><span className="tiny" data-testid={'votes-helena-' + r.id}>{r.votes.helena === 'up' ? '👍' : r.votes.helena === 'down' ? '👎' : '–'}</span>
-                <button className={`iconbtn press ${r.votes.thomas === 'up' ? '' : 'plain'}`} data-testid={'vote-up-' + r.id} aria-label={'Vote up ' + r.title} aria-pressed={r.votes.thomas === 'up'} style={{ width: 30, height: 30, ...(r.votes.thomas === 'up' ? { background: 'var(--sage)', color: '#fff' } : null) }} onClick={e => { e.stopPropagation(); vote(r.id, 'up'); }}><ThumbsUp size={14} /></button>
-                <button className={`iconbtn press ${r.votes.thomas === 'down' ? '' : 'plain'}`} data-testid={'vote-down-' + r.id} aria-label={'Vote down ' + r.title} aria-pressed={r.votes.thomas === 'down'} style={{ width: 30, height: 30, ...(r.votes.thomas === 'down' ? { background: 'var(--red)', color: '#fff' } : null) }} onClick={e => { e.stopPropagation(); vote(r.id, 'down'); }}><ThumbsDown size={14} /></button>
+                <Avatar id="tara" size={20} /><span className="tiny" data-testid={'votes-tara-' + r.id}>{r.votes.tara === 'up' ? '👍' : r.votes.tara === 'down' ? '👎' : '–'}</span>
+                <button className={`iconbtn press ${r.votes.joel === 'up' ? '' : 'plain'}`} data-testid={'vote-up-' + r.id} aria-label={'Vote up ' + r.title} aria-pressed={r.votes.joel === 'up'} style={{ width: 30, height: 30, ...(r.votes.joel === 'up' ? { background: 'var(--sage)', color: '#fff' } : null) }} onClick={e => { e.stopPropagation(); vote(r.id, 'up'); }}><ThumbsUp size={14} /></button>
+                <button className={`iconbtn press ${r.votes.joel === 'down' ? '' : 'plain'}`} data-testid={'vote-down-' + r.id} aria-label={'Vote down ' + r.title} aria-pressed={r.votes.joel === 'down'} style={{ width: 30, height: 30, ...(r.votes.joel === 'down' ? { background: 'var(--red)', color: '#fff' } : null) }} onClick={e => { e.stopPropagation(); vote(r.id, 'down'); }}><ThumbsDown size={14} /></button>
                 <b className="tiny" data-testid={'score-' + r.id} style={{ minWidth: 18, textAlign: 'center' }}>{score(r) > 0 ? '+' : ''}{score(r)}</b>
               </div>
             </div>
@@ -120,9 +120,9 @@ export function HoneymoonPage() {
           </EditableRow>))}
       </Group>
 
-      <GroupTitle right={<Segmented value={who} onChange={setWho} testId="pack-seg" options={[{ value: 'mine', label: 'Mine' }, { value: 'partner', label: "Helena's" }, { value: 'shared', label: 'Shared' }]} />}>Packing</GroupTitle>
+      <GroupTitle right={<Segmented value={who} onChange={setWho} testId="pack-seg" options={[{ value: 'mine', label: 'Mine' }, { value: 'partner', label: "Tara's" }, { value: 'shared', label: 'Shared' }]} />}>Packing</GroupTitle>
       {who === 'partner' ? (
-        <div className="card hstack" data-testid="partner-packing" style={{ gap: 16 }}><Ring size={72} pct={pctOf(...prog('partner'))} color="var(--helena)"><b>{prog('partner')[0]}/{prog('partner')[1]}</b></Ring><div><div style={{ fontWeight: 600 }}>Helena has packed {prog('partner')[0]} of {prog('partner')[1]}</div><div className="sub hstack" style={{ gap: 4 }}><Lock size={12} />You see progress only, not her list.</div></div></div>
+        <div className="card hstack" data-testid="partner-packing" style={{ gap: 16 }}><Ring size={72} pct={pctOf(...prog('partner'))} color="var(--tara)"><b>{prog('partner')[0]}/{prog('partner')[1]}</b></Ring><div><div style={{ fontWeight: 600 }}>Tara has packed {prog('partner')[0]} of {prog('partner')[1]}</div><div className="sub hstack" style={{ gap: 4 }}><Lock size={12} />You see progress only, not her list.</div></div></div>
       ) : <Group testId="packing">
         {packList.map((x, i) => <EditableRow key={x.item + i} onEdit={() => setPack(who, packList.map((y, j) => (j === i ? { ...y, packed: !y.packed } : y)))} onDelete={() => setPack(who, packList.filter((_, j) => j !== i))}><div className="row"><Check on={x.packed} onChange={() => setPack(who, packList.map((y, j) => (j === i ? { ...y, packed: !y.packed } : y)))} /><span className="grow">{x.item}</span></div></EditableRow>)}
         <form className="row" onSubmit={e => { e.preventDefault(); if (newPack.trim()) { setPack(who, [...packList, { id: newId('pk'), item: newPack.trim(), packed: false }]); setNewPack(''); } }}><Plus size={18} color="var(--rose)" /><input className="cell" style={{ flex: 1 }} placeholder="Add an item" value={newPack} onChange={e => setNewPack(e.target.value)} data-testid="pack-input" /></form>
@@ -191,7 +191,7 @@ function TripSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 /* ================= Decisions ================= */
-const blankDecision = (): M.Decision => ({ id: newId('dc'), question: '', options: [], chosen: 0, decidedBy: ['thomas', 'helena'], date: TODAY, reason: '' });
+const blankDecision = (): M.Decision => ({ id: newId('dc'), question: '', options: [], chosen: 0, decidedBy: ['joel', 'tara'], date: TODAY, reason: '' });
 export function DecisionsPage() {
   const { decisions, upsert, remove } = useStore(); const [target, setTarget] = useState<M.Decision | 'new' | null>(null);
   const del = (id: string) => { remove('decisions', id); setTarget(null); toast('Decision deleted'); };
@@ -228,8 +228,8 @@ function DecisionSheet({ target, onClose, onSave, onDelete }: { target: M.Decisi
       <Field label="Options (comma separated)"><input className="field" data-testid="decision-options" value={opts} onChange={e => setOpts(e.target.value)} /></Field>
       <Field label="Chosen"><select className="field" data-testid="decision-chosen" value={Math.min(f.chosen, Math.max(list.length - 1, 0))} onChange={e => p({ chosen: Number(e.target.value) })}>{(list.length ? list : ['Yes', 'No']).map((o, i) => <option key={o + i} value={i}>{o}</option>)}</select></Field>
       <Field label="Reason"><textarea className="field" data-testid="decision-reason" value={f.reason} onChange={e => p({ reason: e.target.value })} /></Field>
-      <div className="hstack"><div className="grow"><Field label="Date"><input className="field" type="date" value={f.date} onChange={e => p({ date: e.target.value })} /></Field></div><div className="grow"><Field label="Linked to"><input className="field" placeholder="Vendor · Grace Caterers" value={f.linked ?? ''} onChange={e => p({ linked: e.target.value || undefined })} /></Field></div></div>
-      <Field label="Decided by"><div className="hstack">{(['thomas', 'helena'] as M.MemberId[]).map(id => <button key={id} type="button" className="chip press" aria-pressed={f.decidedBy.includes(id)} onClick={() => toggle(id)} style={f.decidedBy.includes(id) ? { background: M.member(id)!.color, color: '#fff' } : undefined}><Avatar id={id} size={18} />{M.member(id)!.short}</button>)}</div></Field>
+      <div className="hstack"><div className="grow"><Field label="Date"><input className="field" type="date" value={f.date} onChange={e => p({ date: e.target.value })} /></Field></div><div className="grow"><Field label="Linked to"><input className="field" placeholder="Vendor · Kayal Caterers" value={f.linked ?? ''} onChange={e => p({ linked: e.target.value || undefined })} /></Field></div></div>
+      <Field label="Decided by"><div className="hstack">{(['joel', 'tara'] as M.MemberId[]).map(id => <button key={id} type="button" className="chip press" aria-pressed={f.decidedBy.includes(id)} onClick={() => toggle(id)} style={f.decidedBy.includes(id) ? { background: M.member(id)!.color, color: '#fff' } : undefined}><Avatar id={id} size={18} />{M.member(id)!.short}</button>)}</div></Field>
     </EditSheet>
   );
 }

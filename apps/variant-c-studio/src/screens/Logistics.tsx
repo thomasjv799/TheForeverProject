@@ -55,7 +55,7 @@ function Seating() {
   const total = households.reduce((a, h) => a + h.heads, 0), seated = households.filter(h => seat[h.id]).reduce((a, h) => a + h.heads, 0);
   return (
     <DndContext sensors={sensors} onDragStart={e => setDrag(households.find(h => 'hh:' + h.id === String(e.active.id)) ?? null)} onDragEnd={onEnd} onDragCancel={() => setDrag(null)}>
-      <div className="flex ai-c jc-b mb12 wrap g8"><div className="small muted">Reception · Assisi Auditorium · {seated} of {total} guests seated · {tables.length} tables of {tables[0]?.cap ?? 0} · head table and cake table fixed</div></div>
+      <div className="flex ai-c jc-b mb12 wrap g8"><div className="small muted">Reception · Nila Auditorium · {seated} of {total} guests seated · {tables.length} tables of {tables[0]?.cap ?? 0} · head table and cake table fixed</div></div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))' }}>
         <div style={{ gridColumn: 'span 2', minWidth: 0 }}><SeatingView fill={fill} selected={selT} onSelect={onSelectTable} />
           <div className="mt12 grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 8 }}>{tables.map(t => <TableDrop key={t.id} t={t} heads={fill[t.id] ?? 0} on={selT === t.id} onClick={() => onSelectTable(t.id)} />)}</div></div>
@@ -146,7 +146,7 @@ function ApiCheckIn() {
     <div style={{ maxWidth: 560, margin: '0 auto' }}>
       <div className="card mb12" style={{ textAlign: 'center' }} data-testid="headcount"><div className="eyebrow">Live headcount for the caterer · Reception</div><div className="disp num" style={{ fontSize: 56, lineHeight: 1 }}>{here}<span className="muted" style={{ fontSize: 28 }}> / {expected}</span></div><Bar pct={expected ? (here / expected) * 100 : 0} /></div>
       <div style={{ position: 'relative' }} className="mb12"><Search size={16} style={{ position: 'absolute', left: 12, top: 15, color: 'var(--ink3)' }} /><input data-search className="input" style={{ height: 46, paddingLeft: 38, fontSize: 16 }} placeholder="Find a household" aria-label="Find a household" value={q} onChange={e => setQ(e.target.value)} /></div>
-      {list.map(h => <div key={h.householdId} className="card flex ai-c g12 mb8" style={{ padding: 12 }} data-testid="checkin-household"><Avatar id="jerin" size={34} /><div className="grow"><div className="med">{h.name}</div><div className="tiny muted">{h.headcount} {h.headcount === 1 ? 'guest' : 'guests'}</div></div><button className={'btn' + (h.arrived ? ' rose' : '')} style={{ height: 40, minWidth: 96 }} aria-pressed={h.arrived} onClick={() => toggle(h.householdId, !h.arrived)}>{h.arrived ? 'Arrived' : 'Mark arrived'}</button></div>)}
+      {list.map(h => <div key={h.householdId} className="card flex ai-c g12 mb8" style={{ padding: 12 }} data-testid="checkin-household"><Avatar id="nevin" size={34} /><div className="grow"><div className="med">{h.name}</div><div className="tiny muted">{h.headcount} {h.headcount === 1 ? 'guest' : 'guests'}</div></div><button className={'btn' + (h.arrived ? ' rose' : '')} style={{ height: 40, minWidth: 96 }} aria-pressed={h.arrived} onClick={() => toggle(h.householdId, !h.arrived)}>{h.arrived ? 'Arrived' : 'Mark arrived'}</button></div>)}
       {!list.length && <Empty sub="No household by that name on the reception list." />}
     </div>
   );
@@ -162,7 +162,7 @@ function MockCheckIn() {
     <div style={{ maxWidth: 560, margin: '0 auto' }}>
       <div className="card mb12" style={{ textAlign: 'center' }} data-testid="headcount"><div className="eyebrow">Live headcount for the caterer · Reception</div><div className="disp num" style={{ fontSize: 56, lineHeight: 1 }}>{inHeads}<span className="muted" style={{ fontSize: 28 }}> / {expected}</span></div><Bar pct={(inHeads / expected) * 100} /></div>
       <div style={{ position: 'relative' }} className="mb12"><Search size={16} style={{ position: 'absolute', left: 12, top: 15, color: 'var(--ink3)' }} /><input data-search className="input" style={{ height: 46, paddingLeft: 38, fontSize: 16 }} placeholder="Find a guest or household" aria-label="Find a guest" value={q} onChange={e => setQ(e.target.value)} /></div>
-      {list.map(g => <div key={g.id} className="card flex ai-c g12 mb8" style={{ padding: 12 }}><Avatar id="jerin" size={34} /><div className="grow"><div className="med">{g.name}</div><div className="tiny muted">{g.household} · {g.headcount} {g.headcount === 1 ? 'guest' : 'guests'} · {g.diet}</div></div><button className={'btn' + (arrived[g.id] ? ' rose' : '')} style={{ height: 40, minWidth: 96 }} aria-pressed={!!arrived[g.id]} onClick={() => toggleArrived(g.id)}>{arrived[g.id] ? 'Arrived' : 'Mark arrived'}</button></div>)}
+      {list.map(g => <div key={g.id} className="card flex ai-c g12 mb8" style={{ padding: 12 }}><Avatar id="nevin" size={34} /><div className="grow"><div className="med">{g.name}</div><div className="tiny muted">{g.household} · {g.headcount} {g.headcount === 1 ? 'guest' : 'guests'} · {g.diet}</div></div><button className={'btn' + (arrived[g.id] ? ' rose' : '')} style={{ height: 40, minWidth: 96 }} aria-pressed={!!arrived[g.id]} onClick={() => toggleArrived(g.id)}>{arrived[g.id] ? 'Arrived' : 'Mark arrived'}</button></div>)}
       {!list.length && <Empty sub="No guest by that name on the reception list." />}
     </div>
   );

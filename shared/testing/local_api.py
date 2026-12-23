@@ -3,25 +3,28 @@
 Each smoke run is thousands of requests, and on the dev Worker those spend the
 account's daily Hyperdrive queries (100,000, shared by dev and prod). So in
 API mode the apps' tests/smoke.py call use_local_api() first: it starts
-backend/scripts/local_api.py on a free port with --throwaway (a database of its own in the local Postgres, dropped afterwards; Thomas and
-Helena as partners, signed in as Thomas; the wedding and reception), points FOREVER_API_URL and FOREVER_SESSION at it for the
+backend/scripts/local_api.py on a free port with --throwaway (a database of its own in the local Postgres, dropped afterwards; Joel and
+Tara as partners, signed in as Joel; the wedding and reception), points FOREVER_API_URL and FOREVER_SESSION at it for the
 build and the preview proxy (the environment wins over .env.local), and stops
 it when the test exits.
 
 use_local_api(signed_out=True, app_origin=...) starts it with --signed-out:
 FOREVER_SESSION is empty, so the preview proxy adds no session and passes the
-browser's own cookies; "Continue with Google" signs in as Thomas through a
+browser's own cookies; "Continue with Google" signs in as Joel through a
 local stand-in for Google and returns to app_origin. Add sign_in_as=EMAIL to
 have the stand-in sign in someone else; an email with no invite gets no
 workspace, which reaches the invite-only screen (#31).
 
 use_local_api(fresh_workspace=True) starts it with --fresh-workspace: signed
-in as Thomas to a new, empty workspace (no Helena, no functions) whose
+in as Joel to a new, empty workspace (no Tara, no functions) whose
 Onboarding is still to do (#37). Use it with a throwaway database, as here.
 
 use_local_api(invited_partner=True) starts it with --invited-partner: the
-local couple set up as usual, but signed in as Helena, who has just joined by
+local couple set up as usual, but signed in as Tara, who has just joined by
 invite and whose personal steps of Onboarding are still to do (#39).
+
+use_local_api(partner_names=['First', 'Second']) calls the two partners something
+other than the demo couple's names, which the screens otherwise know them by.
 
 SMOKE_API=remote keeps the old behaviour: the API that FOREVER_API_URL names
 (the environment or .env.local), signed in with FOREVER_SESSION. Use it
@@ -49,9 +52,9 @@ def _free_port() -> int:
 
 
 def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:4171', sign_in_as: str | None = None,
-                  fresh_workspace: bool = False, invited_partner: bool = False, as_role: str | None = None) -> None:
+                  fresh_workspace: bool = False, invited_partner: bool = False, as_role: str | None = None, partner_names: list[str] | None = None) -> None:
     if os.environ.get('SMOKE_API') == 'remote':
-        if signed_out or fresh_workspace or invited_partner or as_role:
+        if signed_out or fresh_workspace or invited_partner or as_role or partner_names:
             raise SystemExit('The signed-out, fresh-workspace, invited-partner and role smoke tests need the local API (unset SMOKE_API).')
         print('API: the remote one FOREVER_API_URL names (SMOKE_API=remote)')
         return
@@ -65,6 +68,8 @@ def use_local_api(signed_out: bool = False, app_origin: str = 'http://127.0.0.1:
         extra.append('--invited-partner')
     if as_role:
         extra += ['--as-role', as_role]
+    if partner_names:
+        extra += ['--partner-names', *partner_names]
     proc = subprocess.Popen(
         ['uv', 'run', '--project', str(REPO / 'backend'), 'python', str(SCRIPT), '--port', str(port), '--throwaway', *extra],
         stdout=subprocess.PIPE, text=True, start_new_session=True,

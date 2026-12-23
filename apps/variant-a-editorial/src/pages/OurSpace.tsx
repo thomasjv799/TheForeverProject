@@ -4,7 +4,7 @@ import { motion, useScroll, useSpring, useReducedMotion } from 'motion/react';
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, useDraggable, useDroppable, DragOverlay, closestCorners } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { Heart, HelpCircle, ThumbsDown, Lock, Plus, Plane, Check, EyeOff, GripVertical, ChevronLeft, ChevronRight, Paperclip, ExternalLink, ThumbsUp, Pencil, Trash2, X, RotateCcw, ShoppingBag, ImagePlus } from 'lucide-react';
-import { shoppingStages, onThisDay, todayISO, workspace, inr, fmtDate, fmtShort, member, daysUntil } from '@mock';
+import { shoppingStages, onThisDay, togetherSince, todayISO, workspace, inr, fmtDate, fmtShort, member, daysUntil } from '@mock';
 import type { ShoppingItem, ShoppingStage, Memory, ResearchItem, MemberId, InspoImage, Board } from '@mock';
 import { journeyPhotoTints } from '../data/extra';
 import { usesApi } from '../data/source';
@@ -16,7 +16,7 @@ import { useFunctions } from '../components/shared';
 import { dayMonth, rupees, NOT_RUPEES, webLink, NOT_A_LINK } from '../lib';
 import { memoryDate, NOT_MEMORY_DATE } from '@data/journeyApi';
 
-const ME: MemberId = 'thomas';
+const ME: MemberId = 'joel';
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /* ================= Shopping ================= */
@@ -187,11 +187,11 @@ export function Inspiration() {
   const [newBoard, setNewBoard] = useState<{ title: string; functionId: string; secret: boolean } | null>(null);
   const [del, setDel] = useState<{ kind: 'board' | 'img'; board: string; id: string; name: string } | null>(null);
   const react = (id: string, v: 'heart' | 'maybe' | 'no') => useStore.setState(s => ({ reactions: { ...s.reactions, [id]: { ...s.reactions[id], [viewer]: s.reactions[id]?.[viewer] === v ? undefined : v } } }));
-  const other: MemberId = viewer === 'thomas' ? 'helena' : 'thomas';
+  const other: MemberId = viewer === 'joel' ? 'tara' : 'joel';
   const setBoards = (f: (b: Board[]) => Board[]) => useStore.setState(s => ({ boards: f(s.boards) }));
   return (
     <Page>
-      <PageHead title="Inspiration" sub="Boards for each function. React with a heart, a maybe or a no; images you both love get pinned to the event."><Seg value={viewer} onChange={v => useStore.setState({ viewer: v })} label="Viewing as" options={[{ id: 'thomas', label: 'Viewing as Thomas' }, { id: 'helena', label: 'Viewing as Helena' }]} />
+      <PageHead title="Inspiration" sub="Boards for each function. React with a heart, a maybe or a no; images you both love get pinned to the event."><Seg value={viewer} onChange={v => useStore.setState({ viewer: v })} label="Viewing as" options={[{ id: 'joel', label: 'Viewing as Joel' }, { id: 'tara', label: 'Viewing as Tara' }]} />
         <button className="btn primary" onClick={() => setNewBoard({ title: '', functionId: '', secret: false })}><Plus size={15} /> New board</button></PageHead>
       {boards.map(b => {
         const locked = b.hiddenFrom === viewer;
@@ -200,7 +200,7 @@ export function Inspiration() {
             <ScrollHeading title={<span>{b.title}</span>} aside={<span className="hstack">{b.hiddenFrom ? <Chip tone="plum"><Lock size={12} /> Hidden from {member(b.hiddenFrom)?.short}</Chip> : <Chip>{b.functionId ? functions.find(f => f.id === b.functionId)?.name : 'General'}</Chip>}
               {!locked && <button className="btn sm" onClick={() => setAddImg({ board: b.id, caption: '' })}><Plus size={15} /> Add image</button>}<RowActions name={`board ${b.title}`} onDelete={() => setDel({ kind: 'board', board: b.id, id: b.id, name: b.title })} /></span>} />
             {locked ? (
-              <div className="locked" data-testid="locked-board"><Lock size={22} /><b>Outfit reveal</b><span>Helena is keeping this board a surprise until {fmtDate(b.hiddenUntil ?? workspace.weddingDate)}.</span></div>
+              <div className="locked" data-testid="locked-board"><Lock size={22} /><b>Outfit reveal</b><span>Tara is keeping this board a surprise until {fmtDate(b.hiddenUntil ?? workspace.weddingDate)}.</span></div>
             ) : b.images.length === 0 ? <Empty title="A private board, still empty" text="Pin outfit ideas here. They stay hidden from your partner until the reveal." action={<button className="btn sm" onClick={() => setAddImg({ board: b.id, caption: '' })}>Add an image</button>} /> : (
               <div className="masonry" style={{ marginTop: 12 }}>
                 {b.images.map(im => { const r = reactions[im.id] ?? {}; const photo = (im as Img).photo; return (
@@ -219,9 +219,9 @@ export function Inspiration() {
       <Modal open={!!addImg} onClose={() => setAddImg(null)} title="Add an image" foot={<><button className="btn" onClick={() => setAddImg(null)}>Cancel</button><button className="btn primary" onClick={() => { if (!addImg) return; const im: Img = { id: uid('m'), caption: addImg.caption.trim() || 'Untitled', tint: journeyPhotoTints[Math.floor(Math.random() * 5)], ratio: 1.2, reactions: {}, photo: addImg.photo }; setBoards(bs => bs.map(b => b.id === addImg.board ? { ...b, images: [...b.images, im] } : b)); say('Image added'); setAddImg(null); }}>Add</button></>}>
         {addImg && <><ImageField label="Image" value={addImg.photo} onChange={u => setAddImg({ ...addImg, photo: u })} /><Field label="Caption"><input className="input" aria-label="Caption" value={addImg.caption} onChange={e => setAddImg({ ...addImg, caption: e.target.value })} /></Field></>}
       </Modal>
-      <Modal open={!!newBoard} onClose={() => setNewBoard(null)} title="New board" foot={<><button className="btn" onClick={() => setNewBoard(null)}>Cancel</button><button className="btn primary" onClick={() => { if (!newBoard) return; setBoards(bs => [...bs, { id: uid('b'), title: newBoard.title.trim() || 'New board', functionId: newBoard.functionId || undefined, owner: 'both', hiddenFrom: newBoard.secret ? 'helena' : undefined, images: [] }]); say('Board added'); setNewBoard(null); }}>Create</button></>}>
+      <Modal open={!!newBoard} onClose={() => setNewBoard(null)} title="New board" foot={<><button className="btn" onClick={() => setNewBoard(null)}>Cancel</button><button className="btn primary" onClick={() => { if (!newBoard) return; setBoards(bs => [...bs, { id: uid('b'), title: newBoard.title.trim() || 'New board', functionId: newBoard.functionId || undefined, owner: 'both', hiddenFrom: newBoard.secret ? 'tara' : undefined, images: [] }]); say('Board added'); setNewBoard(null); }}>Create</button></>}>
         {newBoard && <><Field label="Title"><input className="input" aria-label="Board title" value={newBoard.title} onChange={e => setNewBoard({ ...newBoard, title: e.target.value })} /></Field><Field label="Event"><select className="select" style={{ width: '100%' }} aria-label="Board event" value={newBoard.functionId} onChange={e => setNewBoard({ ...newBoard, functionId: e.target.value })}><option value="">General</option>{functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
-          <label className="hstack" style={{ cursor: 'pointer', minHeight: 44 }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={newBoard.secret} onChange={e => setNewBoard({ ...newBoard, secret: e.target.checked })} /> Keep it a surprise from Helena</label></>}
+          <label className="hstack" style={{ cursor: 'pointer', minHeight: 44 }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={newBoard.secret} onChange={e => setNewBoard({ ...newBoard, secret: e.target.checked })} /> Keep it a surprise from Tara</label></>}
       </Modal>
       <Confirm open={!!del} title={`Delete “${del?.name}”?`} onYes={() => { if (!del) return; if (del.kind === 'board') setBoards(bs => bs.filter(b => b.id !== del.id)); else setBoards(bs => bs.map(b => b.id === del.board ? { ...b, images: b.images.filter(i => i.id !== del.id) } : b)); say('Deleted'); }} onClose={() => setDel(null)} />
     </Page>
@@ -241,7 +241,7 @@ export function Journey() {
   // Mock mode fills these in instead.
   const noTitle = usesApi && !edit?.m.title.trim(), badDate = usesApi && !memoryDate(edit?.m.date ?? '');
   const [del, setDel] = useState<Memory | null>(null);
-  const days = Math.round((new Date(2026, 11, 8).getTime() - new Date(2022, 2, 12).getTime()) / 864e5);
+  const days = -daysUntil(togetherSince);
   return (
     <div>
       <div className="page" style={{ gap: 56 }}>
@@ -250,7 +250,7 @@ export function Journey() {
           <div className="eyebrow">Our Journey</div>
           {/* The API doesn't know when a couple met, so api mode counts what they've saved instead (#46). */}
           <h1 className="display" style={{ fontSize: 'clamp(44px, 8vw, 88px)' }}>{!usesApi ? <>{days.toLocaleString('en-IN')} days <span className="gold">together</span></> : memories.length ? <>{memories.length} {memories.length === 1 ? 'memory' : 'memories'} <span className="gold">so far</span></> : <>Your story <span className="gold">so far</span></>}</h1>
-          <p className="mute" style={{ maxWidth: 560, fontSize: 18 }}>{!usesApi ? 'From a spilled coffee in Fort Kochi to a Wedding Mass in Poonthoppu. Scroll slowly.' : memories.length ? `The first is from ${memories[0].date}. Scroll slowly.` : 'The moments that brought you here, oldest first.'}</p>
+          <p className="mute" style={{ maxWidth: 560, fontSize: 18 }}>{!usesApi ? 'From a lost quiz in Kozhikode to a Wedding Mass in Mayilkara. Scroll slowly.' : memories.length ? `The first is from ${memories[0].date}. Scroll slowly.` : 'The moments that brought you here, oldest first.'}</p>
           <button className="btn primary" data-testid="add-memory" onClick={() => setEdit({ m: blankMemory(), isNew: true })}><Plus size={15} /> Add memory</button>
         </div>
         <div ref={ref} className="journey" data-testid="journey">
@@ -267,11 +267,11 @@ export function Journey() {
         <InView><div className="stack" style={{ alignItems: 'center', textAlign: 'center', padding: '24px 0' }}><Arch size={44} /><div className="eyebrow">Next chapter</div><NextChapter /></div></InView>
       </div>
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit?.isNew ? 'Add a memory' : 'Edit memory'} label="Memory form"
-        foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-memory" disabled={busy} onClick={() => void run(async () => { if (noTitle || badDate) { setEdit({ ...edit, tried: true }); return; } try { await saveMemory(usesApi ? { ...edit.m, title: edit.m.title.trim() } : { ...edit.m, title: edit.m.title.trim() || 'A new memory', place: edit.m.place || 'Alappuzha', date: edit.m.date || 'Dec 2026' }, edit.isNew); say(edit.isNew ? 'Memory added' : 'Memory saved'); setEdit(null); } catch (e) { say((e as Error).message); } })}>Save memory</button></>}>
+        foot={edit && <><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" data-testid="save-memory" disabled={busy} onClick={() => void run(async () => { if (noTitle || badDate) { setEdit({ ...edit, tried: true }); return; } try { await saveMemory(usesApi ? { ...edit.m, title: edit.m.title.trim() } : { ...edit.m, title: edit.m.title.trim() || 'A new memory', place: edit.m.place || 'Mayilkara', date: edit.m.date || 'Dec 2026' }, edit.isNew); say(edit.isNew ? 'Memory added' : 'Memory saved'); setEdit(null); } catch (e) { say((e as Error).message); } })}>Save memory</button></>}>
         {edit && <>
           <ImageField label="Photo" testid="memory-photo-input" value={edit.m.photo} tint={edit.m.tint} onChange={u => setEdit({ ...edit, m: { ...edit.m, photo: u } })} />
           <Field label="Title" error={edit.tried && noTitle && 'Give the memory a title.'}><input className="input" aria-label="Memory title" value={edit.m.title} onChange={e => setEdit({ ...edit, m: { ...edit.m, title: e.target.value } })} /></Field>
-          <div className="grid2" style={{ gap: 12 }}><Field label="When" error={edit.tried && badDate && NOT_MEMORY_DATE}><input className="input" aria-label="When" placeholder="e.g. Mar 2022" value={edit.m.date} onChange={e => setEdit({ ...edit, m: { ...edit.m, date: e.target.value } })} /></Field><Field label="Place"><input className="input" aria-label="Place" value={edit.m.place} onChange={e => setEdit({ ...edit, m: { ...edit.m, place: e.target.value } })} /></Field></div>
+          <div className="grid2" style={{ gap: 12 }}><Field label="When" error={edit.tried && badDate && NOT_MEMORY_DATE}><input className="input" aria-label="When" placeholder="e.g. May 2023" value={edit.m.date} onChange={e => setEdit({ ...edit, m: { ...edit.m, date: e.target.value } })} /></Field><Field label="Place"><input className="input" aria-label="Place" value={edit.m.place} onChange={e => setEdit({ ...edit, m: { ...edit.m, place: e.target.value } })} /></Field></div>
           <Field label="The story"><textarea className="textarea" aria-label="The story" value={edit.m.story} onChange={e => setEdit({ ...edit, m: { ...edit.m, story: e.target.value } })} /></Field>
         </>}
       </Drawer>
@@ -303,7 +303,7 @@ export function Honeymoon() {
   // Who votes: the signed-in partner and the other one (api mode), else the wireframe's couple.
   const viewer = useStore(s => s.viewer);
   const me = trip.voters?.me ?? (usesApi ? viewer : ME);
-  const partner = trip.voters || usesApi ? trip.voters?.partner : { id: 'helena' as MemberId, short: 'Helena' };
+  const partner = trip.voters || usesApi ? trip.voters?.partner : { id: 'tara' as MemberId, short: 'Tara' };
   const research = trip.research.filter(r => kind === 'all' || r.kind === kind).sort((a, b) => score(b) - score(a));
   const dests = trip.research.filter(r => r.kind === 'destination' && r.status !== 'dropped');
   const days = [...trip.days].sort((a, b) => a.date.localeCompare(b.date));

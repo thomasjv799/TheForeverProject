@@ -75,7 +75,7 @@ export function MonthCalendar({ selected, onSelect, events, compact }: { selecte
         <span><span className="dotc" style={{ background: 'var(--rose)' }} /> within 7 days</span>
         <span><span className="dotc" style={{ background: 'var(--gold)' }} /> 8 to 14 days</span>
         <span><span className="dotc" style={{ background: 'var(--sage)' }} /> later</span>
-        <span><span className="dotc" style={{ background: 'var(--helena)' }} /> wedding functions</span>
+        <span><span className="dotc" style={{ background: 'var(--tara)' }} /> wedding functions</span>
       </div>
     </div>
   );
@@ -119,7 +119,7 @@ export const newEvent = (date: string): CalendarEvent => ({ id: uid('e'), title:
 export const dateHuman = (d: string) => parseISO(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 export const whoNames = (ids: MemberId[]) => ids.map(shortName).filter(Boolean).join(' & ');
 
-/** One line of an activity feed: "Thomas, via Claude Desktop added 'Book the choir'" (#20). */
+/** One line of an activity feed: "Joel, via Claude Desktop added 'Book the choir'" (#20). */
 export function ActivityRow({ a }: { a: Activity }) {
   return <div className="row"><Avatar id={a.by} size="sm" /><span className="grow small"><b>{shortName(a.by) ?? 'Someone'}</b>{a.via && <span className="mute">, via {a.via}</span>} {a.text}</span><span className="tiny mute">{a.ago}</span></div>;
 }

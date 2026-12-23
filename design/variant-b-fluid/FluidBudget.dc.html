@@ -106,20 +106,26 @@ class Component extends DCLogic {
       menu: false, newCol: '', newCat: '', collapsed: {},
       cols: [ { key:'amount', label:'Amount', on:true }, { key:'spent', label:'Amount spent', on:true }, { key:'total', label:'Total', on:true }, { key:'note', label:'Notes', on:true }, { key:'source', label:'Source', on:true } ],
       cats: [
-        { id:'c1', name:'Fixation', budget:75000, note:'Rounded to ₹63,000', items:[
-          it('Hotel advance', 2000, [{ s:2000, n:'Per plate ₹750 agreed', src:'Salary' }]),
-          it('Approx food total', 52000, [{ n:'For 75 people' }]),
-          it('Dress', 4498, [{ n:'Shirt and pants' }]),
-          it('Family visit food', 2000), it('Grooming', 2300) ] },
-        { id:'c2', name:'Marriage Food', budget:450000, items:[] },
-        { id:'c3', name:'Auditorium and Decor', budget:300000, items:[
-          it('Poonthoppu Auditorium', 45000, [{ s:10000, n:'₹10K advance given (Chachan)' }]), it('Decoration', 250000) ] },
-        { id:'c4', name:'Photography', budget:70000, items:[ it('Photographer', 70000) ] },
-        { id:'c5', name:'Body & Grooming', budget:100000, items:[
-          it('Gym PT', 60000, [{ s:10200, n:'September PT', src:'Salary' }, { s:10200, n:'October PT', src:'Salary' }, { s:10200, n:'November PT', src:'Salary' }]),
-          it('Boxburn', 16000, [{ s:16000, n:'Valid till 11 January', src:'Salary' }]),
-          it('GroomToBe', 12000, [{ s:5000, n:'₹5K paid as of 1 Sept, on hold since 12 Sept', src:'Salary' }]),
-          it('Haircut, colour, skincare', 12000, [{ s:1688, n:'Tata 1mg', src:'Salary' }, { s:1500, n:'Till October', src:'Salary' }, { s:833, n:'Tata 1mg', src:'Salary' }]) ] }
+        { id:'c1', name:'Engagement', budget:160000, note:'All settled', items:[
+          it('Parish hall', 22000, [{ s:22000, n:'Half day, with chairs', src:'Bride\'s family' }]),
+          it('Lunch for 150', 108000, [{ s:45000, n:'Advance', src:'Bride\'s family' }, { s:63000, n:'Settled on the day', src:'Bride\'s family' }]),
+          it('Stage flowers', 16000, [{ s:16000, n:'Jasmine and lilies', src:'Couple' }]) ] },
+        { id:'c2', name:'Catering', budget:540000, items:[] },
+        { id:'c3', name:'Hall and flowers', budget:330000, items:[
+          it('Nila Auditorium', 64000, [{ s:16000, n:'Booking amount, balance in January', src:'Groom\'s family' }]),
+          it('Church flowers', 138000),
+          it('Stage and lights', 96000, [{ n:'Quote valid till 31 December' }]) ] },
+        { id:'c4', name:'Photos and film', budget:92000, items:[
+          it('Photographer', 92000) ] },
+        { id:'c5', name:'Outfits and grooming', budget:90000, items:[
+          it('Wedding suit', 36000, [{ s:12000, n:'Cloth and advance', src:'Joint account' }, { s:8000, n:'After the first fitting', src:'Joint account' }]),
+          it('Reception suit rental', 6500, [{ s:6500, n:'Deposit is separate', src:'Joint account' }]),
+          it('Shoes and cufflinks', 13500, [{ s:5400, n:'Shoes bought', src:'Joint account' }]),
+          it('Barber and skincare', 14000, [{ s:1250, n:'October', src:'Joint account' }, { s:2100, n:'November', src:'Joint account' }, { s:900, n:'Sunscreen', src:'Joint account' }]) ] },
+        { id:'c6', name:'Bridal looks', budget:125000, items:[
+          it('Reception saree', 46000, [{ s:20000, n:'Advance to the weaver', src:'Joint account' }, { s:26000, n:'Collected', src:'Bride\'s family' }]),
+          it('Jewellery', 58000, [{ s:25000, n:'Earrings and bangles', src:'Bride\'s family' }]),
+          it('Makeup and hair', 32000, [{ s:8000, n:'Trial and booking', src:'Joint account' }]) ] }
       ]
     };
   }

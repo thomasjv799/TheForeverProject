@@ -6,7 +6,7 @@ import { functions } from '../data/live';
 import { useStore } from '../store';
 import { ALL } from '../nav';
 
-// Ranked matching instead of cmdk's loose fuzzy match ("Rohan" should not surface "Forever Challenge").
+// Ranked matching instead of cmdk's loose fuzzy match ("Vivek" should not surface "Forever Challenge").
 const paletteFilter = (value: string, search: string, keywords?: string[]) => {
   const q = search.trim().toLowerCase();
   if (!q) return 1;
@@ -26,7 +26,7 @@ export function CommandPalette() {
     <Command.Dialog open={open} onOpenChange={o => setUI({ cmdk: o })} label="Command palette" loop filter={paletteFilter}>
       <Command.Input placeholder="Search guests, tasks, vendors, events, or run an action…" aria-label="Command palette search" />
       <Command.List>
-        <Command.Empty>No matches. Try “Helena”, “Mariamma” or “budget”.</Command.Empty>
+        <Command.Empty>No matches. Try “Tara”, “Eliamma” or “budget”.</Command.Empty>
         <Command.Group heading="Jump to">
           {ALL.map(n => <Command.Item key={n.to} value={'go ' + n.label} onSelect={go(n.to)}><n.icon size={15} />{n.label}{n.g && <span className="cmd-meta">g {n.g}</span>}</Command.Item>)}
         </Command.Group>

@@ -107,7 +107,7 @@ const initialData = () => ({
   boards: clone(seedBoards), trip: { destination: trip.destination, decided: trip.decided, from: trip.from, to: trip.to, budget: trip.budget, booked: trip.booked },
   packing: clone(trip.packing), tripDocs: clone(trip.documents), regSteps: registration.steps.map(s => s.done), regDocs: registration.documents.map(d => d.uploaded),
   notes: [] as Note[], expenses: [] as Expense[], notifRead: false,
-  perms: { amma: { Guests: true, Budget: false, Tasks: false, Vendors: false, Events: false }, jerin: { Guests: false, Budget: false, Tasks: true, Vendors: false, Events: true } } as Record<string, Record<string, boolean>>,
+  perms: { susan: { Guests: true, Budget: false, Tasks: false, Vendors: false, Events: false }, nevin: { Guests: false, Budget: false, Tasks: true, Vendors: false, Events: true } } as Record<string, Record<string, boolean>>,
   ...(usesApi ? apiEmpty() : {}),
 });
 
@@ -145,7 +145,7 @@ export const useStore = create<S>()(persist((set, get) => ({
   restoreRule: (r, index) => set(s => { const n = [...s.ch.rules]; n.splice(index, 0, r); return { ch: { ...s.ch, rules: n } }; }),
   setWeekPhoto: (week, url) => set(s => ({ ch: { ...s.ch, weekly: s.ch.weekly.map(w => w.week === week ? { ...w, url, uploaded: true } : w) } })),
   setNudged: nudged => set(s => ({ ch: { ...s.ch, nudged } })),
-  react: (bid, iid, r) => set(s => ({ boards: s.boards.map(b => b.id !== bid ? b : { ...b, images: b.images.map(im => im.id !== iid ? im : { ...im, reactions: { ...im.reactions, thomas: im.reactions.thomas === r ? undefined : r } }) }) })),
+  react: (bid, iid, r) => set(s => ({ boards: s.boards.map(b => b.id !== bid ? b : { ...b, images: b.images.map(im => im.id !== iid ? im : { ...im, reactions: { ...im.reactions, joel: im.reactions.joel === r ? undefined : r } }) }) })),
   setTrip: p => set(s => ({ trip: { ...s.trip, ...p } })),
   setPacking: f => set(s => ({ packing: f(s.packing) })),
   setTripDocs: f => set(s => ({ tripDocs: f(s.tripDocs) })),
@@ -171,7 +171,8 @@ export const useStore = create<S>()(persist((set, get) => ({
       load('My space', loadMySpace), load('Our Journey', loadMemories), load('the honeymoon', loadTrip)]);
   },
 }), {
-  name: 'forever-studio-v2', version: 2,
+  name: 'forever-studio-v2', version: 3, // 3: the demo couple is Joel & Tara
+  migrate: () => ({}) as Partial<S>,  // saved demo data from before starts again
   partialize: s => { const { cmdk, help, ai, quick, more, bell, newMenu, ...rest } = s; void cmdk; void help; void ai; void quick; void more; void bell; void newMenu; return withoutApiSlices(Object.fromEntries(Object.entries(rest).filter(([, v]) => typeof v !== 'function'))) as Partial<S>; },
   // A copy saved before (or in mock mode) mustn't bring mock rows into api mode.
   merge: (saved, current) => ({ ...current, ...withoutApiSlices((saved ?? {}) as object) }),
@@ -246,8 +247,8 @@ async function loadMySpace() {
     myspaceApi.loadChallenge(), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
     myspaceApi.loadPartnerStatus().catch(() => null),
   ]);
-  // Who is signed in, and the other partner, by the screens' names (not assumed to be Thomas and Helena).
-  const me = slug(c.owner), other = partner ? slug(partner.memberId) : me === 'helena' ? 'thomas' : 'helena';
+  // Who is signed in, and the other partner, by the screens' names (not assumed to be Joel and Tara).
+  const me = slug(c.owner), other = partner ? slug(partner.memberId) : me === 'tara' ? 'joel' : 'tara';
   const grooming = await myspaceApi.loadGrooming(me);
   if (sync.busy('myspace')) return;
   const pc = partner?.challenge;

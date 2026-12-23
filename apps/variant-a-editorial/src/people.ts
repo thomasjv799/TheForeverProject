@@ -15,7 +15,7 @@ export interface Couple {
   partner: Member | undefined;
   /** The other Partner's short name, or "your partner" before they join (lower case: mid-sentence). */
   partnerName: string;
-  /** The Partners' short names in joining order, e.g. "Thomas & Helena"; '' before anyone is known. */
+  /** The Partners' short names in joining order, e.g. "Joel & Tara"; '' before anyone is known. */
   names: string;
   members: Member[];
 }
@@ -50,9 +50,9 @@ export const useMayPlan = () => {
   return usesApi ? !!role && role !== 'helper' : me?.role !== 'helper';
 };
 
-/** "Helena's" for the other Partner; "Your partner's" before they join. */
+/** "Tara's" for the other Partner; "Your partner's" before they join. */
 export const possessive = (c: Couple) => c.partner ? `${c.partner.short}'s` : "Your partner's";
-/** A sentence that starts with the partner's name: "Helena" or "Your partner". */
+/** A sentence that starts with the partner's name: "Tara" or "Your partner". */
 export const Partner = (c: Couple) => c.partner?.short ?? 'Your partner';
 /** Any member's short name, from the workspace's own members (never the mock's list, #46); undefined for someone no longer in it. */
 export const shortName = (id: string) => useStore.getState().members.find(m => m.id === id)?.short;

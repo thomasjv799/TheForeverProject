@@ -1,7 +1,7 @@
 /**
  * What every API adapter shares: the client, and member ids. The screens name
  * members by the mock's slugs, so an API member whose short name matches one
- * (Thomas, Helena, Amma, Jerin) takes that slug; others keep their API id.
+ * (the demo's Joel, Tara, Susan, Nevin) takes that slug; everyone else keeps their API id.
  */
 import { createApi, must, type Schemas } from '@api/client';
 import { members as mockMembers } from '@mock';
@@ -31,7 +31,8 @@ function learnMembers(list: Schemas['Member'][]) {
   toSlug = new Map(); toId = new Map();
   for (const m of list) {
     const found = mockMembers.find(x => x.short.toLowerCase() === (m.short ?? m.name?.split(' ')[0] ?? '').toLowerCase())?.id;
-    const shown = (found ?? m.id) as MemberId;
+    // Two members may share a short name: the first takes the slug, the next keeps its id.
+    const shown = (found && !toId.has(found) ? found : m.id) as MemberId;
     toSlug.set(m.id, shown); toId.set(shown, m.id);
   }
 }

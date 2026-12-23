@@ -330,7 +330,7 @@ const challengeFromApi = (c: myspaceApi.ApiChallenge): ChallengeState => ({
 
 const initial = () => ({
   theme: 'light' as const,
-  viewer: 'thomas' as MemberId,
+  viewer: 'joel' as MemberId,
   members: usesApi ? [] : seedMembers,
   invites: (usesApi ? null : []) as onboardingApi.Invite[] | null,
   onboarded: false,
@@ -377,7 +377,7 @@ const initial = () => ({
   connections: usesApi ? [] : seedConnections,
   calendarFeed: undefined,
   slack: undefined,
-  alerts: usesApi ? { me: { ...seedAlerts.helena, available: false, email: '' } } : seedAlerts,
+  alerts: usesApi ? { me: { ...seedAlerts.tara, available: false, email: '' } } : seedAlerts,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
@@ -1420,7 +1420,7 @@ export const useStore = create<State>()(
     }),
     {
       name: PERSIST_KEY,
-      version: 5, // 5: decisions' options have ids (#64); 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
+      version: 6, // 6: the demo couple is Joel & Tara; 5: decisions' options have ids (#64); 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
       storage: safeStorage,
       migrate: old => { const theme = (old as Partial<State> | null)?.theme; return (theme ? { theme } : {}) as Partial<State>; },  // the look outlives the old data
       // In api mode, never bring back server data a mock-mode session saved here.

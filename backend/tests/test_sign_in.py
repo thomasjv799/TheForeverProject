@@ -4,18 +4,18 @@ from conftest import sign_in
 
 
 def test_first_sign_in_creates_the_workspace_with_you_as_partner(api, google):
-    thomas = api()
+    joel = api()
 
-    response = sign_in(thomas, google, "thomas@example.com", "Thomas Varghese", return_to="/budget")
+    response = sign_in(joel, google, "joel@example.com", "Joel Maruthodi", return_to="/budget")
 
     assert response.status_code == 302
     assert response.headers["location"] == "/budget"
-    me = thomas.get("/api/v1/me")
+    me = joel.get("/api/v1/me")
     assert me.status_code == 200
     body = me.json()
-    assert body["member"]["email"] == "thomas@example.com"
-    assert body["member"]["name"] == "Thomas Varghese"
-    assert body["member"]["initials"] == "TV"
+    assert body["member"]["email"] == "joel@example.com"
+    assert body["member"]["name"] == "Joel Maruthodi"
+    assert body["member"]["initials"] == "JM"
     assert body["member"]["role"] == "partner"
     assert body["member"]["joinedAt"].endswith("+05:30")
     assert body["workspace"]["partnerIds"] == [body["member"]["id"]]
@@ -67,11 +67,11 @@ def test_a_made_up_session_cookie_is_refused(api):
 
 def test_signing_in_again_returns_to_the_same_workspace(api, google):
     first = api()
-    sign_in(first, google, "thomas@example.com", "Thomas")
+    sign_in(first, google, "joel@example.com", "Joel")
     workspace_id = first.get("/api/v1/me").json()["workspace"]["id"]
 
     second = api()  # another device
-    sign_in(second, google, "thomas@example.com", "Thomas")
+    sign_in(second, google, "joel@example.com", "Joel")
 
     assert second.get("/api/v1/me").json()["workspace"]["id"] == workspace_id
     assert len(second.get("/api/v1/members").json()) == 1
@@ -79,8 +79,8 @@ def test_signing_in_again_returns_to_the_same_workspace(api, google):
 
 def test_sign_out_ends_only_this_devices_session(api, google):
     laptop, phone = api(), api()
-    sign_in(laptop, google, "thomas@example.com")
-    sign_in(phone, google, "thomas@example.com")
+    sign_in(laptop, google, "joel@example.com")
+    sign_in(phone, google, "joel@example.com")
     stolen = laptop.cookies.get("forever_session")
 
     response = laptop.post("/api/v1/auth/signout")
@@ -96,7 +96,7 @@ def test_sign_out_ends_only_this_devices_session(api, google):
 
 
 def test_sign_in_sends_google_a_pkce_verifier(api, google):
-    sign_in(api(), google, "thomas@example.com")
+    sign_in(api(), google, "joel@example.com")
 
     assert google.token_requests[-1]["code_verifier"]
     assert google.token_requests[-1]["grant_type"] == "authorization_code"
@@ -123,7 +123,7 @@ def test_an_unverified_google_email_cannot_sign_in(api, google):
     browser = api()
     start = browser.get("/api/v1/auth/google/start", follow_redirects=False)
     state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
-    google.will_sign_in("c", "helena@example.com", email_verified=False)
+    google.will_sign_in("c", "tara@example.com", email_verified=False)
 
     response = browser.get("/api/v1/auth/google/callback", params={"code": "c", "state": state},
                            follow_redirects=False)
@@ -156,7 +156,7 @@ def test_return_to_must_stay_inside_the_app(api):
 
 def test_writes_from_a_foreign_origin_are_refused(api, google):
     browser = api()
-    sign_in(browser, google, "thomas@example.com")
+    sign_in(browser, google, "joel@example.com")
 
     foreign = browser.post("/api/v1/auth/signout", headers={"Origin": "https://evil.example"})
     allowed = browser.post("/api/v1/auth/signout", headers={"Origin": "https://app.example.test"})
@@ -199,7 +199,7 @@ def age_sessions(database_url: str, days: int) -> None:
 
 def test_a_session_renews_on_use_whatever_the_response(api, google, migrated_database_url):
     browser = api()
-    sign_in(browser, google, "thomas@example.com")
+    sign_in(browser, google, "joel@example.com")
     assert "forever_session" not in browser.get("/api/v1/me").headers.get("set-cookie", "")
 
     for request in [lambda: browser.get("/api/v1/me"),

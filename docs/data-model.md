@@ -77,7 +77,7 @@ Follows the couple's Sheets template: Budget line | Budget | Expense / Item | Am
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **budget_category** (budget line) | `id`, `name`, `budget`, `total`, `total_note`, `note`, `position`, `owner_id` | Has items. `budget` is the line's planned amount. `owner_id` → member (a Partner; null for a shared line, set null if that member is removed): the line is that Partner's personal budget, still on the sheet and in every total. `total`/`total_note` are the figures typed on the line's Total row ("63,000, Rounded"), kept as entered. Computed `totals`. |
+| **budget_category** (budget line) | `id`, `name`, `budget`, `total`, `total_note`, `note`, `position`, `owner_id` | Has items. `budget` is the line's planned amount. `owner_id` → member (a Partner; null for a shared line, set null if that member is removed): the line is that Partner's personal budget, still on the sheet and in every total. `total`/`total_note` are the figures typed on the line's Total row ("1,50,000, Rounded"), kept as entered. Computed `totals`. |
 | **budget_item** | `id`, `category_id`, `name`, `amount`, `total`, `position` | → budget_category. Has payments. Computed `spent`. |
 | **payment** | `id`, `item_id`, `spent`, `date`, `note`, `source_id` | → budget_item, → source (optional). Has custom values. |
 | **budget_column** | `id`, `key`, `label`, `visible`, `custom`, `position` | Five template columns (`amount`, `spent`, `total`, `note`, `source`) are seeded with every workspace. Any column can be hidden, renamed or removed; removing a template column keeps its values (totals depend on them) so it can be put back by key. |

@@ -39,7 +39,7 @@ INSTRUCTIONS = (
     "The Forever Project is a wedding-planning workspace for one couple. You act as the signed-in member, "
     "with what their role allows: partners see everything in Our space and their own My space; coordinators "
     "and helpers see only what they're scoped to. The other partner's My space is never readable, only its "
-    "status. Dates are ISO (2027-01-30) and in India time. Use list_tasks to find task ids before changing a task."
+    "status. Dates are ISO (2027-02-13) and in India time. Use list_tasks to find task ids before changing a task."
 )
 
 INVALID_TOKEN = "The access token is invalid or expired; refresh it or connect again"

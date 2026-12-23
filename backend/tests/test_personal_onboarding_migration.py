@@ -27,13 +27,13 @@ def migrated_database_url(fresh_database_url, tmp_path):
 
 
 def existing_couple(url, *, onboarded):
-    """Thomas and Helena, partners of a workspace made before 0021; then migrate."""
+    """Joel and Tara, partners of a workspace made before 0021; then migrate."""
     async def run():
         conn = await asyncpg.connect(url)
         try:
             await conn.execute("INSERT INTO workspaces (id, onboarded_at) VALUES ('w1', $1)",
                                dt.datetime.now(dt.UTC) if onboarded else None)
-            for i, (email, name) in enumerate((("thomas@example.com", "Thomas"), ("helena@example.com", "Helena"))):
+            for i, (email, name) in enumerate((("joel@example.com", "Joel"), ("tara@example.com", "Tara"))):
                 await conn.execute("INSERT INTO users (id, google_sub, email, name) VALUES ($1, $2, $3, $4)",
                                    f"u{i}", f"sub-{email}", email, name)
                 await conn.execute("INSERT INTO members (id, workspace_id, user_id, role, name, initials, color, joined_at)"
@@ -57,7 +57,7 @@ def me(api, google, email, name):
 def test_partners_of_a_set_up_workspace_count_as_done(migrated_database_url, api, google):
     existing_couple(migrated_database_url, onboarded=True)
 
-    for email, name in (("thomas@example.com", "Thomas"), ("helena@example.com", "Helena")):
+    for email, name in (("joel@example.com", "Joel"), ("tara@example.com", "Tara")):
         body = me(api, google, email, name)
         assert body["onboarding"] is None
         assert body["personalOnboardedAt"] is not None
@@ -66,6 +66,6 @@ def test_partners_of_a_set_up_workspace_count_as_done(migrated_database_url, api
 def test_partners_of_a_workspace_still_to_set_up_dont(migrated_database_url, api, google):
     existing_couple(migrated_database_url, onboarded=False)
 
-    helena = me(api, google, "helena@example.com", "Helena")
-    assert helena["onboarding"] == "personal"
-    assert helena["personalOnboardedAt"] is None
+    tara = me(api, google, "tara@example.com", "Tara")
+    assert tara["onboarding"] == "personal"
+    assert tara["personalOnboardedAt"] is None

@@ -43,164 +43,164 @@ def payment_on_new_item(browser, **fields):
 
 
 @pytest.fixture
-def thomas(api, google):
+def joel(api, google):
     browser = api()
-    sign_in(browser, google, "thomas@example.com", "Thomas Varghese")
+    sign_in(browser, google, "joel@example.com", "Joel Maruthodi")
     return browser
 
 
 @pytest.fixture
-def amma(api, google, thomas):
-    return join(api, google, thomas, "amma@example.com", "Mary Joseph", "coordinator", scope={"sides": ["bride"]})
+def susan(api, google, joel):
+    return join(api, google, joel, "susan@example.com", "Mary Karott", "coordinator", scope={"sides": ["bride"]})
 
 
 @pytest.fixture
-def jerin(api, google, thomas):
-    return join(api, google, thomas, "jerin@example.com", "Jerin", "helper")
+def nevin(api, google, joel):
+    return join(api, google, joel, "nevin@example.com", "Nevin", "helper")
 
 
 # ── The list ─────────────────────────────────────────────────────────────────
 
-def test_a_new_workspace_starts_with_the_couple_and_both_families(thomas):
-    listed = sources(thomas)
+def test_a_new_workspace_starts_with_the_couple_and_both_families(joel):
+    listed = sources(joel)
     assert [(s["name"], s["side"], s["totals"]) for s in listed] == [
         ("Couple", None, {"pledged": 0, "paid": 0}),
         ("Bride's family", "bride", {"pledged": 0, "paid": 0}),
         ("Groom's family", "groom", {"pledged": 0, "paid": 0}),
     ]
-    assert [s["name"] for s in thomas.get(BUDGET).json()["sources"]] == SEEDED
+    assert [s["name"] for s in joel.get(BUDGET).json()["sources"]] == SEEDED
 
 
-def test_partners_add_rename_reorder_and_remove_sources(thomas):
-    savings = made(thomas.post(SOURCES, json={"name": "Savings"}))
+def test_partners_add_rename_reorder_and_remove_sources(joel):
+    savings = made(joel.post(SOURCES, json={"name": "Savings"}))
     assert (savings["name"], savings["side"], savings["position"]) == ("Savings", None, 3)
-    uncle = made(thomas.post(SOURCES, json={"name": "Uncle Joy"}))
+    uncle = made(joel.post(SOURCES, json={"name": "Uncle Joy"}))
 
-    renamed = thomas.patch(f"{SOURCES}/{uncle['id']}", json={"name": "Joy Uncle"})
+    renamed = joel.patch(f"{SOURCES}/{uncle['id']}", json={"name": "Joy Uncle"})
     assert renamed.status_code == 200 and renamed.json()["name"] == "Joy Uncle"
-    assert thomas.patch(f"{SOURCES}/{uncle['id']}", json={"position": 0}).status_code == 200
-    assert [s["name"] for s in sources(thomas)] == ["Joy Uncle", *SEEDED, "Savings"]
+    assert joel.patch(f"{SOURCES}/{uncle['id']}", json={"position": 0}).status_code == 200
+    assert [s["name"] for s in sources(joel)] == ["Joy Uncle", *SEEDED, "Savings"]
 
-    assert thomas.delete(f"{SOURCES}/{savings['id']}").status_code == 204
-    assert thomas.delete(f"{SOURCES}/{savings['id']}").status_code == 404
-    assert [s["name"] for s in sources(thomas)] == ["Joy Uncle", *SEEDED]
+    assert joel.delete(f"{SOURCES}/{savings['id']}").status_code == 204
+    assert joel.delete(f"{SOURCES}/{savings['id']}").status_code == 404
+    assert [s["name"] for s in sources(joel)] == ["Joy Uncle", *SEEDED]
 
 
-def test_source_names_are_unique_ignoring_case_and_validated(thomas):
-    clash = thomas.post(SOURCES, json={"name": "couple"})
+def test_source_names_are_unique_ignoring_case_and_validated(joel):
+    clash = joel.post(SOURCES, json={"name": "couple"})
     assert clash.status_code == 409 and clash.json()["type"] == "/problems/source-exists"
-    savings = made(thomas.post(SOURCES, json={"name": "Savings"}))
-    assert thomas.patch(f"{SOURCES}/{savings['id']}", json={"name": "COUPLE"}).status_code == 409
-    assert thomas.post(SOURCES, json={}).status_code == 400
-    assert thomas.post(SOURCES, json={"name": ""}).status_code == 400
-    assert thomas.patch(f"{SOURCES}/{savings['id']}", json={"name": None}).status_code == 400
+    savings = made(joel.post(SOURCES, json={"name": "Savings"}))
+    assert joel.patch(f"{SOURCES}/{savings['id']}", json={"name": "COUPLE"}).status_code == 409
+    assert joel.post(SOURCES, json={}).status_code == 400
+    assert joel.post(SOURCES, json={"name": ""}).status_code == 400
+    assert joel.patch(f"{SOURCES}/{savings['id']}", json={"name": None}).status_code == 400
 
 
-def test_removing_a_source_in_use_is_refused_with_how_many_use_it(thomas):
-    savings = made(thomas.post(SOURCES, json={"name": "Savings"}))
-    payment = payment_on_new_item(thomas, spent=5000, sourceId=savings["id"])
-    made(thomas.post(CONTRIBUTIONS, json={"sourceId": savings["id"], "amount": 10000}))
+def test_removing_a_source_in_use_is_refused_with_how_many_use_it(joel):
+    savings = made(joel.post(SOURCES, json={"name": "Savings"}))
+    payment = payment_on_new_item(joel, spent=5000, sourceId=savings["id"])
+    made(joel.post(CONTRIBUTIONS, json={"sourceId": savings["id"], "amount": 10000}))
 
-    refused = thomas.delete(f"{SOURCES}/{savings['id']}")
+    refused = joel.delete(f"{SOURCES}/{savings['id']}")
     assert refused.status_code == 409, refused.text
     problem = refused.json()
     assert (problem["type"], problem["payments"], problem["contributions"]) == ("/problems/source-in-use", 1, 1)
     assert "Savings" in problem["title"]
 
-    thomas.patch(f"{BUDGET}/payments/{payment['id']}", json={"sourceId": None})
-    for c in thomas.get(CONTRIBUTIONS).json():
-        thomas.delete(f"{CONTRIBUTIONS}/{c['id']}")
-    assert thomas.delete(f"{SOURCES}/{savings['id']}").status_code == 204
+    joel.patch(f"{BUDGET}/payments/{payment['id']}", json={"sourceId": None})
+    for c in joel.get(CONTRIBUTIONS).json():
+        joel.delete(f"{CONTRIBUTIONS}/{c['id']}")
+    assert joel.delete(f"{SOURCES}/{savings['id']}").status_code == 204
 
 
 # ── Contributions and payments ───────────────────────────────────────────────
 
-def test_a_contribution_names_a_source_and_its_amount_is_optional(thomas):
-    bride = source(thomas, "Bride's family")
-    unknown = made(thomas.post(CONTRIBUTIONS, json={"sourceId": bride["id"]}))
+def test_a_contribution_names_a_source_and_its_amount_is_optional(joel):
+    bride = source(joel, "Bride's family")
+    unknown = made(joel.post(CONTRIBUTIONS, json={"sourceId": bride["id"]}))
     assert (unknown["sourceId"], unknown["amount"], unknown["note"]) == (bride["id"], None, None)
-    known = thomas.patch(f"{CONTRIBUTIONS}/{unknown['id']}", json={"amount": 250000, "note": "Gold"})
-    assert known.status_code == 200 and known.json()["amount"] == 250000
-    cleared = thomas.patch(f"{CONTRIBUTIONS}/{unknown['id']}", json={"amount": None})
+    known = joel.patch(f"{CONTRIBUTIONS}/{unknown['id']}", json={"amount": 180000, "note": "Gold"})
+    assert known.status_code == 200 and known.json()["amount"] == 180000
+    cleared = joel.patch(f"{CONTRIBUTIONS}/{unknown['id']}", json={"amount": None})
     assert cleared.status_code == 200 and cleared.json()["amount"] is None
 
-    assert thomas.post(CONTRIBUTIONS, json={"amount": 1}).status_code == 400
-    assert thomas.post(CONTRIBUTIONS, json={"sourceId": "no-such-source", "amount": 1}).status_code == 400
-    assert thomas.post(CONTRIBUTIONS, json={"sourceId": bride["id"], "amount": -1}).status_code == 400
+    assert joel.post(CONTRIBUTIONS, json={"amount": 1}).status_code == 400
+    assert joel.post(CONTRIBUTIONS, json={"sourceId": "no-such-source", "amount": 1}).status_code == 400
+    assert joel.post(CONTRIBUTIONS, json={"sourceId": bride["id"], "amount": -1}).status_code == 400
 
 
-def test_a_payment_names_one_of_the_workspaces_sources(api, google, thomas):
-    groom = source(thomas, "Groom's family")
-    payment = payment_on_new_item(thomas, spent=2000, sourceId=groom["id"])
+def test_a_payment_names_one_of_the_workspaces_sources(api, google, joel):
+    groom = source(joel, "Groom's family")
+    payment = payment_on_new_item(joel, spent=2000, sourceId=groom["id"])
     assert payment["sourceId"] == groom["id"]
-    cleared = thomas.patch(f"{BUDGET}/payments/{payment['id']}", json={"sourceId": None})
+    cleared = joel.patch(f"{BUDGET}/payments/{payment['id']}", json={"sourceId": None})
     assert cleared.status_code == 200 and cleared.json()["sourceId"] is None
-    assert thomas.patch(f"{BUDGET}/payments/{payment['id']}", json={"sourceId": "nope"}).status_code == 400
+    assert joel.patch(f"{BUDGET}/payments/{payment['id']}", json={"sourceId": "nope"}).status_code == 400
 
     stranger = api()
     sign_in(stranger, google, "other@example.com", "Someone Else")
     theirs = source(stranger, "Couple")
-    assert thomas.patch(f"{BUDGET}/payments/{payment['id']}", json={"sourceId": theirs["id"]}).status_code == 400
+    assert joel.patch(f"{BUDGET}/payments/{payment['id']}", json={"sourceId": theirs["id"]}).status_code == 400
     assert stranger.patch(f"{SOURCES}/{groom['id']}", json={"name": "x"}).status_code == 404
     assert stranger.delete(f"{SOURCES}/{groom['id']}").status_code == 404
 
 
-def test_the_server_totals_what_each_source_pledged_and_paid(thomas):
-    couple, bride = source(thomas, "Couple"), source(thomas, "Bride's family")
-    made(thomas.post(CONTRIBUTIONS, json={"sourceId": couple["id"], "amount": 600000}))
-    made(thomas.post(CONTRIBUTIONS, json={"sourceId": bride["id"], "amount": 200000}))
-    made(thomas.post(CONTRIBUTIONS, json={"sourceId": bride["id"], "amount": 50000}))
-    made(thomas.post(CONTRIBUTIONS, json={"sourceId": bride["id"]}))
-    payment_on_new_item(thomas, spent=10000, sourceId=bride["id"])
-    payment_on_new_item(thomas, spent=2500, sourceId=bride["id"])
-    payment_on_new_item(thomas, spent=999)
+def test_the_server_totals_what_each_source_pledged_and_paid(joel):
+    couple, bride = source(joel, "Couple"), source(joel, "Bride's family")
+    made(joel.post(CONTRIBUTIONS, json={"sourceId": couple["id"], "amount": 480000}))
+    made(joel.post(CONTRIBUTIONS, json={"sourceId": bride["id"], "amount": 130000}))
+    made(joel.post(CONTRIBUTIONS, json={"sourceId": bride["id"], "amount": 35000}))
+    made(joel.post(CONTRIBUTIONS, json={"sourceId": bride["id"]}))
+    payment_on_new_item(joel, spent=10000, sourceId=bride["id"])
+    payment_on_new_item(joel, spent=2500, sourceId=bride["id"])
+    payment_on_new_item(joel, spent=999)
 
-    sheet = thomas.get(BUDGET).json()
+    sheet = joel.get(BUDGET).json()
     assert {s["name"]: s["totals"] for s in sheet["sources"]} == {
-        "Couple": {"pledged": 600000, "paid": 0},
-        "Bride's family": {"pledged": 250000, "paid": 12500},
+        "Couple": {"pledged": 480000, "paid": 0},
+        "Bride's family": {"pledged": 165000, "paid": 12500},
         "Groom's family": {"pledged": 0, "paid": 0},
     }
-    assert sheet["totals"]["contributed"] == 850000
+    assert sheet["totals"]["contributed"] == 645000
 
 
 # ── Who manages what ─────────────────────────────────────────────────────────
 
-def test_a_brides_side_coordinator_manages_only_the_brides_family_source(thomas, amma):
-    bride, groom, couple = (source(thomas, n) for n in ("Bride's family", "Groom's family", "Couple"))
-    made(thomas.post(CONTRIBUTIONS, json={"sourceId": groom["id"], "amount": 1}))
+def test_a_brides_side_coordinator_manages_only_the_brides_family_source(joel, susan):
+    bride, groom, couple = (source(joel, n) for n in ("Bride's family", "Groom's family", "Couple"))
+    made(joel.post(CONTRIBUTIONS, json={"sourceId": groom["id"], "amount": 1}))
 
-    assert [s["id"] for s in sources(amma)] == [bride["id"]]
-    assert amma.get(BUDGET).status_code == 403
-    assert amma.patch(f"{SOURCES}/{bride['id']}", json={"name": "Amma's family"}).status_code == 200
-    assert amma.patch(f"{SOURCES}/{groom['id']}", json={"name": "x"}).status_code == 404
-    assert amma.post(SOURCES, json={"name": "Gold"}).status_code == 403
-    assert amma.delete(f"{SOURCES}/{bride['id']}").status_code == 403
+    assert [s["id"] for s in sources(susan)] == [bride["id"]]
+    assert susan.get(BUDGET).status_code == 403
+    assert susan.patch(f"{SOURCES}/{bride['id']}", json={"name": "Susan's family"}).status_code == 200
+    assert susan.patch(f"{SOURCES}/{groom['id']}", json={"name": "x"}).status_code == 404
+    assert susan.post(SOURCES, json={"name": "Gold"}).status_code == 403
+    assert susan.delete(f"{SOURCES}/{bride['id']}").status_code == 403
 
-    pledged = made(amma.post(CONTRIBUTIONS, json={"sourceId": bride["id"], "amount": 5000}))
-    assert amma.post(CONTRIBUTIONS, json={"sourceId": couple["id"], "amount": 1}).status_code == 403
-    assert amma.patch(f"{CONTRIBUTIONS}/{pledged['id']}", json={"sourceId": groom["id"]}).status_code == 403
-    assert [c["id"] for c in amma.get(CONTRIBUTIONS).json()] == [pledged["id"]]
+    pledged = made(susan.post(CONTRIBUTIONS, json={"sourceId": bride["id"], "amount": 5000}))
+    assert susan.post(CONTRIBUTIONS, json={"sourceId": couple["id"], "amount": 1}).status_code == 403
+    assert susan.patch(f"{CONTRIBUTIONS}/{pledged['id']}", json={"sourceId": groom["id"]}).status_code == 403
+    assert [c["id"] for c in susan.get(CONTRIBUTIONS).json()] == [pledged["id"]]
 
 
-def test_the_coordinators_link_survives_a_rename(thomas, amma):
-    bride = source(thomas, "Bride's family")
-    renamed = thomas.patch(f"{SOURCES}/{bride['id']}", json={"name": "Joseph family"})
+def test_the_coordinators_link_survives_a_rename(joel, susan):
+    bride = source(joel, "Bride's family")
+    renamed = joel.patch(f"{SOURCES}/{bride['id']}", json={"name": "Karott family"})
     assert renamed.status_code == 200 and renamed.json()["side"] == "bride"
     # Taking the old name for a new source doesn't move the link.
-    made(thomas.post(SOURCES, json={"name": "Bride's family"}))
-    assert [(s["name"], s["side"]) for s in sources(amma)] == [("Joseph family", "bride")]
+    made(joel.post(SOURCES, json={"name": "Bride's family"}))
+    assert [(s["name"], s["side"]) for s in sources(susan)] == [("Karott family", "bride")]
 
 
-def test_a_grooms_side_coordinator_gets_the_grooms_family_and_helpers_nothing(api, google, thomas, jerin):
-    groom = source(thomas, "Groom's family")
-    chachan = join(api, google, thomas, "chachan@example.com", "Chachan", "coordinator", scope={"sides": ["groom"]})
-    assert [s["id"] for s in sources(chachan)] == [groom["id"]]
-    friend = join(api, google, thomas, "friend@example.com", "Anu", "coordinator", scope={"sides": ["friends"]})
+def test_a_grooms_side_coordinator_gets_the_grooms_family_and_helpers_nothing(api, google, joel, nevin):
+    groom = source(joel, "Groom's family")
+    uncle = join(api, google, joel, "uncle@example.com", "Uncle", "coordinator", scope={"sides": ["groom"]})
+    assert [s["id"] for s in sources(uncle)] == [groom["id"]]
+    friend = join(api, google, joel, "friend@example.com", "Anu", "coordinator", scope={"sides": ["friends"]})
     assert sources(friend) == []
-    assert jerin.get(SOURCES).status_code == 403
-    assert jerin.post(SOURCES, json={"name": "x"}).status_code == 403
-    assert jerin.patch(f"{SOURCES}/{groom['id']}", json={"name": "x"}).status_code == 403
+    assert nevin.get(SOURCES).status_code == 403
+    assert nevin.post(SOURCES, json={"name": "x"}).status_code == 403
+    assert nevin.patch(f"{SOURCES}/{groom['id']}", json={"name": "x"}).status_code == 403
 
 
 # ── The migration ────────────────────────────────────────────────────────────
@@ -225,13 +225,13 @@ def test_the_migration_seeds_sources_and_moves_free_text_onto_them(fresh_databas
         try:
             await conn.execute("""
                 INSERT INTO workspaces (id) VALUES ('w1'), ('w2');
-                INSERT INTO budget_categories (id, workspace_id, name) VALUES ('c1', 'w1', 'Fixation'), ('c2', 'w2', 'Venue');
-                INSERT INTO budget_items (id, category_id, name) VALUES ('i1', 'c1', 'Hotel'), ('i2', 'c2', 'Hall');
+                INSERT INTO budget_categories (id, workspace_id, name) VALUES ('c1', 'w1', 'Engagement'), ('c2', 'w2', 'Venue');
+                INSERT INTO budget_items (id, category_id, name) VALUES ('i1', 'c1', 'Stage'), ('i2', 'c2', 'Hall');
                 INSERT INTO payments (id, item_id, spent, source) VALUES
-                  ('p1', 'i1', 2000, 'Salary'), ('p2', 'i1', 1000, ' bride''s FAMILY '), ('p3', 'i1', 500, 'salary'),
-                  ('p4', 'i1', 100, NULL), ('p5', 'i1', 50, '  '), ('p6', 'i2', 700, 'Salary');
+                  ('p1', 'i1', 3200, 'Joint account'), ('p2', 'i1', 1000, ' bride''s FAMILY '), ('p3', 'i1', 500, 'joint account'),
+                  ('p4', 'i1', 100, NULL), ('p5', 'i1', 50, '  '), ('p6', 'i2', 700, 'Joint account');
                 INSERT INTO contributions (id, workspace_id, source, amount) VALUES
-                  ('k1', 'w1', 'Groom''s family', 145000), ('k2', 'w1', 'Couple', 600000);
+                  ('k1', 'w1', 'Groom''s family', 90000), ('k2', 'w1', 'Couple', 480000);
             """)
             await migrate(fresh_database_url)
             names = {w: [r["name"] for r in await conn.fetch(
@@ -246,14 +246,14 @@ def test_the_migration_seeds_sources_and_moves_free_text_onto_them(fresh_databas
             await conn.close()
 
     names, paid_by, pledged, sides = asyncio.run(run())
-    assert names == {"w1": [*SEEDED, "Salary"], "w2": [*SEEDED, "Salary"]}
-    assert paid_by == {"p1": "Salary", "p2": "Bride's family", "p3": "Salary", "p4": None, "p5": None, "p6": "Salary"}
+    assert names == {"w1": [*SEEDED, "Joint account"], "w2": [*SEEDED, "Joint account"]}
+    assert paid_by == {"p1": "Joint account", "p2": "Bride's family", "p3": "Joint account", "p4": None, "p5": None, "p6": "Joint account"}
     assert pledged == {"k1": "Groom's family", "k2": "Couple"}
-    assert sides == {"Couple": None, "Bride's family": "bride", "Groom's family": "groom", "Salary": None}
+    assert sides == {"Couple": None, "Bride's family": "bride", "Groom's family": "groom", "Joint account": None}
 
 
-def test_a_source_refuses_fields_it_doesnt_have(thomas):
-    assert thomas.post(SOURCES, json={"name": "Savings", "amount": 50000}).status_code == 400
-    couple = source(thomas, "Couple")
-    assert thomas.patch(f"{SOURCES}/{couple['id']}", json={"label": "Us"}).status_code == 400
-    assert [s["name"] for s in sources(thomas)] == ["Couple", "Bride's family", "Groom's family"]
+def test_a_source_refuses_fields_it_doesnt_have(joel):
+    assert joel.post(SOURCES, json={"name": "Savings", "amount": 50000}).status_code == 400
+    couple = source(joel, "Couple")
+    assert joel.patch(f"{SOURCES}/{couple['id']}", json={"label": "Us"}).status_code == 400
+    assert [s["name"] for s in sources(joel)] == ["Couple", "Bride's family", "Groom's family"]

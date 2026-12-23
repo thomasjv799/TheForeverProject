@@ -97,7 +97,7 @@ const initial = () => ({
   chalMode: M.challenge.mode as Mode, chalLog: clone(M.challenge.log) as DayLog[], weeklyPhotos: clone(M.challenge.weeklyPhotos), nudged: false,
   boards: clone(M.boards) as Board[], reactions: {} as Record<string, 'heart' | 'maybe' | 'no' | undefined>,
   trip: (usesApi ? EMPTY_TRIP : clone(M.trip)) as journeyApi.TripX,
-  chalStats: usesApi ? { ...mockChalStats(), name: '', day: 0, length: 0, streak: 0, best: 0, restarts: 0, partnerSummary: { member: 'helena' as MemberId, done: 0, total: 0 } } : mockChalStats(),
+  chalStats: usesApi ? { ...mockChalStats(), name: '', day: 0, length: 0, streak: 0, best: 0, restarts: 0, partnerSummary: { member: 'tara' as MemberId, done: 0, total: 0 } } : mockChalStats(),
   regDocs: {} as Record<string, boolean>, regSteps: {} as Record<string, boolean>,
   perms: clone(defaultPermissions), settings: { digest: true, email: false, quiet: true, privateDefault: true, notify: true } as Record<string, boolean>,
   notifRead: {} as Record<string, boolean>,
@@ -137,7 +137,7 @@ export const useStore = create<State>()(persist((set, get) => ({
   toggleTask: id => set({ tasks: get().tasks.map(t => (t.id === id ? { ...t, status: t.status === 'done' ? 'todo' : 'done' } : t)) }),
   deleteTask: id => set({ tasks: get().tasks.filter(t => t.id !== id) }),
   snoozeTask: (id, days = 1) => set({ tasks: get().tasks.map(t => (t.id === id ? { ...t, due: isoPlus(days) } : t)) }),
-  addTask: t => set({ tasks: [{ id: uid('t'), owners: ['thomas'], due: TODAY, status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: ['Created just now'], visibility: 'shared', ...t }, ...get().tasks] }),
+  addTask: t => set({ tasks: [{ id: uid('t'), owners: ['joel'], due: TODAY, status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: ['Created just now'], visibility: 'shared', ...t }, ...get().tasks] }),
   setRsvp: (gid, fn, r) => set({ guests: get().guests.map(g => (g.id === gid ? { ...g, rsvp: { ...g.rsvp, [fn]: r } } : g)) }),
   patchGuest: (id, p) => set({ guests: get().guests.map(g => (g.id === id ? { ...g, ...p } : g)) }),
   setBudget: fn => set({ categories: fn(get().categories) }),
@@ -157,7 +157,8 @@ export const useStore = create<State>()(persist((set, get) => ({
     await Promise.all([load('the calendar', loadCalendar), load('the budget', loadBudget), load('guests', loadGuests), load('vendors', loadVendors), load('documents', loadDocs), load('shopping', loadShopping), load('My space', loadMySpace), load('Our Journey', loadMemories), load('the honeymoon', loadTrip)]);
   },
 }), {
-  name: 'forever-b-v2', version: 2,
+  name: 'forever-b-v2', version: 3, // 3: the demo couple is Joel & Tara
+  migrate: () => ({}) as Partial<State>,  // saved demo data from before starts again
   partialize: s => withoutApiSlices(Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !READ_ONLY.includes(k)))) as Partial<State>,
   // A copy saved before (or in mock mode) mustn't bring mock rows into api mode.
   merge: (saved, current) => ({ ...current, ...withoutApiSlices(Object.fromEntries(Object.entries((saved ?? {}) as object).filter(([k]) => !READ_ONLY.includes(k)))) }),
@@ -215,8 +216,8 @@ async function loadMySpace() {
     myspaceApi.loadChallenge(), myspaceApi.loadGoals(), myspaceApi.loadHabits(), myspaceApi.loadJournal(),
     myspaceApi.loadPartnerStatus().catch(() => null),
   ]);
-  // Who is signed in, and who the other partner is, by the screens' names (not assumed to be Thomas and Helena).
-  const me = slug(c.owner), other: MemberId = partner ? slug(partner.memberId) : me === 'helena' ? 'thomas' : 'helena';
+  // Who is signed in, and who the other partner is, by the screens' names (not assumed to be Joel and Tara).
+  const me = slug(c.owner), other: MemberId = partner ? slug(partner.memberId) : me === 'tara' ? 'joel' : 'tara';
   const grooming = await myspaceApi.loadGrooming(me);
   if (sync.busy('myspace')) return;
   const pc = partner?.challenge;

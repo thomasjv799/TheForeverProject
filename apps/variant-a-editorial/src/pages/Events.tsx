@@ -93,7 +93,7 @@ export function EventsPage() {
   const dayEv = events.filter(e => e.date === sel);
   return (
     <Page>
-      <PageHead title="Events & functions" sub={`${usesApi ? '' : 'From the pre-marriage course in December to the Wedding Mass and reception on 30 January. '}Click a function for its ${mayManage ? 'run-sheet, guests, tasks and vendors' : mayRead('guests') ? 'run-sheet, guests and tasks' : 'run-sheet and tasks'}.`}>
+      <PageHead title="Events & functions" sub={`${usesApi ? '' : 'From the pre-marriage course in December to the Wedding Mass and reception on 13 February. '}Click a function for its ${mayManage ? 'run-sheet, guests, tasks and vendors' : mayRead('guests') ? 'run-sheet, guests and tasks' : 'run-sheet and tasks'}.`}>
         <button className="btn" onClick={() => setSubscribing(true)}><CalendarPlus size={14} /> Subscribe to calendar</button>
         {mayManage && <button className="btn" data-testid="add-function" onClick={() => setAdding(true)}><Plus size={14} /> Add function</button>}
         {mayManage && <button className="btn primary" onClick={() => setEditing('new')}><Plus size={14} /> Add event</button>}

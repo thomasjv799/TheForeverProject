@@ -21,7 +21,7 @@ Last updated: 7 Dec 2026
 - Display font: **Playfair Display** (changed from Fraunces after feedback: "too weird"). No italics on display text.
 - UI font: **Inter**.
 - 1px borders over shadows, 12–16px radii, 8px spacing grid.
-- INR with lakh formatting (`₹9,95,000`), dates like `14 Feb 2027`.
+- INR with lakh formatting (`₹12,50,000`), dates like `14 Feb 2027`.
 - Upcoming items are colour-coded by urgency: rose ≤ 7 days, gold 8–14 days, sage later, plum for wedding functions.
 - Visibility: Private (lock), Shared summary (eye, partner sees status only), Shared (two circles).
 
@@ -33,7 +33,7 @@ Last updated: 7 Dec 2026
 | 2 | Dashboard | `Main` (light), `DashboardDark`, `DashboardMobile` | Done, revised once |
 | 3 | Events | `Events` (timeline, Sangeet run-sheet, Feb calendar) | Done |
 | 4 | Tasks | `Tasks` (grouped list + detail panel) | Done: list view only (By event and Calendar views not drawn). In the app, Tasks opens on a board: To do, Doing, Done, sorted by due date (#64) |
-| 5 | Budget | `Budget` (editable sheet) | Done, rebuilt on Thomas's Sheets template. Variant A opens on a dashboard (#64), with the sheet a click away |
+| 5 | Budget | `Budget` (editable sheet) | Done, rebuilt on the user's Sheets template. Variant A opens on a dashboard (#64), with the sheet a click away |
 | 6 | Guests | `Guests` (table, drawer, coordinator-view toggle) | Done: CSV import dialog not drawn |
 | 7 | Guest logistics | `Logistics` (rooms + transport), `CheckinMobile` | Done |
 | 8 | Vendors | `Vendors` (kanban + summary by category) | Done: vendor detail page not drawn |
@@ -85,9 +85,9 @@ Still in Variant A style only: Events, Guests, Logistics, Vendors, Members, Jour
 
 Given while reviewing Variant A; applied to all three apps, each in its own style.
 
-1. **Kerala Christian wedding.** The data is now Thomas & Helena: Holy Matrimony (Wedding Mass) at St. Francis Assisi Church, Poonthoppu, Alappuzha on Sat 30 Jan 2027, 11:00 AM; reception lunch at Assisi Auditorium. Functions: Engagement (Manasammatham, done), pre-marriage course, banns on three Sundays, Madhuram Vaikkal, Holy Matrimony, Reception. Christian touch in look and copy (white/ivory/kasavu gold, lilies, candles; no Bible verse and no church graphic behind the countdown, per later feedback) instead of North Indian motifs (no mandalas, marigolds, mehendi, sangeet, haldi).
+1. **Kerala Christian wedding.** The data is now an invented couple, Joel & Tara: Holy Matrimony (Wedding Mass) at St. Eulalia Church in Mayilkara (an invented parish and town) on Sat 13 Feb 2027, 11:00 AM; reception lunch at Nila Auditorium. Functions: Engagement (Manasammatham, done), pre-marriage course, banns on three Sundays, Madhuram Vaikkal, Holy Matrimony, Reception. Christian touch in look and copy (white/ivory/kasavu gold, lilies, candles; no Bible verse and no church graphic behind the countdown, per later feedback) instead of North Indian motifs (no mandalas, marigolds, mehendi, sangeet, haldi).
 2. **Scale.** Variant A looked too small; type and spacing go up.
-3. **Live countdown.** Replace "N days to forever" with a ticking timer (days, hours, minutes, seconds) to 30 Jan 2027 11:00 IST, with the date and church below.
+3. **Live countdown.** Replace "N days to forever" with a ticking timer (days, hours, minutes, seconds) to 13 Feb 2027 11:00 IST, with the date and church below.
 4. **Everything editable.** Every page can add, edit and delete its own items: decisions, grooming routines/appointments/outfits, vendors, guests, shopping, memories, honeymoon plans, documents.
 5. **Forever Challenge.** Not strict by default (Flexible / Steady / Hard). Three mandatory rules that can't be edited or removed: 30 min walk, sleep by 11 PM, 2.5 L water. All other rules are the user's own (add, edit, remove). Weekly progress photo upload. Every day square in the history opens that day's log.
 6. **Goals & habits** show their period: habit cadence (daily / weekly / monthly) with dated history; goals with start and target dates, period label and dated milestones.
@@ -110,31 +110,35 @@ Given while reviewing Variant A; applied to all three apps, each in its own styl
 
 ## Budget template (source of truth)
 
-From Thomas's Google Sheet. Users can add or remove columns.
+The columns are the user's Google Sheets template; users can add or remove them. The lines and amounts are the demo couple's, invented to cover the cases the screens show: several payments on an item, a line over its plan, one fully allotted, one with no items yet, and lines owned by each partner.
 
 | Budget line | Budget | Expense / Item | Amount | Amount spent | Total | Notes | Source |
 |---|---|---|---|---|---|---|---|
-| Fixation | 75,000 | Hotel advance | 2,000 | 2,000 | | Per plate ₹750 agreed | Salary |
-| | | Approx food total | 52,000 | | | For 75 people | |
-| | | Dress | 4,498 | | | Shirt and pants | |
-| | | Family visit food | 2,000 | | | | |
-| | | Grooming | 2,300 | | | | |
-| | | **Total** | 62,798 | | 63,000 | Rounded | |
-| Marriage Food | 4,50,000 | | | | | | |
-| Auditorium and Decor | 3,00,000 | Poonthoppu Auditorium | 45,000 | 10,000 | | ₹10K advance given (Chachan) | |
-| | | Decoration | 2,50,000 | | | | |
-| Photography | 70,000 | Photographer | 70,000 | | 70,000 | | |
-| Body & Grooming | 1,00,000 | Gym PT | 60,000 | 10,200 ×3 | | Sept / Oct / Nov PT | Salary |
-| | | Boxburn | 16,000 | 16,000 | | Valid till 11 January | Salary |
-| | | GroomToBe | 12,000 | 5,000 | | ₹5K paid as of 1 Sept, on hold since 12 Sept | Salary |
-| | | Haircut, colour, skincare | 12,000 | 1,688 + 1,500 + 833 | | Tata 1mg / till October | Salary |
-| | | **Total** | 1,00,000 | | 55,621 | | |
+| Engagement | 1,60,000 | Parish hall | 22,000 | 22,000 | | Half day, with chairs | Bride's family |
+| | | Lunch for 150 | 1,08,000 | 45,000 + 63,000 | | Advance / Settled on the day | Bride's family |
+| | | Stage flowers | 16,000 | 16,000 | | Jasmine and lilies | Couple |
+| | | **Total** | 1,46,000 | | 1,46,000 | All settled | |
+| Catering | 5,40,000 | | | | | | |
+| Hall and flowers | 3,30,000 | Nila Auditorium | 64,000 | 16,000 | | Booking amount, balance in January | Groom's family |
+| | | Church flowers | 1,38,000 | | | | |
+| | | Stage and lights | 96,000 | | | Quote valid till 31 December | |
+| | | **Total** | 2,98,000 | | 16,000 | | |
+| Photos and film | 92,000 | Photographer | 92,000 | | | | |
+| Outfits and grooming | 90,000 | Wedding suit | 36,000 | 12,000 + 8,000 | | Cloth and advance / After the first fitting | Joint account |
+| | | Reception suit rental | 6,500 | 6,500 | | Deposit is separate | Joint account |
+| | | Shoes and cufflinks | 13,500 | 5,400 | | Shoes bought | Joint account |
+| | | Barber and skincare | 14,000 | 1,250 + 2,100 + 900 | | October / November / Sunscreen | Joint account |
+| | | **Total** | 70,000 | | 36,150 | | |
+| Bridal looks | 1,25,000 | Reception saree | 46,000 | 20,000 + 26,000 | | Advance to the weaver / Collected | Joint account / Bride's family |
+| | | Jewellery | 58,000 | 25,000 | | Earrings and bangles | Bride's family |
+| | | Makeup and hair | 32,000 | 8,000 | | Trial and booking | Joint account |
+| | | **Total** | 1,36,000 | | 79,000 | | |
 
 Model: `Category { name, budget, items[] }`, `Item { name, amount, payments[] }`, `Payment { spent, note, source, customFields{} }`, plus a user-defined column list.
 
 ## Open question
 
-The budget uses Thomas's real (Kerala) sample; the rest of the mockups use the sample couple Aarav & Meera in Jaipur (₹38L, Rambagh Palace). Decide whether to switch the whole app to the real details or keep the sample couple.
+The design mockups use one invented couple, Aarav & Meera in Jaipur (₹38L, Rambagh Palace), and the apps another, Joel & Tara in Kerala. Decide whether to bring the mockups over to the apps' couple.
 
 ## Backlog (next)
 

@@ -10,7 +10,7 @@ export const monthGrid = (year: number, month: number) => {
 };
 export const monthLabel = (year: number, month: number) => new Date(year, month, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 export const eventTone = (e: CalendarEvent) => e.functionId ? 'fn' : urg(e.date);
-export const toneColor: Record<string, string> = { now: 'var(--rose)', soon: 'var(--gold)', later: 'var(--sage)', fn: 'var(--helena)', past: 'var(--faint)' };
+export const toneColor: Record<string, string> = { now: 'var(--rose)', soon: 'var(--gold)', later: 'var(--sage)', fn: 'var(--tara)', past: 'var(--faint)' };
 export const INR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 export const nextFunction = (functions: WeddingFunction[]) => functions.filter(f => f.status === 'upcoming' && f.date).sort((a, b) => a.date.localeCompare(b.date))[0];
 
@@ -20,7 +20,7 @@ export const catTotals = (c: BudgetCategory) => {
   const flag = c.items.length === 0 ? 'No items yet' : allotted > c.budget ? 'Over-allotted' : allotted === c.budget ? 'Fully allotted' : '';
   return { allotted, spent, left: c.budget - spent, flag };
 };
-/** Rupees as typed anywhere money is entered: "₹4,50,000", "450000", "4.5L", "4.5 lakh" or "1.2cr".
+/** Rupees as typed anywhere money is entered: "₹3,80,000", "380000", "3.8L", "3.8 lakh" or "1.2cr".
  * Null when blank (not known yet); NaN when it isn't an amount, so the screen can say so. */
 export function rupees(text: string): number | null {
   const t = text.replace(/[₹,\s]/g, '').toLowerCase();
@@ -30,7 +30,7 @@ export function rupees(text: string): number | null {
   return Math.round(Number(m[1]) * (m[2]?.startsWith('c') ? 1e7 : m[2] ? 1e5 : 1));
 }
 /** What to say when `rupees` gives NaN. */
-export const NOT_RUPEES = 'Enter an amount in rupees, like 450000 or 4.5L.';
+export const NOT_RUPEES = 'Enter an amount in rupees, like 380000 or 3.8L.';
 /** "11:00", "11:00 AM" or "6:30 PM" as an <input type=time> value; '' for anything else ("Sunday Mass"). */
 export function clockValue(time: string): string {
   const m = /^(\d{1,2}):(\d\d)\s*(AM|PM)?$/i.exec(time.trim());
@@ -74,7 +74,7 @@ export function goalPct(g: Goal): number | null {
   return start === g.target ? 0 : Math.min(100, Math.max(0, ((g.current - start) / (g.target - start)) * 100));
 }
 
-/** "28 Jan" */
+/** "11 Feb" */
 export const dayMonth = (d?: string) => d ? parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
 export const hotelShort = (name: string) => name.split(',')[0];
 

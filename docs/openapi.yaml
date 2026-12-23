@@ -16,7 +16,7 @@ info:
     - JSON with camelCase field names, matching `shared/mock/types.ts`.
     - Money is integer rupees. Lakh formatting is the UI's job.
     - Dates are ISO `YYYY-MM-DD`; instants are ISO 8601 with the
-      Asia/Kolkata offset (`2027-01-30T11:00:00+05:30`).
+      Asia/Kolkata offset (`2027-02-13T11:00:00+05:30`).
     - The workspace comes from the session. No route takes a workspace id.
     - `POST` creates and returns the item (201). `PATCH` takes any subset of
       the writable fields and returns the updated item. `DELETE` returns 204.
@@ -4096,7 +4096,7 @@ components:
         segment: { type: string }
         note: { type: [string, 'null'] }
         ownerMemberId: { type: [string, 'null'], description: 'Set when a member owns it.' }
-        ownerLabel: { type: [string, 'null'], description: 'Free-text owner when not a member, e.g. "Grace Caterers".' }
+        ownerLabel: { type: [string, 'null'], description: 'Free-text owner when not a member, e.g. "Kayal Caterers".' }
         status: { type: string, enum: [confirmed, draft, pending] }
         position: { type: integer, minimum: 0, description: 'Order among items with the same time.' }
     CalendarEvent:
@@ -4267,7 +4267,7 @@ components:
         total:
           type: [integer, 'null']
           minimum: 0
-          description: 'The figure typed in the Total column on the line''s total row (e.g. 63,000 "Rounded"). Kept as entered; computed totals are in `totals`.'
+          description: 'The figure typed in the Total column on the line''s total row (e.g. 1,50,000 "Rounded"). Kept as entered; computed totals are in `totals`.'
         totalNote: { type: [string, 'null'] }
         note: { type: [string, 'null'] }
         position: { type: integer, minimum: 0 }

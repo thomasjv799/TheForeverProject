@@ -1,6 +1,6 @@
 /**
  * Our Journey and the honeymoon through the API (#16), in the mock's Memory and
- * Trip shapes. Memory dates show as "Mar 2022" and travel as "2022-03"; packing
+ * Trip shapes. Memory dates show as "May 2023" and travel as "2023-05"; packing
  * items and travel documents carry their API ids, and the other partner's
  * personal packing list arrives as packed/total only.
  */
@@ -25,7 +25,7 @@ export type TripX = Omit<Trip, 'packing' | 'documents'> & {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "2022", "2022-03" or "2022-03-12" as "2022", "Mar 2022" or "12 Mar 2022". */
+/** "2023", "2023-05" or "2023-05-14" as "2023", "May 2023" or "14 May 2023". */
 export function showMemoryDate(iso: string): string {
   const [y, m, d] = iso.split('-');
   if (!m) return y;
@@ -33,7 +33,7 @@ export function showMemoryDate(iso: string): string {
   return d ? `${Number(d)} ${month} ${y}` : `${month} ${y}`;
 }
 
-/** What someone typed ("Mar 2022", "12 March 2022", "2022", or ISO) as the API's date; null if it isn't one. */
+/** What someone typed ("May 2023", "14 May 2023", "2023", or ISO) as the API's date; null if it isn't one. */
 export function memoryDate(typed: string): string | null {
   const t = typed.trim();
   if (/^\d{4}(-\d{2}(-\d{2})?)?$/.test(t)) return t;
@@ -56,7 +56,7 @@ export const loadMemories = async () => (await must(api.GET('/memories'))).map(m
 
 export async function saveMemory(m: Memory, before: Memory | undefined): Promise<Memory> {
   const date = memoryDate(m.date);
-  if (!date) throw new Error('Write the date like Mar 2022, 12 Mar 2022 or 2022');
+  if (!date) throw new Error('Write the date like May 2023, 14 May 2023 or 2023');
   const body: Schemas['MemoryInput'] = { title: m.title, date, place: m.place, story: m.story, tint: m.tint };
   if (m.photo !== before?.photo) {
     if (!m.photo) body.photoFileId = null;

@@ -127,7 +127,7 @@ export default function MembersPage() {
   const log = usesApi ? activity : activityLog;
   const isPartner = useCouple().me?.role === 'owner';
   const set = useStore(s => s.set);
-  const [sel, setSel] = useState<MemberId>('amma');
+  const [sel, setSel] = useState<MemberId>('susan');
   return (
     <Page>
       <PageHead title="Members & settings" sub="Who can see what. Owners see everything in Our space; family members see only their slice." />
@@ -149,7 +149,7 @@ export default function MembersPage() {
           <div className="stack s"><span className="eyebrow">Wedding details</span><div className="small" data-testid="wedding-details">{details}</div></div>
           {/* Nothing exports data or resets a real workspace, so api mode leaves them out (#48). */}
           {isPartner && <div className="stack s"><span className="eyebrow">My space</span><div className="small">New goals, habits and grooming items start Visible to your partner, read-only. Make any of them Private and your partner sees only that it counts towards your progress. Your journal is never shown, and family and helpers see none of My space.</div></div>}
-          {!usesApi && <div className="stack s"><span className="eyebrow">Viewing as (demo)</span><Seg value={viewer} onChange={v => set({ viewer: v })} options={[{ id: 'thomas', label: 'Thomas' }, { id: 'helena', label: 'Helena' }]} /></div>}
+          {!usesApi && <div className="stack s"><span className="eyebrow">Viewing as (demo)</span><Seg value={viewer} onChange={v => set({ viewer: v })} options={[{ id: 'joel', label: 'Joel' }, { id: 'tara', label: 'Tara' }]} /></div>}
           {!usesApi && <div className="hstack"><button className="btn" onClick={() => say('Export started (mock)')}><Download size={14} /> Export data</button><button className="btn" onClick={() => { useStore.getState().resetAll(); say('Demo data reset'); }}><RotateCcw size={14} /> Reset demo data</button></div>}
         </div>
       </section>

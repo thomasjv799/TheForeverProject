@@ -12,18 +12,18 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 /* ================= Grooming ================= */
 const OSTAGES: { value: M.OutfitPlan['status']; label: string }[] = [{ value: 'idea', label: 'Idea' }, { value: 'ordered', label: 'Ordered' }, { value: 'trial', label: 'Trial' }, { value: 'alteration', label: 'Alteration' }, { value: 'ready', label: 'Ready' }];
-const blankRoutine = (): M.GroomingRoutine => ({ id: newId('gr'), title: '', when: '', owner: 'thomas' });
-const blankAppt = (): M.Appointment => ({ id: newId('ap'), title: '', date: TODAY, time: '', place: '', owner: 'thomas' });
-const blankOutfit = (): M.OutfitPlan => ({ id: newId('of'), functionId: 'wedding', owner: 'thomas', outfit: '', accessories: '', status: 'idea' });
-/** Pull "(20 Jan)" out of a routine's timing text so it can count down. */
+const blankRoutine = (): M.GroomingRoutine => ({ id: newId('gr'), title: '', when: '', owner: 'joel' });
+const blankAppt = (): M.Appointment => ({ id: newId('ap'), title: '', date: TODAY, time: '', place: '', owner: 'joel' });
+const blankOutfit = (): M.OutfitPlan => ({ id: newId('of'), functionId: 'wedding', owner: 'joel', outfit: '', accessories: '', status: 'idea' });
+/** Pull "(3 Feb)" out of a routine's timing text so it can count down. */
 const routineDate = (when: string) => { const m = /\((\d{1,2}) (\w{3})\)/.exec(when); if (!m) return null; const mi = MONTHS.indexOf(m[2]); return mi < 0 ? null : `2027-${String(mi + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`; };
 
 export function GroomingPage() {
   const { routines, appointments, outfits, upsert, remove } = useStore();
   const [rt, setRt] = useState<M.GroomingRoutine | 'new' | null>(null); const [at, setAt] = useState<M.Appointment | 'new' | null>(null); const [ot, setOt] = useState<M.OutfitPlan | 'new' | null>(null);
-  const mine = <T extends { owner: string }>(xs: T[]) => xs.filter(x => x.owner === 'thomas');
+  const mine = <T extends { owner: string }>(xs: T[]) => xs.filter(x => x.owner === 'joel');
   return (
-    <Page title="Grooming" eyebrow="My space · private" testId="grooming-page" sub="Routines count down to the wedding. Helena sees none of this.">
+    <Page title="Grooming" eyebrow="My space · private" testId="grooming-page" sub="Routines count down to the wedding. Tara sees none of this.">
       <GroupTitle right={<button className="link press" data-testid="routine-add" onClick={() => setRt('new')}><Plus size={14} style={{ verticalAlign: -2 }} /> Routine</button>}>Countdown routines</GroupTitle>
       <Group testId="routines">
         {mine(routines).length === 0 && <Row><span className="sub">No routines yet.</span></Row>}
@@ -37,7 +37,7 @@ export function GroomingPage() {
         {mine(appointments).length === 0 && <Row><span className="sub">No appointments yet.</span></Row>}
         {[...mine(appointments)].sort((a, b) => a.date.localeCompare(b.date)).map(a => (
           <EditableRow key={a.id} testId={'appt-' + a.id} onEdit={() => setAt(a)} onDelete={() => { remove('appointments', a.id); toast('Appointment removed'); }}>
-            <div className="row"><div style={{ width: 52 }}><div className="tiny" style={{ fontWeight: 700, color: 'var(--thomas)' }}>{M.fmtShort(a.date).split(' ')[0]}</div><div className="num" style={{ fontSize: 18 }}>{M.fmtShort(a.date).split(' ').slice(1).join(' ')}</div></div><div className="grow"><div className="t">{a.title}</div><div className="s">{a.time} · {a.place}</div></div><Chip>{daysUntil(a.date) < 0 ? 'Past' : `in ${daysUntil(a.date)} days`}</Chip></div>
+            <div className="row"><div style={{ width: 52 }}><div className="tiny" style={{ fontWeight: 700, color: 'var(--joel)' }}>{M.fmtShort(a.date).split(' ')[0]}</div><div className="num" style={{ fontSize: 18 }}>{M.fmtShort(a.date).split(' ').slice(1).join(' ')}</div></div><div className="grow"><div className="t">{a.title}</div><div className="s">{a.time} · {a.place}</div></div><Chip>{daysUntil(a.date) < 0 ? 'Past' : `in ${daysUntil(a.date)} days`}</Chip></div>
           </EditableRow>))}
       </Group>
       <GroupTitle right={<button className="link press" data-testid="outfit-add" onClick={() => setOt('new')}><Plus size={14} style={{ verticalAlign: -2 }} /> Outfit</button>}>Outfit plan</GroupTitle>
@@ -61,7 +61,7 @@ function RoutineSheet({ target, onClose, onSave, onDelete }: { target: M.Groomin
   return (
     <EditSheet open={!!target} onClose={onClose} title={isNew ? 'New routine' : 'Edit routine'} testId="routine-sheet" canSave={!!f.title.trim()} onSave={() => onSave({ ...f, title: f.title.trim() })} onDelete={isNew ? undefined : () => onDelete(f.id)}>
       <Field label="Routine"><input className="field" data-testid="routine-title" value={f.title} onChange={e => p({ title: e.target.value })} /></Field>
-      <Field label="When"><input className="field" placeholder="3 days before (27 Jan)" value={f.when} onChange={e => p({ when: e.target.value })} /></Field>
+      <Field label="When"><input className="field" placeholder="3 days before (10 Feb)" value={f.when} onChange={e => p({ when: e.target.value })} /></Field>
     </EditSheet>
   );
 }
@@ -89,8 +89,8 @@ function OutfitSheet({ target, onClose, onSave, onDelete }: { target: M.OutfitPl
 }
 
 /* ================= Habits, goals, journal ================= */
-const blankHabit = (): M.Habit => ({ id: newId('h'), owner: 'thomas', title: '', cadence: 'daily', startDate: TODAY, streak: 0, history: [] });
-const blankGoal = (): M.Goal => ({ id: newId('gl'), owner: 'thomas', title: '', current: 0, target: 10, unit: '', visibility: 'private', startDate: TODAY, targetDate: addDays(TODAY, 30), period: '', milestones: [] });
+const blankHabit = (): M.Habit => ({ id: newId('h'), owner: 'joel', title: '', cadence: 'daily', startDate: TODAY, streak: 0, history: [] });
+const blankGoal = (): M.Goal => ({ id: newId('gl'), owner: 'joel', title: '', current: 0, target: 10, unit: '', visibility: 'private', startDate: TODAY, targetDate: addDays(TODAY, 30), period: '', milestones: [] });
 
 /** The periods shown in a habit's history strip, oldest first: days (weekday + date), weeks (week of), months. */
 function periods(h: M.Habit): { date: string; top: string; bottom: string }[] {
@@ -121,7 +121,7 @@ export function GoalsPage({ journalFirst }: { journalFirst?: boolean }) {
       <EditableRow key={g.id} testId={'goal-' + g.id} onEdit={() => setGt(g)} onDelete={() => { remove('goals', g.id); toast('Goal removed'); }}>
         <div className="row" style={{ alignItems: 'flex-start' }}><div className="grow">
           <div className="hstack"><span className="t grow">{g.title}</span><VisChip v={g.visibility} /></div>
-          <div className="bar" style={{ margin: '8px 0 4px' }}><i style={{ width: Math.min(100, pct) + '%', background: g.owner === 'both' ? 'var(--sage)' : 'var(--thomas)' }} /></div>
+          <div className="bar" style={{ margin: '8px 0 4px' }}><i style={{ width: Math.min(100, pct) + '%', background: g.owner === 'both' ? 'var(--sage)' : 'var(--joel)' }} /></div>
           <div className="s">{fmt(g.current)} of {fmt(g.target)} · {pct}%</div>
           <div className="s" data-testid={'goal-dates-' + g.id}>{g.period} · {M.fmtShort(g.startDate)} → {M.fmtShort(g.targetDate)} · <b style={{ color: left < 0 ? 'var(--red)' : undefined }}>{left < 0 ? `${-left} days past` : `${left} days left`}</b></div>
           {g.milestones.length > 0 && <div className="hstack wrap" style={{ gap: 6, marginTop: 6 }} onPointerDown={e => e.stopPropagation()}>{g.milestones.map((m, i) => <button key={i} className="chip press" onClick={e => { e.stopPropagation(); ms(g, i); }} style={m.done ? { background: 'var(--sage-t)', color: 'var(--sage)' } : undefined} aria-pressed={m.done} title={M.fmtDate(m.date)}>{m.done ? '✓ ' : ''}{m.label} · {M.fmtShort(m.date).replace(/^\w+ /, '')}</button>)}</div>}
@@ -149,14 +149,14 @@ export function GoalsPage({ journalFirst }: { journalFirst?: boolean }) {
               </EditableRow>))}
           </Group>
           <GroupTitle right={<button className="link press" data-testid="goal-add" onClick={() => setGt('new')}><Plus size={14} style={{ verticalAlign: -2 }} /> Goal</button>}>My goals · private</GroupTitle>
-          <Group testId="goals-mine">{goals.filter(g => g.owner === 'thomas').map(GoalRow)}{goals.filter(g => g.owner === 'thomas').length === 0 && <Row><span className="sub">No goals yet.</span></Row>}</Group>
-          <GroupTitle>Shared with Helena</GroupTitle><Group>{goals.filter(g => g.owner === 'both').map(GoalRow)}</Group>
+          <Group testId="goals-mine">{goals.filter(g => g.owner === 'joel').map(GoalRow)}{goals.filter(g => g.owner === 'joel').length === 0 && <Row><span className="sub">No goals yet.</span></Row>}</Group>
+          <GroupTitle>Shared with Tara</GroupTitle><Group>{goals.filter(g => g.owner === 'both').map(GoalRow)}</Group>
           <div className="tiny" style={{ margin: '6px 16px' }}>Swipe left on a habit or goal to edit or delete.</div>
         </>
       ) : (
         <>
-          <div className="card hstack" style={{ marginBottom: 14, background: 'var(--thomas)', color: '#fff' }}><Lock size={18} /><span>Your journal is private. Not even a summary is shared.</span></div>
-          <div className="card stack" style={{ gap: 10 }}><textarea className="field" data-testid="journal-text" placeholder="How was today?" value={text} onChange={e => setText(e.target.value)} /><button className="btn press" style={{ alignSelf: 'flex-end' }} disabled={!text.trim()} data-testid="journal-save" onClick={() => { upsert('journal', { id: newId('j'), owner: 'thomas', date: TODAY, text: text.trim() }, true); setText(''); toast('Saved privately'); }}>Save entry</button></div>
+          <div className="card hstack" style={{ marginBottom: 14, background: 'var(--joel)', color: '#fff' }}><Lock size={18} /><span>Your journal is private. Not even a summary is shared.</span></div>
+          <div className="card stack" style={{ gap: 10 }}><textarea className="field" data-testid="journal-text" placeholder="How was today?" value={text} onChange={e => setText(e.target.value)} /><button className="btn press" style={{ alignSelf: 'flex-end' }} disabled={!text.trim()} data-testid="journal-save" onClick={() => { upsert('journal', { id: newId('j'), owner: 'joel', date: TODAY, text: text.trim() }, true); setText(''); toast('Saved privately'); }}>Save entry</button></div>
           <GroupTitle>Entries</GroupTitle>
           <Group testId="journal-list">{journal.map(j => (
             <EditableRow key={j.id} testId={'journal-' + j.id} onEdit={() => setJt(j)} onDelete={() => { remove('journal', j.id); toast('Entry deleted'); }}>
@@ -189,10 +189,10 @@ function GoalSheet({ target, onClose, onSave, onDelete }: { target: M.Goal | 'ne
   return (
     <EditSheet open={!!target} onClose={onClose} title={isNew ? 'New goal' : 'Edit goal'} testId="goal-sheet" canSave={!!f.title.trim()} onSave={() => onSave({ ...f, title: f.title.trim(), visibility: f.owner === 'both' ? 'shared' : 'private' })} onDelete={isNew ? undefined : () => onDelete(f.id)}>
       <Field label="Goal"><input className="field" data-testid="goal-title" value={f.title} onChange={e => p({ title: e.target.value })} /></Field>
-      <Field label="Whose"><Segmented full value={f.owner === 'both' ? 'both' : 'me'} onChange={v => p({ owner: v === 'both' ? 'both' : 'thomas' })} options={[{ value: 'me', label: 'Just me (private)' }, { value: 'both', label: 'Both of us' }]} /></Field>
+      <Field label="Whose"><Segmented full value={f.owner === 'both' ? 'both' : 'me'} onChange={v => p({ owner: v === 'both' ? 'both' : 'joel' })} options={[{ value: 'me', label: 'Just me (private)' }, { value: 'both', label: 'Both of us' }]} /></Field>
       <div className="hstack"><div className="grow"><Field label="Now"><input className="field" inputMode="decimal" value={f.current} onChange={e => p({ current: Number(e.target.value) || 0 })} /></Field></div><div className="grow"><Field label="Target"><input className="field" inputMode="decimal" value={f.target} onChange={e => p({ target: Number(e.target.value) || 0 })} /></Field></div><div className="grow"><Field label="Unit"><input className="field" placeholder="kg, ₹, days" value={f.unit} onChange={e => p({ unit: e.target.value })} /></Field></div></div>
       <div className="hstack"><div className="grow"><Field label="Start"><input className="field" type="date" value={f.startDate} onChange={e => p({ startDate: e.target.value })} /></Field></div><div className="grow"><Field label="Target date"><input className="field" type="date" value={f.targetDate} onChange={e => p({ targetDate: e.target.value })} /></Field></div></div>
-      <Field label="Period"><input className="field" placeholder="Dec 2026 – Jan 2027" value={f.period} onChange={e => p({ period: e.target.value })} /></Field>
+      <Field label="Period"><input className="field" placeholder="Dec 2026 – Feb 2027" value={f.period} onChange={e => p({ period: e.target.value })} /></Field>
       <GroupTitle right={<button type="button" className="link press" onClick={() => p({ milestones: [...f.milestones, { label: '', date: f.targetDate, done: false }] })}>+ Milestone</button>}>Milestones</GroupTitle>
       <Group>{f.milestones.length === 0 && <Row><span className="sub">No milestones.</span></Row>}{f.milestones.map((m, i) => <Row key={i}><Check on={m.done} onChange={() => setMs(i, { done: !m.done })} /><input className="cell" style={{ flex: 1 }} placeholder="Label" value={m.label} onChange={e => setMs(i, { label: e.target.value })} /><input className="cell" type="date" style={{ width: 138 }} value={m.date} onChange={e => setMs(i, { date: e.target.value })} /><button type="button" className="iconbtn plain" aria-label="Remove milestone" onClick={() => p({ milestones: f.milestones.filter((_, j) => j !== i) })}><X size={14} /></button></Row>)}</Group>
     </EditSheet>

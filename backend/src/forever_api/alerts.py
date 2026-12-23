@@ -253,7 +253,7 @@ def app_origin(settings: Settings) -> str | None:
 
 
 def rupees(amount: int) -> str:
-    """₹9,95,000: the last three digits, then pairs."""
+    """₹8,65,000: the last three digits, then pairs."""
     digits = str(amount)
     head, tail = digits[:-3], digits[-3:]
     pairs = []

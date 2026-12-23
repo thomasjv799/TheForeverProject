@@ -16,7 +16,7 @@ from conftest import sign_in
 @pytest.fixture
 def settings_overrides():
     # Stored lower-cased; the Worker reads them from a comma-separated secret.
-    return {"workspace_creators": frozenset({"thomas@example.com"})}
+    return {"workspace_creators": frozenset({"joel@example.com"})}
 
 
 def workspaces(database_url: str) -> int:
@@ -39,10 +39,10 @@ def assert_invite_only(browser):
 
 
 def test_an_allowlisted_email_gets_a_new_workspace(api, google, migrated_database_url):
-    thomas = api()
-    sign_in(thomas, google, "thomas@example.com", "Thomas Varghese")
+    joel = api()
+    sign_in(joel, google, "joel@example.com", "Joel Maruthodi")
 
-    me = thomas.get("/api/v1/me")
+    me = joel.get("/api/v1/me")
     assert me.status_code == 200
     assert me.json()["member"]["role"] == "partner"
     assert workspaces(migrated_database_url) == 1
@@ -60,53 +60,53 @@ def test_anyone_else_is_signed_in_without_a_workspace(api, google, migrated_data
 
 
 def test_the_allowlist_ignores_case(api, google):
-    thomas = api()
-    sign_in(thomas, google, "Thomas@Example.COM", "Thomas Varghese")
+    joel = api()
+    sign_in(joel, google, "Joel@Example.COM", "Joel Maruthodi")
 
-    assert thomas.get("/api/v1/me").status_code == 200
+    assert joel.get("/api/v1/me").status_code == 200
 
 
 def test_an_invited_email_joins_whether_or_not_it_is_allowlisted(api, google, migrated_database_url):
-    thomas = api()
-    sign_in(thomas, google, "thomas@example.com", "Thomas Varghese")
-    assert thomas.post("/api/v1/invites", json={"email": "helena@example.com", "role": "partner"}).status_code == 201
+    joel = api()
+    sign_in(joel, google, "joel@example.com", "Joel Maruthodi")
+    assert joel.post("/api/v1/invites", json={"email": "tara@example.com", "role": "partner"}).status_code == 201
 
-    helena = api()
-    sign_in(helena, google, "helena@example.com", "Helena")
+    tara = api()
+    sign_in(tara, google, "tara@example.com", "Tara")
 
-    assert helena.get("/api/v1/me").json()["workspace"]["id"] == thomas.get("/api/v1/me").json()["workspace"]["id"]
+    assert tara.get("/api/v1/me").json()["workspace"]["id"] == joel.get("/api/v1/me").json()["workspace"]["id"]
     assert workspaces(migrated_database_url) == 1
 
 
 class TestAnAllowlistedEmailWithAnInvite:
     @pytest.fixture
     def settings_overrides(self):
-        return {"workspace_creators": frozenset({"thomas@example.com", "helena@example.com"})}
+        return {"workspace_creators": frozenset({"joel@example.com", "tara@example.com"})}
 
     def test_joins_rather_than_creating_a_workspace(self, api, google, migrated_database_url):
-        thomas = api()
-        sign_in(thomas, google, "thomas@example.com", "Thomas Varghese")
-        assert thomas.post("/api/v1/invites", json={"email": "helena@example.com", "role": "partner"}).status_code == 201
+        joel = api()
+        sign_in(joel, google, "joel@example.com", "Joel Maruthodi")
+        assert joel.post("/api/v1/invites", json={"email": "tara@example.com", "role": "partner"}).status_code == 201
 
-        helena = api()
-        sign_in(helena, google, "helena@example.com", "Helena")
+        tara = api()
+        sign_in(tara, google, "tara@example.com", "Tara")
 
-        assert helena.get("/api/v1/me").json()["workspace"]["id"] == thomas.get("/api/v1/me").json()["workspace"]["id"]
+        assert tara.get("/api/v1/me").json()["workspace"]["id"] == joel.get("/api/v1/me").json()["workspace"]["id"]
         assert workspaces(migrated_database_url) == 1
 
 
 def test_someone_refused_early_can_be_invited_and_join_later(api, google, migrated_database_url):
     """Story 8: signing in before the invite leaves no workspace in its way."""
-    helena = api()
-    sign_in(helena, google, "helena@example.com", "Helena")
-    assert_invite_only(helena)
+    tara = api()
+    sign_in(tara, google, "tara@example.com", "Tara")
+    assert_invite_only(tara)
 
-    thomas = api()
-    sign_in(thomas, google, "thomas@example.com", "Thomas Varghese")
-    assert thomas.post("/api/v1/invites", json={"email": "helena@example.com", "role": "partner"}).status_code == 201
-    sign_in(helena, google, "helena@example.com", "Helena")
+    joel = api()
+    sign_in(joel, google, "joel@example.com", "Joel Maruthodi")
+    assert joel.post("/api/v1/invites", json={"email": "tara@example.com", "role": "partner"}).status_code == 201
+    sign_in(tara, google, "tara@example.com", "Tara")
 
-    assert helena.get("/api/v1/me").json()["member"]["role"] == "partner"
+    assert tara.get("/api/v1/me").json()["member"]["role"] == "partner"
     assert workspaces(migrated_database_url) == 1
 
 
@@ -139,10 +139,10 @@ class TestAnEmptyList:
         return {"workspace_creators": frozenset()}
 
     def test_lets_nobody_create_a_workspace(self, api, google, migrated_database_url):
-        thomas = api()
-        sign_in(thomas, google, "thomas@example.com", "Thomas Varghese")
+        joel = api()
+        sign_in(joel, google, "joel@example.com", "Joel Maruthodi")
 
-        assert_invite_only(thomas)
+        assert_invite_only(joel)
         assert workspaces(migrated_database_url) == 0
 
     def test_still_lets_existing_members_in(self, api, google, migrated_database_url):
@@ -152,16 +152,16 @@ class TestAnEmptyList:
         async def seed() -> None:
             conn = await asyncpg.connect(migrated_database_url)
             try:
-                who = GoogleIdentity(sub="sub-thomas@example.com", email="thomas@example.com", name="Thomas", avatar_url=None)
-                await membership.sign_in(conn, who, frozenset({"thomas@example.com"}))
+                who = GoogleIdentity(sub="sub-joel@example.com", email="joel@example.com", name="Joel", avatar_url=None)
+                await membership.sign_in(conn, who, frozenset({"joel@example.com"}))
             finally:
                 await conn.close()
 
         asyncio.run(seed())
-        thomas = api()
-        sign_in(thomas, google, "thomas@example.com", "Thomas")
+        joel = api()
+        sign_in(joel, google, "joel@example.com", "Joel")
 
-        assert thomas.get("/api/v1/me").status_code == 200
+        assert joel.get("/api/v1/me").status_code == 200
 
 
 def test_the_list_is_read_from_a_comma_separated_value():
@@ -173,7 +173,7 @@ def test_the_list_is_read_from_a_comma_separated_value():
             environ["WORKSPACE_CREATORS"] = value
         return from_environ(environ).workspace_creators
 
-    assert creators(" Thomas@Example.com , helena@example.com,,") == {"thomas@example.com", "helena@example.com"}
+    assert creators(" Joel@Example.com , tara@example.com,,") == {"joel@example.com", "tara@example.com"}
     assert creators("") == frozenset()
     assert creators(" ") == frozenset()  # what CI sends when the GitHub secret is unset
     assert creators(None) == frozenset()

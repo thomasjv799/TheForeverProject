@@ -217,8 +217,8 @@ export default function Dashboard() {
           <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h3">Forever Challenge</h3><Link to="/challenge" className="small mute">Check in →</Link></div>
           <Needs slices={['challenge', 'partnerStatus']}>
           <div className="hstack" style={{ gap: 28, flexWrap: 'nowrap' }}>
-            <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(doneToday / Math.max(1, chal.rules.length)) * 100} size={88} stroke={8} color="var(--thomas)" label={`${doneToday}/${chal.rules.length}`} /><span className="small"><Avatar id={me} size="sm" /> {c.me?.short ?? 'You'}</span></div>
-            {c.partner && <div className="stack s" style={{ alignItems: 'center' }} data-testid="partner-ring"><Ring pct={theirTotal ? (theirDone / theirTotal) * 100 : 0} size={88} stroke={8} color="var(--helena)" label={theirs ? `${theirDone}/${theirTotal}` : '–'} /><span className="small"><Avatar id={c.partner.id} size="sm" /> {c.partner.short}</span></div>}
+            <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(doneToday / Math.max(1, chal.rules.length)) * 100} size={88} stroke={8} color="var(--joel)" label={`${doneToday}/${chal.rules.length}`} /><span className="small"><Avatar id={me} size="sm" /> {c.me?.short ?? 'You'}</span></div>
+            {c.partner && <div className="stack s" style={{ alignItems: 'center' }} data-testid="partner-ring"><Ring pct={theirTotal ? (theirDone / theirTotal) * 100 : 0} size={88} stroke={8} color="var(--tara)" label={theirs ? `${theirDone}/${theirTotal}` : '–'} /><span className="small"><Avatar id={c.partner.id} size="sm" /> {c.partner.short}</span></div>}
           </div>
           <div className="small mute">{chal.length ? <>Day {chal.day} of {chal.length} · {chal.mode} · </> : 'Not started · '}<Flame size={14} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> streak {chal.streak}.{c.partner && ` ${possessive(c)} details stay private; you see status only.`}</div></Needs>
         </div>}

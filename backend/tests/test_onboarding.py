@@ -17,9 +17,9 @@ def ok(response):
 
 
 @pytest.fixture
-def thomas(api, google):
+def joel(api, google):
     browser = api()
-    sign_in(browser, google, "thomas@example.com", "Thomas Varghese")
+    sign_in(browser, google, "joel@example.com", "Joel Maruthodi")
     return browser
 
 
@@ -30,64 +30,64 @@ def join(api, google, partner, email, name, role, **extra):
     return browser
 
 
-def test_the_partner_who_created_the_workspace_is_due_onboarding(thomas):
-    me = ok(thomas.get(ME))
+def test_the_partner_who_created_the_workspace_is_due_onboarding(joel):
+    me = ok(joel.get(ME))
     assert me["onboarding"] == "workspace"
     assert me["workspace"]["onboardedAt"] is None
 
 
-def test_nobody_else_in_the_workspace_is_sent_to_the_workspace_onboarding(api, google, thomas):
-    helena = join(api, google, thomas, "helena@example.com", "Helena Mathew", "partner")
-    amma = join(api, google, thomas, "amma@example.com", "Amma", "coordinator", scope={"sides": ["bride"]})
-    jerin = join(api, google, thomas, "jerin@example.com", "Jerin", "helper")
+def test_nobody_else_in_the_workspace_is_sent_to_the_workspace_onboarding(api, google, joel):
+    tara = join(api, google, joel, "tara@example.com", "Tara Illickal", "partner")
+    susan = join(api, google, joel, "susan@example.com", "Susan", "coordinator", scope={"sides": ["bride"]})
+    nevin = join(api, google, joel, "nevin@example.com", "Nevin", "helper")
 
     # The invited Partner gets her own two steps instead (#39).
-    assert ok(helena.get(ME))["onboarding"] == "personal"
-    for browser in (amma, jerin):
+    assert ok(tara.get(ME))["onboarding"] == "personal"
+    for browser in (susan, nevin):
         assert ok(browser.get(ME))["onboarding"] is None
-    assert ok(thomas.get(ME))["onboarding"] == "workspace"
+    assert ok(joel.get(ME))["onboarding"] == "workspace"
 
 
-def test_finishing_ends_onboarding_for_the_workspace(thomas):
-    body = ok(thomas.post(ONBOARDING, json={"skipped": False}))
+def test_finishing_ends_onboarding_for_the_workspace(joel):
+    body = ok(joel.post(ONBOARDING, json={"skipped": False}))
 
     assert body["onboardedAt"] is not None
     assert body["onboardingSkipped"] is False
-    me = ok(thomas.get(ME))
+    me = ok(joel.get(ME))
     assert me["onboarding"] is None
     assert me["workspace"]["onboardedAt"] == body["onboardedAt"]
 
 
-def test_skipping_ends_it_too_and_says_it_was_skipped(thomas):
-    body = ok(thomas.post(ONBOARDING, json={"skipped": True}))
+def test_skipping_ends_it_too_and_says_it_was_skipped(joel):
+    body = ok(joel.post(ONBOARDING, json={"skipped": True}))
 
     assert body["onboardedAt"] is not None
     assert body["onboardingSkipped"] is True
-    assert ok(thomas.get(ME))["onboarding"] is None
+    assert ok(joel.get(ME))["onboarding"] is None
 
 
-def test_once_over_onboarding_stays_over(thomas):
-    first = ok(thomas.post(ONBOARDING, json={"skipped": True}))
+def test_once_over_onboarding_stays_over(joel):
+    first = ok(joel.post(ONBOARDING, json={"skipped": True}))
 
-    again = ok(thomas.post(ONBOARDING, json={"skipped": False}))
+    again = ok(joel.post(ONBOARDING, json={"skipped": False}))
 
     assert again["onboardedAt"] == first["onboardedAt"]
     assert again["onboardingSkipped"] is True
 
 
-def test_the_invited_partner_may_end_it_but_coordinators_and_helpers_may_not(api, google, thomas):
-    amma = join(api, google, thomas, "amma@example.com", "Amma", "coordinator", scope={"sides": ["bride"]})
-    jerin = join(api, google, thomas, "jerin@example.com", "Jerin", "helper")
-    for browser in (amma, jerin):
+def test_the_invited_partner_may_end_it_but_coordinators_and_helpers_may_not(api, google, joel):
+    susan = join(api, google, joel, "susan@example.com", "Susan", "coordinator", scope={"sides": ["bride"]})
+    nevin = join(api, google, joel, "nevin@example.com", "Nevin", "helper")
+    for browser in (susan, nevin):
         assert browser.post(ONBOARDING, json={"skipped": True}).status_code == 403
-    assert ok(thomas.get(ME))["onboarding"] == "workspace"
+    assert ok(joel.get(ME))["onboarding"] == "workspace"
 
-    helena = join(api, google, thomas, "helena@example.com", "Helena Mathew", "partner")
-    ok(helena.post(ONBOARDING, json={"skipped": False}))
-    assert ok(thomas.get(ME))["onboarding"] is None
+    tara = join(api, google, joel, "tara@example.com", "Tara Illickal", "partner")
+    ok(tara.post(ONBOARDING, json={"skipped": False}))
+    assert ok(joel.get(ME))["onboarding"] is None
 
 
-def test_the_answer_must_say_whether_it_was_skipped(thomas):
-    assert thomas.post(ONBOARDING, json={}).status_code == 400
-    assert thomas.post(ONBOARDING, json={"skipped": False, "onboardedAt": "2027-01-01T00:00:00+05:30"}).status_code == 400
-    assert ok(thomas.get(ME))["onboarding"] == "workspace"
+def test_the_answer_must_say_whether_it_was_skipped(joel):
+    assert joel.post(ONBOARDING, json={}).status_code == 400
+    assert joel.post(ONBOARDING, json={"skipped": False, "onboardedAt": "2027-01-01T00:00:00+05:30"}).status_code == 400
+    assert ok(joel.get(ME))["onboarding"] == "workspace"

@@ -488,7 +488,7 @@ SCHEMAS: dict[str, Any] = {'Task': {'type': 'object',
                                                                              'description': 'The figure typed in the '
                                                                                             'Total column on the '
                                                                                             "line's total row (e.g. "
-                                                                                            '63,000 "Rounded"). Kept '
+                                                                                            '1,50,000 "Rounded"). Kept '
                                                                                             'as entered; computed '
                                                                                             'totals are in `totals`.'},
                                                                    'totalNote': {'type': ['string', 'null']},

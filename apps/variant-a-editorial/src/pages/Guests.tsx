@@ -82,7 +82,7 @@ function GuestForm({ g, set }: { g: Guest; set: (g: Guest) => void }) {
             {usesApi ? <>
               <Field label="Check-in"><input className="input" type="date" aria-label="Check-in" value={acc.checkIn ?? ''} onChange={e => p('accommodation', { ...acc, checkIn: e.target.value || undefined })} /></Field>
               <Field label="Check-out" error={leavesFirst(acc) && 'Check-out can’t be before check-in.'}><input className="input" type="date" aria-label="Check-out" min={acc.checkIn} value={acc.checkOut ?? ''} onChange={e => p('accommodation', { ...acc, checkOut: e.target.value || undefined })} /></Field>
-            </> : <Field label="Nights"><input className="input" aria-label="Nights" placeholder="e.g. 28–31 Jan" value={acc.nights ?? ''} onChange={e => p('accommodation', { ...acc, nights: e.target.value })} /></Field>}
+            </> : <Field label="Nights"><input className="input" aria-label="Nights" placeholder="e.g. 11–14 Feb" value={acc.nights ?? ''} onChange={e => p('accommodation', { ...acc, nights: e.target.value })} /></Field>}
           </div>
         )}
       </div>
@@ -169,7 +169,7 @@ export default function GuestsPage() {
         <Link className="btn" to="/logistics">Logistics</Link>
         {mayAdd && <button className="btn primary" data-testid="add-guest" onClick={add}><Plus size={15} /> Add guest</button>}
       </PageHead>
-      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span>{usesApi ? <><b>You're viewing the bride's side.</b> A Family coordinator for that side sees only these guests, and not the budget.</> : <><b>You're viewing Helena's family side.</b> As Family coordinator (Amma) you see only the bride's side and cannot see the budget.</>}</span></div>}
+      {coord && <div className="banner" role="status" data-testid="coord-banner"><Eye size={18} /><span>{usesApi ? <><b>You're viewing the bride's side.</b> A Family coordinator for that side sees only these guests, and not the budget.</> : <><b>You're viewing Tara's family side.</b> As Family coordinator (Susan) you see only the bride's side and cannot see the budget.</>}</span></div>}
       {!coord && (
         <div className="grid4" style={{ gap: 24 }}>
           <div className="stat"><b data-testid="guests-invited">{guestSummary.invited}</b><span>invited</span></div><div className="stat"><b className="sage">{guestSummary.confirmed}</b><span>confirmed</span></div><div className="stat"><b className="rose">{guestSummary.declined}</b><span>declined</span></div><div className="stat"><b>{guestSummary.pending}</b><span>pending</span></div>

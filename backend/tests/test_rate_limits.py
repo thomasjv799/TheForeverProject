@@ -41,22 +41,22 @@ def test_sign_in_is_limited_per_client_ip(api):
 
 
 def test_writes_are_limited_per_client_ip_but_reads_are_not(api, google):
-    thomas, helena = api(), api()
-    thomas.headers.update(from_ip("203.0.113.7"))
-    helena.headers.update(from_ip("198.51.100.2"))
-    sign_in(thomas, google, "thomas@example.com", "Thomas")
-    invited = thomas.post("/api/v1/invites", json={"email": "helena@example.com", "role": "partner"})
+    joel, tara = api(), api()
+    joel.headers.update(from_ip("203.0.113.7"))
+    tara.headers.update(from_ip("198.51.100.2"))
+    sign_in(joel, google, "joel@example.com", "Joel")
+    invited = joel.post("/api/v1/invites", json={"email": "tara@example.com", "role": "partner"})
     assert invited.status_code == 201
-    sign_in(helena, google, "helena@example.com", "Helena")
+    sign_in(tara, google, "tara@example.com", "Tara")
 
-    for n in range(2):  # the invite was the first write from Thomas's IP
-        assert thomas.post(TASKS, json={"title": f"Task {n}"}).status_code == 201
-    limited = thomas.post(TASKS, json={"title": "One too many"})
+    for n in range(2):  # the invite was the first write from Joel's IP
+        assert joel.post(TASKS, json={"title": f"Task {n}"}).status_code == 201
+    limited = joel.post(TASKS, json={"title": "One too many"})
 
     assert limited.status_code == 429
     assert limited.json()["type"] == "/problems/rate-limited"
-    assert thomas.get(TASKS).status_code == 200
-    assert helena.post(TASKS, json={"title": "Helena's task"}).status_code == 201
+    assert joel.get(TASKS).status_code == 200
+    assert tara.post(TASKS, json={"title": "Tara's task"}).status_code == 201
 
 
 def test_a_new_cookie_on_each_write_does_not_reset_the_limit(api):

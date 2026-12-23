@@ -64,7 +64,7 @@ export function Layout() {
         <Sheet open={more} onClose={() => setUI({ more: false })} title="Everything">
           <div className="eyebrow mb8">Our space · Planning together</div>
           <div className="more-grid">{OUR.map(n => <NavLink key={n.to} to={n.to}><n.icon size={20} />{n.label}</NavLink>)}</div>
-          <div className="eyebrow mb8 mt16">My space · Private to you, Thomas</div>
+          <div className="eyebrow mb8 mt16">My space · Private to you, Joel</div>
           <div className="more-grid">{MY.map(n => <NavLink key={n.to} to={n.to}><n.icon size={20} />{n.label}</NavLink>)}</div>
           <div className="eyebrow mb8 mt16">More</div>
           <div className="more-grid">{EXTRA.map(n => <NavLink key={n.to} to={n.to}><n.icon size={20} />{n.label}</NavLink>)}</div>
@@ -80,7 +80,7 @@ export function Layout() {
       <aside className={'sidebar' + (collapsed ? ' collapsed' : '')} aria-label="Sidebar">
         <div className="logo">
           <span className="logo-mark"><i /><i /></span>
-          <div className="grow brand-wrap"><div className="brand">The Forever Project</div><div className="tiny muted" style={{ marginTop: 3 }}>Thomas &amp; Helena · 30 Jan 2027</div></div>
+          <div className="grow brand-wrap"><div className="brand">The Forever Project</div><div className="tiny muted" style={{ marginTop: 3 }}>Joel &amp; Tara · 13 Feb 2027</div></div>
           <button className="btn ghost icon" onClick={toggleCollapsed} title="Collapse sidebar ( [ )" aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
         </div>
         <div className="space-switch">
@@ -88,7 +88,7 @@ export function Layout() {
           <button className={isMy ? 'on' : ''} onClick={() => nav('/challenge')} title="My space"><Lock size={12} />{!collapsed && 'My space'}</button>
         </div>
         <nav className="nav" aria-label="Modules">
-          <div className="nav-h">{isMy ? 'Private to you, Thomas' : 'Planning together'}</div>
+          <div className="nav-h">{isMy ? 'Private to you, Joel' : 'Planning together'}</div>
           {items.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} title={`${n.label}${n.g ? '  ·  g ' + n.g : ''}`} className={({ isActive }) => (isActive ? 'active' : '')}><n.icon size={16} /><span>{n.label}</span>{n.ct && !collapsed && <span className="ct">{n.ct}</span>}</NavLink>)}
           <div className="nav-h" style={{ paddingTop: 18 }}>More</div>
           {EXTRA.map(n => <NavLink key={n.to} to={n.to} title={n.label} className={({ isActive }) => (isActive ? 'active' : '')}><n.icon size={16} /><span>{n.label}</span></NavLink>)}
@@ -106,7 +106,7 @@ export function Layout() {
           <button className="search-btn" onClick={() => setUI({ cmdk: true })} aria-label="Search or jump to"><Search size={15} /><span className="grow">Search or jump to…</span><Kbd keys={['⌘', 'K']} /></button>
           <div className="grow" />
           <div className="flex ai-c g8 small muted" title="Live presence"><span className="live-dot" />{member(presence.member)?.short} is in {presence.module}</div>
-          <span className="stack"><Avatar id="thomas" size={28} /><Avatar id="helena" size={28} live /></span>
+          <span className="stack"><Avatar id="joel" size={28} /><Avatar id="tara" size={28} live /></span>
           {themeBtn}
           <Notifications />
           <div style={{ position: 'relative' }}>

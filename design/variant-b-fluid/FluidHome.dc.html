@@ -99,8 +99,8 @@ body{margin:0}
         <div style="flex: 2 1 300px; display: flex; flex-direction: column; gap: 16px">
           <section style="background: #fff; border-radius: 22px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.04); display: flex; flex-direction: column; gap: 10px">
             <div style="font-size: 13px; font-weight: 600; color: #8A847C">Budget</div>
-            <div style="font-size: 30px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums">₹67,621 <span style="font-size: 14px; font-weight: 500; color: #8A847C; letter-spacing: 0">of ₹9,95,000 spent</span></div>
-            <div style="height: 8px; border-radius: 4px; background: rgba(118,118,128,.12); display: flex; overflow: hidden"><div style="width: 7%; background: #7A8B6F"></div><div style="width: 46%; background: rgba(201,161,91,.45)"></div></div>
+            <div style="font-size: 30px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums">₹2,77,150 <span style="font-size: 14px; font-weight: 500; color: #8A847C; letter-spacing: 0">of ₹13,37,000 spent</span></div>
+            <div style="height: 8px; border-radius: 4px; background: rgba(118,118,128,.12); display: flex; overflow: hidden"><div style="width: 21%; background: #7A8B6F"></div><div style="width: 35%; background: rgba(201,161,91,.45)"></div></div>
             <a href="FluidBudget.dc.html" class="press" style="align-self: flex-start; font-size: 14px; font-weight: 600; color: #B5584A; text-decoration: none">Open budget</a>
           </section>
           <section style="background: #fff; border-radius: 22px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.04); display: flex; flex-direction: column; gap: 10px">
@@ -195,7 +195,7 @@ class Component extends DCLogic {
     });
     const segs = ['Mine',"Meera's",'Shared'].map((label, i) => ({ label, aria: i === S.seg ? 'true' : 'false', w: i === S.seg ? 600 : 500, pick: () => this.setState({ seg: i }) }));
     const ring = (label, pct, c, r) => { const C = 2 * Math.PI * r; return { label, pct, c, r, track: c + '26', dash: (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) }; };
-    const feed = [['S','#8A6A2E',"Meera's mother confirmed 12 guests",'2h ago'],['M','#7B4B7A','Meera added a quote from Studio Lumière','5h ago'],['A','#2F6F73','Aarav logged ₹10,200 for November PT','Yesterday']]
+    const feed = [['S','#8A6A2E',"Meera's mother confirmed 12 guests",'2h ago'],['M','#7B4B7A','Meera added a quote from Studio Lumière','5h ago'],['A','#2F6F73','Aarav logged ₹8,000 for the suit fitting','Yesterday']]
       .map(([i, c, t, when], k) => ({ i, c, t, when, sep: k < 2 ? '1px solid rgba(0,0,0,.07)' : '0' }));
     return { days, list, noEvents: !list.length, tasks, segs, segX: S.seg * 100, feed, sheet: !!ev, ed, closeSheet: () => this.setState({ open: null }),
       rings: [ring('Venue', 80, '#B5584A', 52), ring('Guests', 55, '#C9A15B', 39), ring('Outfits', 30, '#7B4B7A', 26), ring('Docs', 20, '#2F6F73', 13)] };
