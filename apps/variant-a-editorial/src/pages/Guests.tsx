@@ -115,6 +115,29 @@ export const guestsCsv = (guests: Guest[], functions: WeddingFunction[], hotels:
   ]);
 };
 
+/** What the City, Relation and Tag filters read from a guest: trimmed, and compared without case, so "Kochi " and "kochi" are one choice. */
+const FACETS = {
+  city: { any: 'Any city', none: 'No city', of: (g: Guest) => [g.city] },
+  relation: { any: 'Any relation', none: 'No relation', of: (g: Guest) => [g.relation] },
+  tag: { any: 'Any tag', none: 'No tags', of: (g: Guest) => g.tags },
+} as const;
+type Facet = keyof typeof FACETS;
+const FACET_KEYS = Object.keys(FACETS) as Facet[];
+const NO_FACETS: Record<Facet, string> = { city: '', relation: '', tag: '' };
+/** A guest's choices in one filter, key to label; the key '-' is a guest with nothing filled in. */
+const facetValues = (g: Guest, f: Facet) => {
+  const named = FACETS[f].of(g).map(v => v?.trim()).filter(Boolean).map(v => [`=${v.toLowerCase()}`, v] as const);
+  return new Map<string, string>(named.length ? named : [['-', FACETS[f].none]]);
+};
+/** The choices of one filter over all guests, with how many the other filters leave; the empty choice comes last. */
+const facetOptions = (guests: Guest[], left: Guest[], f: Facet) => {
+  const labels = new Map<string, string>(), counts = new Map<string, number>();
+  for (const g of guests) facetValues(g, f).forEach((label, key) => { if (!labels.has(key)) labels.set(key, label); });
+  for (const g of left) facetValues(g, f).forEach((_, key) => counts.set(key, (counts.get(key) ?? 0) + 1));
+  return [...labels].map(([key, label]) => ({ key, label, n: counts.get(key) ?? 0 }))
+    .sort((a, b) => Number(a.key === '-') - Number(b.key === '-') || a.label.localeCompare(b.label));
+};
+
 const NO_GUESTS = { invited: 0, confirmed: 0, declined: 0, pending: 0, bySide: { bride: 0, groom: 0, friends: 0 }, outOfTown: 0 };
 
 export default function GuestsPage() {
@@ -127,13 +150,21 @@ export default function GuestsPage() {
   const [side, setSide] = useState<'all' | Guest['side']>('all');
   const [rsvp, setRsvpF] = useState<'all' | RSVP>('all');
   const [q, setQ] = useState('');
+  const [facets, setFacets] = useState(NO_FACETS);
   const [coord, setCoord] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   const [draft, setDraft] = useState<Guest | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [del, setDel] = useState(false);
   const [imp, setImp] = useState(false);
-  const rows = useMemo(() => guests.filter(g => (coord ? g.side === 'bride' : side === 'all' || g.side === side) && (rsvp === 'all' || Object.values(g.rsvp).includes(rsvp)) && (!q || (g.name + g.household + g.city + g.relation).toLowerCase().includes(q.toLowerCase()))), [guests, side, rsvp, q, coord]);
+  const { rows, choices } = useMemo(() => {
+    const base = guests.filter(g => (coord ? g.side === 'bride' : side === 'all' || g.side === side) && (rsvp === 'all' || Object.values(g.rsvp).includes(rsvp)) && (!q || (g.name + g.household + g.city + g.relation).toLowerCase().includes(q.toLowerCase())));
+    const pick = (skip?: Facet) => base.filter(g => FACET_KEYS.every(f => f === skip || !facets[f] || facetValues(g, f).has(facets[f])));
+    const seen = coord ? guests.filter(g => g.side === 'bride') : guests;
+    return { rows: pick(), choices: FACET_KEYS.map(f => ({ f, options: facetOptions(seen, pick(f), f) })) };
+  }, [guests, side, rsvp, q, coord, facets]);
+  const filtered = side !== 'all' || rsvp !== 'all' || !!q || FACET_KEYS.some(f => facets[f]);
+  const clearFilters = () => { setSide('all'); setRsvpF('all'); setQ(''); setFacets(NO_FACETS); };
   const toggle = (id: string) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
   const open = (g: Guest) => { setDraft(JSON.parse(JSON.stringify(g))); setIsNew(false); };
   const add = () => { setDraft(newGuest(guestFns)); setIsNew(true); };
@@ -155,7 +186,7 @@ export default function GuestsPage() {
     download(`guests-${todayISO()}.csv`, guestsCsv(picked, functions, hotels), 'text/csv;charset=utf-8');
     say(`Exported ${picked.length} ${picked.length === 1 ? 'guest' : 'guests'}`);
   };
-  const people = guests.reduce((a, g) => a + g.headcount, 0);
+  const people = guests.reduce((a, g) => a + g.headcount, 0), shown = rows.reduce((a, g) => a + g.headcount, 0);
   const StayPick = ({ g }: { g: Guest }) => { const st = stayLine(g, hotels); const pu = pickupLine(g); return (
     <div className="stack s" style={{ gap: 4 }}>
       <span className={`chip ${st.tone}`} data-testid="stay-chip" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{st.text}</span>
@@ -164,7 +195,7 @@ export default function GuestsPage() {
   return (
     <Page>
       <PageHead title="Guests" sub={coord ? undefined : 'Every household, every function. Click a guest to edit anything: last-minute changes are expected.'}>
-        {isPartner && <label className="chip btnlike" style={{ cursor: 'pointer' }}><input type="checkbox" checked={coord} onChange={e => { setCoord(e.target.checked); setSel([]); }} aria-label="View as Family coordinator" /> View as Family coordinator</label>}
+        {isPartner && <label className="chip btnlike" style={{ cursor: 'pointer' }}><input type="checkbox" checked={coord} onChange={e => { setCoord(e.target.checked); setSel([]); setFacets(NO_FACETS); }} aria-label="View as Family coordinator" /> View as Family coordinator</label>}
         {mayAdd && <button className="btn" onClick={() => setImp(true)}><Upload size={15} /> Import CSV</button>}
         <Link className="btn" to="/logistics">Logistics</Link>
         {mayAdd && <button className="btn primary" data-testid="add-guest" onClick={add}><Plus size={15} /> Add guest</button>}
@@ -178,8 +209,14 @@ export default function GuestsPage() {
       <div className="hstack">
         {!coord && <Seg value={side} onChange={setSide} label="Side" options={[{ id: 'all', label: 'All' }, { id: 'bride', label: `Bride's ${guestSummary.bySide.bride}` }, { id: 'groom', label: `Groom's ${guestSummary.bySide.groom}` }, { id: 'friends', label: `Friends ${guestSummary.bySide.friends}` }]} />}
         <select className="select" aria-label="RSVP filter" value={rsvp} onChange={e => setRsvpF(e.target.value as 'all' | RSVP)}><option value="all">Any RSVP</option><option value="yes">Has a yes</option><option value="pending">Has pending</option><option value="maybe">Has maybe</option><option value="no">Has a no</option></select>
+        {choices.map(({ f, options }) => (options.length > 1 || facets[f]) && (
+          <select key={f} className="select" style={{ maxWidth: 200 }} aria-label={`${f[0].toUpperCase()}${f.slice(1)} filter`} value={facets[f]} onChange={e => { const v = e.target.value; setFacets(s => ({ ...s, [f]: v })); }}>
+            <option value="">{FACETS[f].any}</option>{options.map(o => <option key={o.key} value={o.key}>{o.label} ({o.n})</option>)}
+          </select>
+        ))}
         <input className="input" style={{ width: 240 }} placeholder="Search guests" aria-label="Search guests" value={q} onChange={e => setQ(e.target.value)} />
-        <span className="spacer" /><span className="small mute">{rows.length} households shown · {people} people on the list</span>
+        {filtered && <button className="btn sm ghost" onClick={clearFilters}>Clear filters</button>}
+        <span className="spacer" /><span className="small mute" data-testid="guests-shown">{rows.length} households shown · {filtered || coord ? `${shown} of ${people} people` : `${people} people on the list`}</span>
       </div>
       {sel.length > 0 && (
         <div className="banner sage" role="toolbar" aria-label="Bulk actions" style={{ flexWrap: 'wrap' }}><b>{sel.length} selected</b>
