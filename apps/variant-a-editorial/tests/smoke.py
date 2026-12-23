@@ -1541,6 +1541,91 @@ def alerts_flow(browser):
         test.click(); expect(section.get_by_role('alert')).to_contain_text('try again in a minute'); page.unroute('**/api/v1/me/alerts/test', answer)
         r = page.request.post(BASE + '/api/v1/me/alerts/test'); assert r.status == 503, r.status
     check('alerts: a test says where it went, or why not', sends)
+    people, you = section.get_by_test_id('alert-recipient'), section.get_by_test_id('alert-recipient-you')
+    person = lambda name: people.filter(has=page.get_by_text(name, exact=True))
+    dialog = page.get_by_role('dialog'); save = page.get_by_test_id('save-recipient')
+    def clear():
+        if on_api:
+            for r in api('GET', '/me/alerts')['recipients']: api('DELETE', f"/me/alerts/recipients/{r['id']}")
+    def recipients():
+        clear(); members(); expect(you).to_contain_text('You'); before = people.count(); assert before == (0 if on_api else 2), before
+        add = section.get_by_role('button', name='Add someone'); add.focus(); page.keyboard.press('Enter'); expect(dialog.get_by_label('Name')).to_be_focused()
+        page.keyboard.press('Enter'); expect(dialog.get_by_role('alert')).to_have_text(["Name can't be empty", 'Enter a valid email address'])
+        dialog.get_by_label('Name').fill('see evil.com/x'); dialog.get_by_label('Email').fill('Ammachi@Example.com'); save.click(); expect(dialog.get_by_role('alert')).to_contain_text("can't have a link")
+        fits('recipient-form', dialog); dialog.get_by_label('Name').fill('Ammachi'); page.keyboard.press('Enter'); expect(dialog).to_have_count(0); expect(add).to_be_focused()
+        row = person('Ammachi'); expect(row).to_contain_text('ammachi@example.com'); expect(row).to_contain_text('Waiting for confirmation')
+        if on_api: expect(row).to_contain_text("hasn't gone out"); row.get_by_role('button', name='Ask Ammachi again').click(); expect(row.get_by_role('alert')).to_contain_text("aren't set up")
+        add.click(); dialog.get_by_label('Name').fill('Twice'); dialog.get_by_label('Email').fill('ammachi@example.com'); save.click(); expect(dialog.get_by_role('alert')).to_contain_text('on the list already')
+        page.keyboard.press('Escape'); expect(dialog).to_have_count(0); expect(people).to_have_count(before + 1)
+        edit = row.get_by_role('button', name='Edit Ammachi'); edit.click(); expect(dialog.get_by_label('Email')).to_have_value('ammachi@example.com')
+        dialog.get_by_label('Name').fill('Valyammachi'); dialog.get_by_label('Email').fill('v@example.com'); save.click(); expect(person('Valyammachi')).to_contain_text('v@example.com')
+        page.wait_for_load_state('networkidle'); page.wait_for_timeout(400); page.reload(); settle(page); expect(person('Valyammachi')).to_contain_text('v@example.com')
+        person('Valyammachi').get_by_role('button', name='Remove Valyammachi').click(); page.get_by_test_id('confirm-yes').click(); expect(people).to_have_count(before); expect(add).to_be_focused()
+        if on_api: assert api('GET', '/me/alerts')['recipients'] == []
+    check('alerts: someone can be added, put right and removed, by keyboard too', recipients)
+    def not_to_me():
+        members(); you.get_by_role('button', name='Pause alerts to you').click(); expect(you).to_contain_text('You, paused'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(400)
+        page.reload(); settle(page); expect(you).to_contain_text('You, paused'); expect(switch).to_have_attribute('aria-checked', 'true')
+        if on_api: assert api('GET', '/me/alerts')['toSelf'] is False; expect(section).to_contain_text('Nobody gets your alerts right now')
+        you.get_by_role('button', name='Resume alerts to you').click(); expect(you).not_to_contain_text('paused'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(300)
+    check('alerts: a Partner can leave their own address out', not_to_me)
+    def every_state():
+        one = lambda i, name, state, by=None: {'id': f'r{i}', 'name': name, 'email': f'{name.lower().replace(" ", ".")}@a-rather-long-domain-for-a-phone.example.com', 'state': state, 'paused': state == 'paused', 'confirmBy': by}
+        some = [one(1, 'Amma', 'receiving'), one(2, 'Appa', 'paused'), one(3, 'Jerin', 'waiting', '2099-01-01T09:00:00+05:30'), one(4, 'Late', 'waiting', '2020-01-01T09:00:00+05:30'), one(5, 'Uncle Kurian', 'unsubscribed')]
+        def five(route): got = route.fetch(); route.fulfill(response=got, json={**got.json(), 'available': True, 'recipients': some})
+        def changed(route): some[0].update(route.request.post_data_json, state='paused'); route.fulfill(json=some[0])
+        page.route('**/api/v1/me/alerts', five); page.route('**/api/v1/me/alerts/recipients/r1', changed)
+        page.route('**/api/v1/me/alerts/recipients/r4/confirmation', lambda r: r.fulfill(status=429, content_type='application/problem+json', body='{"title": "That address was emailed a moment ago; try again in 9 minutes", "status": 429}'))
+        members(); expect(people).to_have_count(5); expect(section.get_by_role('button', name='Add someone')).to_be_disabled()
+        for name, text in (('Amma', 'Receiving'), ('Appa', 'Paused'), ('Jerin', 'works until 1 Jan 2099'), ('Late', 'has expired'), ('Uncle Kurian', 'Unsubscribed')): expect(person(name)).to_contain_text(text)
+        person('Late').get_by_role('button', name='Ask Late again').click(); expect(person('Late').get_by_role('alert')).to_contain_text('try again in 9 minutes'); fits('recipients', section.get_by_test_id('alert-recipients'))
+        person('Amma').get_by_role('button', name='Pause alerts to Amma').click(); expect(person('Amma').get_by_role('button', name='Resume alerts to Amma')).to_be_visible()
+        page.unroute('**/api/v1/me/alerts', five); page.unroute('**/api/v1/me/alerts/recipients/r1', changed); page.unroute('**/api/v1/me/alerts/recipients/r4/confirmation')
+    if on_api: check('alerts: each state shows, with what can be done about it', every_state)
+    def slow():
+        """The API can wait half a minute for an email to go. Meanwhile nothing else is held up, and nothing is lost."""
+        clear(); some = [{'id': f'r{i}', 'name': n, 'email': f'{n.lower()}@example.com', 'state': s, 'paused': False, 'confirmBy': None} for i, (n, s) in enumerate((('Amma', 'waiting'), ('Appa', 'receiving'), ('Jerin', 'receiving')))]
+        held, deleted, url = [], [], '**/api/v1/me/alerts/recipients**'
+        def four(route): got = route.fetch(); route.fulfill(response=got, json={**got.json(), 'available': True, 'recipients': some})
+        def people_api(route):
+            r = route.request
+            if r.method == 'DELETE': deleted.append(r.url.rsplit('/', 1)[1]); return route.fulfill(status=204)
+            held.append(route)
+        def answer(status, body): held.pop(0).fulfill(status=status, content_type='application/json' if status < 400 else 'application/problem+json', body=json.dumps(body))
+        def holding(n):
+            for _ in range(40):
+                if len(held) == n: return
+                page.wait_for_timeout(50)
+            raise AssertionError(f'{len(held)} requests held, not {n}')
+        new = lambda n: {'id': n, 'name': n, 'email': f'{n.lower()}@example.com', 'state': 'waiting', 'paused': False, 'confirmBy': '2099-01-01T09:00:00+05:30'}
+        def fill(name): dialog.get_by_label('Name').fill(name); dialog.get_by_label('Email').fill(f'{name.lower()}@example.com')
+        page.route('**/api/v1/me/alerts', four); page.route(url + '/*', people_api); page.route(url, people_api); members(); expect(people).to_have_count(3)
+        # Someone else is removed while the first is being asked, and so is the one being asked.
+        ask = person('Amma').get_by_role('button', name='Ask Amma again'); ask.focus(); page.keyboard.press('Enter'); holding(1); expect(ask).to_be_focused(); expect(ask).to_be_disabled(); expect(ask).to_have_text('Sending…')
+        for name in ('Appa', 'Amma'): person(name).get_by_role('button', name=f'Remove {name}').click(); page.get_by_test_id('confirm-yes').click(); expect(person(name)).to_have_count(0); expect(dialog).to_have_count(0)
+        assert deleted == ['r1', 'r0'], deleted
+        answer(200, {**some[0], 'confirmBy': '2099-01-01T09:00:00+05:30'}); page.wait_for_timeout(300); expect(person('Amma')).to_have_count(0); expect(toast).not_to_contain_text('emailed')
+        # As the API answers when they went meanwhile: not news to whoever removed them.
+        person('Jerin').get_by_role('button', name='Pause alerts to Jerin').click(); holding(1); person('Jerin').get_by_role('button', name='Remove Jerin').click(); page.get_by_test_id('confirm-yes').click(); expect(toast).to_have_text('Jerin removed')
+        answer(404, {'title': 'No such item', 'status': 404}); page.wait_for_timeout(300); expect(page.get_by_text('another tab')).to_have_count(0)
+        del some[:2]; members(); expect(people).to_have_count(1)
+        # The keyboard keeps its place.
+        pause = person('Jerin').get_by_role('button', name='Pause alerts to Jerin'); pause.focus(); page.keyboard.press('Enter'); holding(1)
+        answer(200, {**some[0], 'paused': True, 'state': 'paused'}); expect(person('Jerin').get_by_role('button', name='Resume alerts to Jerin')).to_be_focused()
+        # The dialog says it's saving; closed early, it leaves the next one alone, and a failure is still told.
+        add = section.get_by_role('button', name='Add someone'); add.click(); fill('First'); save.click(); holding(1); expect(save).to_have_text('Adding…'); expect(save).to_be_disabled(); fits('recipient-saving', dialog)
+        page.keyboard.press('Escape'); expect(dialog).to_have_count(0); add.click(); dialog.get_by_label('Name').fill('Second'); answer(201, new('First'))
+        expect(person('First')).to_be_visible(); expect(dialog.get_by_label('Name')).to_have_value('Second'); fill('Second'); save.click(); holding(1)
+        page.keyboard.press('Escape'); expect(dialog).to_have_count(0); answer(500, {'title': 'Server down', 'status': 500}); expect(toast).to_have_text("Second wasn't added: Server down")
+        some[:] = [some[0], new('First'), new('Second'), new('Third')]; members(); expect(people).to_have_count(4)
+        add.click(); fill('Fifth'); page.keyboard.press('Enter'); holding(1); answer(201, new('Fifth')); expect(people).to_have_count(5); expect(dialog).to_have_count(0); expect(add).to_be_disabled(); expect(add).to_be_focused()
+        page.keyboard.press('Enter'); expect(dialog).to_have_count(0)
+        # What went wrong, in words.
+        person('Jerin').get_by_role('button', name='Pause alerts to Jerin').click(); holding(1); held.pop(0).abort(); expect(person('Jerin').get_by_role('alert')).to_contain_text("Couldn't reach the server")
+        person('First').get_by_role('button', name='Edit First').click(); dialog.get_by_label('Email').fill('a..b@example.com'); save.click(); expect(dialog.get_by_role('alert')).to_have_text(['Enter a valid email address'])
+        fill('Firstly'); save.click(); holding(1); answer(404, {'title': 'No such item', 'status': 404}); expect(dialog.get_by_role('alert')).to_contain_text('no longer on your list'); page.keyboard.press('Escape')
+        page.unroute('**/api/v1/me/alerts', four); page.unroute(url + '/*', people_api); page.unroute(url, people_api)
+    if on_api: check('alerts: while an email is slow to go, nothing else is held up or lost', slow)
     def one_task():
         title = f'Alert task {stamp}' if on_api else 'Finalise reception lunch menu'
         if on_api: made.append(f"/tasks/{api('POST', '/tasks', data={'title': title, 'due': '2027-01-20', 'owners': [api('GET', '/me')['member']['id']]})['id']}")
@@ -1716,6 +1801,7 @@ def role_flow(browser):
         page.goto(BASE + '/members'); settle(page); refused.clear(); section = page.get_by_test_id('email-alerts')
         assert section.locator('[data-testid^=alert-kind-] b').all_inner_texts() == ['Tasks', 'Functions'], section.inner_text()
         section.get_by_role('switch').click(); expect(page.locator('.toast')).to_have_text('Email alerts are on')
+        expect(section).to_contain_text('It goes only to you'); expect(section.get_by_test_id('alert-recipients')).to_have_count(0)
         assert api('GET', '/me/alerts')['enabled'] and not refused, refused
     check(f'{AS_ROLE}: chooses email alerts about tasks and functions only', alerts)
     fid = fns[0]['id']  # the one in their scope; the others they only see named

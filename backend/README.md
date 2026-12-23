@@ -35,7 +35,7 @@ The MCP server (`/mcp`, its OAuth routes under `/oauth` and `/.well-known`, and 
 
 Sign-in answers 503 until the Google values and `SESSION_SECRET` are all set. Sessions are rows in Postgres, and the `forever_session` cookie holds only a random token, never anything signed.
 
-Email alerts go out from the hourly cron at 08:00 in India (`forever_api.alerts`): one email to each member who turned them on and has something due. The other hours return without a query. `alert_email_failed` in the logs means a member's email didn't go; what was in it is tried again the next morning, except dates that have passed by then.
+Email alerts go out from the hourly cron at 08:00 in India (`forever_api.alerts`): one email to each member who turned them on and has something due, and one to each person a Partner added who confirmed (`forever_api.alert_recipients`). The other hours return without a query. `alert_email_failed` in the logs means one address's email didn't go; what was in it is tried again the next morning, except dates that have passed by then. `alert_confirmation_failed` means the email asking someone to confirm didn't go; the Partner can send it again. The links in these emails start with the origin of `GOOGLE_REDIRECT_URI`.
 
 ## Tests
 

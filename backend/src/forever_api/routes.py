@@ -16,9 +16,9 @@ import asyncpg
 from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from forever_api import access, activity, alerts, budget, calendar, calendar_feed, challenge, checkins, db, decisions, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, slack, tasks, vendors
+from forever_api import access, activity, alert_recipients, alerts, budget, calendar, calendar_feed, challenge, checkins, db, decisions, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, slack, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
@@ -238,6 +238,7 @@ class AlertsInput(BaseModel):
 
     enabled: bool
     days: AlertDaysByKind
+    toSelf: bool | None = None  # left out: as it was
 
 
 class ItemAlertInput(BaseModel):
@@ -248,13 +249,19 @@ class ItemAlertInput(BaseModel):
 
 @private.get("/me/alerts")
 async def get_alerts(request: Request, caller: CurrentCaller, conn: Conn):
-    return await alerts.get_alerts(conn, settings_of(request), caller)
+    return await _alerts(request, caller, conn)
+
+
+async def _alerts(request: Request, caller: Caller, conn: asyncpg.Connection):
+    return {**await alerts.get_alerts(conn, settings_of(request), caller), "recipients": await alert_recipients.listed(conn, caller)}
 
 
 @private.put("/me/alerts")
 async def save_alerts(request: Request, body: AlertsInput, caller: CurrentCaller, conn: Conn):
-    await alerts.save_alerts(conn, caller, body.enabled, body.days.by_kind())
-    return await alerts.get_alerts(conn, settings_of(request), caller)
+    if body.toSelf is False:
+        _require(access.may_add_alert_recipients(caller.role))
+    await alerts.save_alerts(conn, caller, body.enabled, body.days.by_kind(), body.toSelf)
+    return await _alerts(request, caller, conn)
 
 
 @private.put("/me/alerts/items/{kind}/{alertItemId}")
@@ -284,6 +291,68 @@ async def send_test_alert(request: Request, caller: CurrentCaller, conn: Conn):
     except alerts.EmailFailed as exc:
         raise Problem(502, "/problems/email-failed", "The email service didn't accept the test. Try again later.") from exc
     return Response(status_code=204)
+
+
+# Who else a Partner's go to.
+
+RecipientName = Annotated[str, AfterValidator(alert_recipients.tidy_name)]
+RecipientEmail = Annotated[str, AfterValidator(alert_recipients.tidy_email)]
+
+
+class AlertRecipientInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: RecipientName
+    email: RecipientEmail
+
+
+class AlertRecipientPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: RecipientName = ""
+    email: RecipientEmail = ""
+    paused: bool = False
+
+
+def _too_soon(exc: alert_recipients.TooSoon):
+    return problem(429, "/problems/rate-limited", exc.title, headers={"Retry-After": str(exc.seconds)})
+
+
+@private.post("/me/alerts/recipients", status_code=201)
+async def add_alert_recipient(request: Request, body: AlertRecipientInput, caller: CurrentCaller, conn: Conn):
+    _require(access.may_add_alert_recipients(caller.role))
+    try:
+        return await alert_recipients.add(conn, settings_of(request), caller, body.name, body.email)
+    except alert_recipients.TooSoon as exc:
+        return _too_soon(exc)
+
+
+@private.patch("/me/alerts/recipients/{recipientId}")
+async def update_alert_recipient(request: Request, recipientId: str, body: AlertRecipientPatch, caller: CurrentCaller, conn: Conn):
+    _require(access.may_add_alert_recipients(caller.role))
+    try:
+        return await alert_recipients.change(conn, settings_of(request), caller, recipientId, body.model_dump(exclude_unset=True))
+    except alert_recipients.TooSoon as exc:
+        return _too_soon(exc)
+
+
+@private.delete("/me/alerts/recipients/{recipientId}", status_code=204)
+async def remove_alert_recipient(recipientId: str, caller: CurrentCaller, conn: Conn):
+    _require(access.may_add_alert_recipients(caller.role))
+    if not await alert_recipients.remove(conn, caller, recipientId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.post("/me/alerts/recipients/{recipientId}/confirmation")
+async def ask_alert_recipient_again(request: Request, recipientId: str, caller: CurrentCaller, conn: Conn):
+    _require(access.may_add_alert_recipients(caller.role))
+    try:
+        return await alert_recipients.ask_again(conn, settings_of(request), caller, recipientId)
+    except alert_recipients.TooSoon as exc:
+        return _too_soon(exc)
+    except alerts.EmailFailed as exc:
+        raise Problem(502, "/problems/email-failed", "The email service didn't accept the email. Check the address, or try again later.") from exc
 
 
 @private.get("/activity")

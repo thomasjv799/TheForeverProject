@@ -31,6 +31,7 @@ def test_the_privacy_policy_says_what_google_sign_in_shares_and_who_to_contact()
     assert "Google" in text and "email" in text
     assert "mailto:" in text
     assert "Resend delivers email alerts" in text
+    assert "Other people a partner adds to their alerts" in text and "unsubscribe link" in text
     assert 'href="/"' in text
 
 

@@ -510,3 +510,15 @@ def tasks_alerted(role: Role) -> str:
     to be reminded of. One nobody owns is the Partners'."""
     unowned = " OR NOT EXISTS (SELECT 1 FROM task_owners o WHERE o.task_id = t.id)" if role == "partner" else ""
     return f"({task_owned_by('$2')}{unowned})"
+
+
+def may_add_alert_recipients(role: Role) -> bool:
+    """Send their alerts to other people too, or not to themselves: Partners
+    only. Everyone else's go to the address they sign in with."""
+    return role == "partner"
+
+
+def shopping_surprise() -> str:
+    """SQL over `s`: hidden from someone now. Only the member's own address
+    hears of one, never an added recipient, whoever that is."""
+    return f"(s.hidden_from IS NOT NULL AND (s.hidden_until IS NULL OR s.hidden_until > {_IST_TODAY}))"

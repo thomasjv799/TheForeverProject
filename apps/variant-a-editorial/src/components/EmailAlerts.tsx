@@ -5,6 +5,7 @@ import type { AlertKind } from '@mock';
 import { usesApi } from '../data/source';
 import { useIsPartner } from '../people';
 import { myAlerts, useStore } from '../store';
+import { AlertRecipients } from './AlertRecipients';
 import { AlertDays, daysText } from './AlertDays';
 import { Needs } from './Needs';
 import { ScrollHeading, useSaving } from './ui';
@@ -44,15 +45,17 @@ function Settings() {
   });
   return (
     <div className="stack">
-      <p className="small mute" style={{ margin: 0 }}>One email a day, at around 8 AM, when something is coming up. It goes only to you, at <span style={{ overflowWrap: 'anywhere' }}>{alerts.email}</span>, and never includes anything from My space. What you choose here is saved as you go.</p>
+      <p className="small mute" style={{ margin: 0 }}>One email a day, at around 8 AM, when something is coming up. {!partner && <>It goes only to you, at <span style={{ overflowWrap: 'anywhere' }}>{alerts.email}</span>. </>}Nothing from My space is ever in it. What you choose here is saved as you go.</p>
       {!alerts.available && <div className="banner" data-testid="alerts-not-set-up"><MailWarning size={18} style={{ flexShrink: 0 }} /><span>Email isn't set up for this app yet, so nothing is sent. You can still choose below, and alerts start once it is.</span></div>}
-      <div><button type="button" role="switch" aria-checked={alerts.enabled} aria-label="Email me about dates coming up" className="alert-switch" onClick={() => saveAlerts(!alerts.enabled, alerts.days, alerts.enabled ? 'Email alerts are off' : 'Email alerts are on')}><i aria-hidden="true" /> <span>Email me about dates coming up</span></button></div>
+      <div><button type="button" role="switch" aria-checked={alerts.enabled} aria-label="Email me about dates coming up" className="alert-switch" onClick={() => saveAlerts({ enabled: !alerts.enabled }, alerts.enabled ? 'Email alerts are off' : 'Email alerts are on')}><i aria-hidden="true" /> <span>Email me about dates coming up</span></button></div>
+      {partner && <AlertRecipients />}
+      {partner && <h3 className="h3" style={{ margin: '14px 0 0' }}>What about, and how many days ahead</h3>}
       <div className="rows">{alerts.kinds.map(k => {
         const [name, forPartner, forOther] = KINDS[k];
         return (
           <div key={k} className="row alert-kind" data-testid={`alert-kind-${k}`}>
             <div><b>{name}</b><div className="small mute">{partner ? forPartner : forOther}</div><div className="small" data-testid="alert-days-text">{daysText(alerts.days[k]) ?? 'No alerts'}</div></div>
-            <AlertDays label={name} days={alerts.days[k]} onChange={d => saveAlerts(alerts.enabled, { ...alerts.days, [k]: d }, 'Email alerts saved')} />
+            <AlertDays label={name} days={alerts.days[k]} onChange={d => saveAlerts({ days: { ...alerts.days, [k]: d } }, 'Email alerts saved')} />
           </div>
         );
       })}</div>

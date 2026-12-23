@@ -31,11 +31,13 @@ Each member's own. A member with no `alert_preferences` row has the defaults (`f
 
 | Entity | Fields | Relationships |
 |---|---|---|
-| **alert_preferences** | `member_id`, `enabled` (default false), `task_days[]`, `vendor_payment_days[]`, `function_days[]`, `shopping_days[]`, `test_sent_at` | → member, at most one each. Days ahead: 0 to 90, at most five, empty for none. `test_sent_at` limits test emails to one a minute. |
+| **alert_preferences** | `member_id`, `enabled` (default false), `task_days[]`, `vendor_payment_days[]`, `function_days[]`, `shopping_days[]`, `to_self` (default true), `test_sent_at` | → member, at most one each. Days ahead: 0 to 90, at most five, empty for none. `to_self`: whether their own address gets them; only a Partner can turn it off. `test_sent_at` limits test emails to one a minute. |
 | **alert_item** | `member_id`, `kind` (`task`, `vendor_payment`, `function`, `shopping`), `item_id`, `days[]` | → member. Days that replace the kind's for one item. `item_id` has no foreign key (four tables); a row left by a deleted item matches nothing. |
-| **alert_sent** | `member_id`, `kind`, `item_id`, `date` (which of a shopping item's dates, such as `trial`; empty for the rest), `due`, `lead` (the number of days it had reached), `sent_on` | → member. Unique per member, item, date and lead; written only once the email service has the email. A moved date alerts again. |
+| **alert_recipient** | `id`, `member_id`, `name`, `email` (lower case), `paused`, `confirmed_at`, `unsubscribed_at`, `confirm_hash`, `confirm_expires_at`, `confirm_sent_at`, `unsubscribe_token` | → member (a Partner), at most five each, each address once. Gets alerts only when confirmed, not unsubscribed and not paused. The confirmation link's token is stored only as a SHA-256 hash and works once, for 7 days; the unsubscribe token is stored as it is, because every alert carries it, and can only stop the emails. A new address clears all of it. |
+| **alert_confirmation** | `id`, `workspace_id`, `member_id`, `address_hash`, `failed`, `confirmed`, `asked_at` | → workspace. One for each confirmation email, for the limits on them: after a day only those that went out and weren't confirmed are kept, since an address is asked at most three times until it confirms. The hash is of the inbox, without a `+tag` or the dots Gmail ignores. Not tied to the recipient, so removing and adding again doesn't start afresh. |
+| **alert_sent** | `member_id`, `recipient_id` (null: the member's own address), `kind`, `item_id`, `date` (which of a shopping item's dates, such as `trial`; empty for the rest), `due`, `lead` (the number of days it had reached), `sent_on` | → member, → alert_recipient. Unique per address, item, date and lead; written only once the email service has the email. A moved date alerts again. When someone confirms or is resumed, what has come up already is written as sent, so they get no backlog. |
 
-All three are deleted with the member.
+All but `alert_confirmation` are deleted with the member.
 
 ## MCP connections (#20)
 

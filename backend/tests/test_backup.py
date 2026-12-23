@@ -42,6 +42,7 @@ def seeded(api, google, migrated_database_url):
     made(thomas.post("/api/v1/me/goals", json={"title": "Run 5 km", "period": "week", "current": 2.5, "target": 5}))
     alerts = thomas.put("/api/v1/me/alerts", json={"enabled": True, "days": {"task": [7, 1], "vendor_payment": [14], "function": [], "shopping": [1]}})
     assert alerts.status_code == 200, alerts.text
+    made(thomas.post("/api/v1/me/alerts/recipients", json={"name": "Amma", "email": "amma@example.com"}))
     rules = thomas.get("/api/v1/me/challenge").json()["rules"]
     today = datetime.datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
     logged = thomas.put(f"/api/v1/me/challenge/days/{today}", json={

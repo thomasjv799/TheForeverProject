@@ -260,8 +260,10 @@ export interface SlackCode { code: string; message: string; expiresAt: string; }
 /** A member's email alerts (#64): how many days before a date of each kind, and other days for single items. */
 export type AlertKind = 'task' | 'vendor_payment' | 'function' | 'shopping';
 export type AlertDays = Record<AlertKind, number[]>;
-/** `available`: the server is set up to send. `kinds`: what the member's role can be alerted about. */
-export interface Alerts { available: boolean; email: string; kinds: AlertKind[]; enabled: boolean; days: AlertDays; items: { kind: AlertKind; itemId: ID; days: number[] }[]; }
+/** Someone a Partner added to their alerts. `confirmBy`: until when the link in their latest confirmation email works; null if none is out. */
+export interface AlertRecipient { id: ID; name: string; email: string; state: 'waiting' | 'receiving' | 'paused' | 'unsubscribed'; paused: boolean; confirmBy: string | null; }
+/** `available`: the server is set up to send. `kinds`: what the member's role can be alerted about. `toSelf`: their own address gets them too. */
+export interface Alerts { available: boolean; email: string; kinds: AlertKind[]; enabled: boolean; days: AlertDays; items: { kind: AlertKind; itemId: ID; days: number[] }[]; toSelf: boolean; recipients: AlertRecipient[]; }
 export interface Insight { scope: 'events' | 'budget' | 'guests' | 'tasks'; severity: 'info' | 'warn'; text: string; }
 export interface AISuggestion { prompt: string; answer: string; tasks?: { title: string; owner: MemberId; due: ISODate }[]; draft?: { to: string; channel: string; body: string }; }
 

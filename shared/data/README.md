@@ -15,7 +15,7 @@ either source.
   `calendarFeedApi` (the caller's private `.ics` link for Google and Apple
   Calendar; its URL comes back only when it's made, #22), `slackApi` (the caller's
   Slack check-in: a one-time code, the hour, unlink, #64), and `alertsApi`
-  (the caller's email alerts, #64).
+  (the caller's email alerts and who else gets them, #64).
 - `sessionApi.ts`: who is signed in (`currentSession` from `/me`, a 401 means
   signed out), `signInHref(returnTo)`, `signOut`, and `onSignedOut`, called on
   any 401 from the client, so an expired session can show the sign-in screen (#30).

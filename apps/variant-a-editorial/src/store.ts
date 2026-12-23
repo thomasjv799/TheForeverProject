@@ -11,7 +11,7 @@ import {
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Alerts, AlertDays, AlertKind, SlackCheckin, SlackCode, Member, WeddingSide,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Alerts, AlertKind, AlertRecipient, SlackCheckin, SlackCode, Member, WeddingSide,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -176,7 +176,12 @@ export interface State {
   /** Email alerts by whose they are (#64); read the viewer's with `myAlerts`. */
   alerts: Record<string, Alerts>;
   /** Shows at once, and comes back if it couldn't be saved. `said` is the word once it is. */
-  saveAlerts: (enabled: boolean, days: AlertDays, said: string) => void;
+  saveAlerts: (change: Partial<Pick<Alerts, 'enabled' | 'days' | 'toSelf'>>, said: string) => void;
+  /** Who else a Partner's alerts go to. These wait for the server, and reject with what to say. */
+  addRecipient: (name: string, email: string) => Promise<AlertRecipient>;
+  changeRecipient: (id: string, change: { name?: string; email?: string; paused?: boolean }) => Promise<AlertRecipient>;
+  askRecipientAgain: (id: string) => Promise<AlertRecipient>;
+  removeRecipient: (id: string) => Promise<void>;
   /** Other days for one item, or null for the usual ones: shows at once, and comes back if it couldn't be saved. */
   setItemAlert: (kind: AlertKind, itemId: string, days: number[] | null) => void;
   /** Rejects with what to say. */
@@ -372,7 +377,7 @@ const initial = () => ({
   connections: usesApi ? [] : seedConnections,
   calendarFeed: undefined,
   slack: undefined,
-  alerts: usesApi ? { me: { ...seedAlerts.thomas, available: false, email: '' } } : seedAlerts,
+  alerts: usesApi ? { me: { ...seedAlerts.helena, available: false, email: '' } } : seedAlerts,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
@@ -463,6 +468,18 @@ function writeAlerts(write: () => Promise<unknown>, said?: string) {
     .then(() => { if (said) useStore.getState().say(said); }, e => { alertsRefused = true; useStore.getState().say(`Couldn't save the alert: ${(e as Error).message}`); })
     .then(() => { if (--alertsWaiting === 0 && alertsRefused) { alertsRefused = false; return reload('alerts'); } });
 }
+/** One that's gone stays gone: a late answer about someone just removed doesn't bring them back. */
+const withRecipient = (s: State, r: AlertRecipient) => withAlerts(s, { recipients: myAlerts(s).recipients.map(x => x.id === r.id ? r : x) });
+export const NOT_ON_LIST = "They're no longer on your list; they may have been removed in another tab.";
+const recipientProblem = (e: unknown) => !(e instanceof ApiProblem) ? "Couldn't reach the server. Check your connection and try again."
+  : e.status === 404 ? NOT_ON_LIST : e.problem?.title ? e.message : "Couldn't save that. Try again.";
+/** One change to who gets the alerts. Refused, the list may be out of date (someone confirmed, say), so it's fetched again. */
+async function recipientCall<T>(call: () => Promise<T>): Promise<T> {
+  try { return await call(); }
+  catch (e) { if (alertsWaiting === 0) void reload('alerts'); throw new Error(recipientProblem(e)); }
+}
+/** The demo's confirmation: nothing is sent, so it waits. */
+const demoAsked = () => ({ state: 'waiting' as const, paused: false, confirmBy: new Date(Date.parse(`${todayISO()}T09:00:00+05:30`) + 7 * 864e5).toISOString() });
 /** Shows a message; a failure stays up longer, as it has to be read. */
 function show(text: string, failed?: string) {
   failing = failed;
@@ -1271,9 +1288,35 @@ export const useStore = create<State>()(
         if (usesApi) await slackApi.unlinkSlack();
         set(s => ({ slack: { available: s.slack?.available ?? true, link: null } }));
       },
-      saveAlerts: (enabled, days, said) => {
-        set(s => withAlerts(s, { enabled, days }));
-        if (usesApi) writeAlerts(() => alertsApi.saveAlerts(enabled, days), said); else get().say(said);
+      saveAlerts: (change, said) => {
+        set(s => withAlerts(s, change));
+        const { enabled, days, toSelf } = myAlerts(get());
+        if (usesApi) writeAlerts(() => alertsApi.saveAlerts(enabled, days, toSelf), said); else get().say(said);
+      },
+      addRecipient: async (name, email) => {
+        if (!usesApi && [myAlerts(get()).email, ...myAlerts(get()).recipients.map(r => r.email)].includes(email)) throw new Error('That address is on the list already');
+        const made = usesApi ? await recipientCall(() => alertsApi.addRecipient(name, email)) : { id: uid('ar'), name, email, ...demoAsked() };
+        set(s => withAlerts(s, { recipients: [...myAlerts(s).recipients.filter(r => r.id !== made.id), made] }));
+        return made;
+      },
+      changeRecipient: async (id, change) => {
+        const now = myAlerts(get()).recipients.find(r => r.id === id);
+        if (!usesApi && change.email && [myAlerts(get()).email, ...myAlerts(get()).recipients.filter(r => r.id !== id).map(r => r.email)].includes(change.email)) throw new Error('That address is on the list already');
+        const saved: AlertRecipient = usesApi || !now ? await recipientCall(() => alertsApi.changeRecipient(id, change))
+          : { ...now, ...change, ...(change.email && change.email !== now.email ? demoAsked()
+            : change.paused !== undefined && (now.state === 'receiving' || now.state === 'paused') && { state: change.paused ? 'paused' as const : 'receiving' as const }) };
+        set(s => withRecipient(s, saved));
+        return saved;
+      },
+      askRecipientAgain: async id => {
+        const now = myAlerts(get()).recipients.find(r => r.id === id);
+        const asked = usesApi || !now ? await recipientCall(() => alertsApi.askRecipientAgain(id)) : { ...now, ...demoAsked(), state: now.state };
+        set(s => withRecipient(s, asked));
+        return asked;
+      },
+      removeRecipient: async id => {
+        if (usesApi) await recipientCall(() => alertsApi.removeRecipient(id));
+        set(s => withAlerts(s, { recipients: myAlerts(s).recipients.filter(r => r.id !== id) }));
       },
       setItemAlert: (kind, itemId, days) => {
         set(s => withAlerts(s, { items: [...myAlerts(s).items.filter(i => !(i.kind === kind && i.itemId === itemId)), ...(days ? [{ kind, itemId, days }] : [])] }));
@@ -1382,7 +1425,9 @@ export const useStore = create<State>()(
       migrate: old => { const theme = (old as Partial<State> | null)?.theme; return (theme ? { theme } : {}) as Partial<State>; },  // the look outlives the old data
       // In api mode, never bring back server data a mock-mode session saved here.
       merge: (saved, current) => {
-        const keep = usesApi ? API_SLICES : [];
+        const keep = usesApi ? [...API_SLICES] : [];
+        const old = Object.values((saved as Partial<State> | undefined)?.alerts ?? {}).some(a => !a.recipients);
+        if (old) keep.push('alerts');  // saved before anyone could be added (#70)
         return { ...current, ...(saved as Partial<State>), ...Object.fromEntries(keep.map(k => [k, current[k as keyof State]])) };
       },
       partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...(usesApi ? API_SLICES : [])].includes(k))) as Partial<State>,

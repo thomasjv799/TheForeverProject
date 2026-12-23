@@ -265,6 +265,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/alerts/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add someone to the caller's alerts, and email them to ask
+         * @description Partners only; at most five. They get a confirmation email, which
+         *     says who added them and nothing of the plan, and no alerts until they
+         *     confirm from it (the link works for 7 days). From then on they get the
+         *     same dates as the Partner, in an email of their own, except shopping
+         *     items hidden from anyone. What came up before they confirmed isn't
+         *     repeated to them.
+         *
+         *     They are added even if the email couldn't be sent, or this server
+         *     isn't set up to send: `confirmBy` is then null, and it can be asked
+         *     for again. Confirmation emails are limited, also across removing and
+         *     adding again: one each 10 minutes from the caller to one address and 15 a day from
+         *     the workspace (429), and 3 in all from the workspace to an address
+         *     that doesn't confirm (409). Addresses that differ only in a `+tag`, or
+         *     in dots at Gmail, count as one. Past a limit nothing is added.
+         */
+        post: operations["addAlertRecipient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/alerts/recipients/{recipientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take someone off the caller's alerts, at once */
+        delete: operations["removeAlertRecipient"];
+        options?: never;
+        head?: never;
+        /**
+         * Change someone's name or address, or pause them
+         * @description A new address has to confirm before it gets anything, and is emailed to ask, within the same limits as adding one. After a pause, alerts start again from now: what came up meanwhile isn't repeated. A pause ends when the address is changed or confirms.
+         */
+        patch: operations["updateAlertRecipient"];
+        trace?: never;
+    };
+    "/me/alerts/recipients/{recipientId}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send another confirmation email
+         * @description For someone who hasn't confirmed, or who unsubscribed and wants the alerts back. Its link replaces the one before. The limits are the same as for adding someone, except that one that couldn't be sent may be tried again at once.
+         */
+        post: operations["askAlertRecipientAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/confirm/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The page behind the link in a confirmation email
+         * @description No session. It only shows a button, since mail scanners open links by themselves. Counted per client IP.
+         */
+        get: operations["showAlertConfirmation"];
+        put?: never;
+        /** Confirm the address, once */
+        post: operations["confirmAlerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The page behind the unsubscribe link in an added recipient's alerts
+         * @description No session. It only shows a button. Counted per client IP.
+         */
+        get: operations["showAlertUnsubscribe"];
+        put?: never;
+        /**
+         * Stop an added recipient's alerts at once
+         * @description Also what a mail app's own Unsubscribe button sends (RFC 8058), from any origin; the body is ignored. The answer is the same for an unknown or used link.
+         */
+        post: operations["unsubscribeFromAlerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace": {
         parameters: {
             query?: never;
@@ -2594,14 +2721,16 @@ export interface components {
             shopping: components["schemas"]["AlertDays"];
         };
         AlertsInput: {
-            /** @description Off until the member turns it on. */
+            /** @description Off until the member turns it on. Off, nobody they added gets any either. */
             enabled: boolean;
             days: components["schemas"]["AlertDaysByKind"];
+            /** @description Whether the caller's own address gets the alerts too. Left out, it stays as it was. Only a Partner may say no (403). */
+            toSelf?: boolean;
         };
         Alerts: {
             /** @description Whether this server is set up to send email. When false, nothing is sent. */
             available: boolean;
-            /** @description Where the caller's alerts go: the address they sign in with. */
+            /** @description The caller's own address: the one they sign in with. */
             email: string;
             /** @description The kinds the caller's role can be alerted about; days saved for others have no effect. */
             kinds: components["schemas"]["AlertKind"][];
@@ -2609,6 +2738,37 @@ export interface components {
             days: components["schemas"]["AlertDaysByKind"];
             /** @description The items the caller chose other days for. */
             items: components["schemas"]["ItemAlert"][];
+            /** @description Whether the caller's own address gets the alerts. Always true for Coordinators and Helpers. */
+            toSelf: boolean;
+            /** @description Who else gets them, in the order they were added. Partners only; empty for everyone else. */
+            recipients: components["schemas"]["AlertRecipient"][];
+        };
+        AlertRecipientInput: {
+            /** @description Used in the greeting. No links, and none of < > @ / \ : */
+            name: string;
+            /** @description One plain address, kept in lower case. */
+            email: string;
+        };
+        AlertRecipientPatch: {
+            name?: string;
+            email?: string;
+            paused?: boolean;
+        };
+        AlertRecipient: {
+            id: string;
+            name: string;
+            email: string;
+            /**
+             * @description `waiting` for them to confirm. Only `receiving` gets alerts. `unsubscribed` gets them again only by confirming again.
+             * @enum {string}
+             */
+            state: "waiting" | "receiving" | "paused" | "unsubscribed";
+            paused: boolean;
+            /**
+             * Format: date-time
+             * @description Until when the link in the latest confirmation email works. Null if none is out: they confirmed, or the email couldn't be sent.
+             */
+            confirmBy: string | null;
         };
         ItemAlertInput: {
             days: components["schemas"]["AlertDays"];
@@ -4084,6 +4244,254 @@ export interface operations {
                 };
             };
             503: components["responses"]["Unavailable"];
+        };
+    };
+    addAlertRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRecipientInput"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRecipient"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The caller's own address (`/problems/own-address`), one on the list already (`/problems/duplicate-recipient`), a sixth (`/problems/recipient-limit`), or one asked 3 times without confirming (`/problems/asked-enough`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    removeAlertRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    updateAlertRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRecipientPatch"];
+            };
+        };
+        responses: {
+            /** @description As saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRecipient"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    askAlertRecipientAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Handed to the email service. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRecipient"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description They get the alerts already, or are paused (`/problems/already-confirmed`); or they've been asked 3 times without confirming (`/problems/asked-enough`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description The email service refused it or didn't answer (`/problems/email-failed`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    showAlertConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page, with a button that posts to the same URL. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description The link is unknown, has expired or was used; the page doesn't say which. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    confirmAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Confirmed; alerts come from now on. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description The link is unknown, has expired or was used; the page doesn't say which. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    showAlertUnsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page, with a button that posts to the same URL; or that there is nothing to stop. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    unsubscribeFromAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nothing more is sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getWorkspace: {

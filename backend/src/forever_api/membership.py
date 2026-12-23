@@ -427,10 +427,11 @@ async def update_member(
             # shared, still on the sheet, and their personal Target goes.
             columns |= {"target": None, "wedding_side": None}
             await conn.execute("UPDATE budget_categories SET owner_id = NULL WHERE owner_id = $1", member_id)
-            # The Slack check-in is too (#64). It imports Caller from here, so import it at call time.
-            from forever_api import slack
+            # The Slack check-in is too (#64). Both import Caller from here, so import them at call time.
+            from forever_api import alert_recipients, slack
 
             await slack.unlink(conn, member_id)
+            await alert_recipients.forget_member(conn, member_id)
         if "weddingSide" in changes:
             if role != "partner":
                 raise Problem(400, "/problems/validation", "Only a partner has a weddingSide")

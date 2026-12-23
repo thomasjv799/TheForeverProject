@@ -75,7 +75,7 @@ body[data-space='my'] .topbar { background: color-mix(in srgb, var(--my-tint) 88
 .btn.sm { padding: 6px 14px; min-height: 40px; font-size: 14.5px; }
 .btn.danger { color: var(--danger); }
 .btn.danger.fill { background: var(--danger); border-color: var(--danger); color: #fff; }
-.btn[disabled] { opacity: .5; pointer-events: none; }
+.btn[disabled], .btn[aria-disabled='true'] { opacity: .5; pointer-events: none; }
 .icon-btn { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); position: relative; flex: none; }
 .icon-btn:hover { background: var(--soft); }
 .icon-btn.sm { width: 40px; height: 40px; }
@@ -102,6 +102,7 @@ body[data-space='my'] .topbar { background: color-mix(in srgb, var(--my-tint) 88
 .alert-switch[aria-checked='true'] i::after { transform: translateX(18px); }
 .row.alert-kind { display: grid; grid-template-columns: minmax(200px, 1fr) 2.4fr; align-items: start; gap: 12px 28px; padding: 16px 4px; }
 .alert-other { gap: 6px; flex-wrap: nowrap; } .alert-other .input { width: 80px; min-height: 40px; padding: 4px 14px; border-radius: 999px; }
+.row.alert-person { justify-content: space-between; flex-wrap: wrap; } .alert-person .who { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 /* On a phone the bell's popover hangs from its row, which is as wide as the screen. */
 .alert-bell { position: relative; }
 .popover { scroll-margin: 80px 0 16px; }
