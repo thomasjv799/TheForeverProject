@@ -1111,16 +1111,20 @@ def alerts_flow(browser):
         ask = person('Amma').get_by_role('button', name='Ask Amma again'); ask.focus(); page.keyboard.press('Enter'); holding(1); expect(ask).to_be_focused(); expect(ask).to_be_disabled(); expect(ask).to_have_text('Sending…')
         for name in ('Appa', 'Amma'): person(name).get_by_role('button', name=f'Remove {name}').click(); page.get_by_test_id('confirm-yes').click(); expect(person(name)).to_have_count(0); expect(dialog).to_have_count(0)
         assert deleted == ['r1', 'r0'], deleted
-        answer(200, {**some[0], 'confirmBy': '2099-01-01T09:00:00+05:30'}); page.wait_for_timeout(300); expect(person('Amma')).to_have_count(0)
+        answer(200, {**some[0], 'confirmBy': '2099-01-01T09:00:00+05:30'}); page.wait_for_timeout(300); expect(person('Amma')).to_have_count(0); expect(toast).not_to_contain_text('emailed')
+        # As the API answers when they went meanwhile: not news to whoever removed them.
+        person('Jerin').get_by_role('button', name='Pause alerts to Jerin').click(); holding(1); person('Jerin').get_by_role('button', name='Remove Jerin').click(); page.get_by_test_id('confirm-yes').click(); expect(toast).to_have_text('Jerin removed')
+        answer(404, {'title': 'No such item', 'status': 404}); page.wait_for_timeout(300); expect(page.get_by_text('another tab')).to_have_count(0)
+        del some[:2]; members(); expect(people).to_have_count(1)
         # The keyboard keeps its place.
         pause = person('Jerin').get_by_role('button', name='Pause alerts to Jerin'); pause.focus(); page.keyboard.press('Enter'); holding(1)
-        answer(200, {**some[2], 'paused': True, 'state': 'paused'}); expect(person('Jerin').get_by_role('button', name='Resume alerts to Jerin')).to_be_focused()
+        answer(200, {**some[0], 'paused': True, 'state': 'paused'}); expect(person('Jerin').get_by_role('button', name='Resume alerts to Jerin')).to_be_focused()
         # The dialog says it's saving; closed early, it leaves the next one alone, and a failure is still told.
         add = section.get_by_role('button', name='Add someone'); add.click(); fill('First'); save.click(); holding(1); expect(save).to_have_text('Adding…'); expect(save).to_be_disabled(); fits('recipient-saving', dialog)
         page.keyboard.press('Escape'); expect(dialog).to_have_count(0); add.click(); dialog.get_by_label('Name').fill('Second'); answer(201, new('First'))
         expect(person('First')).to_be_visible(); expect(dialog.get_by_label('Name')).to_have_value('Second'); fill('Second'); save.click(); holding(1)
         page.keyboard.press('Escape'); expect(dialog).to_have_count(0); answer(500, {'title': 'Server down', 'status': 500}); expect(toast).to_have_text("Second wasn't added: Server down")
-        some[:] = [some[2], new('First'), new('Second'), new('Third')]; members(); expect(people).to_have_count(4)
+        some[:] = [some[0], new('First'), new('Second'), new('Third')]; members(); expect(people).to_have_count(4)
         add.click(); fill('Fifth'); page.keyboard.press('Enter'); holding(1); answer(201, new('Fifth')); expect(people).to_have_count(5); expect(dialog).to_have_count(0); expect(add).to_be_disabled(); expect(add).to_be_focused()
         page.keyboard.press('Enter'); expect(dialog).to_have_count(0)
         # What went wrong, in words.

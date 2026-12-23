@@ -26,6 +26,9 @@ const nameProblem = (name: string) => !name ? "Name can't be empty" : name.lengt
 const ADDRESS = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$/;
 const emailProblem = (email: string) => ADDRESS.test(email) && email.length <= 254 && email.indexOf('@') <= 64 ? '' : 'Enter a valid email address';
 
+/** False once they've been removed here: then a late answer about them is no news. */
+const stillListed = (id: string) => myAlerts(useStore.getState()).recipients.some(r => r.id === id);
+
 /** Who a Partner's alerts go to (#70): themselves, and up to five people who confirm first. */
 export function AlertRecipients() {
   const alerts = useStore(myAlerts);
@@ -79,7 +82,7 @@ function Person({ r, available, error, fail, onEdit, onRemove }: { r: AlertRecip
   const attempt = (act: () => Promise<unknown>, said: string) => run(async () => {
     const pressed = document.activeElement;
     fail(r.id);
-    try { await act(); say(said); } catch (e) { fail(r.id, (e as Error).message); }
+    try { await act(); if (stillListed(r.id)) say(said); } catch (e) { if (stillListed(r.id)) fail(r.id, (e as Error).message); }
     // The button pressed may have given way to another (they confirmed meanwhile, say).
     setTimeout(() => { if (!pressed?.isConnected && document.activeElement === document.body) edit.current?.focus(); }, 0);
   });
@@ -134,6 +137,7 @@ function RecipientForm({ open, who, onClose }: { open: boolean; who: AlertRecipi
       if (!closed.current) close();
     } catch (x) {
       const why = (x as Error).message;
+      if (closed.current && who && !stillListed(who.id)) return;
       if (closed.current) say(`${n} wasn't ${who ? 'saved' : 'added'}: ${why}`); else setWrong({ name: '', email: '', all: why });
     }
   });
