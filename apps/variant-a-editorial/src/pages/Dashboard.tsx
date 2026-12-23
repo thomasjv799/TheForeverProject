@@ -196,7 +196,7 @@ export default function Dashboard() {
 
       {(mayRead('budget') || mayRead('guests')) && <section className="grid3" style={{ gap: 0 }}>
         {mayRead('budget') && <div style={{ paddingRight: 32 }} className="stack">
-          <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h3">Budget</h3><Link to="/budget" className="small mute">Open sheet →</Link></div>
+          <div className="hstack" style={{ justifyContent: 'space-between' }}><h3 className="h3">Budget</h3><Link to="/budget" className="small mute">Open budget →</Link></div>
           <Needs slices={['budget', 'vendors']}>
           <div className="stat" data-testid="dashboard-target"><b>{inr(budgetTotal)}</b><span>{target === null ? 'planned · no target set' : `planned of ${inr(target)} target`}</span></div>
           {target !== null && (budgetTotal > target

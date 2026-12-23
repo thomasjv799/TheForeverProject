@@ -7,15 +7,15 @@ if Python Workers ever fail us, only this file is Workers-specific).
 
 import logging
 import sys
-from collections.abc import Mapping
+from collections.abc import Coroutine, Mapping
 from typing import Any
 
 from fastapi import Request
 from workers import WorkerEntrypoint
 
-from forever_api import backup, logs, ratelimit
+from forever_api import backup, jobs, logs, ratelimit
 from forever_api.app import create_app
-from forever_api.config import Settings, creators_from, google_from, hyperdrive_url, origins_from
+from forever_api.config import Settings, alerts_from, checkins_from, creators_from, google_from, hyperdrive_url, origins_from
 from forever_api.storage import StoredFile
 
 
@@ -35,19 +35,35 @@ _log_to_console()
 
 
 async def js_fetch_json(method: str, url: str, headers: Mapping[str, str], body: str | None) -> tuple[int, Any]:
-    """Outbound HTTP through the runtime's fetch: Python can't open sockets here."""
-    from js import Object, fetch
+    """Outbound HTTP through the runtime's fetch: Python can't open sockets here.
+    A caller that stops waiting (asyncio.wait_for) ends the request too."""
+    from js import AbortController, Object, fetch
     from pyodide.ffi import to_js
 
-    init: dict[str, Any] = {"method": method, "headers": dict(headers)}
+    control = AbortController.new()
+    init: dict[str, Any] = {"method": method, "headers": dict(headers), "signal": control.signal}
     if body is not None:
         init["body"] = body
-    response = await fetch(url, to_js(init, dict_converter=Object.fromEntries))
     try:
-        data = (await response.json()).to_py()
-    except Exception:  # not JSON (an HTML error page, say)
-        data = None
-    return response.status, data
+        response = await fetch(url, to_js(init, dict_converter=Object.fromEntries))
+        try:
+            data = (await response.json()).to_py()
+        except Exception:  # not JSON (an HTML error page, say)
+            data = None
+        return response.status, data
+    finally:
+        control.abort()  # nothing is left to stop unless the wait was given up
+
+
+def finish_later(work: Coroutine[Any, Any, None]) -> None:
+    """Settings.defer: run `work` after the response, for up to 30 seconds.
+    FastAPI's background tasks aren't enough: the ASGI adapter waits for them
+    before it hands over a plain response, and Slack wants its answer in three
+    seconds (measured in docs/slack-check-in.md)."""
+    from workers import wait_until
+    from workers.asgi import run_in_background
+
+    wait_until(run_in_background(work))
 
 
 class R2FileStore:
@@ -114,8 +130,10 @@ def database_url(env: Any) -> str:
 
 
 def settings_for(request: Request) -> Settings:
-    env = request.scope["env"]
+    return settings_from(request.scope["env"])
 
+
+def settings_from(env: Any) -> Settings:
     async def check_storage() -> None:
         # A missing key is fine (None); an unreachable bucket raises.
         await env.FILES.head("health-check")
@@ -133,6 +151,10 @@ def settings_for(request: Request) -> Settings:
         files=R2FileStore(env.FILES),
         rate_limit=WorkersRateLimiter(env),
         workspace_creators=creators_from(_var(env, "WORKSPACE_CREATORS")),
+        alerts=alerts_from(_var(env, "RESEND_API_KEY"), _var(env, "ALERTS_FROM")),
+        checkins=checkins_from(_var(env, "SLACK_BOT_TOKEN"), _var(env, "SLACK_SIGNING_SECRET"),
+                               _var(env, "OPENROUTER_API_KEY"), _var(env, "OPENROUTER_MODEL")),
+        defer=finish_later,
     )
 
 
@@ -145,9 +167,21 @@ class Default(WorkerEntrypoint):
 
         return await asgi.fetch(app, request.js_object, self.env)
 
-    async def scheduled(self, *_event):
-        """The nightly cron (wrangler.jsonc triggers): back up to the BACKUPS bucket.
-        Takes the event's arguments loosely; everything it needs is on self.env."""
+    async def scheduled(self, *event):
+        """The crons (wrangler.jsonc triggers). Takes the event's arguments loosely:
+        the first is the controller, whose `cron` says which one fired."""
+        cron = getattr(event[0], "cron", None) if event else None
+        if cron == jobs.HOURLY_CRON:
+            failed = await jobs.hourly(settings_from(self.env), jobs.scheduled_at(getattr(event[0], "scheduledTime", None)))
+            if failed:
+                raise RuntimeError(f"hourly jobs failed: {', '.join(failed)}")  # the cron run shows as failed too
+            return
+        if cron != jobs.BACKUP_CRON:
+            logs.event("unknown_cron", cron=str(cron))  # still back up: missing one is worse than an extra
+        await self._back_up()
+
+    async def _back_up(self) -> None:
+        """Every table to the BACKUPS bucket."""
         env = self.env
 
         async def put(key: str, text: str) -> None:

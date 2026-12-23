@@ -21,8 +21,8 @@ export const me: T.MemberId = 'thomas';
 export const partner: T.MemberId = 'helena';
 
 export const members: T.Member[] = [
-  { id: 'thomas', name: 'Thomas Varghese', short: 'Thomas', initials: 'T', color: '#2F6F73', role: 'owner', scope: 'Everything in Our space' },
-  { id: 'helena', name: 'Helena', short: 'Helena', initials: 'H', color: '#7B4B7A', role: 'owner', scope: 'Everything in Our space' },
+  { id: 'thomas', name: 'Thomas Varghese', short: 'Thomas', initials: 'T', color: '#2F6F73', role: 'owner', scope: 'Everything in Our space', weddingSide: 'groom' },
+  { id: 'helena', name: 'Helena', short: 'Helena', initials: 'H', color: '#7B4B7A', role: 'owner', scope: 'Everything in Our space', weddingSide: 'bride' },
   { id: 'amma', name: "Helena's mother", short: 'Amma', initials: 'A', color: '#8A6A2E', role: 'family_coordinator', scope: "Bride's side guests and contribution" },
   { id: 'jerin', name: 'Jerin', short: 'Jerin', initials: 'J', color: '#55654B', role: 'helper', scope: "Thomas's cousin · Reception tasks only" },
 ];
@@ -92,7 +92,7 @@ export const tasks: T.Task[] = [
   t('t2', 'Get baptism certificates from both parishes', ['thomas', 'helena'], '2026-12-05', 'todo', 'high', '1-3 months', 'banns', 'Documents'),
   t('t3', 'Book the parish choir and organist', ['helena'], '2026-12-10', 'doing', 'high', '1-3 months', 'wedding', 'Vendors'),
   t('t4', 'Order the minnu and wedding rings', ['thomas'], '2026-12-18', 'todo', 'high', '1-3 months', 'wedding', 'Shopping'),
-  t('t5', "Finalise bride's side guest list v2", ['amma'], '2026-12-05', 'done', 'medium', '1-3 months', 'wedding', 'Guests'),
+  t('t5', "Finalise bride's side guest list v2", ['amma'], '2026-12-05', 'done', 'medium', '1-3 months', 'wedding', 'Guests', { completedAt: '2026-12-04T18:20:00+05:30' }),
   t('t6', 'Pay church decor advance', ['thomas', 'helena'], '2026-12-07', 'todo', 'high', '1-3 months', 'wedding', 'Budget'),
   t('t7', 'Choose hymns and readings for the Mass', ['helena'], '2026-12-27', 'todo', 'medium', '1-3 months', 'wedding'),
   t('t8', 'Buy manthrakodi saree', ['thomas'], '2026-12-20', 'todo', 'high', '1-3 months', 'wedding', 'Shopping'),
@@ -104,8 +104,8 @@ export const tasks: T.Task[] = [
   t('t14', 'Confirm Mass timings with the parish priest', ['thomas'], '2026-12-10', 'todo', 'high', '1-3 months', 'wedding'),
   t('t15', 'Pack the wedding-day kit for church', ['helena'], '2027-01-29', 'todo', 'low', 'Wedding week', 'wedding'),
   t('t16', 'Hand over envelopes for the choir and altar servers', ['thomas'], '2027-01-29', 'todo', 'medium', 'Wedding week', 'wedding', 'Budget'),
-  t('t17', 'Book the church and auditorium', ['thomas', 'helena'], '2026-06-01', 'done', 'high', '6+ months', 'wedding', 'Vendors'),
-  t('t18', 'Fix photographer shortlist', ['helena'], '2026-09-15', 'done', 'medium', '3-6 months', undefined, 'Vendors'),
+  t('t17', 'Book the church and auditorium', ['thomas', 'helena'], '2026-06-01', 'done', 'high', '6+ months', 'wedding', 'Vendors', { completedAt: '2026-05-28T11:00:00+05:30' }),
+  t('t18', 'Fix photographer shortlist', ['helena'], '2026-09-15', 'done', 'medium', '3-6 months', undefined, 'Vendors', { completedAt: '2026-09-12T20:45:00+05:30' }),
 ];
 
 // Budget: the user's Sheets template and sample values.
@@ -347,11 +347,13 @@ export const memories: T.Memory[] = [
 ];
 export const onThisDay = { year: 2023, text: 'Your first trip together, to Munnar. Helena got lost looking for the tea museum.' };
 
+const options = (id: string, ...labels: string[]) => labels.map((label, i) => ({ id: `${id}-${i + 1}`, label }));
 export const decisions: T.Decision[] = [
-  { id: 'dc1', question: 'Where do we hold the wedding Mass?', options: ["Helena's parish (St. Francis Assisi, Poonthoppu)", "Thomas's home parish"], chosen: 0, decidedBy: ['thomas', 'helena'], date: '2026-06-01', reason: "Tradition is the bride's parish, and the auditorium is next door.", linked: 'Vendor · St. Francis Assisi Church' },
-  { id: 'dc2', question: 'Which caterer?', options: ['Grace Caterers', 'Royal Feast Kochi'], chosen: 0, decidedBy: ['helena'], date: '2026-10-11', reason: '₹1L cheaper and the fish curry was better at tasting.', linked: 'Vendor · Grace Caterers' },
-  { id: 'dc3', question: 'Guest cut-off for the reception', options: ['450', '600', '800'], chosen: 1, decidedBy: ['thomas', 'helena'], date: '2026-11-20', reason: "Appa's six families added; no plus-ones for colleagues.", linked: 'Guests' },
-  { id: 'dc4', question: 'Reception lunch style', options: ['Sit-down sadya', 'Buffet with biryani', 'Both'], chosen: 2, decidedBy: ['thomas', 'helena'], date: '2026-11-28', reason: 'Elders prefer the sadya; younger guests want biryani.', linked: 'Event · Reception' },
+  { id: 'dc5', question: 'Who photographs the wedding?', options: options('dc5', 'Lumière Studio', 'Backwater Frames'), chosenOptionId: null, deciders: ['thomas', 'helena'], date: null, reason: '', link: { type: 'budgetCategory', id: 'c4' } },
+  { id: 'dc1', question: 'Where do we hold the wedding Mass?', options: options('dc1', "Helena's parish (St. Francis Assisi, Poonthoppu)", "Thomas's home parish"), chosenOptionId: 'dc1-1', deciders: ['thomas', 'helena'], date: '2026-06-01', reason: "Tradition is the bride's parish, and the auditorium is next door.", link: { type: 'vendor', id: 'v1' } },
+  { id: 'dc2', question: 'Which caterer?', options: options('dc2', 'Grace Caterers', 'Royal Feast Kochi'), chosenOptionId: 'dc2-1', deciders: ['helena'], date: '2026-10-11', reason: '₹1L cheaper and the fish curry was better at tasting.', link: { type: 'vendor', id: 'v3' } },
+  { id: 'dc3', question: 'Guest cut-off for the reception', options: options('dc3', '450', '600', '800'), chosenOptionId: 'dc3-2', deciders: ['thomas', 'helena'], date: '2026-11-20', reason: "Appa's six families added; no plus-ones for colleagues.", link: null },
+  { id: 'dc4', question: 'Reception lunch style', options: options('dc4', 'Sit-down sadya', 'Buffet with biryani', 'Both'), chosenOptionId: 'dc4-3', deciders: ['thomas', 'helena'], date: '2026-11-28', reason: 'Elders prefer the sadya; younger guests want biryani.', link: { type: 'function', id: 'reception' } },
 ];
 
 export const trip: T.Trip = {
@@ -390,6 +392,19 @@ export const activity: T.Activity[] = [
 export const connections: T.Connection[] = [
   { id: 'cn1', clientName: 'Claude Desktop', scopes: ['workspace:read', 'workspace:write', 'myspace', 'files:write'], connectedAt: '2026-12-03T19:20:00+05:30', lastUsedAt: '2026-12-16T21:05:00+05:30' },
 ];
+/** A Partner's email alerts (#64), as the API gives them before anything is saved. */
+const freshAlerts = (email: string): T.Alerts => ({
+  available: true, email, enabled: false, kinds: ['task', 'vendor_payment', 'function', 'shopping'],
+  days: { task: [7, 1], vendor_payment: [14, 7, 1], function: [7, 1], shopping: [7, 1] }, items: [], toSelf: true, recipients: [],
+});
+/** Each Partner has their own; the API gives only the caller's. */
+export const alerts = {
+  thomas: { ...freshAlerts('thomas@example.com'), recipients: [
+    { id: 'ar1', name: 'Amma', email: 'amma@example.com', state: 'receiving', paused: false, confirmBy: null },
+    { id: 'ar2', name: 'Jerin', email: 'jerin@example.com', state: 'waiting', paused: false, confirmBy: '2026-12-23T19:20:00+05:30' },
+  ] } as T.Alerts,
+  helena: freshAlerts('helena@example.com'),
+};
 export const presence = { member: 'helena' as T.MemberId, module: 'Budget' };
 export const insights: T.Insight[] = [
   { scope: 'events', severity: 'warn', text: 'Baptism certificates are overdue, and the banns need them before 10 Jan.' },

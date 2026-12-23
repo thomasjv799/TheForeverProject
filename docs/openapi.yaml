@@ -75,6 +75,8 @@ tags:
     description: Our Journey memories.
   - name: Honeymoon
     description: Research with votes, the decided trip, days, packing and travel documents.
+  - name: Decisions
+    description: What the Partners weighed, chose and why; Partners only.
 
 paths:
   /health:
@@ -260,6 +262,291 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  # Email alerts (#64)
+  /me/alerts:
+    get:
+      tags: [Auth]
+      operationId: getAlerts
+      summary: The caller's email alerts, and whether this server can send any
+      description: |
+        Once a day, around 08:00 IST, each member who turned alerts on gets
+        one email with the dated items that have come within a number of days
+        they chose. Nothing is sent on a day with nothing to say. An item
+        appears once for each number of days it reaches; if a morning was
+        missed, the next one catches up, once. Members who never saved
+        anything get the defaults, turned off.
+
+        An email holds only what the caller may see (docs/access.md): tasks
+        they own (Partners also get tasks nobody owns), and, for Partners,
+        instalments to vendors and shopping dates. Done tasks, paid
+        instalments, instalments of rejected vendors, and trial and pickup
+        dates of bought items are left out. My space is never included.
+      responses:
+        '200':
+          description: The caller's alerts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alerts' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Auth]
+      operationId: saveAlerts
+      summary: Turn the caller's alerts on or off and choose the days ahead
+      description: Replaces what was saved. Allowed before the server can send, so the choice is ready when it can.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertsInput' }
+      responses:
+        '200':
+          description: The alerts as saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alerts' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /me/alerts/items/{kind}/{alertItemId}:
+    parameters:
+      - { name: kind, in: path, required: true, schema: { $ref: '#/components/schemas/AlertKind' } }
+      - { name: alertItemId, in: path, required: true, description: 'The id of the task, instalment, function or shopping item.', schema: { type: string } }
+    put:
+      tags: [Auth]
+      operationId: setItemAlert
+      summary: Choose other days ahead for one item
+      description: |
+        Used instead of the days for its kind, for the caller only. An empty
+        list means no alerts for this item. On a task the caller can see but
+        doesn't own, it adds alerts they wouldn't otherwise get.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemAlertInput' }
+      responses:
+        '200':
+          description: The item's days, as saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemAlert' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Auth]
+      operationId: clearItemAlert
+      summary: Go back to the usual days for one item
+      responses:
+        '204': { description: 'The item follows its kind again (also when it already did).' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /me/alerts/test:
+    post:
+      tags: [Auth]
+      operationId: sendTestAlert
+      summary: Send a test email to the caller's own address
+      description: At most one a minute for each member. Works whether or not their alerts are on.
+      responses:
+        '204': { description: 'Handed to the email service.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: The email service refused it or didn't answer (`/problems/email-failed`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /me/alerts/recipients:
+    post:
+      tags: [Auth]
+      operationId: addAlertRecipient
+      summary: Add someone to the caller's alerts, and email them to ask
+      description: |
+        Partners only; at most five. They get a confirmation email, which
+        says who added them and nothing of the plan, and no alerts until they
+        confirm from it (the link works for 7 days). From then on they get the
+        same dates as the Partner, in an email of their own, except shopping
+        items hidden from anyone. What came up before they confirmed isn't
+        repeated to them.
+
+        They are added even if the email couldn't be sent, or this server
+        isn't set up to send: `confirmBy` is then null, and it can be asked
+        for again. Confirmation emails are limited, also across removing and
+        adding again: one each 10 minutes from the caller to one address and 15 a day from
+        the workspace (429), and 3 in all from the workspace to an address
+        that doesn't confirm (409). Addresses that differ only in a `+tag`, or
+        in dots at Gmail, count as one. Past a limit nothing is added.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertRecipientInput' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertRecipient' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >-
+            The caller's own address (`/problems/own-address`), one on the list
+            already (`/problems/duplicate-recipient`), a sixth
+            (`/problems/recipient-limit`), or one asked 3 times without
+            confirming (`/problems/asked-enough`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /me/alerts/recipients/{recipientId}:
+    parameters:
+      - { name: recipientId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Auth]
+      operationId: updateAlertRecipient
+      summary: Change someone's name or address, or pause them
+      description: >-
+        A new address has to confirm before it gets anything, and is emailed
+        to ask, within the same limits as adding one. After a pause, alerts
+        start again from now: what came up meanwhile isn't repeated. A pause
+        ends when the address is changed or confirms.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertRecipientPatch' }
+      responses:
+        '200':
+          description: As saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertRecipient' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Auth]
+      operationId: removeAlertRecipient
+      summary: Take someone off the caller's alerts, at once
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /me/alerts/recipients/{recipientId}/confirmation:
+    parameters:
+      - { name: recipientId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Auth]
+      operationId: askAlertRecipientAgain
+      summary: Send another confirmation email
+      description: >-
+        For someone who hasn't confirmed, or who unsubscribed and wants the
+        alerts back. Its link replaces the one before. The limits are the same
+        as for adding someone, except that one that couldn't be sent may be
+        tried again at once.
+      responses:
+        '200':
+          description: Handed to the email service.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertRecipient' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >-
+            They get the alerts already, or are paused
+            (`/problems/already-confirmed`); or they've been asked 3 times
+            without confirming (`/problems/asked-enough`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: The email service refused it or didn't answer (`/problems/email-failed`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alerts/confirm/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' } }
+    get:
+      tags: [Auth]
+      operationId: showAlertConfirmation
+      summary: The page behind the link in a confirmation email
+      description: No session. It only shows a button, since mail scanners open links by themselves. Counted per client IP.
+      security: []
+      responses:
+        '200':
+          description: The page, with a button that posts to the same URL.
+          content:
+            text/html:
+              schema: { type: string }
+        '410':
+          description: The link is unknown, has expired or was used; the page doesn't say which.
+          content:
+            text/html:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [Auth]
+      operationId: confirmAlerts
+      summary: Confirm the address, once
+      security: []
+      responses:
+        '200':
+          description: Confirmed; alerts come from now on.
+          content:
+            text/html:
+              schema: { type: string }
+        '410':
+          description: The link is unknown, has expired or was used; the page doesn't say which.
+          content:
+            text/html:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /alerts/unsubscribe/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' } }
+    get:
+      tags: [Auth]
+      operationId: showAlertUnsubscribe
+      summary: The page behind the unsubscribe link in an added recipient's alerts
+      description: No session. It only shows a button. Counted per client IP.
+      security: []
+      responses:
+        '200':
+          description: The page, with a button that posts to the same URL; or that there is nothing to stop.
+          content:
+            text/html:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [Auth]
+      operationId: unsubscribeFromAlerts
+      summary: Stop an added recipient's alerts at once
+      description: >-
+        Also what a mail app's own Unsubscribe button sends (RFC 8058), from
+        any origin; the body is ignored. The answer is the same for an unknown or used link.
+      security: []
+      responses:
+        '200':
+          description: Nothing more is sent.
+          content:
+            text/html:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   # ─────────────────────────── Workspace ──────────────────────────
   /workspace:
     get:
@@ -356,9 +643,10 @@ paths:
       summary: Change a member's role or scope (partner), or your own display details
       description: >-
         A partner may change anyone's `role` and `scope`; any member may change
-        their own `name`, `short`, `initials` and `color`. A request with any
+        their own `name`, `short`, `initials` and `color`; either partner may
+        set either partner's `weddingSide` (400 on anyone else). A request with any
         field the caller may not change is refused whole (403). A `scope` sent
-        replaces the old one whole. Becoming a partner clears the scope. 409 problem types: `/problems/partner-limit`
+        replaces the old one whole. Becoming a partner clears the scope; no longer being one clears the `weddingSide`. 409 problem types: `/problems/partner-limit`
         (a third partner, counting pending partner invites) and
         `/problems/last-partner` (the workspace would have no partner left).
       requestBody:
@@ -2447,6 +2735,103 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  # The Slack check-in (#64): docs/slack-check-in.md
+  /me/slack:
+    get:
+      tags: [My space]
+      operationId: getMySlack
+      summary: Whether the Slack check-in is set up here, and your own link
+      responses:
+        '200':
+          description: The caller's Slack check-in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackCheckin' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [My space]
+      operationId: updateMySlack
+      summary: Choose the hour the bot asks at
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [askHour]
+              properties:
+                askHour: { type: integer, minimum: 0, maximum: 23 }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackCheckin' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [My space]
+      operationId: unlinkMySlack
+      summary: Unlink your Slack account; the bot stops messaging you
+      responses:
+        '204': { description: 'Unlinked.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/slack/code:
+    post:
+      tags: [My space]
+      operationId: createSlackCode
+      summary: Make a one-time code to link your Slack account
+      description: |
+        Send `message` to the bot in a direct message within 15 minutes. A new
+        code replaces the last one. Only its hash is stored. 503 where the
+        check-in isn't set up.
+      responses:
+        '201':
+          description: The code. Given out only once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackCode' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /slack/events:
+    post:
+      tags: [My space]
+      operationId: receiveSlackEvent
+      summary: Slack's Events API calls this; nothing else should
+      description: |
+        No session: the request must carry Slack's v0 signature over the raw
+        body (`X-Slack-Signature`) and a timestamp under five minutes old
+        (`X-Slack-Request-Timestamp`), or it is 401. Answers a
+        `url_verification` with its challenge. Only what a person types to the
+        bot in a direct message is acted on, after this response, and once per
+        event id however often Slack sends it; anything else is acknowledged
+        and ignored.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: 'Slack''s event envelope.' }
+      responses:
+        '200':
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  challenge: { type: string, description: 'Only for `url_verification`.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /me/grooming:
     get:
       tags: [My space]
@@ -3174,6 +3559,83 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ─────────────────────────── Decisions ──────────────────────────
+  /decisions:
+    get:
+      tags: [Decisions]
+      operationId: listDecisions
+      summary: "Decisions: open ones first, then the made ones, latest date first"
+      responses:
+        '200':
+          description: Decisions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Decision' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Decisions]
+      operationId: createDecision
+      summary: Log a decision, made or still open
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/DecisionInput'
+                - required: [question]
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /decisions/{decisionId}:
+    parameters: [{ $ref: '#/components/parameters/decisionId' }]
+    patch:
+      tags: [Decisions]
+      operationId: updateDecision
+      summary: Edit a decision, choose an option or reopen it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/DecisionInput'
+                - type: object
+                  properties:
+                    ifUpdatedAt:
+                      type: string
+                      format: date-time
+                      description: >-
+                        The `updatedAt` this edit started from. If the decision has changed since, nothing is saved (409).
+                        Send it with `options`, `deciders`, a choice or a date: a list from before the other Partner's edit would remove their option.
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: '`/problems/decision-changed`: it has changed since `ifUpdatedAt`.', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    delete:
+      tags: [Decisions]
+      operationId: deleteDecision
+      summary: Delete a decision and its options
+      responses:
+        '204': { description: 'Deleted.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     session:
@@ -3214,6 +3676,7 @@ components:
     dayId: { name: dayId, in: path, required: true, schema: { type: string } }
     packingId: { name: packingId, in: path, required: true, schema: { type: string } }
     tripDocumentId: { name: tripDocumentId, in: path, required: true, schema: { type: string } }
+    decisionId: { name: decisionId, in: path, required: true, schema: { type: string } }
     date: { name: date, in: path, required: true, schema: { type: string, format: date } }
 
   responses:
@@ -3251,7 +3714,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     Unavailable:
-      description: A dependency is down, or sign-in isn't configured on this server.
+      description: A dependency is down, or sign-in or email isn't configured on this server.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -3354,7 +3817,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/MemberInput'
         - type: object
-          required: [id, name, email, role, initials, color]
+          required: [id, name, email, role, initials, color, weddingSide]
           properties:
             id: { $ref: '#/components/schemas/Id' }
             email: { type: string, format: email, readOnly: true }
@@ -3369,6 +3832,10 @@ components:
         color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
         role: { $ref: '#/components/schemas/Role' }
         scope: { $ref: '#/components/schemas/MemberScope' }
+        weddingSide:
+          type: [string, 'null']
+          enum: [bride, groom, null]
+          description: Partners only, and null until said. Names the parts of the budget dashboard; both partners may have the same one.
     Invite:
       allOf:
         - $ref: '#/components/schemas/InviteInput'
@@ -3408,7 +3875,7 @@ components:
           type: object
           description: Area-level access for this member, so the UI can hide what the server would refuse. See docs/access.md.
           propertyNames:
-            enum: [workspace, members, functions, runSheets, calendar, tasks, budget, contributions, guests, logistics, checkin, vendors, documents, shopping, journey, honeymoon, mySpace, partnerStatus]
+            enum: [workspace, members, functions, runSheets, calendar, tasks, budget, contributions, guests, logistics, checkin, vendors, documents, shopping, journey, honeymoon, decisions, mySpace, partnerStatus]
           additionalProperties: { type: string, enum: [full, scoped, read, status, none] }
 
     # ── home ──
@@ -3448,7 +3915,7 @@ components:
           type: object
           required: [type, id, label]
           properties:
-            type: { type: string, description: 'task, document, shopping_item, memory, event, budget_payment, guest, household, vendor or vendor_payment.' }
+            type: { type: string, description: 'task, document, shopping_item, memory, decision, event, budget_payment, guest, household, vendor or vendor_payment.' }
             id: { type: string }
             label: { type: string }
         change:
@@ -3486,6 +3953,107 @@ components:
           required: [url]
           properties:
             url: { type: string, format: uri, description: 'The https feed URL to paste into Google or Apple Calendar. Given only once.' }
+
+    # ── email alerts (#64) ──
+    AlertKind: { type: string, enum: [task, vendor_payment, function, shopping] }
+    AlertDays:
+      type: array
+      description: >-
+        How many days before the date to be alerted; 0 is the day itself.
+        Returned without repeats, furthest first. Empty: no alerts.
+      maxItems: 5
+      items: { type: integer, minimum: 0, maximum: 90 }
+    AlertDaysByKind:
+      type: object
+      description: The days ahead for each AlertKind.
+      additionalProperties: false
+      required: [task, vendor_payment, function, shopping]
+      properties:
+        task: { $ref: '#/components/schemas/AlertDays' }
+        vendor_payment: { $ref: '#/components/schemas/AlertDays' }
+        function: { $ref: '#/components/schemas/AlertDays' }
+        shopping: { $ref: '#/components/schemas/AlertDays' }
+    AlertsInput:
+      type: object
+      additionalProperties: false
+      required: [enabled, days]
+      properties:
+        enabled: { type: boolean, description: 'Off until the member turns it on. Off, nobody they added gets any either.' }
+        days: { $ref: '#/components/schemas/AlertDaysByKind' }
+        toSelf:
+          type: boolean
+          description: >-
+            Whether the caller's own address gets the alerts too. Left out, it
+            stays as it was. Only a Partner may say no (403).
+    Alerts:
+      type: object
+      required: [available, email, kinds, enabled, days, toSelf, items, recipients]
+      properties:
+        available: { type: boolean, description: 'Whether this server is set up to send email. When false, nothing is sent.' }
+        email: { type: string, description: 'The caller''s own address: the one they sign in with.' }
+        kinds:
+          type: array
+          description: The kinds the caller's role can be alerted about; days saved for others have no effect.
+          items: { $ref: '#/components/schemas/AlertKind' }
+        enabled: { type: boolean }
+        days: { $ref: '#/components/schemas/AlertDaysByKind' }
+        items:
+          type: array
+          description: The items the caller chose other days for.
+          items: { $ref: '#/components/schemas/ItemAlert' }
+        toSelf: { type: boolean, description: 'Whether the caller''s own address gets the alerts. Always true for Coordinators and Helpers.' }
+        recipients:
+          type: array
+          description: Who else gets them, in the order they were added. Partners only; empty for everyone else.
+          maxItems: 5
+          items: { $ref: '#/components/schemas/AlertRecipient' }
+    AlertRecipientInput:
+      type: object
+      additionalProperties: false
+      required: [name, email]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, description: 'Used in the greeting. No links, and none of < > @ / \ :' }
+        email: { type: string, maxLength: 254, description: 'One plain address, kept in lower case.' }
+    AlertRecipientPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        email: { type: string, maxLength: 254 }
+        paused: { type: boolean }
+    AlertRecipient:
+      type: object
+      required: [id, name, email, state, paused, confirmBy]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        state:
+          type: string
+          enum: [waiting, receiving, paused, unsubscribed]
+          description: >-
+            `waiting` for them to confirm. Only `receiving` gets alerts.
+            `unsubscribed` gets them again only by confirming again.
+        paused: { type: boolean }
+        confirmBy:
+          type: [string, 'null']
+          format: date-time
+          description: >-
+            Until when the link in the latest confirmation email works. Null if
+            none is out: they confirmed, or the email couldn't be sent.
+    ItemAlertInput:
+      type: object
+      additionalProperties: false
+      required: [days]
+      properties:
+        days: { $ref: '#/components/schemas/AlertDays' }
+    ItemAlert:
+      type: object
+      required: [kind, itemId, days]
+      properties:
+        kind: { $ref: '#/components/schemas/AlertKind' }
+        itemId: { type: string }
+        days: { $ref: '#/components/schemas/AlertDays' }
 
     # ── functions ──
     WeddingFunction:
@@ -4267,6 +4835,27 @@ components:
         waterMl: { type: integer, minimum: 0 }
         weightKg: { type: [number, 'null'] }
         note: { type: string }
+    SlackCheckin:
+      type: object
+      required: [available, link]
+      properties:
+        available: { type: boolean, description: 'Whether the server has its Slack and OpenRouter settings. Without them nobody is asked and no code can be made.' }
+        link:
+          description: The caller's linked Slack account; null until one is linked.
+          oneOf:
+            - type: object
+              required: [askHour, linkedAt]
+              properties:
+                askHour: { type: integer, minimum: 0, maximum: 23, description: 'The hour in India the bot asks at; 21 to begin with. From 0 to 3 it asks about the day before.' }
+                linkedAt: { type: string, format: date-time }
+            - type: 'null'
+    SlackCode:
+      type: object
+      required: [code, message, expiresAt]
+      properties:
+        code: { type: string }
+        message: { type: string, description: 'What to send the bot, e.g. "link K7QM2XWP".' }
+        expiresAt: { type: string, format: date-time }
     WeeklyPhoto:
       type: object
       required: [week, date, uploaded]
@@ -4531,3 +5120,67 @@ components:
         name: { type: string }
         done: { type: boolean }
         fileId: { type: [string, 'null'], writeOnly: true }
+
+    # ── decisions ──
+    Decision:
+      type: object
+      required: [id, question, options, chosenOptionId, deciders, date, reason, link, createdBy, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        question: { type: string }
+        options: { type: array, items: { $ref: '#/components/schemas/DecisionOption' }, description: 'In the order they were given.' }
+        chosenOptionId: { type: [string, 'null'], description: 'The option the couple chose; null while the decision is open.' }
+        deciders: { type: array, items: { type: string }, description: 'Member ids of the Partners who decide it. One whose role has changed since stays, as the record of who decided.' }
+        date: { type: [string, 'null'], format: date, description: 'The day it was decided; null while open.' }
+        reason: { type: string }
+        link:
+          description: What the decision is about. Null when nothing is linked, when the item has been deleted, and when it is a task the caller may not see (the other Partner's private one).
+          oneOf: [{ $ref: '#/components/schemas/DecisionLink' }, { type: 'null' }]
+        createdBy: { type: [string, 'null'], description: 'Who logged it.' }
+        updatedAt: { type: string, format: date-time, description: 'When it last changed; send it back as `ifUpdatedAt`.' }
+    DecisionOption:
+      type: object
+      required: [id, label]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        label: { type: string }
+    DecisionLink:
+      type: object
+      required: [type, id, label]
+      properties:
+        type: { $ref: '#/components/schemas/DecisionLinkType' }
+        id: { type: string }
+        label: { type: string, description: 'The item''s name or title as it is now.' }
+    DecisionLinkType: { type: string, enum: [vendor, function, task, budgetCategory] }
+    DecisionInput:
+      type: object
+      properties:
+        question: { type: string, minLength: 1, maxLength: 300, description: 'Trimmed; not blank.' }
+        options:
+          type: array
+          maxItems: 20
+          description: >-
+            The whole list, in order. An option with an `id` keeps it (its label may change), one without is new, and
+            one left out is removed. Removing the chosen option reopens the decision.
+          items:
+            type: object
+            required: [label]
+            properties:
+              id: { type: string }
+              label: { type: string, minLength: 1, maxLength: 300, description: 'Trimmed; not blank.' }
+        chosenOptionId: { type: [string, 'null'], description: 'One of the decision''s options, by id; null reopens it. Not with `chosenIndex`.' }
+        chosenIndex: { type: integer, minimum: 0, description: 'The chosen one''s place in the `options` sent with it, from 0: for choosing an option that has no id yet.' }
+        deciders: { type: array, items: { type: string }, description: 'Member ids; Partners, or those who already are its deciders.' }
+        date: { type: [string, 'null'], format: date, description: 'Only with a chosen option. Left out or null, choosing an option, or another one, gets today''s date (Asia/Kolkata); reopening clears it.' }
+        reason: { type: string, maxLength: 5000 }
+        link:
+          description: >-
+            An item of this workspace the caller may see; null unlinks. A new link replaces the one there, also when that
+            is the other Partner's private task, which reads as null to the caller.
+          oneOf:
+            - type: object
+              required: [type, id]
+              properties:
+                type: { $ref: '#/components/schemas/DecisionLinkType' }
+                id: { type: string }
+            - { type: 'null' }

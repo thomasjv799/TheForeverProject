@@ -8,6 +8,7 @@ export type Visibility = 'private' | 'shared';
 /** A My space goal, habit or grooming item (ADR 0006): the other partner reads a Visible one, read-only; a Private one only counts in their status. */
 export type MySpaceVisibility = 'visible' | 'private';
 export type Side = 'bride' | 'groom' | 'friends';
+export type WeddingSide = 'bride' | 'groom';
 export type RSVP = 'yes' | 'no' | 'maybe' | 'pending';
 
 export interface Member {
@@ -18,6 +19,8 @@ export interface Member {
   color: string;
   role: 'owner' | 'family_coordinator' | 'helper';
   scope: string;
+  /** A Partner's side of the wedding (#64); null or left out until said. It only names the parts of the budget. */
+  weddingSide?: WeddingSide | null;
 }
 
 export interface Workspace {
@@ -79,6 +82,8 @@ export interface Task {
   comments: { id?: ID; by: MemberId; text: string; ago: string }[];
   activity: string[];
   visibility: Visibility;
+  /** When it was done: set with status `done`, gone when it's reopened. */
+  completedAt?: string;
 }
 
 // Budget follows Thomas's Google Sheets template:
@@ -217,7 +222,19 @@ export interface InspoImage { id: ID; caption: string; tint: string; ratio: numb
 export interface Board { id: ID; title: string; functionId?: ID; hiddenFrom?: MemberId; hiddenUntil?: ISODate; owner: MemberId | 'both'; images: InspoImage[]; }
 
 export interface Memory { id: ID; date: string; place: string; title: string; story: string; tint: string; photo?: string; }
-export interface Decision { id: ID; question: string; options: string[]; chosen: number; decidedBy: MemberId[]; date: ISODate; reason: string; linked?: string; }
+export type DecisionLinkType = 'vendor' | 'function' | 'task' | 'budgetCategory';
+export interface DecisionOption { id: ID; label: string; }
+export interface Decision {
+  id: ID; question: string; options: DecisionOption[];
+  /** The option they chose, by id; null while the decision is open. A date goes with it. */
+  chosenOptionId: ID | null; date: ISODate | null;
+  /** The Partners who decide it. */
+  deciders: MemberId[]; reason: string;
+  /** What it is about; the API sends the item's name as `label`. */
+  link: { type: DecisionLinkType; id: ID; label?: string } | null;
+  /** From the API: when it last changed, so an edit made from an older copy can be refused. */
+  updatedAt?: string;
+}
 
 export interface ResearchItem { id: ID; title: string; kind: 'destination' | 'stay' | 'activity' | 'flight' | 'other'; link?: string; notes: string; price?: number; status: 'idea' | 'shortlisted' | 'booked' | 'dropped'; votes: Partial<Record<MemberId, 'up' | 'down'>>; }
 export interface Trip {
@@ -236,6 +253,17 @@ export type McpScope = 'workspace:read' | 'workspace:write' | 'myspace' | 'files
 export interface Connection { id: ID; clientName: string; scopes: McpScope[]; connectedAt: string; lastUsedAt: string | null; }
 /** A member's private calendar feed link (#22). `url` is only there right after it's made: the server keeps just a hash. */
 export interface CalendarFeed { createdAt: string; lastFetchedAt: string | null; url?: string; }
+/** The Slack check-in for the Forever Challenge (#64). `available`: the server has its Slack app; `askHour` is 0-23 in India. */
+export interface SlackCheckin { available: boolean; link: { askHour: number; linkedAt: string } | null; }
+/** A one-time code to link Slack with: the person sends `message` to the bot before `expiresAt`. Shown only when it's made. */
+export interface SlackCode { code: string; message: string; expiresAt: string; }
+/** A member's email alerts (#64): how many days before a date of each kind, and other days for single items. */
+export type AlertKind = 'task' | 'vendor_payment' | 'function' | 'shopping';
+export type AlertDays = Record<AlertKind, number[]>;
+/** Someone a Partner added to their alerts. `confirmBy`: until when the link in their latest confirmation email works; null if none is out. */
+export interface AlertRecipient { id: ID; name: string; email: string; state: 'waiting' | 'receiving' | 'paused' | 'unsubscribed'; paused: boolean; confirmBy: string | null; }
+/** `available`: the server is set up to send. `kinds`: what the member's role can be alerted about. `toSelf`: their own address gets them too. */
+export interface Alerts { available: boolean; email: string; kinds: AlertKind[]; enabled: boolean; days: AlertDays; items: { kind: AlertKind; itemId: ID; days: number[] }[]; toSelf: boolean; recipients: AlertRecipient[]; }
 export interface Insight { scope: 'events' | 'budget' | 'guests' | 'tasks'; severity: 'info' | 'warn'; text: string; }
 export interface AISuggestion { prompt: string; answer: string; tasks?: { title: string; owner: MemberId; due: ISODate }[]; draft?: { to: string; channel: string; body: string }; }
 

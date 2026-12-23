@@ -5,7 +5,7 @@ HYPERDRIVE binding, at home it is DATABASE_URL. Routes never know which one
 they are running on.
 """
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -26,6 +26,27 @@ class GoogleConfig:
     # Must match the URI registered with Google exactly:
     # {origin}/api/v1/auth/google/callback.
     redirect_uri: str
+
+
+@dataclass(frozen=True)
+class AlertsConfig:
+    """Email alerts through Resend (#64)."""
+    resend_api_key: str
+    sender: str  # "Name <address>", on a domain verified in Resend
+
+
+# Cheap, and many providers serve it with structured outputs, temperature and no
+# data collection, which every request asks for (docs/slack-check-in.md, "The model").
+DEFAULT_CHECKIN_MODEL = "openai/gpt-oss-120b"
+
+
+@dataclass(frozen=True)
+class CheckinsConfig:
+    """The Slack check-in (#64): the bot, and the model that reads the answers."""
+    slack_bot_token: str
+    slack_signing_secret: str
+    openrouter_api_key: str
+    model: str = DEFAULT_CHECKIN_MODEL
 
 
 @dataclass(frozen=True)
@@ -51,12 +72,31 @@ class Settings:
     # Emails (lower-cased) that may create a Workspace at first sign-in (#31).
     # Empty: nobody can; everyone else joins by invite.
     workspace_creators: frozenset[str] = frozenset()
+    # Optional features (#64). None: not set up, so they send nothing and say so.
+    alerts: AlertsConfig | None = None
+    checkins: CheckinsConfig | None = None
+    # Finishes work after the response has gone (worker.py: waitUntil). None: the
+    # server's own background tasks, which on Workers would hold the response back.
+    defer: Callable[[Coroutine[Any, Any, None]], None] | None = None
 
 
 def google_from(client_id: str | None, client_secret: str | None, redirect_uri: str | None) -> GoogleConfig | None:
     if client_id and client_secret and redirect_uri:
         return GoogleConfig(client_id, client_secret, redirect_uri)
     return None
+
+
+def alerts_from(resend_api_key: str | None, sender: str | None) -> AlertsConfig | None:
+    key, sent_from = (resend_api_key or "").strip(), (sender or "").strip()
+    return AlertsConfig(key, sent_from) if key and sent_from else None
+
+
+def checkins_from(bot_token: str | None, signing_secret: str | None, openrouter_api_key: str | None,
+                  model: str | None) -> CheckinsConfig | None:
+    token, secret, key = ((v or "").strip() for v in (bot_token, signing_secret, openrouter_api_key))
+    if not (token and secret and key):
+        return None
+    return CheckinsConfig(token, secret, key, (model or "").strip() or DEFAULT_CHECKIN_MODEL)
 
 
 def origins_from(value: str | None) -> frozenset[str]:
@@ -86,6 +126,9 @@ def from_environ(environ: Mapping[str, str]) -> Settings:
         allowed_origins=origins_from(environ.get("ALLOWED_ORIGINS")),
         files=_dir_store(environ.get("FILES_DIR")),
         workspace_creators=creators_from(environ.get("WORKSPACE_CREATORS")),
+        alerts=alerts_from(environ.get("RESEND_API_KEY"), environ.get("ALERTS_FROM")),
+        checkins=checkins_from(environ.get("SLACK_BOT_TOKEN"), environ.get("SLACK_SIGNING_SECRET"),
+                               environ.get("OPENROUTER_API_KEY"), environ.get("OPENROUTER_MODEL")),
     )
 
 

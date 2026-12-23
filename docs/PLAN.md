@@ -32,8 +32,8 @@ Last updated: 7 Dec 2026
 | 1 | Onboarding | `Onboarding` (step 3, desktop), `OnboardingMobile` (plan ready) | Partial: only 2 of 6 steps drawn |
 | 2 | Dashboard | `Main` (light), `DashboardDark`, `DashboardMobile` | Done, revised once |
 | 3 | Events | `Events` (timeline, Sangeet run-sheet, Feb calendar) | Done |
-| 4 | Tasks | `Tasks` (grouped list + detail panel) | Done: list view only (Board, By event, Calendar views not drawn) |
-| 5 | Budget | `Budget` (editable sheet) | Done, rebuilt on Thomas's Sheets template |
+| 4 | Tasks | `Tasks` (grouped list + detail panel) | Done: list view only (By event and Calendar views not drawn). In the app, Tasks opens on a board: To do, Doing, Done, sorted by due date (#64) |
+| 5 | Budget | `Budget` (editable sheet) | Done, rebuilt on Thomas's Sheets template. Variant A opens on a dashboard (#64), with the sheet a click away |
 | 6 | Guests | `Guests` (table, drawer, coordinator-view toggle) | Done: CSV import dialog not drawn |
 | 7 | Guest logistics | `Logistics` (rooms + transport), `CheckinMobile` | Done |
 | 8 | Vendors | `Vendors` (kanban + summary by category) | Done: vendor detail page not drawn |
@@ -45,7 +45,7 @@ Last updated: 7 Dec 2026
 | 14 | Inspiration | `Inspiration` | Empty state only |
 | 15 | Our Journey | `Journey` | Done |
 | 16 | Honeymoon | `Honeymoon` | Empty state only |
-| 17 | Decisions | `Decisions` | Empty state only |
+| 17 | Decisions | `Decisions` | Built in Variant A, on the API (#64) |
 | 18 | AI assistant | `AIAssistant` (panel over a loading state) | Done |
 | 19 | Members & settings | `Members` | Done |
 | 20 | Life after the wedding | `LifeAfter` | Done (concept) |
@@ -143,13 +143,12 @@ The budget uses Thomas's real (Kerala) sample; the rest of the mockups use the s
 - Shopping: lists by event and by person; item cards with photo, for whom, event, price, status Idea → Shortlisted → Ordered → Bought → Altered.
 - Inspiration: masonry boards, partner reactions (heart / maybe / no), private board ("Outfit reveal: hidden from partner").
 - Honeymoon: trip card, day-by-day itinerary, packing lists (Mine / Partner's / Shared), travel documents.
-- Decisions: decision cards (question, options, chosen one, who, date, reason, linked item).
 - Grooming: countdown routines, appointments, outfit plan per function.
 - Goals & habits: habit streaks, personal goals, shared couple goals, private journal editor.
 
 **Fill gaps in existing screens:**
 - Onboarding steps 1, 2, 4, 5, 6 (desktop + mobile).
-- Tasks: Board, By event and Calendar views.
+- Tasks: By event and Calendar views.
 - Guests: CSV/contacts import with duplicate detection.
 - Vendors: vendor detail (contacts, Instagram, quotes, contract, payment schedule linked to Budget).
 - Forever Challenge: desktop progress view, setup flow (length, mode, rules, doctor note).

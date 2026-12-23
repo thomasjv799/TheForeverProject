@@ -21,9 +21,23 @@ The SQL dialect (Postgres or D1/SQLite) is chosen in #4; nothing here depends on
 | **user** | `id`, `google_sub` (unique), `email` (unique, verified), `name`, `avatar_url` | One Google account. Has at most one `member` row (one workspace per person). |
 | **session** | `id` (hashed token), `user_id`, `expires_at`, `last_seen_at`, `user_agent` | → user. Deleted on sign-out. 30 days, renewed on use. |
 | **workspace** | `id`, `place`, `tradition`, `tagline`, `onboarded_at` (null while Onboarding is to do), `onboarding_skipped` | Has members, and owns every other row. Created by the first sign-in of someone without an invite. Computed: `weddingFunctionId` (the function marked `is_wedding`) and `weddingDateTime` (that function's date and time in IST, null while unmarked or undated). The church, reception venue and wedding date-time moved onto functions in #33. |
-| **member** | `id`, `workspace_id`, `user_id` (unique), `role` (`partner`, `coordinator`, `helper`), `name`, `short`, `initials`, `color`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `joined_at`, `personal_onboarded_at` (partners: when they finished their personal steps of Onboarding, #39) | → workspace, → user. At most two partners per workspace; the two partners can't be removed. |
+| **member** | `id`, `workspace_id`, `user_id` (unique), `role` (`partner`, `coordinator`, `helper`), `name`, `short`, `initials`, `color`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `joined_at`, `personal_onboarded_at` (partners: when they finished their personal steps of Onboarding, #39), `wedding_side` (partners: `bride`, `groom` or null, #64) | → workspace, → user. At most two partners per workspace; the two partners can't be removed. |
 | **invite** | `id`, `workspace_id`, `email`, `role`, `scope_sides[]`, `scope_function_ids[]`, `scope_note`, `invited_by`, `revoked_at`, `accepted_at` | → workspace, → member (`invited_by`, null once that member is removed). Unique pending invite per email per workspace. Accepted when that email signs in with Google. |
 | **activity** | `id`, `workspace_id`, `actor_id`, `verb`, `object_type`, `object_id`, `label`, `field`, `from_value`, `to_value`, `via`, `at` | → member by id, with no foreign key, so entries outlive a removed member. Written by the server inside each change's transaction (tasks, documents, shopping, memories, appointments, budget payments, guests and RSVPs, vendors and their payments; #20). `via` names the MCP client the change came through. Shown to a member if they may see the object now, or made the change. |
+
+## Email alerts (#64)
+
+Each member's own. A member with no `alert_preferences` row has the defaults (`forever_api.alerts.DEFAULT_DAYS`), turned off.
+
+| Entity | Fields | Relationships |
+|---|---|---|
+| **alert_preferences** | `member_id`, `enabled` (default false), `task_days[]`, `vendor_payment_days[]`, `function_days[]`, `shopping_days[]`, `to_self` (default true), `test_sent_at` | → member, at most one each. Days ahead: 0 to 90, at most five, empty for none. `to_self`: whether their own address gets them; only a Partner can turn it off. `test_sent_at` limits test emails to one a minute. |
+| **alert_item** | `member_id`, `kind` (`task`, `vendor_payment`, `function`, `shopping`), `item_id`, `days[]` | → member. Days that replace the kind's for one item. `item_id` has no foreign key (four tables); a row left by a deleted item matches nothing. |
+| **alert_recipient** | `id`, `member_id`, `name`, `email` (lower case), `paused`, `confirmed_at`, `unsubscribed_at`, `confirm_hash`, `confirm_expires_at`, `confirm_sent_at`, `unsubscribe_token` | → member (a Partner), at most five each, each address once. Gets alerts only when confirmed, not unsubscribed and not paused. The confirmation link's token is stored only as a SHA-256 hash and works once, for 7 days; the unsubscribe token is stored as it is, because every alert carries it, and can only stop the emails. A new address clears all of it. |
+| **alert_confirmation** | `id`, `workspace_id`, `member_id`, `address_hash`, `failed`, `confirmed`, `asked_at` | → workspace. One for each confirmation email, for the limits on them: after a day only those that went out and weren't confirmed are kept, since an address is asked at most three times until it confirms. The hash is of the inbox, without a `+tag` or the dots Gmail ignores. Not tied to the recipient, so removing and adding again doesn't start afresh. |
+| **alert_sent** | `member_id`, `recipient_id` (null: the member's own address), `kind`, `item_id`, `date` (which of a shopping item's dates, such as `trial`; empty for the rest), `due`, `lead` (the number of days it had reached), `sent_on` | → member, → alert_recipient. Unique per address, item, date and lead; written only once the email service has the email. A moved date alerts again. When someone confirms or is resumed, what has come up already is written as sent, so they get no backlog. |
+
+All but `alert_confirmation` are deleted with the member.
 
 ## MCP connections (#20)
 
@@ -75,6 +89,8 @@ Totals (budget, committed, spent, left, contributed, and per source pledged and 
 
 Targets (#35): `workspaces.target` is the combined **Target** and `members.target` a Partner's personal Target, both nullable integer rupees. They're returned only in `GET /budget` as `targets`: the combined Target against the planned total of every line, and each Partner's Target against the planned total of the lines they own.
 
+Parts (#64): a Partner's part of the budget is the lines they own (`owner_id`); lines with no owner are Shared. `members.wedding_side` only names the parts ("Bride's part", "Groom's part"). The parts are the caller's sums of the lines' totals, so they add up to the sheet's.
+
 ## Guests and logistics
 
 | Entity | Fields | Relationships |
@@ -123,6 +139,9 @@ Every row here has `owner_id` → member (a partner). See the My space rule in [
 | **challenge_rule** | `id`, `challenge_id`, `label`, `detail`, `kind` (`check`, `water`), `mandatory`, `position` | → challenge. Three mandatory rules (30-min walk, sleep by 11 pm, 2.5 L water) are seeded and locked. |
 | **day_log** | `challenge_id`, `date`, `done` (JSON rule id → bool), `water_ml`, `weight_kg`, `note` | → challenge. Computed `status`. |
 | **weekly_photo** | `challenge_id`, `week`, `file_id` | → challenge, → file. |
+| **slack_link** (Slack check-in, #64) | `member_id`, `team_id`, `slack_user_id`, `channel_id`, `ask_hour` (0–23 IST, default 21), `last_asked_on`, `linked_at` | → member, at most one each (deleted with the member). Also deleted when they stop being a Partner. A Slack account (`team_id`, `slack_user_id`) links to one member. `channel_id` is the person's direct message with the bot. |
+| **slack_link_code** | `member_id`, `code_hash`, `expires_at` | → member, one at a time. Works once, for 15 minutes; only its SHA-256 hash is kept. |
+| **slack_event** | `event_id`, `received_at` | Slack events already dealt with, so one sent again does nothing. Kept for two days. |
 | **grooming_item** | `id`, `owner_id`, `kind` (`routine`, `appointment`), `title`, `when`, `date`, `time`, `place`, `done`, `visibility` (`visible`, `private`; default `visible`) | → member. |
 | **goal** | `id`, `owner_id`, `shared`, `visibility` (`visible`, `private`; default `visible`), `title`, `period` (`date`, `week`, `month`), `start_date`, `target_date`, `current`, `target`, `start_value`, `unit`, `milestones` (JSON) | → member. `shared` goals are couple goals both partners see in full; on the wire their `owner` is null. |
 | **habit** | `id`, `owner_id`, `title`, `cadence`, `start_date`, `visibility` (`visible`, `private`; default `visible`) | → member. Has history. Computed `streak`. |
@@ -167,6 +186,18 @@ Every read recomputes these from the logs and today's date in India; nothing is 
 | **packing_item** | `id`, `item`, `owner_id`, `packed` | → member. `owner_id` null = shared list; set = that partner's personal list. The wire's `list` (`shared`, `mine`) is derived from it; setting `list` moves the item to the shared list or the caller's own. |
 | **trip_document** | `id`, `name`, `done`, `file_id` | → file (optional). |
 
+## Decisions
+
+| Entity | Fields | Relationships |
+|---|---|---|
+| **decision** | `id`, `question`, `chosen_option_id` (null while open), `date` (null while open), `reason`, `vendor_id`, `function_id`, `task_id`, `budget_category_id`, `created_by`, `updated_at` | Has options and deciders. At most one of the four item ids is set: the wire's `link { type, id, label }`. Deleting the item clears it. |
+| **decision_option** | `id`, `decision_id`, `position`, `label` | → decision. `decision.chosen_option_id` names one of these; it has no foreign key, because the backup loads tables in foreign-key order and can't load a cycle. |
+| **decision_decider** | `decision_id`, `member_id` | → decision, → member (a Partner when added; stays if their role changes). |
+
+- A decision with a chosen option always has a date: the one given, else the day it was chosen. Choosing another option without a date sets today's; reopening clears it.
+- Removing the chosen option reopens the decision. Options keep their ids when edited or reordered.
+- An edit may say which `updated_at` it started from; if the decision has changed since, it is refused (409), so an old list of options can't remove one the other Partner added.
+
 ## Not modelled yet
 
 These appear in `docs/API.md` or `shared/mock` but are out of scope for #1 (see its Out of Scope) or not named in it. They stay in the mock for design work and get tables when their ticket comes:
@@ -174,4 +205,4 @@ These appear in `docs/API.md` or `shared/mock` but are out of scope for #1 (see 
 - `presence`, `notification`: real-time and notifications are out of scope.
 - `insight`, `ai`: the AI assistant backend is out of scope.
 - Budget `payment` and `vendor_payment` aren't linked yet; PLAN's backlog asks for a payment schedule linked to Budget.
-- `board`, `image`, `reaction` (Inspiration), `decision` (Decisions), `search`, `homeSpace` (Life after the wedding), `outfit plans` (Grooming's outfit tab; covered by shopping items for now).
+- `board`, `image`, `reaction` (Inspiration), `search`, `homeSpace` (Life after the wedding), `outfit plans` (Grooming's outfit tab; covered by shopping items for now).

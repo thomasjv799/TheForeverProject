@@ -26,6 +26,7 @@ at mobile width first, then end to end at desktop.
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=coordinator (or =helper) starts the local API signed in as someone invited in that
 role, to a workspace with one of everything, and checks they see only what docs/access.md allows, on every route."""
 import csv, io, json, os, re, struct, zlib, subprocess, sys, time, socket, signal, tempfile
+import hashlib, hmac, urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -110,9 +111,13 @@ def visit_all(browser, label, viewport):
             assert page.locator('body').inner_text().strip(), 'blank page'
             assert not errors, errors
             h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
-            assert h <= 2 or label == 'desktop' or r in ('/budget',), f'horizontal overflow {h}px'
+            assert h <= 2 or label == 'desktop', f'horizontal overflow {h}px'
         check(f'{label} {r}', go)
     ctx.close()
+
+def show_list(page):
+    """Tasks opens on the board (#64); the list is a click away, and a reload is back on the board."""
+    page.get_by_role('tab', name='List', exact=True).click()
 
 def tasks_flow(browser):
     """One task end to end through the screens: add, open, edit, tick, subtask, comment, reload, delete.
@@ -127,7 +132,7 @@ def tasks_flow(browser):
     def open_detail():
         row().first.click(); expect(detail()).to_be_visible()
     def add():
-        page.goto(BASE + '/tasks'); settle(page)
+        page.goto(BASE + '/tasks'); settle(page); show_list(page)
         page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
         expect(row()).to_have_count(1)
     check('tasks: add a task', add)
@@ -147,7 +152,7 @@ def tasks_flow(browser):
         page.keyboard.press('Escape')
     check('tasks: edit, done, subtask, comment', edit)
     def saved():
-        page.reload(); settle(page); page.wait_for_timeout(800)
+        page.reload(); settle(page); show_list(page); page.wait_for_timeout(800)
         open_detail()
         expect(detail().get_by_label('Due date')).to_have_value('2027-01-25')
         expect(detail().get_by_role('button', name='Reopen task')).to_be_visible()
@@ -158,11 +163,174 @@ def tasks_flow(browser):
         detail().get_by_role('button', name='Delete task').click()
         page.get_by_test_id('confirm-yes').click()
         expect(row()).to_have_count(0)
-        page.wait_for_timeout(800); page.reload(); settle(page); page.wait_for_timeout(800)
+        page.wait_for_timeout(800); page.reload(); settle(page); show_list(page); page.wait_for_timeout(800)
         expect(row()).to_have_count(0)
     check('tasks: delete', delete)
     assert not errors, errors
     ctx.close()
+
+def board_flow(browser):
+    """Both modes (#64). Tasks opens on the board; a card is moved by mouse, keyboard, its Move button and touch, and stays
+    moved; a move that can't be saved goes back and says so; a swipe still scrolls. Leaves nothing behind in api mode."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    stamp, on_api, made = int(time.time()), DATA_SOURCE == 'api', []
+    name = lambda what: f'Board {what} {stamp}'
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def saved(what): return next(t for t in api('GET', '/tasks') if t['title'] == name(what))
+    def goto(p=page): p.goto(BASE + '/tasks'); settle(p); p.wait_for_timeout(500)
+    def col(id, p=page): return p.get_by_test_id(f'task-col-{id}')
+    def card(what, p=page): return p.locator('[data-task-card]').filter(has_text=name(what))
+    def titles(id): return page.get_by_test_id(f'task-col-{id}').locator('.tk-title').all_inner_texts()
+    def add(to, what):
+        page.get_by_role('button', name=f'Add task to {to}').click(); box = page.get_by_label(f'Task to add to {to}')
+        box.fill(name(what)); box.press('Enter'); expect(box).to_have_value(''); box.press('Escape')
+        if on_api: made.append(saved(what)['id'])
+    def toast(text, p=page): expect(p.locator('.toast')).to_contain_text(text)
+    def drag(what, to, drop=True):
+        card(what).evaluate("e => e.scrollIntoView({block: 'center'})"); a, b = card(what).bounding_box(), col(to).bounding_box()
+        y = a['y'] + 40; page.mouse.move(a['x'] + 60, y); page.mouse.down(); page.mouse.move(a['x'] + 90, y + 5, steps=4)
+        page.mouse.move(b['x'] + b['width'] / 2, y, steps=15); page.wait_for_timeout(150)
+        if drop: page.mouse.up(); page.wait_for_timeout(100)  # dnd-kit ignores clicks for the moment after a drop
+    def opens():
+        goto(); expect(page.get_by_role('tab', name='Board')).to_have_attribute('aria-selected', 'true')
+        expect(page.get_by_test_id('board')).to_be_visible(); expect(page.get_by_test_id('task-row')).to_have_count(0)
+        for t in ('List', 'By event', 'Calendar', 'Board'): page.get_by_role('tab', name=t, exact=True).click()
+        expect(page.get_by_test_id('board')).to_be_visible()
+    check('board: Tasks opens on it, and the other views stay', opens)
+    def adds():
+        add('Doing', 'one'); expect(col('doing')).to_contain_text(name('one')); expect(page.get_by_role('button', name='Add task to Doing')).to_be_focused()
+        assert titles('doing')[-1] == name('one'), titles('doing')  # undated goes last
+        if on_api: assert (saved('one')['status'], saved('one').get('due')) == ('doing', None), saved('one')
+        card('one').get_by_role('button', name=name('one'), exact=True).click(); d = page.get_by_role('dialog', name='Task detail'); expect(d.get_by_label('Status')).to_have_value('doing')
+        d.get_by_label('Due date').fill('2020-01-01'); page.wait_for_timeout(1200); page.keyboard.press('Escape'); expect(d).to_have_count(0)
+        assert titles('doing')[0] == name('one'), titles('doing'); expect(card('one')).to_contain_text('d overdue')
+    check('board: adds a task in a column, sorted by due date', adds)
+    def mouse():
+        drag('one', 'done', drop=False); expect(col('done')).to_have_class(re.compile(r'\bover\b')); page.screenshot(path=str(SHOTS / f'tasks-board-drag-{DATA_SOURCE}.png')); page.mouse.up()
+        toast('Moved to Done'); expect(card('one')).to_have_attribute('data-status', 'done'); assert titles('done')[0] == name('one'), titles('done')
+        expect(page.get_by_role('dialog')).to_have_count(0)
+        page.reload(); settle(page); page.wait_for_timeout(500); expect(card('one')).to_have_attribute('data-status', 'done')
+        if on_api: assert saved('one')['completedAt']
+        drag('one', 'done'); page.wait_for_timeout(700); expect(card('one')).to_have_attribute('data-status', 'done')
+    check('board: a card dragged to Done stays there, first', mouse)
+    def keyboard():
+        grip = card('one').get_by_role('button', name=f'Drag {name("one")}'); live = page.locator('[id^=DndLiveRegion]')
+        grip.focus(); page.keyboard.press('Space'); expect(live).to_contain_text(f'{name("one")}, in Done'); page.wait_for_timeout(100)
+        page.keyboard.press('ArrowLeft'); expect(live).to_contain_text('is over Doing'); page.wait_for_timeout(100)
+        page.keyboard.press('ArrowLeft'); expect(live).to_contain_text('is over To do'); page.wait_for_timeout(100)
+        page.keyboard.press('Escape'); expect(live).to_contain_text('stays in Done'); expect(card('one')).to_have_attribute('data-status', 'done'); page.wait_for_timeout(300)
+        grip.focus(); page.keyboard.press('Space'); page.wait_for_timeout(100); page.keyboard.press('ArrowLeft'); expect(live).to_contain_text('is over Doing'); page.wait_for_timeout(100); page.keyboard.press('Space')
+        expect(card('one')).to_have_attribute('data-status', 'doing'); toast('Moved to Doing'); page.wait_for_timeout(400)
+        assert page.evaluate('document.activeElement.closest("[data-task-card]")?.innerText.includes(%s)' % json.dumps(name('one'))), 'focus was lost'
+        move = card('one').get_by_role('button', name=f'Move {name("one")}'); move.focus(); page.keyboard.press('Enter'); expect(move).to_have_attribute('aria-expanded', 'true')
+        card('one').get_by_role('button', name='To do', exact=True).press('Enter'); expect(card('one')).to_have_attribute('data-status', 'todo'); expect(move).to_be_focused(); toast('Moved to To do')
+    check('board: moves from the keyboard, by the handle and by the Move button', keyboard)
+    def back():
+        down = lambda r: r.abort() if r.request.method in ('PATCH', 'GET') else r.continue_()
+        page.route(re.compile('/api/v1/tasks'), down)
+        try:
+            drag('one', 'done'); expect(card('one')).to_have_attribute('data-status', 'done')
+            expect(card('one')).to_have_attribute('data-status', 'todo'); toast("so it's back in To do"); page.wait_for_timeout(500); toast("so it's back in To do")
+        finally: page.unroute(re.compile('/api/v1/tasks'), down)
+        assert saved('one')['status'] == 'todo'
+        drag('one', 'doing'); toast('Moved to Doing'); assert saved('one')['status'] == 'doing'
+    if on_api: check('board: a move that is not saved goes back and says so, even offline', back)
+    def told():
+        """The failure outlasts the next card's success, the focus stays on the card that went back, and a retry replaces it."""
+        add('To do', 'alpha'); add('To do', 'beta'); lost = f"**/api/v1/tasks/{saved('alpha')['id']}"
+        page.route(lost, lambda r: r.abort() if r.request.method == 'PATCH' else r.continue_())
+        by_keys = lambda what: (card(what).get_by_role('button', name=f'Move {name(what)}').press('Enter'), card(what).get_by_role('button', name='Doing', exact=True).press('Enter'))
+        by_keys('alpha'); toast("so it's back in To do. Check your connection"); expect(card('alpha')).to_have_attribute('data-status', 'todo'); expect(card('alpha').locator('[data-move]')).to_be_focused()
+        with page.expect_response(lambda r: r.request.method == 'PATCH'): by_keys('beta')
+        page.wait_for_timeout(1500); toast(f'Couldn\'t move “{name("alpha")}”'); assert saved('beta')['status'] == 'doing'
+        page.unroute(lost); by_keys('alpha'); toast('Moved to Doing'); assert saved('alpha')['status'] == 'doing'
+    if on_api: check('board: a failed move is still told after the next one is saved, and keeps the focus', told)
+    def leaves():
+        drag('one', 'todo'); page.reload(); settle(page); page.wait_for_timeout(600)
+        assert saved('one')['status'] == 'todo'; page.reload(); settle(page); expect(card('one')).to_have_attribute('data-status', 'todo'); drag('one', 'doing'); toast('Moved to Doing')
+    if on_api: check('board: a card dropped just before a reload is saved', leaves)
+    def slow():
+        def late(r):
+            if r.request.method == 'POST': time.sleep(1.2)
+            r.continue_()
+        page.route('**/api/v1/tasks', late)
+        try:
+            page.get_by_role('button', name='Add task to Doing').click(); box = page.get_by_label('Task to add to Doing')
+            box.fill(name('first')); box.press('Enter'); box.fill(name('second')); expect(card('first')).to_have_count(1); expect(box).to_have_value(name('second'))
+            box.press('Enter'); box.fill(name('third')); box.press('Enter'); expect(card('third')).to_have_count(1); expect(card('second')).to_have_count(1); expect(box).to_have_value('')
+            box.fill(name('fourth')); box.press('Enter'); box.press('Escape'); expect(card('fourth')).to_have_count(1); page.wait_for_timeout(200); expect(box).to_have_count(0)
+        finally: page.unroute('**/api/v1/tasks', late)
+    if on_api: check('board: tasks typed while one saves are kept, and Escape stays closed', slow)
+    def outside():
+        page.evaluate('scrollTo(0, 0)'); add('To do', 'stay'); was = card('stay').get_attribute('data-status'); drag('stay', 'doing', drop=False); expect(col('doing')).to_have_class(re.compile(r'\bover\b'))
+        b = page.get_by_test_id('board').bounding_box(); page.mouse.move(b['x'] + b['width'] / 2, b['y'] - 30, steps=8); page.wait_for_timeout(150); page.mouse.up(); page.wait_for_timeout(700)
+        expect(card('stay')).to_have_attribute('data-status', was)
+    check('board: a card let go outside it stays put', outside)
+    def long():
+        """In a column taller than the screen: its name stays in view, and a card moved by keyboard is scrolled to."""
+        page.set_viewport_size({'width': 1440, 'height': 420}); page.evaluate('scrollTo(0, 0)')
+        try:
+            c = card('stay'); c.evaluate("e => scrollTo(0, e.getBoundingClientRect().top + scrollY - 200)"); page.wait_for_timeout(200)
+            head, bar = col('todo').locator('.tk-head').bounding_box(), page.locator('.topbar').bounding_box(); assert head['y'] >= bar['height'] - 1, (head, bar)
+            c.get_by_role('button', name=f'Move {name("stay")}').press('Enter'); c.get_by_role('button', name='Done', exact=True).press('Enter'); expect(c).to_have_attribute('data-status', 'done'); page.wait_for_timeout(200)
+            b = c.bounding_box(); assert bar['height'] + head['height'] <= b['y'] and b['y'] + b['height'] <= 420, (b, bar, head); expect(c.locator('[data-move]')).to_be_focused()
+        finally: page.set_viewport_size(DESKTOP)
+    check('board: a long column keeps its name, and a card moved by keyboard stays in view', long)
+    def filtered():
+        fn = page.get_by_label('Filter by event'); fn.select_option(index=1); label = fn.locator('option').nth(1).inner_text()
+        add('To do', 'two'); expect(card('two')).to_contain_text(label)
+        drag('two', 'doing'); toast('Moved to Doing'); expect(card('two')).to_have_attribute('data-status', 'doing'); expect(card('one')).to_have_count(0)
+        assert all(label in t for t in page.locator('[data-task-card]').all_inner_texts())
+        top = page.get_by_label('New task title'); top.fill(name('top')); top.press('Enter'); expect(top).to_have_value(''); expect(card('top')).to_contain_text(label)
+        if on_api: made.append(saved('top')['id'])
+        fn.select_option('all'); expect(card('two')).to_have_count(1)
+    check('board: keeps to the filters while adding and moving', filtered)
+    def recent():
+        for i in range(6): add('Done', f'done {i}')
+        assert titles('done') == [name(f'done {i}') for i in (5, 4, 3, 2, 1)], titles('done')
+        n = int(page.get_by_test_id('task-count-done').inner_text()); page.get_by_role('button', name=f'Show all {n}').click(); assert len(titles('done')) == n
+        page.get_by_role('button', name='Show recent only').click(); assert len(titles('done')) == 5
+    check('board: Done shows the latest five, then all', recent)
+    def shots():
+        for theme in ('light', 'dark'):
+            page.evaluate("t => document.documentElement.dataset.theme = t", theme); page.wait_for_timeout(300); page.screenshot(path=str(SHOTS / f'tasks-board-{theme}-{DATA_SOURCE}.png'), full_page=True)
+        bad = [e for e in errors if 'Failed to load resource' not in e]; assert not bad, bad
+    check('board: no errors, light and dark', shots)
+    state = ctx.storage_state()
+    phone = browser.new_context(viewport=MOBILE, has_touch=True, is_mobile=True, device_scale_factor=2, storage_state=state); m = phone.new_page(); cdp = phone.new_cdp_session(m)
+    m.on('pageerror', lambda e: errors.append(f'pageerror: {e}'))
+    def touch(kind, x=0, y=0): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': x, 'y': y}]})
+    def swipe(x, y, dx, dy):
+        touch('touchStart', x, y)
+        for i in range(1, 11): touch('touchMove', x + dx * i / 10, y + dy * i / 10); m.wait_for_timeout(16)
+        touch('touchEnd'); m.wait_for_timeout(700)
+    scrolled = lambda: m.evaluate("[document.querySelector('[data-testid=board]').scrollLeft, scrollY]")
+    def swipes():
+        goto(m); m.get_by_test_id('board').scroll_into_view_if_needed(); m.evaluate("scrollTo(0, document.querySelector('[data-testid=board]').getBoundingClientRect().top + scrollY - 160)"); m.wait_for_timeout(300)
+        before = scrolled(); swipe(150, 500, 0, -250); down = scrolled(); assert down[1] > before[1] + 100, (before, down)
+        doing, statuses = m.get_by_role('button', name=re.compile('^Doing')), "Array.from(document.querySelectorAll('[data-task-card]'), e => e.dataset.taskCard + e.dataset.status).sort().join()"
+        was = m.evaluate(statuses); swipe(300, 400, -220, 0); assert scrolled()[0] > 150, scrolled(); expect(doing).to_have_attribute('aria-current', 'true')
+        assert m.evaluate(statuses) == was; expect(m.get_by_role('dialog')).to_have_count(0)
+        h = m.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'); assert h <= 2, f'horizontal overflow {h}px'
+        m.get_by_role('button', name=re.compile('^Done')).click(); m.wait_for_timeout(700); expect(m.get_by_role('button', name=re.compile('^Done'))).to_have_attribute('aria-current', 'true')
+    check('mobile board: a swipe scrolls the page and the columns, and moves no card', swipes)
+    def held():
+        goto(m); doing = m.get_by_role('button', name=re.compile('^Doing')); doing.click(); m.wait_for_timeout(700)
+        c = card('two', m); c.evaluate("e => scrollTo(0, e.getBoundingClientRect().top + scrollY - 300)"); m.wait_for_timeout(300); b = c.bounding_box(); x, y = b['x'] + 120, b['y'] + 40
+        touch('touchStart', x, y); m.wait_for_timeout(350)
+        for i in range(1, 13): touch('touchMove', x + (375 - x) * i / 12, y); m.wait_for_timeout(16)
+        expect(col('done', m)).to_have_class(re.compile(r'\bover\b')); m.wait_for_timeout(300); m.screenshot(path=str(SHOTS / f'mobile-tasks-board-drag-{DATA_SOURCE}.png'))
+        touch('touchEnd'); expect(c).to_have_attribute('data-status', 'done'); toast('Moved to Done', m)
+        if on_api: assert saved('two')['status'] == 'done'
+        goto(m); m.screenshot(path=str(SHOTS / f'mobile-tasks-board-{DATA_SOURCE}.png'))
+        bad = [e for e in errors if 'Failed to load resource' not in e]; assert not bad, bad
+    check('mobile board: a card held, then dragged, moves', held)
+    if on_api:
+        for id in {*made, *(t['id'] for t in api('GET', '/tasks') if t['title'].startswith('Board ') and t['title'].endswith(str(stamp)))}: api('DELETE', f'/tasks/{id}')
+    phone.close(); ctx.close()
 
 def calendar_feed_flow(browser):
     """Api mode only (#22). Subscribe to calendar makes the viewer's private link;
@@ -207,6 +375,151 @@ def calendar_feed_flow(browser):
         app.close(); ctx.close()
 
 IST = timezone(timedelta(hours=5, minutes=30))
+
+def slack_event(text):
+    """Api mode: `text` sent to the bot in a direct message, signed as Slack signs (backend/scripts/local_api.py has the secret)."""
+    body = json.dumps({'type': 'event_callback', 'team_id': 'T1', 'event_id': f'Ev{time.time_ns()}',
+                       'event': {'type': 'message', 'channel_type': 'im', 'channel': 'D1', 'user': 'U1', 'text': text}}).encode()
+    stamp = str(int(time.time()))
+    signature = 'v0=' + hmac.new(b'local-signing-secret', f'v0:{stamp}:'.encode() + body, hashlib.sha256).hexdigest()
+    request = urllib.request.Request(os.environ['FOREVER_API_URL'] + '/api/v1/slack/events', data=body, headers={
+        'Content-Type': 'application/json', 'X-Slack-Request-Timestamp': stamp, 'X-Slack-Signature': signature})
+    with urllib.request.urlopen(request) as answered:
+        assert answered.status == 200, answered.status
+
+def slack_flow(browser):
+    """The Slack check-in on Members & settings (#64), for Partners: what it says a language model reads, a one-time
+    code, the hour, unlinking, and the notes when it isn't set up or can't load. In api mode the code goes to the local
+    API as Slack would send it, and an answer shows on the challenge page."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    api_mode = DATA_SOURCE == 'api'
+    section = page.get_by_test_id('slack-checkin')
+    def open_section():
+        page.goto(BASE + '/members'); settle(page)
+        section.scroll_into_view_if_needed()
+        expect(section.get_by_text('Loading…')).to_have_count(0)
+    def linking():
+        open_section()
+        expect(section.get_by_text(re.compile('language model'))).to_be_visible()
+        section.get_by_role('button', name='Link Slack').press('Enter')
+        # Each step takes the keyboard with it.
+        expect(section.get_by_label('Message to send the bot')).to_be_focused()
+        message = section.get_by_label('Message to send the bot').input_value()
+        assert re.fullmatch(r'link [A-Z2-9]{8}', message), message
+        if api_mode:
+            section.get_by_role('button', name="I've sent it").press('Enter')
+            expect(section.get_by_text('Not linked yet.')).to_be_visible()
+            expect(section.get_by_role('button', name="I've sent it")).to_be_focused()
+            page.screenshot(path=str(SHOTS / 'slack-code.png'))
+            slack_event(message); page.wait_for_timeout(500)  # it's dealt with after the response
+        section.get_by_role('button', name="I've sent it").press('Enter')
+        expect(section.get_by_text('Your Slack account is linked')).to_be_visible()
+        assert section.evaluate("s => document.activeElement.innerText.startsWith('Your Slack account is linked') && s.contains(document.activeElement)")
+        expect(section.get_by_label('Message to send the bot')).to_have_count(0)
+        expect(section.get_by_label('Hour to ask at')).to_have_value('21')
+    check('slack: a one-time code links the account', linking)
+    def hour():
+        section.get_by_label('Hour to ask at').select_option('1')
+        expect(section.get_by_text('it asks about the day before')).to_be_visible()
+        section.get_by_label('Hour to ask at').select_option('20')
+        expect(section.get_by_text('Only on challenge days')).to_be_visible()
+        page.wait_for_timeout(600); open_section()
+        expect(section.get_by_label('Hour to ask at')).to_have_value('20')
+    check('slack: the hour is kept', hour)
+    def fast_hours():
+        # Three hours picked while the first is still saving: the last one is kept, and the select keeps the keyboard.
+        if api_mode: page.route('**/api/v1/me/slack', lambda r: (page.wait_for_timeout(200), r.continue_())[1])
+        select = section.get_by_label('Hour to ask at'); select.focus()
+        for h in ('21', '22', '23'): select.select_option(h)
+        expect(page.get_by_text('It will ask at 11 PM')).to_be_visible()
+        expect(select).to_have_value('23'); expect(select).to_be_focused()
+        if api_mode:
+            page.unroute('**/api/v1/me/slack')
+            assert page.request.get(BASE + '/api/v1/me/slack').json()['link']['askHour'] == 23
+    check('slack: hours picked quickly keep the last one', fast_hours)
+    def offline_hour():
+        page.route('**/api/v1/me/slack', lambda r: r.abort())
+        section.get_by_label('Hour to ask at').select_option('5')
+        expect(section.get_by_text("Couldn't save the hour. Check your connection and try again.")).to_be_visible()
+        expect(section.get_by_label('Hour to ask at')).to_have_value('23')
+        page.unroute('**/api/v1/me/slack')
+        errors[:] = [e for e in errors if 'ERR_FAILED' not in e]
+    if api_mode: check('slack: an hour that could not be saved says so and goes back', offline_hour)
+    def answer():
+        url = BASE + '/api/v1/me/challenge'
+        started = page.request.get(url).json()['startDate']
+        # Until 4 AM the bot logs the day before (docs/slack-check-in.md), which has to be a challenge day too.
+        now = datetime.now(timezone(timedelta(hours=5, minutes=30))); day = (now - timedelta(hours=4)).date()
+        assert page.request.patch(url, data={'startDate': str(day - timedelta(days=2))}).ok
+        try:
+            before = page.request.get(f'{url}/days/{day}').json()['waterMl']
+            slack_event('another 500 ml'); page.wait_for_timeout(500)
+            assert page.request.get(f'{url}/days/{day}').json()['waterMl'] == before + 500
+            page.goto(BASE + '/challenge'); settle(page)
+            if day == now.date(): expect(page.get_by_test_id('water')).to_contain_text(f'{(before + 500) / 1000:.2f} L')
+            assert page.request.put(f'{url}/days/{day}', data={'waterMl': before}).ok
+        finally:
+            page.request.patch(url, data={'startDate': started})
+    if api_mode: check('slack: an answer to the bot shows on the challenge page', answer)
+    def unlinking():
+        open_section()
+        section.get_by_role('button', name='Unlink').press('Enter'); page.get_by_test_id('confirm-yes').press('Enter')
+        expect(section.get_by_role('button', name='Link Slack')).to_be_focused()
+        page.wait_for_timeout(400); open_section()
+        expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
+    check('slack: unlinking asks first, then stops it', unlinking)
+    def stopped():
+        open_section()
+        section.get_by_role('button', name='Link Slack').click()
+        slack_event(section.get_by_label('Message to send the bot').input_value())
+        page.wait_for_timeout(400); section.get_by_role('button', name="I've sent it").click()
+        expect(section.get_by_text('Your Slack account is linked')).to_be_visible()
+        slack_event('stop'); page.wait_for_timeout(400)
+        section.get_by_label('Hour to ask at').select_option('7')
+        expect(section.get_by_text("Your Slack account isn't linked any more")).to_be_visible()
+        expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
+        expect(section.get_by_role('alert')).to_have_count(0)
+        errors[:] = [e for e in errors if 'status of 404' not in e]
+    if api_mode: check('slack: "stop" in Slack shows on a page that was open', stopped)
+    def failed_check():
+        open_section()
+        section.get_by_role('button', name='Link Slack').click()
+        page.route('**/api/v1/me/slack', lambda r: r.abort())
+        section.get_by_role('button', name="I've sent it").click()
+        expect(section.get_by_role('alert')).to_contain_text("Couldn't check just now")
+        section.get_by_role('button', name='Get a new code').click()
+        expect(section.get_by_role('alert')).to_have_count(0)
+        page.unroute('**/api/v1/me/slack')
+        errors[:] = [e for e in errors if 'ERR_FAILED' not in e]
+    if api_mode: check('slack: a new code clears a check that failed', failed_check)
+    def fits():
+        page.set_viewport_size(MOBILE); open_section()
+        section.get_by_role('button', name='Link Slack').click()
+        expect(section.get_by_label('Message to send the bot')).to_be_visible()
+        assert page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 2
+        page.screenshot(path=str(SHOTS / 'mobile-slack-code.png'))
+        page.set_viewport_size(DESKTOP)
+    check('slack: the code fits at 390 px', fits)
+    def states():
+        page.route('**/api/v1/me/slack', lambda r: r.fulfill(json={'available': False, 'link': None}))
+        open_section()
+        expect(section.get_by_test_id('slack-not-set-up')).to_be_visible()
+        expect(section.get_by_role('button', name='Link Slack')).to_have_count(0)
+        expect(section.get_by_role('link', name='the challenge page')).to_have_attribute('href', '/challenge')
+        page.unroute('**/api/v1/me/slack')
+        page.route('**/api/v1/me/slack', lambda r: r.abort())
+        page.goto(BASE + '/members'); settle(page)
+        expect(section.get_by_text("Couldn't load your Slack check-in.")).to_be_visible()
+        section.get_by_role('button', name='Try again').press('Enter')
+        expect(section.get_by_role('button', name='Try again')).to_be_focused()
+        page.unroute('**/api/v1/me/slack')
+        section.get_by_role('button', name='Try again').click()
+        expect(section.get_by_role('button', name='Link Slack')).to_be_visible()
+        errors[:] = [e for e in errors if 'ERR_FAILED' not in e]
+    if api_mode: check('slack: says when it is not set up, and offers a retry when it cannot load', states)
+    check('slack: no console errors', lambda: (_ for _ in ()).throw(AssertionError(errors)) if errors else None)
+    ctx.close()
 
 def calendar_flow(browser):
     """Api mode only. A function and run-sheet item made through the API show on
@@ -317,7 +630,7 @@ def today_flow(browser):
         make('/tasks', title=task, due=day(-6)); make('/functions', name=fn, date=day(3)); make('/me/habits', title=habit, cadence='daily', startDate=day(-30))
         page.clock.set_fixed_time(now)
         def counts():
-            goto('/tasks'); expect(page.get_by_test_id('task-row').filter(has_text=task)).to_contain_text('6d overdue')
+            goto('/tasks'); show_list(page); expect(page.get_by_test_id('task-row').filter(has_text=task)).to_contain_text('6d overdue')
             goto('/events'); expect(page.get_by_test_id('timeline').locator('.tl-item', has_text=fn)).to_contain_text(re.compile('in 3 days', re.I))
             nxt = min((f for f in api('GET', '/functions').json() if f['status'] == 'upcoming' and f['date']), key=lambda f: f['date'])
             left = (datetime.fromisoformat(nxt['date']).date() - today).days
@@ -393,7 +706,7 @@ def targets_flow(browser):
         page.get_by_label(label, exact=True).fill(value); page.keyboard.press('Enter')
     try:
         def combined():
-            page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+            page.goto(BASE + '/budget?view=sheet'); settle(page); page.wait_for_timeout(1000)
             set_target('Combined Target', '2500000')
             page.wait_for_timeout(2500)
             t = targets()
@@ -437,7 +750,7 @@ def budget_flow(browser):
     def sheet():
         return page.get_by_test_id('budget-sheet')
     def open_budget():
-        page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+        page.goto(BASE + '/budget?view=sheet'); settle(page); page.wait_for_timeout(1000)
     def edit(cell, text):
         cell.click(); page.keyboard.press('Enter'); page.keyboard.type(text); page.keyboard.press('Enter')
     def cell_of(row_text, key):
@@ -534,6 +847,185 @@ def budget_flow(browser):
     assert not errors, errors
     ctx.close()
 
+def budget_dashboard_flow(browser):
+    """Both modes (#64). The budget opens as a dashboard whose figures are the
+    sheet's (in api mode, the server's totals), in parts that add up to
+    Combined; a line, a Source or a part filters the rest; either Partner says
+    who is the bride and who the groom, which names the parts; at desktop and phone width."""
+    errors = []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    on_api = DATA_SOURCE == 'api'; stamp = int(time.time()); made = []; src = None; people = []
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def rupees(el):
+        found = re.findall(r'₹([\d,]+)', el.inner_text()); return [int(x.replace(',', '')) for x in found]
+    def head(): return tuple(rupees(page.get_by_test_id(f'head-{k}'))[0] for k in ('planned', 'committed', 'paid'))
+    def open_it():
+        page.goto(BASE + '/budget'); settle(page); expect(page.get_by_test_id('budget-headline')).to_be_visible(); page.wait_for_timeout(900)
+    def line(name): return page.get_by_test_id('budget-line').filter(has_text=name)
+    def filters(): return page.get_by_test_id('budget-filters')
+    def sides(thomas, helena):
+        page.get_by_test_id('wedding-sides').click()
+        for who, side in (('Thomas', thomas), ('Helena', helena)):
+            choice = page.get_by_role('group', name=f'{who} is the').get_by_role('button', name=side, exact=True); choice.click(); page.wait_for_timeout(500); expect(choice).to_be_focused()  # also once saved
+        page.keyboard.press('Escape'); expect(page.get_by_role('dialog', name='Bride and groom')).to_have_count(0)
+    switch = page.get_by_role('tablist', name='Whose part')
+    if on_api:
+        people = [m for m in api('GET', '/members') if m['role'] == 'partner']; ids = {m['short']: m['id'] for m in people}
+        src = api('POST', '/budget/sources', data={'name': f'Dash source {stamp}'})['id']
+        for amount in (90000, 25000): api('POST', '/budget/contributions', data={'sourceId': src, 'amount': amount})  # a Source may pledge more than once
+        other = next(x['id'] for x in api('GET', '/budget/sources') if x['id'] != src)
+        # name, owner, planned, item, paid: one of Thomas's within its plan, one of Helena's over it, one shared and unpaid.
+        for name, owner, planned, amount, paid in (('Suit', 'Thomas', 40000, 30000, 12000), ('Saree', 'Helena', 60000, 75000, 20000), ('Food', None, 400000, 0, 0)):
+            c = api('POST', '/budget/categories', data={'name': f'{name} {stamp}', 'budget': planned, 'ownerId': owner and ids[owner]}); made.append(c['id'])
+            if amount:
+                i = api('POST', f"/budget/categories/{c['id']}/items", data={'name': f'{name} item', 'amount': amount})
+                api('POST', f"/budget/items/{i['id']}/payments", data={'spent': paid, 'sourceId': src if name == 'Suit' else None})
+                if name == 'Suit': api('POST', f"/budget/items/{i['id']}/payments", data={'spent': 3000, 'sourceId': other})  # one line, two Sources
+        T, H, S, payer = f'Suit {stamp}', f'Saree {stamp}', f'Food {stamp}', f'Dash source {stamp}'
+    else:
+        T, H, S, payer = 'Body & Grooming', 'Photography', 'Marriage Food', 'Salary'
+        page.goto(BASE + '/budget?view=sheet'); settle(page)
+        page.get_by_label('Whose budget is Photography').select_option('helena')
+        page.locator('td[data-cell="cat-c4:amount"]').click(); page.keyboard.press('Enter'); page.keyboard.type('55000'); page.keyboard.press('Enter')
+    try:
+        def figures():
+            open_it()
+            if on_api:
+                t = api('GET', '/budget')['totals']; assert head() == (t['budget'], t['committed'], t['spent']), (head(), t)
+                assert rupees(page.get_by_test_id('head-left')) == [abs(t['left'])]
+            else: assert head() == (980000, 527798, 67621), head()
+            rows = [rupees(page.get_by_test_id(f'part-{p}')) for p in ('thomas', 'helena', 'shared')]
+            assert tuple(sum(x) for x in zip(*rows)) == head() == tuple(rupees(page.get_by_test_id('part-total'))), (rows, head())
+            paid = sum(rupees(r.locator('.fig'))[0] for r in page.get_by_test_id('budget-payer').all()); assert paid == head()[2], paid
+            if on_api:
+                t = next(x['totals'] for x in api('GET', '/budget/sources') if x['id'] == src); assert t == {'pledged': 115000, 'paid': 12000}, t
+                expect(page.get_by_test_id('budget-payer').filter(has_text=payer)).to_contain_text('₹12,000of ₹1,15,000')
+            page.screenshot(path=str(SHOTS / f'budget-dashboard-{DATA_SOURCE}.png'), full_page=True)
+        check('budget dashboard: headline figures are the sheet\'s, and the parts and who pays add up to them (#64)', figures)
+        def over():
+            expect(line(H)).to_contain_text('₹15,000 over'); expect(page.get_by_test_id('panel-over')).to_contain_text(H); expect(page.get_by_test_id('panel-over')).not_to_contain_text(S)
+        check('budget dashboard: a line past its plan is marked and listed (#64)', over)
+        def cross():
+            expect(filters()).to_have_count(0)
+            line(T).scroll_into_view_if_needed(); was = line(T).bounding_box()['y']; line(T).click(); expect(line(T)).to_have_attribute('aria-pressed', 'true'); expect(filters()).to_contain_text(T)
+            page.wait_for_timeout(300); assert abs(line(T).bounding_box()['y'] - was) < 2, 'the picked line moved'
+            expect(filters()).to_be_in_viewport(ratio=1)
+            assert head() == ((40000, 30000, 15000) if on_api else (100000, 100000, 55621)), head()
+            assert rupees(page.get_by_test_id('part-shared')) == [0, 0, 0]
+            page.get_by_role('button', name=f'Remove filter: {T}').click(); expect(filters()).to_have_count(0)
+            page.get_by_test_id('budget-payer').filter(has_text=payer).click(); expect(filters()).to_contain_text(f'Paid by {payer}')
+            expect(line(T)).to_have_count(1); expect(line(S)).to_have_count(0)
+            expect(page.get_by_test_id('budget-headline')).to_contain_text(f"{'₹12,000' if on_api else '₹57,621'} from {payer}")
+            expect(page.get_by_test_id('panel-lines')).to_contain_text(f'Lines {payer} has paid into')
+            page.get_by_test_id('part-thomas').click(); expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(2)
+            filters().get_by_role('button', name='Clear').click(); expect(filters()).to_have_count(0); expect(line(S)).to_have_count(1)
+            page.get_by_test_id('part-shared').click(); expect(switch.locator('[aria-selected=true]')).to_have_count(0); expect(line(T)).to_have_count(0); expect(line(S)).to_have_count(1)
+            expect(page.get_by_test_id('panel-upcoming')).not_to_contain_text('Invalid')
+            filters().get_by_role('button', name='Clear').click()
+        check('budget dashboard: a line, a Source and a part filter the rest, with chips and Clear (#64)', cross)
+        def focused(): return page.evaluate("(document.activeElement.getAttribute('aria-label') || document.activeElement.textContent).trim()")
+        def kept():
+            page.get_by_test_id('budget-payer').filter(has_text=payer).click(); switch.get_by_role('tab').nth(1).click(); line(T).click()
+            expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(3)
+            expect(line(T).get_by_test_id('line-figures')).to_contain_text('Paid ₹15,000' if on_api else 'Paid ₹55,621')
+            page.get_by_role('tab', name='Sheet', exact=True).click(); expect(page.get_by_test_id('budget-sheet')).to_be_visible()
+            page.get_by_role('tab', name='Dashboard', exact=True).click(); expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(3)
+            # On the keyboard, taking them off one by one never loses the place.
+            filters().get_by_role('button', name=re.compile('^Remove filter')).first.focus()
+            page.keyboard.press('Enter'); expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(2); assert focused() == f'Remove filter: {T}', focused()
+            page.keyboard.press('Enter'); expect(filters().get_by_role('button', name=re.compile('^Remove filter'))).to_have_count(1); assert focused() == f'Remove filter: Paid by {payer}', focused()
+            page.keyboard.press('Enter'); expect(filters()).to_have_count(0); assert focused() == 'Combined', focused()
+            line(T).click(); filters().get_by_role('button', name='Clear').focus(); page.keyboard.press('Enter'); expect(filters()).to_have_count(0); assert focused() == 'Combined', focused()
+            page.get_by_test_id('wedding-sides').focus(); page.keyboard.press('Enter'); page.keyboard.press('Tab'); page.keyboard.press('Escape')
+            expect(page.get_by_role('dialog', name='Bride and groom')).to_have_count(0); assert focused() == 'Bride and groom', focused()
+            target = page.get_by_role('button', name=re.compile('^Combined Target:')); target.focus(); page.keyboard.press('Enter'); expect(page.get_by_role('textbox', name='Combined Target')).to_be_focused()
+            page.keyboard.press('Escape'); expect(target).to_be_focused()
+        check('budget dashboard: filters last through the sheet, and the keyboard keeps its place (#64)', kept)
+        def overspent():
+            # Paid past the plan while committed isn't: the note is under Paid. And two lines over: each stays to be picked.
+            c = api('POST', '/budget/categories', data={'name': f'Cake {stamp}', 'budget': 10000}); made.append(c['id'])
+            i = api('POST', f"/budget/categories/{c['id']}/items", data={'name': 'Cake item', 'amount': 5000}); api('POST', f"/budget/items/{i['id']}/payments", data={'spent': 20000})
+            open_it(); panel = page.get_by_test_id('panel-over'); cake = panel.get_by_role('button', name=re.compile(f'^Cake {stamp}')); cake.click(); expect(cake).to_have_attribute('aria-pressed', 'true')
+            def tile(k): return page.get_by_test_id('budget-headline').locator('dl > div').filter(has=page.get_by_test_id(f'head-{k}'))
+            expect(tile('paid')).to_contain_text('₹10,000 more than planned'); expect(tile('committed')).to_contain_text("50% of what's planned"); expect(tile('committed')).not_to_contain_text('more than planned')
+            panel.get_by_role('button', name=re.compile(f'^{H}')).click(); expect(cake).to_have_attribute('aria-pressed', 'false')
+            line(S).click(); expect(cake).to_be_visible(); expect(panel).not_to_contain_text('past what\'s planned')
+            filters().get_by_role('button', name='Clear').click()
+        if on_api: check('budget dashboard: money paid past the plan is said under Paid, and every line over stays listed (#64)', overspent)
+        def named():
+            sides('Groom', 'Bride'); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Groom's part", "Bride's part"])
+            page.reload(); settle(page); page.wait_for_timeout(600); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Groom's part", "Bride's part"])
+            if on_api: assert {m['short']: m['weddingSide'] for m in api('GET', '/members') if m['role'] == 'partner'} == {'Thomas': 'groom', 'Helena': 'bride'}
+            switch.get_by_role('tab', name="Bride's part").click(); expect(line(H)).to_have_count(1); expect(line(T)).to_have_count(0)
+            assert head() == tuple(rupees(page.get_by_test_id('part-helena'))), head()
+            page.screenshot(path=str(SHOTS / f'budget-dashboard-part-{DATA_SOURCE}.png'), full_page=True)
+            if on_api:  # said by the other Partner, seen on coming back to the page
+                api('PATCH', f"/members/{ids['Thomas']}", data={'weddingSide': None}); side = page.get_by_role('navigation', name='Our space')
+                side.get_by_role('link', name='Vendors', exact=True).click(); expect(page.get_by_test_id('budget-headline')).to_have_count(0); page.wait_for_timeout(1600)
+                side.get_by_role('link', name='Budget', exact=True).click(); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Thomas's part", "Bride's part"])
+            sides('Bride', 'Bride'); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Thomas's part", "Helena's part"])
+            sides('Not said', 'Not said'); expect(switch.get_by_role('tab')).to_have_text(['Combined', "Thomas's part", "Helena's part"])
+            switch.get_by_role('tab', name='Combined').click()
+        check('budget dashboard: the bride and groom name the parts, and names do without them (#64)', named)
+        def exact():
+            line(H).hover(); expect(page.get_by_test_id('budget-tip')).to_contain_text('₹15,000'); page.mouse.move(5, 5); expect(page.get_by_test_id('budget-tip')).to_have_count(0)
+            page.get_by_role('button', name='Show as table').focus(); page.keyboard.press('Tab')
+            expect(page.get_by_test_id('budget-tip')).to_be_visible(); page.keyboard.press('Escape'); expect(page.get_by_test_id('budget-tip')).to_have_count(0)
+            page.get_by_role('button', name='Show as table').click()
+            row = page.get_by_role('region', name='Budget lines as a table').get_by_role('row').filter(has_text=H); expect(row).to_contain_text('₹70,000' if not on_api else '₹75,000')
+            page.evaluate('scrollTo(0, 0)'); switch.get_by_role('tab').nth(1).click(); page.wait_for_timeout(300); assert page.evaluate('scrollY') == 0, 'the part switch moved the page'
+            switch.get_by_role('tab', name='Combined').click(); page.get_by_role('button', name='Show as chart').click()
+        check('budget dashboard: exact figures on hover, on keyboard focus and as a table (#64)', exact)
+        def views():
+            page.get_by_role('tab', name='Sheet', exact=True).click(); expect(page.get_by_test_id('budget-sheet')).to_be_visible(); expect(page.get_by_test_id('budget-headline')).to_have_count(0)
+            page.go_back(); expect(page.get_by_test_id('budget-headline')).to_be_visible()
+            page.get_by_role('link', name='Edit sources').click(); expect(page.get_by_label('New source name')).to_be_in_viewport()
+            # With a line picked too: the pick stays in the address, and mustn't pull the sheet to that line.
+            open_it(); line(T).click(); page.get_by_role('link', name='Edit sources').click(); page.wait_for_timeout(500); expect(page.get_by_label('New source name')).to_be_in_viewport()
+        check('budget dashboard: the sheet, Targets and Sources are a click away (#64)', views)
+        def phone():
+            for width in (390, 360):
+                page.set_viewport_size({'width': width, 'height': 844}); open_it(); fits_screen(page, f'/budget at {width}')
+                assert page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 1, 'the page scrolls sideways'
+            page.screenshot(path=str(SHOTS / 'mobile-budget-dashboard.png'), full_page=True)
+            line(T).click(); expect(filters()).to_be_in_viewport(ratio=1); expect(line(T).get_by_test_id('line-figures')).to_be_in_viewport(); page.set_viewport_size(DESKTOP)
+        check('budget dashboard: fits a phone, where a tapped line shows its filter and figures (#64)', phone)
+        def room():
+            # Figures of a crore and more keep to their columns at every width (in api mode the lines are made that large).
+            if on_api: api('PATCH', f'/budget/categories/{made[2]}', data={'budget': 14440000})
+            for width in (320, 390, 768, 1024, 1100, 1181, 1280, 1440):
+                page.set_viewport_size({'width': width, 'height': 900}); open_it()
+                bad = page.evaluate('''() => { const out = [], text = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+                    for (const dd of document.querySelectorAll('.bd-head dd:not(.note)')) if (text(dd).right > dd.getBoundingClientRect().right + 1) out.push('headline ' + dd.textContent);
+                    for (const row of document.querySelectorAll('.bd-parts > *')) { const at = [...row.children].filter(c => c.textContent).map(text);
+                        at.forEach((a, i) => { for (const b of at.slice(i + 1)) if (a.right > b.left && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1) out.push('part ' + row.textContent); }); }
+                    for (const f of document.querySelectorAll('.bd-line .fig')) if (f.scrollWidth > f.clientWidth + 1) out.push('line ' + f.textContent);
+                    return out; }''')
+                assert not bad, (width, bad)
+            page.set_viewport_size(DESKTOP)
+        check('budget dashboard: no figure runs into another, from a phone to a desktop (#64)', room)
+        def empty():
+            def none(r):
+                res = r.fetch(); body = res.json(); r.fulfill(response=res, json={**body, 'categories': [], 'totals': {**body['totals'], 'budget': 0, 'committed': 0, 'spent': 0, 'left': 0}})
+            page.route('**/api/v1/budget', none)
+            try:
+                open_it(); expect(page.get_by_text('No budget lines yet')).to_be_visible(); assert head() == (0, 0, 0); expect(page.get_by_test_id('panel-lines')).to_have_count(0)
+                expect(page.get_by_role('link', name='Open the sheet to add one')).to_be_visible()
+                page.screenshot(path=str(SHOTS / 'budget-dashboard-empty.png'), full_page=True)
+            finally: page.unroute('**/api/v1/budget')
+        if on_api: check('budget dashboard: a sheet with no lines says how to start (#64)', empty)
+    finally:
+        for c in made: api('DELETE', f'/budget/categories/{c}')
+        if src:
+            for k in api('GET', '/budget/contributions'):
+                if k['sourceId'] == src: api('DELETE', f"/budget/contributions/{k['id']}")
+            api('DELETE', f'/budget/sources/{src}')
+        for m in people: api('PATCH', f"/members/{m['id']}", data={'weddingSide': m['weddingSide']})
+    assert not errors, errors
+    ctx.close()
+
 def quick_add_flow(browser):
     """Both modes (#44): each kind of Quick add is really saved before "added" shows; a failed save keeps the form and
     its text; an expense needs a category. Leaves nothing behind."""
@@ -582,7 +1074,7 @@ def quick_add_flow(browser):
             line = next(c for c in api('GET', '/budget')['categories'] if c['name'] == f'Quick line {stamp}')
             assert [(i['name'], i['amount']) for i in line['items']] == [(title('Expense'), 5000)], line
         else:
-            page.goto(BASE + '/budget'); settle(page); expect(page.get_by_test_id('budget-sheet')).to_contain_text(title('Expense'))
+            page.goto(BASE + '/budget?view=sheet'); settle(page); expect(page.get_by_test_id('budget-sheet')).to_contain_text(title('Expense'))
     def failures_kept():
         fail = lambda r: r.fulfill(status=500, content_type='application/json', body='{"title":"Server down"}') if r.request.method == 'POST' else r.continue_()
         page.route('**/api/v1/**', fail)
@@ -601,7 +1093,7 @@ def quick_add_flow(browser):
         page.goto(BASE + '/'); settle(page); open_kind('Expense')
         expect(dlg().get_by_role('button', name='Add expense')).to_be_disabled()
         page.screenshot(path=str(SHOTS / 'quick-add-no-category.png'))
-        dlg().get_by_role('link', name='Add one in Budget').click(); page.wait_for_url('**/budget'); expect(dlg()).to_have_count(0)
+        dlg().get_by_role('link', name='Add one in Budget').click(); page.wait_for_url('**/budget?view=sheet'); expect(dlg()).to_have_count(0)
         page.unroute('**/api/v1/budget')
     try:
         check('quick add: tasks, guests, notes and memories are saved before it says so (#44)', kinds)
@@ -732,7 +1224,7 @@ def shared_fixes_flow(browser):
     def dead_controls():
         page.goto(BASE + '/members'); settle(page)
         for name in ('Reset demo data', 'Export data'): expect(page.get_by_role('button', name=name)).to_have_count(0 if on_api else 1)
-        expect(page.get_by_label('Weekly digest')).to_have_count(0 if on_api else 1)
+        expect(page.get_by_label('Weekly digest')).to_have_count(0)
         if on_api: assert '(mock)' not in page.content(), 'a (mock) text on Members'
     def export():
         if on_api:
@@ -847,7 +1339,7 @@ def loading_flow(browser):
         r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
         return r.json() if r.status != 204 else None
     pages = {'Home': '/', 'Tasks': '/tasks', 'Guests': '/guests', 'Events': '/events', 'Vendors': '/vendors', 'Budget': '/budget', 'Guest logistics': '/logistics', 'Check-in': '/checkin',
-             'Documents': '/documents', 'Shopping': '/shopping', 'Our Journey': '/journey', 'Honeymoon': '/honeymoon', 'Forever Challenge': '/challenge', 'Grooming': '/grooming',
+             'Documents': '/documents', 'Shopping': '/shopping', 'Our Journey': '/journey', 'Honeymoon': '/honeymoon', 'Decisions': '/decisions', 'Forever Challenge': '/challenge', 'Grooming': '/grooming',
              'Goals & habits': '/goals', 'Private journal': '/journal', 'Members & settings': '/members'}
     most = {'Home': 12, 'Tasks': 4, 'Guests': 6, 'Events': 4, 'Vendors': 5}
     def rest(): page.wait_for_load_state('networkidle'); page.wait_for_timeout(500)
@@ -869,7 +1361,8 @@ def loading_flow(browser):
                 asked.clear(); side.get_by_role('link', name=name, exact=True).click(); page.wait_for_timeout(60)
                 if again: assert page.get_by_test_id('loading').count() == 0, f'{name} loads again from nothing'
                 rest(); wrong += [f'{name}: twice {a}' for a in sorted(set(asked)) if asked.count(a) > 1]
-                assert not any(a.split()[1] in ('/me', '/members') for a in asked), (name, asked)
+                # Budget asks for the members again: the other Partner may have said who is the bride and who the groom (#64).
+                assert not any(a.split()[1] in (('/me',) if name == 'Budget' else ('/me', '/members')) for a in asked), (name, asked)
         assert not wrong, wrong
     check('loading: moving between pages asks once, and shows what is already here at once', clicked)
     def run_sheets():
@@ -896,7 +1389,7 @@ def loading_flow(browser):
         expect(page.get_by_test_id('countdown')).to_be_visible()
     check('loading: something shows while /me is on its way', me_first)
     empties = ['No guests match', 'No hotels yet', 'No tasks match', 'Nothing here', 'Nothing due this week', 'Nothing planned for this day', 'Nothing to measure yet', 'A quiet day', 'No categories yet',
-               'Set your wedding date', 'Mark one of your functions', 'No apps connected', 'No memories yet', 'No days planned', 'Nothing bought yet', 'not found', 'No run-sheet yet', 'takes RSVPs', 'No one found', 'Not started', '0 functions', '0 households']
+               'Set your wedding date', 'Mark one of your functions', 'No apps connected', 'No memories yet', 'No decisions logged', 'No days planned', 'Nothing bought yet', 'not found', 'No run-sheet yet', 'takes RSVPs', 'No one found', 'Not started', '0 functions', '0 households']
     def waits():
         for name, path in {**pages, 'a function': f"/events/{api('GET', '/functions')[0]['id']}"}.items():
             on_hold('**/api/v1/**', but='/api/v1/me')
@@ -924,7 +1417,7 @@ def loading_flow(browser):
         task = api('POST', '/tasks', data={'title': f'Load task {stamp}'}); made.append(f"/tasks/{task['id']}")
         page.goto(BASE + '/tasks'); settle(page); page.wait_for_timeout(1600)
         side = page.get_by_role('navigation', name='Our space'); side.get_by_role('link', name='Documents', exact=True).click(); rest()
-        on_hold('**/api/v1/tasks'); side.get_by_role('link', name='Tasks', exact=True).click()
+        on_hold('**/api/v1/tasks'); side.get_by_role('link', name='Tasks', exact=True).click(); show_list(page)
         row = page.get_by_test_id('task-row').filter(has_text=f'Load task {stamp}'); expect(row).to_be_visible()
         page.wait_for_timeout(300); assert held, 'the list was not refreshed'
         old = {r: r.fetch() for r in held}  # answered before the edit, arrives after it
@@ -966,6 +1459,237 @@ def loading_flow(browser):
     check('loading: no errors, and it fits a phone', quiet)
     ctx.close()
 
+def alerts_flow(browser):
+    """Both modes (#64). A member's email alerts: off at first, each choice saved as it's made with a word, and other days
+    for one task or instalment. The local API can't send, so what "set up" looks like there comes from the test."""
+    errors, stamp, on_api, made = [], int(time.time()), DATA_SOURCE == 'api', []
+    ctx, page = new_page(browser, DESKTOP, errors)
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def set_up(route):
+        if route.request.method == 'DELETE' or '/items/' in route.request.url: return route.continue_()
+        got = route.fetch(); route.fulfill(response=got, json={**got.json(), 'available': True})
+    section = page.get_by_test_id('email-alerts')
+    kind = lambda k: page.get_by_test_id(f'alert-kind-{k}')
+    test, switch, toast = section.get_by_role('button', name='Send me a test'), section.get_by_role('switch'), page.locator('.toast')
+    def members(): page.goto(BASE + '/members'); settle(page); expect(section).to_contain_text('One email a day')
+    def fits(shot, look):
+        for theme in ('light', 'dark'):
+            page.evaluate(f"document.documentElement.dataset.theme = '{theme}'")
+            for size in (DESKTOP, MOBILE):
+                page.set_viewport_size(size); page.wait_for_timeout(250); look.evaluate("e => e.scrollIntoView({ block: 'center' })"); page.wait_for_timeout(500)
+                h = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'); assert h <= 2, f"{size['width']}px: overflow {h}px"
+                box = look.bounding_box(); assert box['x'] >= 0 and box['x'] + box['width'] <= size['width'], (size['width'], box)
+                page.screenshot(path=str(SHOTS / f"alerts-{shot}-{DATA_SOURCE}-{theme}-{size['width']}.png"))
+        page.evaluate("document.documentElement.dataset.theme = 'light'"); page.set_viewport_size(DESKTOP)
+    def not_set_up():
+        members(); expect(page.get_by_test_id('alerts-not-set-up')).to_be_visible(); expect(test).to_be_disabled()
+        fits('not-set-up', section.get_by_role('switch'))
+    if on_api: check('alerts: says so when email is not set up', not_set_up); page.route('**/api/v1/me/alerts', set_up)
+    def choose():
+        members(); expect(page.get_by_test_id('alerts-not-set-up')).to_have_count(0)
+        on = section.get_by_role('switch', name='Email me about dates coming up'); expect(on).to_have_attribute('aria-checked', 'false')
+        expect(kind('vendor_payment').get_by_test_id('alert-days-text')).to_have_text('14, 7 and 1 day before')
+        on.click(); expect(toast).to_have_text('Email alerts are on'); task = kind('task')
+        task.get_by_role('button', name='7 days').click(); task.get_by_role('button', name='On the day').click()
+        expect(task.get_by_test_id('alert-days-text')).to_have_text('1 day before, and on the day')
+        other = task.get_by_label('Other days ahead: Tasks', exact=True); other.fill('91'); other.press('Enter'); expect(task.get_by_role('alert')).to_contain_text('0 to 90')
+        other.fill('21'); other.press('Enter'); expect(task.get_by_role('button', name='21 days')).to_have_attribute('aria-pressed', 'true')
+        for name in ('3 days', '30 days'): task.get_by_role('button', name=name).click()
+        expect(task).to_contain_text("the most you can choose"); expect(task.get_by_role('button', name='14 days')).to_be_disabled()
+        task.get_by_role('button', name='30 days').click()
+        for name in ('7 days', '1 day'): kind('shopping').get_by_role('button', name=name, exact=True).click()
+        expect(kind('shopping').get_by_test_id('alert-days-text')).to_have_text('No alerts'); expect(toast).to_have_text('Email alerts saved')
+        fits('members', kind('function')); page.wait_for_load_state('networkidle'); page.wait_for_timeout(400); page.reload(); settle(page); expect(on).to_have_attribute('aria-checked', 'true')
+        expect(kind('task').get_by_test_id('alert-days-text')).to_have_text('21, 3 and 1 day before, and on the day')
+        if on_api: got = api('GET', '/me/alerts'); assert got['enabled'] and got['days'] == {'task': [21, 3, 1, 0], 'vendor_payment': [14, 7, 1], 'function': [7, 1], 'shopping': []}, got
+    check('alerts: turned on, with days for each kind, and still there after a reload', choose)
+    def on_a_phone():
+        # The switch alone is enough, straight before leaving (the first review's must-fix).
+        members(); page.set_viewport_size(MOBILE); before = switch.get_attribute('aria-checked') == 'true'; switch.click()
+        page.locator('.tabbar').get_by_role('link', name='Tasks').click(); page.wait_for_url('**/tasks'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(400)
+        if on_api: assert api('GET', '/me/alerts')['enabled'] is not before
+        members(); expect(switch).to_have_attribute('aria-checked', str(not before).lower()); switch.click(); page.set_viewport_size(DESKTOP); page.wait_for_load_state('networkidle')
+    check('alerts: on a phone the switch is saved as it is tapped', on_a_phone)
+    def typed():
+        members(); fn = kind('function'); other = fn.get_by_label('Other days ahead: Functions', exact=True)
+        other.fill('45'); section.get_by_text('Email me about dates coming up').hover(); page.get_by_role('heading', name='Email alerts').click()
+        expect(fn.get_by_role('button', name='45 days')).to_have_attribute('aria-pressed', 'true'); expect(toast).to_have_text('Email alerts saved')
+        other.fill('60'); fn.get_by_role('button', name='30 days').click()  # neither the number nor the click is lost
+        expect(fn.get_by_test_id('alert-days-text')).to_have_text('60, 45, 30, 7 and 1 day before')
+        for n in ('60', '45', '30'): fn.get_by_role('button', name=f'{n} days').click()
+        page.wait_for_load_state('networkidle')
+    check('alerts: a number typed and left is saved', typed)
+    def each_their_own():
+        members(); page.get_by_role('tab', name='Helena', exact=True).click()
+        expect(section).to_contain_text('helena@example.com'); expect(switch).to_have_attribute('aria-checked', 'false')
+        page.get_by_role('tab', name='Thomas', exact=True).click(); expect(section).to_contain_text('thomas@example.com'); expect(switch).to_have_attribute('aria-checked', 'true')
+    if not on_api: check('alerts: each Partner has their own in the demo', each_their_own)
+    def failed():
+        broken = lambda route: route.fulfill(status=500, content_type='application/problem+json', body='{"title": "Server down", "status": 500}') if route.request.method == 'PUT' else route.fallback()
+        page.route('**/api/v1/me/alerts', broken); kind('function').get_by_role('button', name='3 days').click(); expect(toast).to_contain_text('Server down')
+        expect(kind('function').get_by_role('button', name='3 days')).to_have_attribute('aria-pressed', 'false'); page.unroute('**/api/v1/me/alerts', broken)
+    if on_api: check('alerts: a failed save says so and shows what is saved', failed)
+    def sends():
+        if not on_api:
+            test.click(); expect(section.get_by_role('status')).to_contain_text('demo sends no email'); return
+        answers = [(204, ''), (429, '{"title": "You asked for a test a moment ago; try again in a minute", "status": 429}')]
+        def answer(route): status, body = answers.pop(0); route.fulfill(status=status, content_type='application/problem+json', body=body)
+        page.route('**/api/v1/me/alerts/test', answer); email = api('GET', '/me/alerts')['email']
+        test.click(); expect(section.get_by_role('status')).to_contain_text(f'Sent to {email}')
+        test.click(); expect(section.get_by_role('alert')).to_contain_text('try again in a minute'); page.unroute('**/api/v1/me/alerts/test', answer)
+        r = page.request.post(BASE + '/api/v1/me/alerts/test'); assert r.status == 503, r.status
+    check('alerts: a test says where it went, or why not', sends)
+    people, you = section.get_by_test_id('alert-recipient'), section.get_by_test_id('alert-recipient-you')
+    person = lambda name: people.filter(has=page.get_by_text(name, exact=True))
+    dialog = page.get_by_role('dialog'); save = page.get_by_test_id('save-recipient')
+    def clear():
+        if on_api:
+            for r in api('GET', '/me/alerts')['recipients']: api('DELETE', f"/me/alerts/recipients/{r['id']}")
+    def recipients():
+        clear(); members(); expect(you).to_contain_text('You'); before = people.count(); assert before == (0 if on_api else 2), before
+        add = section.get_by_role('button', name='Add someone'); add.focus(); page.keyboard.press('Enter'); expect(dialog.get_by_label('Name')).to_be_focused()
+        page.keyboard.press('Enter'); expect(dialog.get_by_role('alert')).to_have_text(["Name can't be empty", 'Enter a valid email address'])
+        dialog.get_by_label('Name').fill('see evil.com/x'); dialog.get_by_label('Email').fill('Ammachi@Example.com'); save.click(); expect(dialog.get_by_role('alert')).to_contain_text("can't have a link")
+        fits('recipient-form', dialog); dialog.get_by_label('Name').fill('Ammachi'); page.keyboard.press('Enter'); expect(dialog).to_have_count(0); expect(add).to_be_focused()
+        row = person('Ammachi'); expect(row).to_contain_text('ammachi@example.com'); expect(row).to_contain_text('Waiting for confirmation')
+        if on_api: expect(row).to_contain_text("hasn't gone out"); row.get_by_role('button', name='Ask Ammachi again').click(); expect(row.get_by_role('alert')).to_contain_text("aren't set up")
+        add.click(); dialog.get_by_label('Name').fill('Twice'); dialog.get_by_label('Email').fill('ammachi@example.com'); save.click(); expect(dialog.get_by_role('alert')).to_contain_text('on the list already')
+        page.keyboard.press('Escape'); expect(dialog).to_have_count(0); expect(people).to_have_count(before + 1)
+        edit = row.get_by_role('button', name='Edit Ammachi'); edit.click(); expect(dialog.get_by_label('Email')).to_have_value('ammachi@example.com')
+        dialog.get_by_label('Name').fill('Valyammachi'); dialog.get_by_label('Email').fill('v@example.com'); save.click(); expect(person('Valyammachi')).to_contain_text('v@example.com')
+        page.wait_for_load_state('networkidle'); page.wait_for_timeout(400); page.reload(); settle(page); expect(person('Valyammachi')).to_contain_text('v@example.com')
+        person('Valyammachi').get_by_role('button', name='Remove Valyammachi').click(); page.get_by_test_id('confirm-yes').click(); expect(people).to_have_count(before); expect(add).to_be_focused()
+        if on_api: assert api('GET', '/me/alerts')['recipients'] == []
+    check('alerts: someone can be added, put right and removed, by keyboard too', recipients)
+    def not_to_me():
+        members(); you.get_by_role('button', name='Pause alerts to you').click(); expect(you).to_contain_text('You, paused'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(400)
+        page.reload(); settle(page); expect(you).to_contain_text('You, paused'); expect(switch).to_have_attribute('aria-checked', 'true')
+        if on_api: assert api('GET', '/me/alerts')['toSelf'] is False; expect(section).to_contain_text('Nobody gets your alerts right now')
+        you.get_by_role('button', name='Resume alerts to you').click(); expect(you).not_to_contain_text('paused'); page.wait_for_load_state('networkidle'); page.wait_for_timeout(300)
+    check('alerts: a Partner can leave their own address out', not_to_me)
+    def every_state():
+        one = lambda i, name, state, by=None: {'id': f'r{i}', 'name': name, 'email': f'{name.lower().replace(" ", ".")}@a-rather-long-domain-for-a-phone.example.com', 'state': state, 'paused': state == 'paused', 'confirmBy': by}
+        some = [one(1, 'Amma', 'receiving'), one(2, 'Appa', 'paused'), one(3, 'Jerin', 'waiting', '2099-01-01T09:00:00+05:30'), one(4, 'Late', 'waiting', '2020-01-01T09:00:00+05:30'), one(5, 'Uncle Kurian', 'unsubscribed')]
+        def five(route): got = route.fetch(); route.fulfill(response=got, json={**got.json(), 'available': True, 'recipients': some})
+        def changed(route): some[0].update(route.request.post_data_json, state='paused'); route.fulfill(json=some[0])
+        page.route('**/api/v1/me/alerts', five); page.route('**/api/v1/me/alerts/recipients/r1', changed)
+        page.route('**/api/v1/me/alerts/recipients/r4/confirmation', lambda r: r.fulfill(status=429, content_type='application/problem+json', body='{"title": "That address was emailed a moment ago; try again in 9 minutes", "status": 429}'))
+        members(); expect(people).to_have_count(5); expect(section.get_by_role('button', name='Add someone')).to_be_disabled()
+        for name, text in (('Amma', 'Receiving'), ('Appa', 'Paused'), ('Jerin', 'works until 1 Jan 2099'), ('Late', 'has expired'), ('Uncle Kurian', 'Unsubscribed')): expect(person(name)).to_contain_text(text)
+        person('Late').get_by_role('button', name='Ask Late again').click(); expect(person('Late').get_by_role('alert')).to_contain_text('try again in 9 minutes'); fits('recipients', section.get_by_test_id('alert-recipients'))
+        person('Amma').get_by_role('button', name='Pause alerts to Amma').click(); expect(person('Amma').get_by_role('button', name='Resume alerts to Amma')).to_be_visible()
+        page.unroute('**/api/v1/me/alerts', five); page.unroute('**/api/v1/me/alerts/recipients/r1', changed); page.unroute('**/api/v1/me/alerts/recipients/r4/confirmation')
+    if on_api: check('alerts: each state shows, with what can be done about it', every_state)
+    def slow():
+        """The API can wait half a minute for an email to go. Meanwhile nothing else is held up, and nothing is lost."""
+        clear(); some = [{'id': f'r{i}', 'name': n, 'email': f'{n.lower()}@example.com', 'state': s, 'paused': False, 'confirmBy': None} for i, (n, s) in enumerate((('Amma', 'waiting'), ('Appa', 'receiving'), ('Jerin', 'receiving')))]
+        held, deleted, url = [], [], '**/api/v1/me/alerts/recipients**'
+        def four(route): got = route.fetch(); route.fulfill(response=got, json={**got.json(), 'available': True, 'recipients': some})
+        def people_api(route):
+            r = route.request
+            if r.method == 'DELETE': deleted.append(r.url.rsplit('/', 1)[1]); return route.fulfill(status=204)
+            held.append(route)
+        def answer(status, body): held.pop(0).fulfill(status=status, content_type='application/json' if status < 400 else 'application/problem+json', body=json.dumps(body))
+        def holding(n):
+            for _ in range(40):
+                if len(held) == n: return
+                page.wait_for_timeout(50)
+            raise AssertionError(f'{len(held)} requests held, not {n}')
+        new = lambda n: {'id': n, 'name': n, 'email': f'{n.lower()}@example.com', 'state': 'waiting', 'paused': False, 'confirmBy': '2099-01-01T09:00:00+05:30'}
+        def fill(name): dialog.get_by_label('Name').fill(name); dialog.get_by_label('Email').fill(f'{name.lower()}@example.com')
+        page.route('**/api/v1/me/alerts', four); page.route(url + '/*', people_api); page.route(url, people_api); members(); expect(people).to_have_count(3)
+        # Someone else is removed while the first is being asked, and so is the one being asked.
+        ask = person('Amma').get_by_role('button', name='Ask Amma again'); ask.focus(); page.keyboard.press('Enter'); holding(1); expect(ask).to_be_focused(); expect(ask).to_be_disabled(); expect(ask).to_have_text('Sending…')
+        for name in ('Appa', 'Amma'): person(name).get_by_role('button', name=f'Remove {name}').click(); page.get_by_test_id('confirm-yes').click(); expect(person(name)).to_have_count(0); expect(dialog).to_have_count(0)
+        assert deleted == ['r1', 'r0'], deleted
+        answer(200, {**some[0], 'confirmBy': '2099-01-01T09:00:00+05:30'}); page.wait_for_timeout(300); expect(person('Amma')).to_have_count(0); expect(toast).not_to_contain_text('emailed')
+        # As the API answers when they went meanwhile: not news to whoever removed them.
+        person('Jerin').get_by_role('button', name='Pause alerts to Jerin').click(); holding(1); person('Jerin').get_by_role('button', name='Remove Jerin').click(); page.get_by_test_id('confirm-yes').click(); expect(toast).to_have_text('Jerin removed')
+        answer(404, {'title': 'No such item', 'status': 404}); page.wait_for_timeout(300); expect(page.get_by_text('another tab')).to_have_count(0)
+        del some[:2]; members(); expect(people).to_have_count(1)
+        # The keyboard keeps its place.
+        pause = person('Jerin').get_by_role('button', name='Pause alerts to Jerin'); pause.focus(); page.keyboard.press('Enter'); holding(1)
+        answer(200, {**some[0], 'paused': True, 'state': 'paused'}); expect(person('Jerin').get_by_role('button', name='Resume alerts to Jerin')).to_be_focused()
+        # The dialog says it's saving; closed early, it leaves the next one alone, and a failure is still told.
+        add = section.get_by_role('button', name='Add someone'); add.click(); fill('First'); save.click(); holding(1); expect(save).to_have_text('Adding…'); expect(save).to_be_disabled(); fits('recipient-saving', dialog)
+        page.keyboard.press('Escape'); expect(dialog).to_have_count(0); add.click(); dialog.get_by_label('Name').fill('Second'); answer(201, new('First'))
+        expect(person('First')).to_be_visible(); expect(dialog.get_by_label('Name')).to_have_value('Second'); fill('Second'); save.click(); holding(1)
+        page.keyboard.press('Escape'); expect(dialog).to_have_count(0); answer(500, {'title': 'Server down', 'status': 500}); expect(toast).to_have_text("Second wasn't added: Server down")
+        some[:] = [some[0], new('First'), new('Second'), new('Third')]; members(); expect(people).to_have_count(4)
+        add.click(); fill('Fifth'); page.keyboard.press('Enter'); holding(1); answer(201, new('Fifth')); expect(people).to_have_count(5); expect(dialog).to_have_count(0); expect(add).to_be_disabled(); expect(add).to_be_focused()
+        page.keyboard.press('Enter'); expect(dialog).to_have_count(0)
+        # What went wrong, in words.
+        person('Jerin').get_by_role('button', name='Pause alerts to Jerin').click(); holding(1); held.pop(0).abort(); expect(person('Jerin').get_by_role('alert')).to_contain_text("Couldn't reach the server")
+        person('First').get_by_role('button', name='Edit First').click(); dialog.get_by_label('Email').fill('a..b@example.com'); save.click(); expect(dialog.get_by_role('alert')).to_have_text(['Enter a valid email address'])
+        fill('Firstly'); save.click(); holding(1); answer(404, {'title': 'No such item', 'status': 404}); expect(dialog.get_by_role('alert')).to_contain_text('no longer on your list'); page.keyboard.press('Escape')
+        page.unroute('**/api/v1/me/alerts', four); page.unroute(url + '/*', people_api); page.unroute(url, people_api)
+    if on_api: check('alerts: while an email is slow to go, nothing else is held up or lost', slow)
+    def one_task():
+        title = f'Alert task {stamp}' if on_api else 'Finalise reception lunch menu'
+        if on_api: made.append(f"/tasks/{api('POST', '/tasks', data={'title': title, 'due': '2027-01-20', 'owners': [api('GET', '/me')['member']['id']]})['id']}")
+        def drawer():
+            page.goto(BASE + '/tasks'); settle(page); show_list(page); page.get_by_test_id('task-row').filter(has_text=title).first.click()
+            d = page.get_by_role('dialog', name='Task detail'); expect(d.get_by_test_id('alert-me')).to_be_visible(); return d, d.get_by_role('combobox', name=re.compile('^Email alert for'))
+        d, pick = drawer(); expect(pick).to_have_value('usual'); expect(d.get_by_test_id('alert-me')).to_contain_text('21, 3 and 1 day before, and on the day')
+        pick.select_option('off'); expect(pick).to_have_value('off'); pick.select_option('own')
+        for name in ('21 days', '3 days', '14 days'): d.get_by_role('button', name=name, exact=True).click()
+        fits('task', d.get_by_test_id('alert-me')); page.wait_for_load_state('networkidle'); page.wait_for_timeout(400)
+        d, pick = drawer(); expect(pick).to_have_value('own'); expect(d.get_by_role('button', name='14 days')).to_have_attribute('aria-pressed', 'true')
+        if on_api:
+            assert [i['days'] for i in api('GET', '/me/alerts')['items']] == [[14, 1, 0]]
+            down = lambda route: route.fulfill(status=500, content_type='application/problem+json', body='{"title": "Server down", "status": 500}')
+            page.route('**/api/v1/me/alerts/items/**', down); pick.select_option('off')
+            expect(page.locator('.toast')).to_contain_text('Server down'); expect(pick).to_have_value('own'); page.unroute('**/api/v1/me/alerts/items/**', down)
+        for name in ('14 days', '1 day', 'On the day'): d.get_by_role('button', name=name, exact=True).click()
+        expect(pick).to_have_value('own'); expect(d).to_contain_text('No days chosen, so no alert'); expect(d.get_by_role('button', name='On the day')).to_be_focused()
+        pick.select_option('usual')
+        d.get_by_label('Due date').fill('2026-12-01'); expect(d).to_contain_text("This date has passed, so there's no alert"); expect(pick).to_have_count(0)
+        d.get_by_label('Due date').fill('2027-01-20'); expect(pick).to_be_visible(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(300)
+        if on_api: assert api('GET', '/me/alerts')['items'] == []
+    check('alerts: one task takes days of its own, none, or the usual ones again', one_task)
+    def popovers(last, other):
+        # The last row's opens in view, one at a time, says whose it is, and gives the focus back.
+        page.set_viewport_size(DESKTOP); page.evaluate('window.scrollTo(0, 0)'); pop = page.locator('.popover'); bell = lambda n: page.get_by_role('button', name=re.compile(f'^Email alert for {n}'))
+        bell(last).click(); expect(pop).to_contain_text(last); page.wait_for_timeout(900)
+        box = pop.bounding_box(); assert box['y'] >= 0 and box['y'] + box['height'] <= DESKTOP['height'], box
+        bell(other).click(); expect(pop).to_have_count(1); expect(pop).to_contain_text(other); bell(other).click(); expect(pop).to_have_count(0)
+        bell(last).focus(); page.keyboard.press('Enter'); page.keyboard.press('Tab'); expect(pop.get_by_role('combobox')).to_be_focused()
+        page.keyboard.press('Escape'); expect(pop).to_have_count(0); expect(bell(last)).to_be_focused()
+        page.keyboard.press('Enter'); expect(pop).to_have_count(1)
+        for _ in range(12):
+            page.keyboard.press('Tab')
+            if not page.evaluate("!!document.activeElement.closest('.popover')"): break
+        expect(pop).to_have_count(0)
+    def mock_instalment():
+        page.goto(BASE + '/vendors/v4'); settle(page); bells = page.get_by_role('button', name=re.compile('^Email alert for')); assert bells.count() > 1; popovers('Final settlement', 'Booking advance')
+        bells.last.click(); pick = page.get_by_role('combobox', name='Email alert for Final settlement'); pick.select_option('own'); fits('instalment', page.get_by_test_id('alert-me'))
+        pick.select_option('off'); expect(page.get_by_role('button', name='Email alert for Final settlement, off')).to_be_visible(); page.keyboard.press('Escape'); expect(pick).to_have_count(0)
+    def one_instalment():
+        v = api('POST', '/vendors', data={'name': f'Alert florist {stamp}', 'category': 'Flowers'}); made.append(f"/vendors/{v['id']}")
+        for n, paid in (('Advance', '2026-12-01'), ('Overdue', None), ('Second', None), ('Balance', None)): api('POST', f"/vendors/{v['id']}/payments", data={'instalment': n, 'amount': 40000, 'due': '2026-12-01' if n == 'Overdue' else '2027-01-20', 'paidOn': paid})
+        page.goto(BASE + f"/vendors/{v['id']}"); settle(page); bells = page.get_by_role('button', name=re.compile('^Email alert for')); expect(bells).to_have_count(3); popovers('Balance', 'Second')
+        bells.first.click(); expect(page.locator('.popover')).to_contain_text('This date has passed'); bells.first.click()
+        page.get_by_role('button', name='Email alert for Balance').click(); pick = page.get_by_role('combobox', name='Email alert for Balance'); pick.select_option('own'); fits('instalment', page.get_by_test_id('alert-me'))
+        pick.select_option('off'); page.keyboard.press('Escape'); expect(pick).to_have_count(0)
+        expect(page.get_by_role('button', name='Email alert for Balance, off')).to_be_visible(); page.wait_for_timeout(700)
+        assert [(i['kind'], i['days']) for i in api('GET', '/me/alerts')['items']] == [('vendor_payment', [])]
+    check('alerts: an unpaid instalment has a bell of its own', one_instalment if on_api else mock_instalment)
+    def leads_there():
+        if on_api: api('PUT', '/me/alerts', data={'enabled': False, 'days': {'task': [7, 1], 'vendor_payment': [14, 7, 1], 'function': [7, 1], 'shopping': [7, 1]}})
+        else: members(); switch.click(); expect(switch).to_have_attribute('aria-checked', 'false'); page.wait_for_timeout(400)
+        page.goto(BASE + '/tasks'); settle(page); show_list(page); page.get_by_test_id('task-row').filter(has_text=f'Alert task {stamp}' if on_api else 'Finalise reception lunch menu').first.click()
+        page.get_by_role('dialog', name='Task detail').get_by_role('link', name='Turn them on').click(); page.wait_for_url('**/members#email-alerts'); page.wait_for_timeout(1500)
+        top = section.bounding_box()['y']; assert 0 <= top < 300, top
+    check('alerts: off, a task links to where they are turned on', leads_there)
+    if on_api:
+        for path in made: page.request.delete(BASE + '/api/v1' + path)
+        api('PUT', '/me/alerts', data={'enabled': False, 'days': {'task': [7, 1], 'vendor_payment': [14, 7, 1], 'function': [7, 1], 'shopping': [7, 1]}})
+    def quiet(): bad = [e for e in errors if 'Failed to load resource' not in e]; assert not bad, bad
+    check('alerts: no errors', quiet)
+    ctx.close()
+
 def role_flow(browser):
     """SMOKE_WORKSPACE=coordinator|helper. Someone invited in that role opens every route: nothing is asked for that they'd
     be refused, nothing outside docs/access.md shows, and pages that aren't theirs say so. What they may do works."""
@@ -979,7 +1703,7 @@ def role_flow(browser):
     mine = ['/', '/events', '/tasks', '/members', '/settings'] + ([] if helper else ['/guests', '/logistics', '/checkin', '/budget'])
     # Named in the workspace, and never theirs to see: the couple's My space included.
     secrets = ['Secret', 'Swim twice a week', 'Write my vows']
-    never = ['/budget', '/vendors', '/documents', '/shopping', '/memories', '/trip', '/me/challenge', '/me/goals', '/me/habits', '/me/journal', '/me/grooming', '/partner', '/invites'] + (['/guests', '/hotels', '/pickups', '/checkin'] if helper else [])
+    never = ['/budget', '/vendors', '/documents', '/shopping', '/memories', '/trip', '/decisions', '/me/challenge', '/me/slack', '/me/goals', '/me/habits', '/me/journal', '/me/grooming', '/partner', '/invites'] + (['/guests', '/hotels', '/pickups', '/checkin'] if helper else [])
     # A coordinator's part of the budget: their side's source and its contributions, never the sheet around them.
     theirs = () if helper else ('/budget/sources', '/budget/contributions')
     def outside(): return [a for a in asked if not a.startswith(theirs) and any(a == n or a.startswith((n + '/', n + '?')) for n in never)]
@@ -1027,7 +1751,7 @@ def role_flow(browser):
             edits = page.get_by_role('button', name=re.compile('^(Edit function|Add a slot)$')); expect(edits).to_have_count(2 if route.startswith('/events/') and not helper else 0)
     check(f'{AS_ROLE}: only their pages and actions are offered', menus)
     def tasks():
-        page.goto(BASE + '/tasks'); settle(page); refused.clear()
+        page.goto(BASE + '/tasks'); settle(page); show_list(page); refused.clear()
         shown = page.get_by_test_id('task-row').all_inner_texts(); assert len(shown) == (1 if helper else 2), shown
         row = page.get_by_test_id('task-row').filter(has_text='Collect the flowers'); row.click()
         d = page.get_by_role('dialog', name='Task detail'); expect(d).to_be_visible()
@@ -1038,13 +1762,24 @@ def role_flow(browser):
         d.get_by_role('button', name='Mark done').click(); expect(d.get_by_role('button', name='Reopen task')).to_be_visible(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(700)
         assert next(t for t in api('GET', '/tasks') if t['title'] == 'Collect the flowers')['status'] == 'done'; assert not refused, refused
     check(f'{AS_ROLE}: their tasks work', tasks)
+    def board():
+        page.goto(BASE + '/tasks'); settle(page); refused.clear()
+        expect(page.get_by_test_id('board')).to_be_visible(); expect(page.get_by_role('button', name=re.compile('^Add task to '))).to_have_count(0 if helper else 3)
+        card = page.locator('[data-task-card]').filter(has_text='Collect the flowers'); expect(card).to_have_attribute('data-status', 'done')
+        card.get_by_role('button', name='Move Collect the flowers').click(); card.get_by_role('button', name='Doing', exact=True).click()
+        expect(page.locator('.toast')).to_have_text('Moved to Doing'); expect(card).to_have_attribute('data-status', 'doing')
+        assert next(t for t in api('GET', '/tasks') if t['title'] == 'Collect the flowers')['status'] == 'doing'; assert not refused, refused
+        if not helper:
+            page.get_by_role('button', name='Add task to Doing').click(); box = page.get_by_label('Task to add to Doing'); box.fill(f'Board {stamp}'); box.press('Enter')
+            expect(page.get_by_test_id('task-col-doing')).to_contain_text(f'Board {stamp}'); assert not refused, refused
+    check(f'{AS_ROLE}: moves their tasks on the board' + ('' if helper else ', and adds one'), board)
     def adds_tasks():
-        page.goto(BASE + '/tasks'); settle(page); refused.clear(); before = len(api('GET', '/tasks'))
+        page.goto(BASE + '/tasks'); settle(page); show_list(page); refused.clear(); before = len(api('GET', '/tasks'))
         page.get_by_label('New task title').fill(f'Role task {stamp}'); page.get_by_role('button', name='Add', exact=True).last.click(); expect(page.get_by_test_id('task-row').filter(has_text=f'Role task {stamp}')).to_have_count(1)
         page.get_by_role('button', name='Quick add', exact=True).click(); page.get_by_role('menuitem', name='Task').click()
         dlg = page.get_by_role('dialog', name='Quick add · Task'); dlg.get_by_label('Title').fill(f'Role quick {stamp}'); dlg.get_by_role('button', name='Add task').click(); expect(dlg).to_have_count(0)
         page.get_by_role('button', name='Add to plan').first.click(); expect(page.locator('.toast')).to_contain_text(re.compile(r'^\d+ tasks added'))
-        page.reload(); settle(page); expect(page.get_by_test_id('task-row').filter(has_text='Role ')).to_have_count(2)
+        page.reload(); settle(page); show_list(page); expect(page.get_by_test_id('task-row').filter(has_text='Role ')).to_have_count(2)
         assert len(api('GET', '/tasks')) > before + 2, 'the starter tasks were not saved'; assert not refused, refused
     if not helper: check('coordinator: adds tasks three ways', adds_tasks)
     def feed():
@@ -1062,6 +1797,13 @@ def role_flow(browser):
         page.goto(BASE + '/logistics'); settle(page); expect(page.get_by_role('button', name='Add a hotel')).to_have_count(0)
         assert not refused, refused
     if not helper: check('coordinator: adds guests to their own side only', guests)
+    def alerts():
+        page.goto(BASE + '/members'); settle(page); refused.clear(); section = page.get_by_test_id('email-alerts')
+        assert section.locator('[data-testid^=alert-kind-] b').all_inner_texts() == ['Tasks', 'Functions'], section.inner_text()
+        section.get_by_role('switch').click(); expect(page.locator('.toast')).to_have_text('Email alerts are on')
+        expect(section).to_contain_text('It goes only to you'); expect(section.get_by_test_id('alert-recipients')).to_have_count(0)
+        assert api('GET', '/me/alerts')['enabled'] and not refused, refused
+    check(f'{AS_ROLE}: chooses email alerts about tasks and functions only', alerts)
     fid = fns[0]['id']  # the one in their scope; the others they only see named
     def saved(text): expect(page.locator('.toast')).to_have_text(text)
     def edits_function():
@@ -1093,7 +1835,7 @@ def role_flow(browser):
         expect(page.get_by_role('heading', level=1)).to_have_text('Contributions'); row = page.get_by_test_id('source-row'); expect(row).to_have_count(1)
         expect(row).to_contain_text("Bride's family"); expect(row.get_by_test_id('source-paid')).to_have_text('₹25,000')
         for name in (re.compile('^Add source$'), re.compile('^Remove source'), re.compile('^Move ')): expect(page.get_by_role('button', name=name)).to_have_count(0)
-        for part in ('budget-sheet', 'budget-targets', 'formula-bar'): expect(page.get_by_test_id(part)).to_have_count(0)
+        for part in ('budget-sheet', 'budget-targets', 'formula-bar', 'budget-headline', 'panel-lines'): expect(page.get_by_test_id(part)).to_have_count(0)
         pledge = page.get_by_label("Pledged by Bride's family"); pledge.fill('300000'); pledge.press('Enter')  # records a contribution
         expect(row.get_by_test_id('source-pledged')).to_have_text('₹3,00,000')  # the server's figure, read again after the write
         pledge.fill('350000'); pledge.press('Enter'); expect(row.get_by_test_id('source-pledged')).to_have_text('₹3,50,000')
@@ -1150,7 +1892,7 @@ def planning_flow(browser):
     def week(i): return page.locator('section', has=page.get_by_role('heading', name='This week')).locator('.cols > div').nth(i)
     def owners():
         title, loose = f'Own task {stamp}', f'Loose task {stamp}'
-        goto('/tasks'); page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
+        goto('/tasks'); show_list(page); page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
         page.get_by_test_id('task-row').filter(has_text=title).first.click()
         due = page.evaluate("new Date(Date.now() + 2 * 864e5).toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'})") if on_api else '2026-12-10'
         page.get_by_label('Due date').fill(due); page.wait_for_timeout(1200)
@@ -1392,7 +2134,7 @@ def form_errors_flow(browser):
                 page.wait_for_function("([title, slice, key]) => JSON.parse(localStorage.getItem('tfp-variant-a-v2')).state[slice].some(x => (x.name ?? x.title) === title && x[key] === 450000)",
                                        arg=[name('amount'), where[1:], 'quote' if where == '/vendors' else 'price'], timeout=5000)
     def task_title():
-        title = name('task'); goto('/tasks')
+        title = name('task'); goto('/tasks'); show_list(page)
         page.get_by_label('New task title').fill(title); page.get_by_label('New task title').press('Enter')
         page.get_by_test_id('task-row').filter(has_text=title).click(); dlg = page.get_by_role('dialog', name='Task detail'); box = dlg.get_by_label('Task title')
         titles = lambda: [json.loads(d)['title'] for m, p, d in sent if m == 'PATCH' and p.startswith('/tasks/') and 'title' in json.loads(d)]
@@ -1438,7 +2180,7 @@ def form_errors_flow(browser):
         with page.expect_response(lambda r: r.url.endswith('/me/challenge') and r.request.method == 'GET'): rule.get_by_role('checkbox').evaluate('e => e.click()')
         page.wait_for_timeout(500); expect(box).to_have_value(name('ruler')); assert not [x for x in sent if x[0] == 'PATCH' and '/rules/' in x[1]], sent
         retry('/me/challenge/rules/*', box, lambda: (box.focus(), box.blur()), lambda: page.wait_for_timeout(1000)); expect(box).to_have_value(name('ruler')); assert rule_id(name('ruler'))
-        goto('/budget'); page.get_by_test_id('columns-menu').click(); box = page.get_by_label('New column name'); box.fill(name('col'))
+        goto('/budget?view=sheet'); page.get_by_test_id('columns-menu').click(); box = page.get_by_label('New column name'); box.fill(name('col'))
         retry('/budget/columns', box, lambda: box.press('Enter'), lambda: said('Column added'))
         page.get_by_label(f"Rename column {name('col')}").click(); box = page.get_by_label(f"New name for column {name('col')}"); box.fill(name('column'))
         retry('/budget/columns/*', box, lambda: box.press('Enter'), lambda: said('Column renamed'))
@@ -1466,7 +2208,7 @@ def form_errors_flow(browser):
         dlg.get_by_label('Category').fill(''); page.get_by_test_id('save-vendor').click(); alert(dlg, 'category'); assert not sent, sent
         dlg.get_by_role('button', name='Cancel').click(); fails('/vendors/*'); page.get_by_label('Vendor status').select_option('booked'); said('Server down')
         expect(page.locator('.toast', has_text='updated')).to_have_count(0); expect(page.get_by_label('Vendor status')).to_have_value('researching'); works('/vendors/*')
-        goto('/budget'); row = page.locator('.row', has_text=name('vendor')); fails('/vendor-payments/*'); row.get_by_role('button', name='Mark paid').click(); said('Server down')
+        goto('/budget?view=sheet'); row = page.locator('.row', has_text=name('vendor')); fails('/vendor-payments/*'); row.get_by_role('button', name='Mark paid').click(); said('Server down')
         expect(page.locator('.toast', has_text='marked paid')).to_have_count(0); expect(row.get_by_role('button', name='Mark paid')).to_be_visible(); works('/vendor-payments/*')
         goto('/guests'); page.get_by_role('button', name='Add guest').first.click(); dlg = page.get_by_role('dialog', name='Guest detail')
         dlg.get_by_role('radio', name='Needs a room').click(); dlg.get_by_label('Check-in').fill('2027-02-03'); dlg.get_by_label('Check-out').fill('2027-02-01')
@@ -1872,7 +2614,7 @@ def fits_screen(page, what):
     """Fails when a visible control runs past the screen's edge, or a header one is covered. Only the containers made to
     scroll sideways are left out (#55): the page itself never scrolls, so what's cut off there can't be reached."""
     bad = page.evaluate("""() => {
-        const SIDEWAYS = '.xl-wrap, .scroll-x, .tabs, .kanban, .timeline-h, .pipe', w = document.documentElement.clientWidth, bad = [];
+        const SIDEWAYS = '.xl-wrap, .scroll-x, .tabs, .kanban, .tk-board, .timeline-h, .pipe', w = document.documentElement.clientWidth, bad = [];
         for (const el of document.querySelectorAll('button, a[href], input, select, textarea, summary, [role=button]')) {
             const r = el.getBoundingClientRect();
             if (!r.width || !r.height || !el.checkVisibility({ visibilityProperty: true }) || el.closest(SIDEWAYS)) continue;
@@ -1902,6 +2644,7 @@ def mobile_fit(browser):
             home = add('/households', name=name, side='bride'); add('/guests', name=name, householdId=home)
             vendor = add('/vendors', name=name, category='Decor'); add('/tasks', title=name, functionId=fid)
             add('/shopping', title=name, list='Gifts'); add('/budget/sources', name=name); add('/memories', title=name, date='2023-05-14')
+            add('/decisions', question=name, options=[{'label': name}], chosenIndex=0, link={'type': 'vendor', 'id': vendor})
             add('/me/grooming', kind='appointment', title=name, date='2027-01-27', time='17:00', place='Alappuzha')
             add('/me/grooming', kind='routine', title=name, when='Weekly'); add('/me/habits', title=name, cadence='daily'); add('/me/journal', text=name)
             add('/me/goals', title=name, period='date', current=80, target=75, unit='kg', startDate='2026-12-01', targetDate='2027-01-20', milestones=[{'label': name, 'date': '2027-01-01', 'done': False}])
@@ -2001,6 +2744,31 @@ def myspace_fixes_flow(browser):
         expect(page.locator('.toast')).to_contain_text('60-day')
         open_page('/challenge/setup'); expect(start).to_have_value((datetime.fromisoformat(was) - timedelta(days=1)).date().isoformat())
         expect(page.get_by_role('tab', name='60 days')).to_have_attribute('aria-selected', 'true')
+        # Any whole number of days from 7 to 365, and nothing else.
+        plan(60); days = page.get_by_label('Number of days'); save = page.get_by_role('button', name='Save plan')
+        for bad in ('6', '366', '20.5', ''):
+            days.fill(bad); expect(page.get_by_text('Enter a whole number from 7 to 365.')).to_be_visible(); expect(save).to_be_disabled()
+        days.fill('52'); save.click(); expect(page.locator('.toast')).to_contain_text('52-day')
+        if on_api: assert api('GET', '/me/challenge')['length'] == 52
+        open_page('/challenge'); expect(page.get_by_test_id('heatmap').get_by_role('button')).to_have_count(52)
+    def own_rules():
+        """A rule can be added on the page without "Edit rules", and in Setup before the challenge starts."""
+        def add(rule):
+            page.get_by_label('New rule label').fill(rule); page.get_by_test_id('add-rule').click(); expect(page.locator('.toast')).to_have_text('Rule added')
+            if on_api: assert any(r['label'] == rule for r in api('GET', '/me/challenge')['rules'])
+        first, second = f'Page rule {stamp}', f'Setup rule {stamp}'
+        open_page('/challenge'); page.get_by_test_id('add-rule').click(); expect(page.get_by_text('Write the rule first.')).to_be_visible()
+        add(first); expect(page.get_by_test_id('rule-custom').filter(has_text=first)).to_have_count(1)
+        open_page('/challenge/setup'); start = page.get_by_label('Start date'); was = start.input_value()
+        def begin(iso):
+            open_page('/challenge/setup'); start.fill(iso); page.get_by_label('I have checked with my doctor').check()
+            page.get_by_role('button', name='Save plan').click(); expect(page.locator('.toast')).to_contain_text('challenge saved')
+        begin((datetime.now() + timedelta(days=400)).date().isoformat())
+        open_page('/challenge/setup'); add(second); mine = page.get_by_test_id('setup-own-rules'); expect(mine).to_contain_text(second)
+        for r in (first, second):
+            mine.get_by_label(f'Remove rule {r}').click(); expect(mine).not_to_contain_text(r)
+            page.wait_for_timeout(500)
+        begin(was)
     def goals():
         title = f'Weight {stamp}'; row = page.get_by_test_id('goal-row').filter(has_text=title)
         bar = lambda: row.get_by_role('progressbar').get_attribute('aria-valuenow')
@@ -2028,7 +2796,7 @@ def myspace_fixes_flow(browser):
     def small():
         for width in (390, 360):
             page.set_viewport_size({'width': width, 'height': 844})
-            open_page('/budget'); rows = page.get_by_test_id('source-row'); expect(rows.first).to_be_visible()
+            open_page('/budget?view=sheet'); rows = page.get_by_test_id('source-row'); expect(rows.first).to_be_visible()
             for row in rows.all():
                 name, amount = row.locator('b').first, row.get_by_role('textbox'); a, b = name.bounding_box(), amount.bounding_box()
                 assert name.evaluate('e => e.scrollWidth <= e.clientWidth + 1') and a['y'] + a['height'] <= b['y'] and a['width'] > 200, (width, a, b)
@@ -2043,6 +2811,7 @@ def myspace_fixes_flow(browser):
         check("challenge: a slow answer doesn't undo a tick or a note being typed (#51)", rest_of_day)
         check("challenge: today's weight is saved, kept on failure, and cleared; Nudge only in the demo (#50)", weight)
         check('challenge: Setup saves the length and start date, and says so only then (#50)', setup)
+        check('challenge: own rules are added on the page and in Setup, before it starts too', own_rules)
         check('goals: a weight goal runs from its start, down or up (#52)', goals)
         check('mobile: challenge, goals and budget sources fit and read in full (#55)', small)
     finally:
@@ -2198,23 +2967,6 @@ def interactions(browser):
         ed.get_by_role('button', name='Save').click()
         expect(page.locator('[data-testid=day-event]', has_text='moved to lunch')).to_be_visible()
     check('calendar: click day, edit event', cal)
-    def decisions():
-        page.goto(BASE + '/decisions'); settle(page)
-        n = page.locator('[data-testid=decision-card]').count()
-        page.get_by_test_id('add-decision').click()
-        page.get_by_label('Question', exact=True).fill('Which choir?')
-        page.get_by_label('Option 1', exact=True).fill('St. Cecilia'); page.get_by_label('Option 2', exact=True).fill('Youth choir')
-        page.get_by_label('Reason').fill('Familiar hymns')
-        page.get_by_test_id('save-decision').click()
-        expect(page.locator('[data-testid=decision-card]')).to_have_count(n + 1)
-        card = page.locator('[data-testid=decision-card]', has_text='Which choir?')
-        card.get_by_label('Edit Which choir?').click()
-        page.get_by_label('Question', exact=True).fill('Which choir sings?')
-        page.get_by_test_id('save-decision').click()
-        expect(page.locator('[data-testid=decision-card]', has_text='Which choir sings?')).to_be_visible()
-        page.get_by_label('Delete Which choir sings?').click(); page.get_by_test_id('confirm-yes').click()
-        expect(page.locator('[data-testid=decision-card]')).to_have_count(n)
-    check('decisions: add, edit, delete', decisions)
     def subscribe():
         page.goto(BASE + '/events'); settle(page)
         page.get_by_role('button', name='Subscribe to calendar').click()
@@ -2308,7 +3060,7 @@ def interactions(browser):
         expect(page.get_by_text('Payment schedule')).to_be_visible()
     check('vendors: detail', vendor_detail)
     def budget():
-        page.goto(BASE + '/budget'); settle(page)
+        page.goto(BASE + '/budget?view=sheet'); settle(page)
         sheet = page.get_by_test_id('budget-sheet'); expect(sheet).to_be_visible()
         cell = sheet.locator('td.cell').nth(3); cell.click()
         expect(page.get_by_test_id('formula-bar')).to_be_visible()
@@ -2327,7 +3079,7 @@ def interactions(browser):
     def targets():
         page.goto(BASE + '/'); settle(page)
         expect(page.get_by_test_id('dashboard-target')).to_contain_text('of ₹12,00,000 target')
-        page.goto(BASE + '/budget'); settle(page)
+        page.goto(BASE + '/budget?view=sheet'); settle(page)
         expect(page.get_by_test_id('target-combined')).to_contain_text('12,00,000')
         expect(page.get_by_test_id('target-combined-planned')).to_contain_text('9,95,000 planned')
         expect(page.get_by_test_id('target-thomas')).to_contain_text('Body & Grooming')
@@ -2341,7 +3093,7 @@ def interactions(browser):
         page.screenshot(path=str(SHOTS / 'desktop-budget-targets.png'))
     check('targets: owned lines, both Targets and planned against them, on the budget page and dashboard', targets)
     def budget_sources():
-        page.goto(BASE + '/budget'); settle(page)
+        page.goto(BASE + '/budget?view=sheet'); settle(page)
         rows = page.get_by_test_id('source-row')
         expect(rows.filter(has_text='Salary')).to_contain_text('57,621 paid of ₹0 pledged')
         page.get_by_label('Remove source Salary').click()
@@ -2514,22 +3266,117 @@ def interactions(browser):
     assert not errors, errors
     ctx.close()
 
+def decisions_flow(browser):
+    """Both modes (#64). A decision stays open until one of its options is chosen, then moves to the log with its date, who
+    decided and why; its link opens the item; the form says what to fix and keeps what was typed when a save fails."""
+    errors, made, stamp, API = [], [], int(time.time()), DATA_SOURCE == 'api'
+    ctx, page = new_page(browser, DESKTOP, errors)
+    question, vendor = f'Which caterer {stamp}?', f'Smoke caterer {stamp}' if API else 'Grace Caterers'
+    def api(method, path, **kw):
+        r = page.request.fetch(BASE + '/api/v1' + path, method=method, **kw); assert r.ok, (method, path, r.text())
+        return r.json() if r.status != 204 else None
+    def card(within=''): return page.locator(f'{within} [data-testid=decision-card]').filter(has_text=question)
+    if API: made.append(('/vendors', api('POST', '/vendors', data={'name': vendor, 'category': 'Catering'})['id']))
+    form = page.get_by_role('dialog', name='Decision form')
+    def save(): page.get_by_test_id('save-decision').click()
+    def edit(): page.get_by_label(f'Edit {question}', exact=True).click(); expect(form).to_be_visible()
+    def log_open():
+        page.goto(BASE + '/decisions'); settle(page); page.get_by_test_id('add-decision').click()
+        for name in ('Thomas', 'Helena'): expect(form.get_by_role('button', name=name, exact=True)).to_have_attribute('aria-pressed', 'false')
+        expect(form.get_by_label('Still open')).to_be_checked(); expect(form.get_by_label('Decision date')).to_have_count(0)
+        save(); expect(form.get_by_role('alert')).to_have_text('Write the question you’re deciding.'); expect(form.get_by_label('Question', exact=True)).to_be_focused()
+        form.get_by_label('Question', exact=True).fill(f'  {question} ')
+        form.get_by_label('Option 1', exact=True).fill('Grace'); form.get_by_label('Option 2', exact=True).fill('Royal Feast')
+        form.get_by_role('button', name='Add option').click()  # left empty: dropped, not saved
+        save(); expect(form).to_have_count(0); expect(card('[data-testid=open-decisions]')).to_have_count(1)
+        expect(card().get_by_role('listitem')).to_have_text(['Grace', 'Royal Feast'])
+    check('decisions: a question with options is logged as open', log_open)
+    def decide():
+        page.reload(); settle(page); page.get_by_label(f'Choose: {question}').click()
+        expect(form.get_by_label('Chosen option 1')).to_be_focused(); expect(form.get_by_label('Still open')).to_be_checked()
+        form.get_by_label('Chosen option 2').check(); expect(form.get_by_label('Decision date')).not_to_have_value('')
+        form.get_by_label('Decision date').fill(''); form.get_by_label('Option 1', exact=True).fill(' ')
+        form.get_by_label('Linked to').select_option(label='Vendor'); save()
+        expect(form.get_by_role('alert')).to_have_text(['Write this option, or remove it.', 'Pick the day you decided.', 'Pick one, or choose Nothing.'])
+        form.get_by_label('Option 1', exact=True).fill('Grace Caterers'); form.get_by_label('Decision date').fill('2090-11-02'); save()
+        expect(form.get_by_text('Pick today or an earlier day.')).to_be_visible(); form.get_by_label('Decision date').fill('2026-11-02')
+        form.get_by_label('Still open').check(); expect(form.get_by_label('Decision date')).to_have_count(0)
+        form.get_by_label('Chosen option 2').check(); expect(form.get_by_label('Decision date')).to_have_value('2026-11-02')
+        form.get_by_role('button', name='Helena', exact=True).click(); form.get_by_label('Reason').fill('The appam won the tasting.')
+        form.get_by_label('Which vendor').select_option(label=vendor); save(); expect(form).to_have_count(0)
+        page.reload(); settle(page); row = card('[data-testid=made-decisions]'); expect(row).to_have_count(1)
+        for text in ('2 Nov 2026', 'Decided by Helena', 'The appam won the tasting.', vendor): expect(row).to_contain_text(text)
+        expect(row.locator('li.chosen')).to_contain_text('Royal Feast'); expect(row.get_by_role('listitem').first).to_have_text('Grace Caterers')
+        row.get_by_test_id('decision-link').click(); page.wait_for_url('**/vendors/*'); expect(page.get_by_role('heading', level=1)).to_contain_text(vendor)
+    check('decisions: choosing an option logs who, when and why, and links to the vendor', decide)
+    def reopen():
+        page.goto(BASE + '/decisions'); settle(page); edit(); form.get_by_label('Remove option 2').click()
+        expect(form.get_by_label('Still open')).to_be_checked(); save(); expect(form).to_have_count(0)
+        page.reload(); settle(page); expect(card('[data-testid=open-decisions]')).to_have_count(1); expect(card().locator('li.chosen')).to_have_count(0); expect(card()).not_to_contain_text('2026')
+    check('decisions: removing the chosen option reopens it', reopen)
+    def keyboard():
+        page.set_viewport_size(MOBILE); edit(); form.get_by_role('button', name='Add option').focus(); page.keyboard.press('Enter'); expect(form.get_by_label('Option 2', exact=True)).to_be_focused()
+        page.keyboard.type('Taj'); form.get_by_label('Remove option 2').focus(); page.keyboard.press('Enter'); expect(form.get_by_label('Remove option 1')).to_be_focused()
+        page.keyboard.press('Enter'); expect(form.get_by_role('button', name='Add option')).to_be_focused(); page.keyboard.press('Enter'); page.keyboard.type('Grace Caterers')
+        page.wait_for_timeout(400); box = form.locator('.dec-pick').first.bounding_box(); assert round(box['width']) >= 44 and round(box['height']) >= 44, box
+        page.mouse.click(box['x'] + 4, box['y'] + 4); expect(form.get_by_label('Chosen option 1')).to_be_checked()
+        form.get_by_role('button', name='Cancel').click(); expect(form).to_have_count(0); page.set_viewport_size(DESKTOP)
+    check('decisions: adding and removing options keeps the keyboard in the form, and the choice is easy to tap', keyboard)
+    def links():
+        page.goto(BASE + '/decisions'); settle(page)
+        ids = {}
+        if API:
+            for kind, path, body in (('Task', '/tasks', {'title': f'Smoke linked task {stamp}'}), ('Budget line', '/budget/categories', {'name': f'Smoke line {stamp}', 'budget': 5000})):
+                made.append((path, api('POST', path, data=body)['id'])); ids[kind] = list(body.values())[0]
+            page.reload(); settle(page)
+        else: ids = {'Task': 'Finalise reception lunch menu', 'Budget line': 'Photography'}
+        for kind, which in (('Task', 'Which task'), ('Budget line', 'Which budget line')):
+            page.goto(BASE + '/decisions'); settle(page); edit(); form.get_by_label('Linked to').select_option(label=kind); form.get_by_label(which).select_option(label=ids[kind]); save(); expect(form).to_have_count(0)
+            card().get_by_test_id('decision-link').click()
+            if kind == 'Task': expect(page.get_by_role('dialog', name='Task detail')).to_contain_text(ids[kind]); page.keyboard.press('Escape'); expect(page).to_have_url(BASE + '/tasks'); page.reload(); settle(page); expect(page.get_by_role('dialog', name='Task detail')).to_have_count(0)
+            else: expect(page.locator('[data-row^="cat-"] td.sel')).to_contain_text(ids[kind])
+        if API:
+            path, i = made.pop(); api('DELETE', f'{path}/{i}'); page.goto(BASE + '/decisions'); settle(page); expect(card()).to_have_count(1); expect(card().get_by_test_id('decision-link')).to_have_count(0)
+    check('decisions: a task link opens the task, a budget link its line, and a deleted item is no link', links)
+    def failed():
+        page.goto(BASE + '/decisions'); settle(page); page.route('**/api/v1/decisions**', lambda r: r.fulfill(status=503, content_type='application/problem+json', body='{"title":"Server down","status":503}') if r.request.method == 'PATCH' else r.continue_())
+        edit(); form.get_by_label('Reason').fill('Typed and kept'); save(); expect(page.locator('.toast')).to_contain_text('Server down')
+        expect(form.get_by_label('Reason')).to_have_value('Typed and kept'); page.unroute('**/api/v1/decisions**'); save(); expect(form).to_have_count(0); expect(card()).to_contain_text('Typed and kept'); errors.clear()
+    if API: check('decisions: a failed save keeps the form and what was typed', failed)
+    def meanwhile():
+        page.goto(BASE + '/decisions'); settle(page); edit(); form.get_by_label('Option 1', exact=True).fill('Reworded')
+        now = next(d for d in api('GET', '/decisions') if d['question'] == question)
+        theirs = api('PATCH', f"/decisions/{now['id']}", data={'options': [*now['options'], {'label': 'Taj'}], 'chosenIndex': len(now['options'])})
+        save(); expect(page.locator('.toast')).to_contain_text('This decision was changed. Open it again to see the latest.'); expect(form.get_by_label('Option 1', exact=True)).to_have_value('Reworded')
+        assert next(d for d in api('GET', '/decisions') if d['id'] == now['id']) == theirs
+        form.get_by_role('button', name='Cancel').click(); expect(card('[data-testid=made-decisions]').locator('li.chosen')).to_contain_text('Taj')
+        edit(); form.get_by_label('Option 1', exact=True).fill('Reworded'); save(); expect(form).to_have_count(0); expect(card().locator('li.chosen')).to_contain_text('Taj'); expect(card()).to_contain_text('Reworded')
+        gone = api('POST', '/decisions', data={'question': f'Gone {stamp}?'}); page.reload(); settle(page)
+        page.get_by_label(f'Add options: Gone {stamp}?').click(); expect(form.get_by_label('Option 1', exact=True)).to_be_focused(); page.keyboard.type('A'); api('DELETE', f"/decisions/{gone['id']}")
+        save(); expect(page.locator('.toast')).to_contain_text('This decision was deleted'); expect(form).to_have_count(0); expect(page.get_by_text(f'Gone {stamp}?')).to_have_count(0); errors.clear()
+    if API: check('decisions: an edit made before the other Partner\'s changes nothing and says so; a deleted one closes the form', meanwhile)
+    def delete():
+        page.goto(BASE + '/decisions'); settle(page); page.get_by_label(f'Delete {question}', exact=True).click(); page.get_by_test_id('confirm-yes').click(); expect(card()).to_have_count(0)
+        page.wait_for_load_state('networkidle'); page.reload(); settle(page); expect(card()).to_have_count(0); assert not errors, errors
+    check('decisions: delete', delete)
+    for path, i in reversed(made): api('DELETE', f'{path}/{i}')
+    ctx.close()
+
 def coming_soon_flow(browser):
-    """Api mode only (#32). Inspiration, Decisions and Life after the wedding are Coming-soon modules: a "Soon"
+    """Api mode only (#32). Inspiration and Life after the wedding are Coming-soon modules: a "Soon"
     tag in the navigation and a placeholder page, never the mock couple's data. The AI assistant, notifications
     and search buttons aren't rendered, and Cmd/Ctrl+K does nothing."""
     errors = []
-    modules = [('/inspiration', 'Inspiration', 'Church decor'), ('/decisions', 'Decisions', 'Which caterer?'),
-               ('/after', 'Life after the wedding', 'Electricity')]
+    modules = [('/inspiration', 'Inspiration', 'Church decor'), ('/after', 'Life after the wedding', 'Electricity')]
     ctx, page = new_page(browser, TABLET, errors)
     def tablet_tags():
         page.goto(BASE + '/'); settle(page)
         nav = page.get_by_role('complementary', name='Sidebar')
         for _, name, _ in modules:
             expect(nav.locator(f'[data-module="{name}"]').get_by_test_id('soon-tag')).to_be_visible()
-        expect(nav.get_by_test_id('soon-tag')).to_have_count(3)
+        expect(nav.get_by_test_id('soon-tag')).to_have_count(2)
         nav.screenshot(path=str(SHOTS / 'tablet-coming-soon-nav.png'))
-    check('coming soon: tablet\'s collapsed sidebar still shows the three "Soon" tags', tablet_tags)
+    check('coming soon: tablet\'s collapsed sidebar still shows the two "Soon" tags', tablet_tags)
     ctx.close()
     for label, viewport in [('desktop', DESKTOP), ('mobile', MOBILE)]:
         ctx, page = new_page(browser, viewport, errors)
@@ -2542,7 +3389,7 @@ def coming_soon_flow(browser):
                 nav = page.get_by_role('complementary', name='Sidebar')
             for _, name, _ in modules:
                 expect(nav.locator(f'[data-module="{name}"]').get_by_test_id('soon-tag')).to_have_text('Soon')
-            expect(nav.get_by_test_id('soon-tag')).to_have_count(3)
+            expect(nav.get_by_test_id('soon-tag')).to_have_count(2)
             expect(nav.get_by_text('AI assistant')).to_have_count(0)
             if label == 'desktop':
                 link = nav.locator('[data-module="Life after the wedding"]')
@@ -2553,7 +3400,7 @@ def coming_soon_flow(browser):
                 text = link.locator('.nav-label').bounding_box()
                 assert tag['x'] >= text['x'] + text['width'] + 4, f'the tag covers the label {tag} {text}'
             if label == 'mobile': page.keyboard.press('Escape')
-        check(f'coming soon: {label} nav tags the three modules "Soon" and drops the assistant', tags)
+        check(f'coming soon: {label} nav tags the two modules "Soon" and drops the assistant', tags)
         def pages(page=page, label=label):
             for path, name, mock_text in modules:
                 errors.clear()
@@ -2576,7 +3423,7 @@ def coming_soon_flow(browser):
         check(f'coming soon: {label} header has no search, assistant or notifications; Cmd+K is inert', header)
         def insights(page=page):
             for path, mock_text in [('/', 'Church decor'), ('/', 'Which caterer?'), ('/', 'Electricity'),
-                                    ('/events', 'The reception has no cake vendor booked yet.'), ('/budget', 'Body & Grooming is fully allotted')]:
+                                    ('/events', 'The reception has no cake vendor booked yet.'), ('/budget?view=sheet', 'Body & Grooming is fully allotted')]:
                 page.goto(BASE + path); settle(page)
                 if path != '/': expect(page.get_by_text('Needs attention')).to_have_count(0)
                 expect(page.locator('body')).not_to_contain_text(mock_text)
@@ -2966,7 +3813,7 @@ def onboarding_flow(browser):
         assert sorted(g['title'] for g in api('GET', '/me/goals').json()) == ['Fitness', 'Skin']
     check('onboarding: the prep goals are in My space, and deletable', goals_after)
     def sheet():
-        page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+        page.goto(BASE + '/budget?view=sheet'); settle(page); page.wait_for_timeout(1000)
         lines = page.get_by_test_id('budget-sheet').locator('td[data-cell^="cat-"][data-cell$=":item"]')
         expect(lines).to_contain_text(['Fixation', 'Photography', 'Body & Grooming'])
         expect(lines).to_have_count(3)
@@ -3170,7 +4017,7 @@ def invited_flow(browser):
     def her_budget_row():
         me = api('GET', '/me').json()['member']['id']
         before = {p['memberId']: p['target'] for p in targets()}
-        page.goto(BASE + '/budget'); settle(page); page.wait_for_timeout(1000)
+        page.goto(BASE + '/budget?view=sheet'); settle(page); page.wait_for_timeout(1000)
         expect(page.get_by_test_id('target-helena')).to_contain_text("Helena's personal budget")
         expect(page.get_by_test_id('target-thomas').get_by_role('button', name=re.compile('^My personal Target'))).to_have_count(0)
         page.get_by_test_id('target-helena').get_by_role('button', name=re.compile('^My personal Target:')).click()
@@ -3234,17 +4081,23 @@ def main():
                 print('Signed out, mobile 390x844'); signed_out_flow(browser, 'mobile', MOBILE)
             elif DATA_SOURCE == 'api':
                 print('Tasks on the API'); tasks_flow(browser)
+                print('Tasks board'); board_flow(browser)
                 print('Calendar on the API'); calendar_flow(browser)
                 print('Quick add'); quick_add_flow(browser)
                 print('Functions'); functions_flow(browser)
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
                 print('Planning'); planning_flow(browser)
                 print('Loading and requests'); loading_flow(browser)
+                print('Email alerts'); alerts_flow(browser)
                 print('Form errors'); form_errors_flow(browser)
                 print('Today on the API'); today_flow(browser)
                 print('Calendar feed on the API'); calendar_feed_flow(browser)
+                print('Slack check-in on the API')
+                if os.environ.get('SMOKE_API') == 'remote': print('  skipped: only the local API plays Slack')  # and it moves the challenge
+                else: slack_flow(browser)
                 print('Budget on the API'); budget_flow(browser)
                 print('Targets on the API'); targets_flow(browser)
+                print('Budget dashboard'); budget_dashboard_flow(browser)
                 print('Guests on the API'); guests_flow(browser)
                 print('Logistics on the API'); logistics_flow(browser)
                 print('Vendors on the API'); vendors_flow(browser)
@@ -3253,17 +4106,23 @@ def main():
                 print('My space fixes'); myspace_fixes_flow(browser)
                 print('Mobile fit'); mobile_fit(browser)
                 print('Our Journey and the honeymoon on the API'); journey_flow(browser)
+                print('Decisions on the API'); decisions_flow(browser)
                 print('Coming-soon modules'); coming_soon_flow(browser)
             else:
                 print('Routes at desktop 1440x900'); visit_all(browser, 'desktop', DESKTOP)
                 print('Routes at mobile 390x844'); visit_all(browser, 'mobile', MOBILE)
                 print('Interactions'); interactions(browser)
+                print('Decisions'); decisions_flow(browser)
                 print('Tasks'); tasks_flow(browser)
+                print('Tasks board'); board_flow(browser)
                 print('Quick add'); quick_add_flow(browser)
                 print('Functions'); functions_flow(browser)
                 print('Shopping, documents, export and invites'); shared_fixes_flow(browser)
                 print('Planning'); planning_flow(browser)
+                print('Budget dashboard'); budget_dashboard_flow(browser)
+                print('Email alerts'); alerts_flow(browser)
                 print('Form errors'); form_errors_flow(browser)
+                print('Slack check-in'); slack_flow(browser)
                 print('Mobile interactions'); mobile_checks(browser)
                 print('My space fixes'); myspace_fixes_flow(browser)
                 print('Mobile fit'); mobile_fit(browser)

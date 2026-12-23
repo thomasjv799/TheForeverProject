@@ -21,9 +21,11 @@ The contract is three documents:
 - **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database. Enum values also match the mock (`'Final month'`, `"Bride's family"`), so the apps change as little as possible.
 - **Times are `HH:MM`** (24-hour IST); `timeNote` covers "Sunday Mass".
 - **Invite-only.** A first sign-in joins the workspace a pending invite is for. Without one, only an email on the server's `WORKSPACE_CREATORS` list gets a new workspace; anyone else is signed in with no workspace, and every member route answers 403 `/problems/invite-only` (401 still means signed out).
-- **Rate limited.** Sign-in, writes and calendar-feed fetches may return 429 `/problems/rate-limited` with `Retry-After`, counted per client IP.
+- **Rate limited.** Sign-in, writes, calendar-feed fetches and the pages behind links in alert emails may return 429 `/problems/rate-limited` with `Retry-After`, counted per client IP.
 - **A calendar feed for Google and Apple Calendar.** Each member can make one private `.ics` link (`POST /me/calendar-feed`) and paste it into Google Calendar (Other calendars → From URL) or Apple Calendar (File → New Calendar Subscription). It holds what `GET /calendar` gives them, from 60 days ago to 60 days after the wedding (a year ahead while there's no wedding date). It's one-way, and only a hash of its token is stored, so the URL is shown once; making a new link replaces the old one.
+- **Email alerts, off until asked for (#64).** Each member can turn on one email a day, around 08:00 IST, about dated tasks, instalments to vendors, functions and shopping, and choose how many days ahead for each kind (`PUT /me/alerts`) or for one item (`PUT /me/alerts/items/{kind}/{id}`). An email holds only what the member may see. `available` in `GET /me/alerts` says whether the server is set up to send. A Partner can also add up to five people (`/me/alerts/recipients`), each asked by email to confirm first (at most three times); they get the same dates less any surprise, and every alert to them has an unsubscribe link. The pages behind those links (`/alerts/confirm/{token}`, `/alerts/unsubscribe/{token}`) need no session: opening one only shows a button, so a mail scanner changes nothing.
 - **Also an MCP server.** `/mcp` serves the same data, under the same access rules, to Claude Desktop and other MCP clients, with OAuth scopes on top. Its tools, scopes and limits are in [`api/mcp.md`](api/mcp.md), not in `openapi.yaml`.
+- **A Slack check-in for the Forever Challenge (#64).** A Partner links their own Slack account with a one-time code (`POST /me/slack/code`, sent to the bot as `link CODE`), and the bot asks about their day in a direct message at their hour (`PATCH /me/slack`). `POST /slack/events` is for Slack only: it has no session and checks Slack's signature. What is sent to the language model, and how to set it up, are in [`slack-check-in.md`](slack-check-in.md).
 - **Unexpected errors** are 500 `/problems/internal` with no details; the details are in the server's logs.
 
 ## Modules
@@ -31,7 +33,7 @@ The contract is three documents:
 | Module | Routes (under `/api/v1`) |
 |---|---|
 | Health | `/health` (no session) |
-| Auth | `/auth/google/start`, `/auth/google/callback`, `/auth/signout`, `/me`, `/me/connections` (MCP clients the caller connected) |
+| Auth | `/auth/google/start`, `/auth/google/callback`, `/auth/signout`, `/me`, `/me/connections` (MCP clients the caller connected), `/me/alerts` (the caller's email alerts, `/items/{kind}/{id}` for one item, `/test`, `/recipients` for who else gets them), `/alerts/confirm/{token}` and `/alerts/unsubscribe/{token}` (web pages, no session) |
 | Workspace, members, invites | `/workspace`, `/members`, `/invites` |
 | Home | `/home`, `/activity` |
 | Functions, calendar, run-sheets | `/functions`, `/functions/{id}/run-sheet`, `/run-sheet-items/{id}`, `/calendar`, `/events`, `/me/calendar-feed` (the caller's private feed link) and `/calendar/feed/{token}.ics` (the feed itself, no session) |
@@ -43,9 +45,10 @@ The contract is three documents:
 | Files | `/files` (upload: JPEG, PNG, HEIC, WebP, PDF, up to 15 MB), `/files/{id}` (download, authorised by the owning item) |
 | Documents | `/documents`, `/registration` |
 | Shopping | `/shopping` |
-| My space | `/me/challenge` (rules, days, weekly photos), `/me/grooming`, `/me/goals`, `/me/habits`, `/me/journal`, `/partner/status`, `/partner/goals`, `/partner/habits`, `/partner/grooming` (the other partner's Visible items) |
+| My space | `/me/challenge` (rules, days, weekly photos), `/me/slack` (the caller's Slack check-in), `/slack/events` (from Slack, signed, no session), `/me/grooming`, `/me/goals`, `/me/habits`, `/me/journal`, `/partner/status`, `/partner/goals`, `/partner/habits`, `/partner/grooming` (the other partner's Visible items) |
 | Journey | `/memories` |
 | Honeymoon | `/trip`, `/trip/research` (+ votes), `/trip/days`, `/trip/packing`, `/trip/documents` |
+| Decisions | `/decisions` (Partners only; options, the chosen one, who decided, when, why and a linked item) |
 
 The Google OAuth redirect URI is `{origin}/api/v1/auth/google/callback`; the credentials setup (#2) must register exactly that path.
 
@@ -55,6 +58,12 @@ The Google OAuth redirect URI is `{origin}/api/v1/auth/google/callback`; the cre
 - A Partner sets the combined Target and their own personal Target; `null` clears either.
 - A budget category's planned amount is its `budget`. A category may have an `ownerId`, a Partner: that Partner's personal budget. Owned categories are on the sheet like any other, so both Partners see them and they count in every total.
 - `targets.combined` compares the combined Target with what's planned across the whole sheet (owned categories included). `targets.partners[]` compares each Partner's personal Target with the planned amounts of the categories they own.
+
+## Parts of the budget (#64)
+
+- A Partner's part is the categories they own; categories with no `ownerId` are Shared. Each category's `totals` are the server's, and every category is in exactly one part, so the parts add up to the sheet's `totals`.
+- `Member.weddingSide` (`bride`, `groom` or null) names the parts. Either Partner sets it for either Partner with `PATCH /members/{memberId}`; Coordinators and Helpers can't. When it is null, or the same for both, the app goes by names.
+- A Source is on a payment, and a pledge is the Source's for the whole wedding, so a part has an amount paid per Source but no pledge of its own. Vendor payments have no category, so they belong to no part.
 
 ## Onboarding (#37)
 
@@ -108,6 +117,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `ShoppingItem.photo`, `receipt.url` (URLs or data URLs) | `photo`, `receipt.file` as `FileRef`; written via `photoFileId`, `receiptFileId` | Upload first, then attach (story 18). |
 | `ShoppingItem.hiddenFrom: MemberId` | `hiddenFrom` + `hiddenUntil` | Surprise until a reveal date. |
 | `Trip.packing { mine, partner, shared }` with full partner items | `packing { shared, mine, partner: { packed, total } }` | The other partner's personal list is status only. |
+| `Decision.link { type, id }` | `Decision.link { type, id, label }` | The server names the item, so the page needn't load every vendor, task and budget line. |
 | `Visibility: private \| summary \| shared` | `shared \| private` on Our space items; `visible \| private` (`MySpaceVisibility`) on My space items; status is a separate schema, not a value | Status-only must not be a flag a client could ignore. |
 | `RunSheetItem.owner: MemberId \| string` | `ownerMemberId` or `ownerLabel` | Separates members from free text. |
 
@@ -119,6 +129,6 @@ Not named in #1's module list, but kept because the wireframes already use them 
 
 In the mock or the old draft, but out of scope for #1 or not named in it. They stay in the mock for design work:
 
-- `presence`, `notifications`: real-time collaboration and notifications are out of scope.
+- `presence`, `notifications`: real-time collaboration and in-app notifications are out of scope (email alerts are `/me/alerts`).
 - `insights`, `ai`: the AI assistant backend is out of scope. When it comes, it reads Our space only.
-- `boards` (Inspiration), `decisions`, `search` (⌘K), `homeSpace` (Life after the wedding), grooming `outfits`, `readiness.change`, `onThisDay`, `palette`.
+- `boards` (Inspiration), `search` (⌘K), `homeSpace` (Life after the wedding), grooming `outfits`, `readiness.change`, `onThisDay`, `palette`.

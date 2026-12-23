@@ -17,7 +17,11 @@ Configuration comes only from the environment, either as variables for a plain p
 | `GOOGLE_CLIENT_SECRET` | OAuth client secret | Secret, from CI ([ADR 0002](../docs/adr/0002-worker-secrets-ship-with-each-deploy.md)) |
 | `SESSION_SECRET` | Signs the ten-minute OAuth state cookie. Use any long random string, e.g. `openssl rand -base64 32`. | Secret, from CI |
 | `WORKSPACE_CREATORS` | Comma-separated emails (matched without case) that may create a Workspace at their first sign-in (#31). Anyone else joins by invite or is told it's invite-only. Empty or unset: nobody can create one. In prod, only the creating partner's email. | Secret, from CI (`WORKSPACE_CREATORS` for dev, `PROD_WORKSPACE_CREATORS` for prod); always sent, so clearing the GitHub secret clears the Worker's list |
+| `RESEND_API_KEY` | [Resend](https://resend.com) API key with sending access, for email alerts (#64). Without it, or without `ALERTS_FROM`, the app says alerts aren't set up and sends nothing. | Secret, from CI (`RESEND_API_KEY` for dev, `PROD_RESEND_API_KEY` for prod) |
+| `ALERTS_FROM` | Who the alerts come from, e.g. `The Forever Project <alerts@example.com>`. Its domain must be verified in Resend. | Var, from CI (`ALERTS_FROM` for dev, `PROD_ALERTS_FROM` for prod) |
 | `ALLOWED_ORIGINS` | Comma-separated list of other origins allowed to send POST, PATCH or DELETE. Optional; the API's own origin is always allowed. | Var, once the app needs one |
+| `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `OPENROUTER_API_KEY` | The Slack check-in for the Forever Challenge (#64). Optional: without all three it's off, and the app says so. Setup: [docs/slack-check-in.md](../docs/slack-check-in.md). | Secrets, from CI (`PROD_*` for prod) |
+| `OPENROUTER_MODEL` | The model that reads the answers. Optional; the default is `DEFAULT_CHECKIN_MODEL` in `config.py`. | Var, from CI (`PROD_OPENROUTER_MODEL` for prod) |
 | `FILES_DIR` | Local runs only: a directory to keep uploaded files in. Without it, file routes answer 503. The Worker uses the `FILES` R2 binding instead. | Not on Workers |
 | `BACKUPS` | Where the nightly cron writes `forever-YYYY-MM-DD.json` (`forever_api.backup`) | R2 binding only |
 | `SIGN_IN_LIMIT`, `WRITE_LIMIT` | Requests a minute per client IP for sign-in and for writes; over it, 429 (`forever_api.ratelimit`) | Rate-limit bindings only; a plain process has no limits |
@@ -30,6 +34,8 @@ Unexpected errors answer 500 `/problems/internal` and log one JSON line (event, 
 The MCP server (`/mcp`, its OAuth routes under `/oauth` and `/.well-known`, and upload links under `/upload`) runs in the same app and needs no other settings. See [docs/api/mcp.md](../docs/api/mcp.md).
 
 Sign-in answers 503 until the Google values and `SESSION_SECRET` are all set. Sessions are rows in Postgres, and the `forever_session` cookie holds only a random token, never anything signed.
+
+Email alerts go out from the hourly cron at 08:00 in India (`forever_api.alerts`): one email to each member who turned them on and has something due, and one to each person a Partner added who confirmed (`forever_api.alert_recipients`). The other hours return without a query. `alert_email_failed` in the logs means one address's email didn't go; what was in it is tried again the next morning, except dates that have passed by then. `alert_confirmation_failed` means the email asking someone to confirm didn't go; the Partner can send it again. The links in these emails start with the origin of `GOOGLE_REDIRECT_URI`.
 
 ## Tests
 

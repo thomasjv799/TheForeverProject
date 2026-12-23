@@ -34,9 +34,11 @@ What each role may see and change, area by area. The server enforces every line 
 | Run-sheets (`runSheets`) | full | **edit (scoped)**: functions in scope; others none | read items they own (`ownerMemberId`), and those items' functions |
 | Calendar (`calendar`) | full; only partners add, edit or delete appointments | read: functions in scope, appointments linked to them or where they are in `who`, and the dated tasks they may see | read: their tasks' due dates, those tasks' functions, and appointments where they are in `who` |
 | Calendar feed (`/me/calendar-feed`, the `.ics` link) | their own link only; the feed holds exactly their Calendar row | the same | the same |
+| Email alerts (`/me/alerts`) | their own settings only, and up to five other people to send theirs to (`/me/alerts/recipients`); emails about tasks they own or nobody owns, functions, unpaid instalments and shopping dates, each only if their row here lets them see it | their own, to their own address only; tasks they own, functions in scope | their own, to their own address only; tasks they own, those tasks' functions |
 | Tasks (`tasks`) | full (except other partner's `private` tasks: none) | **edit (scoped)**: tasks linked to functions in scope or owned by them; may only create or edit a task so that it stays in scope | only tasks they own: read, change `status`, tick subtasks, comment |
 | Budget sheet: categories, items, payments, columns (`budget`) | full | none (403) | none (403) |
 | Budget Targets: the combined Target, personal Targets, owned lines (part of `budget`) | full: set the combined Target and their own personal Target; see and edit both Partners' owned lines | none (403; not on `Workspace` or `Member` either) | none (403; not on `Workspace` or `Member` either) |
+| A Partner's wedding side (`Member.weddingSide`, `PATCH /members/{memberId}`) | full: either Partner sets it for either Partner | read (it is on the members list); setting it is 403 | read; setting it is 403 |
 | Budget sources and contributions (`contributions`) | full: add, rename, reorder and remove sources; record contributions | **edit (scoped)**: only the source whose `side` is in their `scope.sides` (seeded as Bride's family / Groom's family, kept through renames): read it with its pledged and paid totals, rename or reorder it, and manage its contributions; can't add or remove sources | none |
 | Households, guests, RSVPs (`guests`) | full | **edit (scoped)**: households whose side is in `scope.sides` | none |
 | Guest summary | full | computed over their sides only | none |
@@ -49,6 +51,7 @@ What each role may see and change, area by area. The server enforces every line 
 | Shopping (`shopping`) | full, except items with `hiddenFrom` = them until `hiddenUntil` (none); only who added an item makes it a surprise | none | none |
 | Our Journey (`journey`) | full | none | none |
 | Honeymoon research, votes, trip, days, shared packing, documents (`honeymoon`) | full | none | none |
+| Decisions (`decisions`) | full; a link to the other Partner's `private` task reads as no link, and stays until the reader sets another link, which replaces it | none | none |
 | Honeymoon personal packing | own list: full; other partner's list: **status** (`packed/total`) | none | none |
 | Files | follow the item the file is attached to; unattached files: uploader only | same | same |
 
@@ -64,6 +67,8 @@ My space (`mySpace` for your own, `partnerStatus` for the other partner's) is Fo
 | Owner | full |
 | The other partner | **read** for `visible` goals, habits and grooming items; **status** over all of them, `private` included, through `GET /partner/status`; nothing of the Journal |
 | Coordinator, helper | none (403), whatever the visibility |
+
+The Slack check-in (`/me/slack`, #64) is part of the owner's own My space: each Partner sees, changes and unlinks only their own link, and neither the other partner nor anyone else is told about it. A Partner who stops being one is unlinked.
 
 What `status` shows per area:
 
@@ -95,5 +100,9 @@ The status rules are in [the partner-status design](superpowers/specs/2026-12-09
 - **Comments are their author's.** Anyone who can see a task may comment; only the author may delete a comment, partners included.
 - **Files inherit.** Downloading a file runs the same check as reading its owning item.
 - **AI scope (future).** When the assistant exists it reads Our space only; My space (Visible items included) and `private` items are never sent to it.
+- **The Slack check-in is the one exception, and each Partner turns it on themselves (#64).** Once they link their Slack account, what they type to the bot goes to a language model with the labels and ids of their own challenge rules, today's water so far and the water target. Nothing else of My space, and no names, are sent. The bot answers only in a direct message, never a channel, since answers hold what a Partner may keep Private (ADR 0006).
+- **Slack messages are the member, narrowed to their challenge.** `POST /slack/events` needs no session: Slack's signature is the credential, and the Slack account decides the member, whose role is looked up again on every message. An account that isn't linked gets linking instructions and nothing else.
 - **A calendar feed is the member, read-only.** The `.ics` link needs no session: its token is the credential. Each fetch runs as the member the link belongs to, looked up again every time, so it shows exactly their Calendar row as it is now and never another member's private items. Each member makes, sees and revokes only their own link; removing a member revokes it.
+- **An email alert is the member, read-only.** Each morning's email is gathered as the member it goes to, with their role looked up again and the same visibility rules as the API: a surprise in Shopping stays out of the email of the partner it's hidden from. It goes to the address they sign in with, and holds nothing from My space. A member may also ask for alerts on one task they can see but don't own; losing sight of the item ends them.
+- **Someone a Partner adds to their alerts hears what that Partner hears, less any surprise.** That includes the Partner's own `private` tasks, since adding someone is the Partner's choice. A shopping item hidden from anyone goes only to the Partner's own address, even when the added address is another member's, until it's revealed. Nothing is sent to an address before its owner confirms, and unsubscribing (no sign-in) stops it at once. Coordinators and Helpers can't add anyone, and the people a Partner added are deleted if the Partner becomes one.
 - **MCP is the member, narrowed.** A call through `/mcp` runs as the member who connected the client, with these same rules, and the member and role are looked up again on every call. The OAuth scopes they granted can only take away (`workspace:delete` is off by default), and members, roles, invites and workspace settings are never reachable there. Each member sees and revokes only their own connections (`/me/connections`). See [`api/mcp.md`](api/mcp.md).

@@ -183,6 +183,215 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's email alerts, and whether this server can send any
+         * @description Once a day, around 08:00 IST, each member who turned alerts on gets
+         *     one email with the dated items that have come within a number of days
+         *     they chose. Nothing is sent on a day with nothing to say. An item
+         *     appears once for each number of days it reaches; if a morning was
+         *     missed, the next one catches up, once. Members who never saved
+         *     anything get the defaults, turned off.
+         *
+         *     An email holds only what the caller may see (docs/access.md): tasks
+         *     they own (Partners also get tasks nobody owns), and, for Partners,
+         *     instalments to vendors and shopping dates. Done tasks, paid
+         *     instalments, instalments of rejected vendors, and trial and pickup
+         *     dates of bought items are left out. My space is never included.
+         */
+        get: operations["getAlerts"];
+        /**
+         * Turn the caller's alerts on or off and choose the days ahead
+         * @description Replaces what was saved. Allowed before the server can send, so the choice is ready when it can.
+         */
+        put: operations["saveAlerts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/alerts/items/{kind}/{alertItemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["AlertKind"];
+                /** @description The id of the task, instalment, function or shopping item. */
+                alertItemId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose other days ahead for one item
+         * @description Used instead of the days for its kind, for the caller only. An empty
+         *     list means no alerts for this item. On a task the caller can see but
+         *     doesn't own, it adds alerts they wouldn't otherwise get.
+         */
+        put: operations["setItemAlert"];
+        post?: never;
+        /** Go back to the usual days for one item */
+        delete: operations["clearItemAlert"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/alerts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test email to the caller's own address
+         * @description At most one a minute for each member. Works whether or not their alerts are on.
+         */
+        post: operations["sendTestAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/alerts/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add someone to the caller's alerts, and email them to ask
+         * @description Partners only; at most five. They get a confirmation email, which
+         *     says who added them and nothing of the plan, and no alerts until they
+         *     confirm from it (the link works for 7 days). From then on they get the
+         *     same dates as the Partner, in an email of their own, except shopping
+         *     items hidden from anyone. What came up before they confirmed isn't
+         *     repeated to them.
+         *
+         *     They are added even if the email couldn't be sent, or this server
+         *     isn't set up to send: `confirmBy` is then null, and it can be asked
+         *     for again. Confirmation emails are limited, also across removing and
+         *     adding again: one each 10 minutes from the caller to one address and 15 a day from
+         *     the workspace (429), and 3 in all from the workspace to an address
+         *     that doesn't confirm (409). Addresses that differ only in a `+tag`, or
+         *     in dots at Gmail, count as one. Past a limit nothing is added.
+         */
+        post: operations["addAlertRecipient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/alerts/recipients/{recipientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take someone off the caller's alerts, at once */
+        delete: operations["removeAlertRecipient"];
+        options?: never;
+        head?: never;
+        /**
+         * Change someone's name or address, or pause them
+         * @description A new address has to confirm before it gets anything, and is emailed to ask, within the same limits as adding one. After a pause, alerts start again from now: what came up meanwhile isn't repeated. A pause ends when the address is changed or confirms.
+         */
+        patch: operations["updateAlertRecipient"];
+        trace?: never;
+    };
+    "/me/alerts/recipients/{recipientId}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send another confirmation email
+         * @description For someone who hasn't confirmed, or who unsubscribed and wants the alerts back. Its link replaces the one before. The limits are the same as for adding someone, except that one that couldn't be sent may be tried again at once.
+         */
+        post: operations["askAlertRecipientAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/confirm/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The page behind the link in a confirmation email
+         * @description No session. It only shows a button, since mail scanners open links by themselves. Counted per client IP.
+         */
+        get: operations["showAlertConfirmation"];
+        put?: never;
+        /** Confirm the address, once */
+        post: operations["confirmAlerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The page behind the unsubscribe link in an added recipient's alerts
+         * @description No session. It only shows a button. Counted per client IP.
+         */
+        get: operations["showAlertUnsubscribe"];
+        put?: never;
+        /**
+         * Stop an added recipient's alerts at once
+         * @description Also what a mail app's own Unsubscribe button sends (RFC 8058), from any origin; the body is ignored. The answer is the same for an unknown or used link.
+         */
+        post: operations["unsubscribeFromAlerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace": {
         parameters: {
             query?: never;
@@ -282,7 +491,7 @@ export interface paths {
         head?: never;
         /**
          * Change a member's role or scope (partner), or your own display details
-         * @description A partner may change anyone's `role` and `scope`; any member may change their own `name`, `short`, `initials` and `color`. A request with any field the caller may not change is refused whole (403). A `scope` sent replaces the old one whole. Becoming a partner clears the scope. 409 problem types: `/problems/partner-limit` (a third partner, counting pending partner invites) and `/problems/last-partner` (the workspace would have no partner left).
+         * @description A partner may change anyone's `role` and `scope`; any member may change their own `name`, `short`, `initials` and `color`; either partner may set either partner's `weddingSide` (400 on anyone else). A request with any field the caller may not change is refused whole (403). A `scope` sent replaces the old one whole. Becoming a partner clears the scope; no longer being one clears the `weddingSide`. 409 problem types: `/problems/partner-limit` (a third partner, counting pending partner invites) and `/problems/last-partner` (the workspace would have no partner left).
          */
         patch: operations["updateMember"];
         trace?: never;
@@ -1686,6 +1895,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/slack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the Slack check-in is set up here, and your own link */
+        get: operations["getMySlack"];
+        put?: never;
+        post?: never;
+        /** Unlink your Slack account; the bot stops messaging you */
+        delete: operations["unlinkMySlack"];
+        options?: never;
+        head?: never;
+        /** Choose the hour the bot asks at */
+        patch: operations["updateMySlack"];
+        trace?: never;
+    };
+    "/me/slack/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a one-time code to link your Slack account
+         * @description Send `message` to the bot in a direct message within 15 minutes. A new
+         *     code replaces the last one. Only its hash is stored. 503 where the
+         *     check-in isn't set up.
+         */
+        post: operations["createSlackCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/slack/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Slack's Events API calls this; nothing else should
+         * @description No session: the request must carry Slack's v0 signature over the raw
+         *     body (`X-Slack-Signature`) and a timestamp under five minutes old
+         *     (`X-Slack-Request-Timestamp`), or it is 401. Answers a
+         *     `url_verification` with its challenge. Only what a person types to the
+         *     bot in a direct message is acted on, after this response, and once per
+         *     event id however often Slack sends it; anything else is acknowledged
+         *     and ignored.
+         */
+        post: operations["receiveSlackEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/grooming": {
         parameters: {
             query?: never;
@@ -2192,6 +2468,44 @@ export interface paths {
         patch: operations["updateTripDocument"];
         trace?: never;
     };
+    "/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Decisions: open ones first, then the made ones, latest date first */
+        get: operations["listDecisions"];
+        put?: never;
+        /** Log a decision, made or still open */
+        post: operations["createDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decisions/{decisionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decisionId: components["parameters"]["decisionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a decision and its options */
+        delete: operations["deleteDecision"];
+        options?: never;
+        head?: never;
+        /** Edit a decision, choose an option or reopen it */
+        patch: operations["updateDecision"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2293,6 +2607,11 @@ export interface components {
             color?: string;
             role?: components["schemas"]["Role"];
             scope?: components["schemas"]["MemberScope"];
+            /**
+             * @description Partners only, and null until said. Names the parts of the budget dashboard; both partners may have the same one.
+             * @enum {string|null}
+             */
+            weddingSide?: "bride" | "groom" | null;
         };
         Invite: components["schemas"]["InviteInput"] & {
             id: components["schemas"]["Id"];
@@ -2347,7 +2666,7 @@ export interface components {
             /** @description e.g. created, completed, moved, commented. */
             verb: string;
             object: {
-                /** @description task, document, shopping_item, memory, event, budget_payment, guest, household, vendor or vendor_payment. */
+                /** @description task, document, shopping_item, memory, decision, event, budget_payment, guest, household, vendor or vendor_payment. */
                 type: string;
                 id: string;
                 label: string;
@@ -2389,6 +2708,75 @@ export interface components {
              * @description The https feed URL to paste into Google or Apple Calendar. Given only once.
              */
             url: string;
+        };
+        /** @enum {string} */
+        AlertKind: "task" | "vendor_payment" | "function" | "shopping";
+        /** @description How many days before the date to be alerted; 0 is the day itself. Returned without repeats, furthest first. Empty: no alerts. */
+        AlertDays: number[];
+        /** @description The days ahead for each AlertKind. */
+        AlertDaysByKind: {
+            task: components["schemas"]["AlertDays"];
+            vendor_payment: components["schemas"]["AlertDays"];
+            function: components["schemas"]["AlertDays"];
+            shopping: components["schemas"]["AlertDays"];
+        };
+        AlertsInput: {
+            /** @description Off until the member turns it on. Off, nobody they added gets any either. */
+            enabled: boolean;
+            days: components["schemas"]["AlertDaysByKind"];
+            /** @description Whether the caller's own address gets the alerts too. Left out, it stays as it was. Only a Partner may say no (403). */
+            toSelf?: boolean;
+        };
+        Alerts: {
+            /** @description Whether this server is set up to send email. When false, nothing is sent. */
+            available: boolean;
+            /** @description The caller's own address: the one they sign in with. */
+            email: string;
+            /** @description The kinds the caller's role can be alerted about; days saved for others have no effect. */
+            kinds: components["schemas"]["AlertKind"][];
+            enabled: boolean;
+            days: components["schemas"]["AlertDaysByKind"];
+            /** @description The items the caller chose other days for. */
+            items: components["schemas"]["ItemAlert"][];
+            /** @description Whether the caller's own address gets the alerts. Always true for Coordinators and Helpers. */
+            toSelf: boolean;
+            /** @description Who else gets them, in the order they were added. Partners only; empty for everyone else. */
+            recipients: components["schemas"]["AlertRecipient"][];
+        };
+        AlertRecipientInput: {
+            /** @description Used in the greeting. No links, and none of < > @ / \ : */
+            name: string;
+            /** @description One plain address, kept in lower case. */
+            email: string;
+        };
+        AlertRecipientPatch: {
+            name?: string;
+            email?: string;
+            paused?: boolean;
+        };
+        AlertRecipient: {
+            id: string;
+            name: string;
+            email: string;
+            /**
+             * @description `waiting` for them to confirm. Only `receiving` gets alerts. `unsubscribed` gets them again only by confirming again.
+             * @enum {string}
+             */
+            state: "waiting" | "receiving" | "paused" | "unsubscribed";
+            paused: boolean;
+            /**
+             * Format: date-time
+             * @description Until when the link in the latest confirmation email works. Null if none is out: they confirmed, or the email couldn't be sent.
+             */
+            confirmBy: string | null;
+        };
+        ItemAlertInput: {
+            days: components["schemas"]["AlertDays"];
+        };
+        ItemAlert: {
+            kind: components["schemas"]["AlertKind"];
+            itemId: string;
+            days: components["schemas"]["AlertDays"];
         };
         WeddingFunction: components["schemas"]["WeddingFunctionInput"] & {
             id: components["schemas"]["Id"];
@@ -3054,6 +3442,24 @@ export interface components {
             weightKg?: number | null;
             note?: string;
         };
+        SlackCheckin: {
+            /** @description Whether the server has its Slack and OpenRouter settings. Without them nobody is asked and no code can be made. */
+            available: boolean;
+            /** @description The caller's linked Slack account; null until one is linked. */
+            link: {
+                /** @description The hour in India the bot asks at; 21 to begin with. From 0 to 3 it asks about the day before. */
+                askHour: number;
+                /** Format: date-time */
+                linkedAt: string;
+            } | null;
+        };
+        SlackCode: {
+            code: string;
+            /** @description What to send the bot, e.g. "link K7QM2XWP". */
+            message: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         WeeklyPhoto: {
             week: number;
             /** Format: date */
@@ -3269,6 +3675,70 @@ export interface components {
             done?: boolean;
             fileId?: string | null;
         };
+        Decision: {
+            id: components["schemas"]["Id"];
+            question: string;
+            /** @description In the order they were given. */
+            options: components["schemas"]["DecisionOption"][];
+            /** @description The option the couple chose; null while the decision is open. */
+            chosenOptionId: string | null;
+            /** @description Member ids of the Partners who decide it. One whose role has changed since stays, as the record of who decided. */
+            deciders: string[];
+            /**
+             * Format: date
+             * @description The day it was decided; null while open.
+             */
+            date: string | null;
+            reason: string;
+            /** @description What the decision is about. Null when nothing is linked, when the item has been deleted, and when it is a task the caller may not see (the other Partner's private one). */
+            link: components["schemas"]["DecisionLink"] | null;
+            /** @description Who logged it. */
+            createdBy: string | null;
+            /**
+             * Format: date-time
+             * @description When it last changed; send it back as `ifUpdatedAt`.
+             */
+            updatedAt: string;
+        };
+        DecisionOption: {
+            id: components["schemas"]["Id"];
+            label: string;
+        };
+        DecisionLink: {
+            type: components["schemas"]["DecisionLinkType"];
+            id: string;
+            /** @description The item's name or title as it is now. */
+            label: string;
+        };
+        /** @enum {string} */
+        DecisionLinkType: "vendor" | "function" | "task" | "budgetCategory";
+        DecisionInput: {
+            /** @description Trimmed; not blank. */
+            question?: string;
+            /** @description The whole list, in order. An option with an `id` keeps it (its label may change), one without is new, and one left out is removed. Removing the chosen option reopens the decision. */
+            options?: {
+                id?: string;
+                /** @description Trimmed; not blank. */
+                label: string;
+            }[];
+            /** @description One of the decision's options, by id; null reopens it. Not with `chosenIndex`. */
+            chosenOptionId?: string | null;
+            /** @description The chosen one's place in the `options` sent with it, from 0: for choosing an option that has no id yet. */
+            chosenIndex?: number;
+            /** @description Member ids; Partners, or those who already are its deciders. */
+            deciders?: string[];
+            /**
+             * Format: date
+             * @description Only with a chosen option. Left out or null, choosing an option, or another one, gets today's date (Asia/Kolkata); reopening clears it.
+             */
+            date?: string | null;
+            reason?: string;
+            /** @description An item of this workspace the caller may see; null unlinks. A new link replaces the one there, also when that is the other Partner's private task, which reads as null to the caller. */
+            link?: {
+                type: components["schemas"]["DecisionLinkType"];
+                id: string;
+            } | null;
+        };
     };
     responses: {
         /** @description The request is malformed or fails validation. */
@@ -3326,7 +3796,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description A dependency is down, or sign-in isn't configured on this server. */
+        /** @description A dependency is down, or sign-in or email isn't configured on this server. */
         Unavailable: {
             headers: {
                 [name: string]: unknown;
@@ -3377,6 +3847,7 @@ export interface components {
         dayId: string;
         packingId: string;
         tripDocumentId: string;
+        decisionId: string;
         date: string;
     };
     requestBodies: never;
@@ -3638,6 +4109,388 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's alerts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    saveAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertsInput"];
+            };
+        };
+        responses: {
+            /** @description The alerts as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    setItemAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["AlertKind"];
+                /** @description The id of the task, instalment, function or shopping item. */
+                alertItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemAlertInput"];
+            };
+        };
+        responses: {
+            /** @description The item's days, as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemAlert"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    clearItemAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["AlertKind"];
+                /** @description The id of the task, instalment, function or shopping item. */
+                alertItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item follows its kind again (also when it already did). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    sendTestAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Handed to the email service. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description The email service refused it or didn't answer (`/problems/email-failed`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    addAlertRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRecipientInput"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRecipient"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The caller's own address (`/problems/own-address`), one on the list already (`/problems/duplicate-recipient`), a sixth (`/problems/recipient-limit`), or one asked 3 times without confirming (`/problems/asked-enough`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    removeAlertRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    updateAlertRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRecipientPatch"];
+            };
+        };
+        responses: {
+            /** @description As saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRecipient"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    askAlertRecipientAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Handed to the email service. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRecipient"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description They get the alerts already, or are paused (`/problems/already-confirmed`); or they've been asked 3 times without confirming (`/problems/asked-enough`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description The email service refused it or didn't answer (`/problems/email-failed`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    showAlertConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page, with a button that posts to the same URL. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description The link is unknown, has expired or was used; the page doesn't say which. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    confirmAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Confirmed; alerts come from now on. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description The link is unknown, has expired or was used; the page doesn't say which. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    showAlertUnsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page, with a button that posts to the same URL; or that there is nothing to stop. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    unsubscribeFromAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nothing more is sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -6897,6 +7750,134 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getMySlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's Slack check-in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackCheckin"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    unlinkMySlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMySlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    askHour: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackCheckin"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createSlackCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code. Given out only once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackCode"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    receiveSlackEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Received. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                        /** @description Only for `url_verification`. */
+                        challenge?: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listGrooming: {
         parameters: {
             query?: never;
@@ -7993,6 +8974,123 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listDecisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Decisions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionInput"] & unknown;
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decisionId: components["parameters"]["decisionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decisionId: components["parameters"]["decisionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionInput"] & {
+                    /**
+                     * Format: date-time
+                     * @description The `updatedAt` this edit started from. If the decision has changed since, nothing is saved (409). Send it with `options`, `deciders`, a choice or a date: a list from before the other Partner's edit would remove their option.
+                     */
+                    ifUpdatedAt?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `/problems/decision-changed`: it has changed since `ifUpdatedAt`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }

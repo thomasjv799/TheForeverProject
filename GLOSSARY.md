@@ -70,6 +70,16 @@ _Avoid_: Funding, sponsorship
 The amount the couple plan to spend: one combined figure for the whole wedding, and a planned amount per budget category.
 _Avoid_: Budget range, cap
 
+## Reminders
+
+**Alert**:
+A line in a **Member**'s daily email about a date coming up, such as a task, a vendor's instalment, a **Function** or a shopping date. Off until the **Member** turns it on.
+_Avoid_: Notification, reminder email
+
+**Alert recipient**:
+Someone a **Partner** adds to their own **Alerts**, by name and email address. They needn't be a **Member**. They get nothing until they confirm from that address, and never hear of a surprise.
+_Avoid_: Subscriber, contact
+
 ## My space
 
 **Shared goal**:

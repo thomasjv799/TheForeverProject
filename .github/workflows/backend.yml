@@ -12,6 +12,9 @@
 # apart, so prod never falls back to dev's); WORKSPACE_CREATORS and
 # PROD_WORKSPACE_CREATORS, the comma-separated emails that may create a
 # Workspace (#31; optional: unset means nobody can, everyone joins by invite).
+# Optional features (#64; unset, they're off), each with a PROD_ twin:
+# RESEND_API_KEY, SLACK_BOT_TOKEN, SLACK_SIGNING_SECRET and OPENROUTER_API_KEY,
+# and the variables ALERTS_FROM and OPENROUTER_MODEL.
 # Variables: TF_STATE_BUCKET,
 # GOOGLE_REDIRECT_URI, PROD_GOOGLE_REDIRECT_URI. Setup: docs/prod-launch.md.
 #
@@ -174,18 +177,28 @@ jobs:
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           WORKSPACE_CREATORS: ${{ secrets.WORKSPACE_CREATORS }}
           GOOGLE_REDIRECT_URI: ${{ vars.GOOGLE_REDIRECT_URI }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_SIGNING_SECRET: ${{ secrets.SLACK_SIGNING_SECRET }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ALERTS_FROM: ${{ vars.ALERTS_FROM }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
         run: |
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
           trap 'rm -f "$secrets_file"' EXIT
-          # WORKSPACE_CREATORS is always sent, as a space when unset: left out, the
-          # Worker would keep an old list (ADR 0002); a space reads as an empty one.
+          # The optional ones are always sent, as a space when unset: left out, the
+          # Worker would keep an old value (ADR 0002); a space reads as not set.
           (umask 077; jq -n --arg a "$GOOGLE_CLIENT_SECRET" --arg b "$SESSION_SECRET" \
-            --arg c "${WORKSPACE_CREATORS:- }" \
-            '{GOOGLE_CLIENT_SECRET: $a, SESSION_SECRET: $b, WORKSPACE_CREATORS: $c}' > "$secrets_file")
+            --arg c "${WORKSPACE_CREATORS:- }" --arg d "${RESEND_API_KEY:- }" --arg e "${SLACK_BOT_TOKEN:- }" \
+            --arg f "${SLACK_SIGNING_SECRET:- }" --arg g "${OPENROUTER_API_KEY:- }" \
+            '{GOOGLE_CLIENT_SECRET: $a, SESSION_SECRET: $b, WORKSPACE_CREATORS: $c, RESEND_API_KEY: $d,
+              SLACK_BOT_TOKEN: $e, SLACK_SIGNING_SECRET: $f, OPENROUTER_API_KEY: $g}' > "$secrets_file")
           uv run pywrangler deploy --env dev --secrets-file "$secrets_file" \
             --var "APP_VERSION:${{ github.sha }}" \
             --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID" \
-            --var "GOOGLE_REDIRECT_URI:$GOOGLE_REDIRECT_URI"
+            --var "GOOGLE_REDIRECT_URI:$GOOGLE_REDIRECT_URI" \
+            --var "ALERTS_FROM:${ALERTS_FROM:- }" \
+            --var "OPENROUTER_MODEL:${OPENROUTER_MODEL:- }"
       - name: Health reports this commit and / serves the app
         # Retries for about 3 minutes: right after a deploy a few requests can
         # fail or reach the old version.
@@ -259,17 +272,27 @@ jobs:
           SESSION_SECRET: ${{ secrets.PROD_SESSION_SECRET }}
           WORKSPACE_CREATORS: ${{ secrets.PROD_WORKSPACE_CREATORS }}
           GOOGLE_REDIRECT_URI: ${{ vars.PROD_GOOGLE_REDIRECT_URI }}
+          RESEND_API_KEY: ${{ secrets.PROD_RESEND_API_KEY }}
+          SLACK_BOT_TOKEN: ${{ secrets.PROD_SLACK_BOT_TOKEN }}
+          SLACK_SIGNING_SECRET: ${{ secrets.PROD_SLACK_SIGNING_SECRET }}
+          OPENROUTER_API_KEY: ${{ secrets.PROD_OPENROUTER_API_KEY }}
+          ALERTS_FROM: ${{ vars.PROD_ALERTS_FROM }}
+          OPENROUTER_MODEL: ${{ vars.PROD_OPENROUTER_MODEL }}
         run: |
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
           trap 'rm -f "$secrets_file"' EXIT
-          # WORKSPACE_CREATORS is always sent, as a space when unset: left out, the
-          # Worker would keep an old list (ADR 0002); a space reads as an empty one.
+          # The optional ones are always sent, as a space when unset: left out, the
+          # Worker would keep an old value (ADR 0002); a space reads as not set.
           (umask 077; jq -n --arg a "$GOOGLE_CLIENT_SECRET" --arg b "$SESSION_SECRET" \
-            --arg c "${WORKSPACE_CREATORS:- }" \
-            '{GOOGLE_CLIENT_SECRET: $a, SESSION_SECRET: $b, WORKSPACE_CREATORS: $c}' > "$secrets_file")
+            --arg c "${WORKSPACE_CREATORS:- }" --arg d "${RESEND_API_KEY:- }" --arg e "${SLACK_BOT_TOKEN:- }" \
+            --arg f "${SLACK_SIGNING_SECRET:- }" --arg g "${OPENROUTER_API_KEY:- }" \
+            '{GOOGLE_CLIENT_SECRET: $a, SESSION_SECRET: $b, WORKSPACE_CREATORS: $c, RESEND_API_KEY: $d,
+              SLACK_BOT_TOKEN: $e, SLACK_SIGNING_SECRET: $f, OPENROUTER_API_KEY: $g}' > "$secrets_file")
           uv run pywrangler deploy --env prod --secrets-file "$secrets_file" \
             --var "APP_VERSION:${{ github.sha }}" \
             --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID" \
-            --var "GOOGLE_REDIRECT_URI:$GOOGLE_REDIRECT_URI"
+            --var "GOOGLE_REDIRECT_URI:$GOOGLE_REDIRECT_URI" \
+            --var "ALERTS_FROM:${ALERTS_FROM:- }" \
+            --var "OPENROUTER_MODEL:${OPENROUTER_MODEL:- }"
       - name: Health reports this commit and / serves the app
         run: bash ../scripts/check-deploy.sh "$PROD_URL" "$GITHUB_SHA"

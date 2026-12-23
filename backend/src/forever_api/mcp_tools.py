@@ -7,8 +7,8 @@ policy) as the HTTP routes. Results are structured, with output schemas
 from docs/openapi.yaml (mcp_schemas.py); errors say what went wrong and
 what to do about it.
 
-Beyond tasks and My space: documents, shopping, Our Journey, functions and
-the calendar, the budget, guests and vendors, each a few task-shaped tools.
+Beyond tasks and My space: documents, shopping, Our Journey, decisions,
+functions and the calendar, the budget, guests and vendors, each a few task-shaped tools.
 The HTTP routes check the area (partners only, for most) before the domain
 does the rest; _area makes the same check here. Uploads reach an item through
 add_document, attach_shopping_file, set_memory_photo (and the add_ tools'
@@ -27,9 +27,9 @@ from datetime import date, timedelta
 from typing import Annotated, Any, Literal
 
 import asyncpg
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from forever_api import access, budget, calendar, documents, files, guests, journey, myspace, shopping, tasks, uploads, vendors
+from forever_api import access, budget, calendar, challenge, decisions, documents, files, guests, journey, myspace, shopping, tasks, uploads, vendors
 from forever_api.oauth import SCOPE_LABELS
 from forever_api.config import Settings
 from forever_api.membership import Caller, other_partner
@@ -321,6 +321,43 @@ async def partner_status(ctx: Context, _a: NoArgs) -> dict[str, Any]:
     return await myspace.partner_status(ctx.conn, ctx.caller.workspace_id, partner_id, ctx.caller.member_id)
 
 
+# The caller's own Forever Challenge (#64): the check-in, without Slack.
+
+async def _own_challenge(ctx: Context) -> None:
+    """The caller has a challenge. A tool never starts one: opening it in the app does."""
+    if not access.may_use_my_space(ctx.caller.role):
+        raise ToolError("Only partners have a My space.")
+    if not await challenge.started(ctx.conn, ctx.caller):
+        raise ToolError("You haven't started a Forever Challenge. Open it in the app to start one.")
+
+
+async def get_my_challenge(ctx: Context, _a: NoArgs) -> dict[str, Any]:
+    await _own_challenge(ctx)
+    return await challenge.get_challenge(ctx.conn, ctx.caller)
+
+
+class LogChallengeDay(Args):
+    date: dt.date | None = Field(default=None, description="A day of the challenge, up to today. Today (in India) if left out.")
+    done: dict[str, bool] | None = Field(default=None, max_length=50, description="Rule id (from get_my_challenge) to done or not. "
+                                         "Rules left out keep their state. A water rule goes by the amount, not by this.")
+    water_ml: int | None = Field(default=None, ge=0, le=challenge.MAX_WATER_ML, description="The day's total water, replacing what was logged.")
+    add_water_ml: int | None = Field(default=None, ge=1, le=challenge.MAX_WATER_ML, description="Water drunk on top of what was logged. Not with water_ml.")
+    weight_kg: float | None = Field(default=None, gt=0, lt=500)
+    note: str | None = Field(default=None, min_length=1, max_length=challenge.MAX_NOTE,
+                             description="Added below any note already there. Only words the member asked to have written down.")
+
+
+async def log_challenge_day(ctx: Context, a: LogChallengeDay) -> dict[str, Any]:
+    await _own_challenge(ctx)
+    if a.water_ml is not None and a.add_water_ml is not None:
+        raise ToolError("Give water_ml (the day's total) or add_water_ml (more on top), not both.")
+    given = {"done": a.done, "waterMl": a.water_ml, "addWaterMl": a.add_water_ml, "weightKg": a.weight_kg, "addNote": a.note}
+    fields = {k: v for k, v in given.items() if v is not None}
+    if not fields:
+        raise ToolError("Nothing to log: give done, water_ml or add_water_ml, weight_kg or note.")
+    return await challenge.log_day(ctx.conn, ctx.caller, a.date or tasks.today(), fields)
+
+
 # ── Files ────────────────────────────────────────────────────────────────────
 
 def _store(ctx: Context):
@@ -350,7 +387,7 @@ async def upload_file(ctx: Context, a: UploadFile) -> dict[str, Any]:
 
 # ── Shared by the module tools ───────────────────────────────────────────────
 
-AREA_NAMES = {"documents": "documents", "shopping": "shopping", "journey": "Our Journey", "budget": "the budget",
+AREA_NAMES = {"documents": "documents", "shopping": "shopping", "journey": "Our Journey", "decisions": "decisions", "budget": "the budget",
               "vendors": "vendors", "guests": "guests"}
 TIME = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
 Money = Annotated[int, Field(ge=0, description="Whole rupees.")]
@@ -548,6 +585,45 @@ async def set_memory_photo(ctx: Context, a: SetMemoryPhoto) -> dict[str, Any]:
     _area(ctx, "journey", write=True)
     found = await _attaching(a.file_id, journey.update_memory(ctx.conn, ctx.settings.files, ctx.caller, a.memory_id, {"photoFileId": a.file_id}))
     return _found(found, "memory", a.memory_id, "list_memories")
+
+
+# ── Decisions ────────────────────────────────────────────────────────────────
+
+async def list_decisions(ctx: Context, _a: NoArgs) -> dict[str, Any]:
+    _area(ctx, "decisions")
+    return {"decisions": await decisions.list_decisions(ctx.conn, ctx.caller)}
+
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class DecisionLink(Args):
+    type: Literal["vendor", "function", "task", "budgetCategory"]
+    id: str = Field(description="From list_vendors, list_functions, list_tasks or get_budget (a category's id).")
+
+
+class AddDecision(Args):
+    question: Text = Field(description="What is being decided, e.g. Which caterer?")
+    options: list[Text] = Field(default_factory=list, max_length=20, description="What was weighed, in order.")
+    chosen: Text | None = Field(None, description="The option they chose, written as in options. Leave it out while the decision is open.")
+    deciders: list[str] = Field(default_factory=list, max_length=10, description='Who decides: "me", a partner\'s name or member id.')
+    date: dt.date | None = Field(None, description="The day it was decided, with chosen; today if left out.")
+    reason: str | None = Field(None, max_length=5000, description="Why, in the couple's own words.")
+    link: DecisionLink | None = Field(None, description="What it is about.")
+
+
+async def add_decision(ctx: Context, a: AddDecision) -> dict[str, Any]:
+    _area(ctx, "decisions", write=True)
+    if len(set(a.options)) != len(a.options):
+        raise ToolError("Two options are the same; give each once.")
+    fields: dict[str, Any] = {"question": a.question, "options": [{"label": o} for o in a.options],
+                              "deciders": await _owner_ids(ctx, a.deciders), **({"date": a.date} if a.date else {}),
+                              **({"reason": a.reason} if a.reason else {}), "link": a.link.model_dump() if a.link else None}
+    if a.chosen is not None:
+        if a.chosen not in a.options:
+            raise ToolError("chosen must be one of options, written the same way.")
+        fields["chosenIndex"] = a.options.index(a.chosen)
+    return await decisions.create_decision(ctx.conn, ctx.caller, fields)
 
 
 # ── Functions and the calendar ───────────────────────────────────────────────
@@ -892,6 +968,10 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          _obj({"goals": {"type": "array", "items": SCHEMAS["Goal"]}}, ["goals"]), list_my_goals, read_only=True, idempotent=True),
     Tool("get_partner_status", "Partner's progress", "The other partner's My space as numbers only (done/total, streaks); never their goals or notes.",
          MYSPACE, NoArgs, SCHEMAS["PartnerStatus"], partner_status, read_only=True, idempotent=True),
+    _read("get_my_challenge", "Get my challenge", "Your own Forever Challenge: its rules with their ids, every day's log, and streaks.",
+          MYSPACE, NoArgs, SCHEMAS["Challenge"], get_my_challenge),
+    Tool("log_challenge_day", "Log a challenge day", "Log your own challenge day: rules done, water, weight or a note. Log only what the member said "
+         "they did; ask when it's unclear. Returns the day as saved.", MYSPACE, LogChallengeDay, SCHEMAS["DayLog"], log_challenge_day),
     # Documents and shopping (partners).
     _read("list_documents", "List documents", "The documents vault: shared documents and your private ones, newest first.",
           READ, ListDocuments, _list("documents", "Document"), list_documents),
@@ -911,6 +991,11 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
     Tool("add_memory", "Add a memory", "Add a memory to Our Journey, optionally with an uploaded photo.", WRITE, AddMemory, SCHEMAS["Memory"], add_memory),
     Tool("set_memory_photo", "Set a memory's photo", "Give an upload to a memory as its photo. Replaces (and deletes) the one it had.",
          WRITE, SetMemoryPhoto, SCHEMAS["Memory"], set_memory_photo, destructive=True, idempotent=True),
+    # Decisions (partners).
+    _read("list_decisions", "List decisions", "What the couple decided and what is still open (chosenOptionId null), open ones first: the options, "
+          "the chosen one, who decided, when and why.", READ, NoArgs, _list("decisions", "Decision"), list_decisions),
+    Tool("add_decision", "Log a decision", "Log a decision with its options, the one chosen, who decided and why, or leave it open without chosen. "
+         "Record only what the couple said.", WRITE, AddDecision, SCHEMAS["Decision"], add_decision),
     # Functions and the calendar.
     _read("list_functions", "List functions", "The wedding's functions (ceremony, reception...) you can see, by date; their ids are function_id elsewhere.",
           READ, NoArgs, _list("functions", "WeddingFunction"), list_functions),

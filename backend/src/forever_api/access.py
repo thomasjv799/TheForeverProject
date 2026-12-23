@@ -16,7 +16,7 @@ Level = Literal["full", "scoped", "read", "status", "none"]
 AREAS = (
     "workspace", "members", "functions", "runSheets", "calendar", "tasks", "budget",
     "contributions", "guests", "logistics", "checkin", "vendors", "documents",
-    "shopping", "journey", "honeymoon", "mySpace", "partnerStatus",
+    "shopping", "journey", "honeymoon", "decisions", "mySpace", "partnerStatus",
 )
 
 
@@ -115,11 +115,14 @@ PARTNER_VISIBLE = "workspace_id = $1 AND owner_id = $2 AND visibility = 'visible
 OWN_DETAILS = frozenset({"name", "short", "initials", "color"})
 # What only someone who manages members may change, on anyone.
 MEMBERSHIP = frozenset({"role", "scope"})
+# What a partner may change on either partner (#64).
+COUPLE = frozenset({"weddingSide"})
 
 
 def may_update_member(role: Role, is_self: bool, fields: Iterable[str]) -> bool:
     """Whether the caller may change these fields of a member: their own
-    display details, and anyone's role or scope if they manage members.
+    display details, anyone's role or scope if they manage members, and
+    either partner's wedding side if they are one.
     All or nothing, so a request that mixes in one refused field is refused."""
     for field in fields:
         if field in OWN_DETAILS:
@@ -127,6 +130,9 @@ def may_update_member(role: Role, is_self: bool, fields: Iterable[str]) -> bool:
                 return False
         elif field in MEMBERSHIP:
             if not may_manage_members(role):
+                return False
+        elif field in COUPLE:
+            if role != "partner":
                 return False
         else:
             return False
@@ -428,6 +434,14 @@ def journey_visible(role: Role) -> str:
     return "m.workspace_id = $1 AND $2::text IS NOT NULL"
 
 
+def decisions_visible(role: Role) -> str:
+    """SQL over `d` (decisions), with $1 the workspace and $2 the member: both
+    partners', nobody else's."""
+    if not may_read(role, "decisions"):
+        return _NOTHING
+    return "d.workspace_id = $1 AND $2::text IS NOT NULL"
+
+
 def honeymoon_visible(role: Role) -> str:
     """SQL over `t` (the trip and its research, days, packing and documents),
     with $1 the workspace and $2 the member: both partners', nobody else's.
@@ -468,3 +482,43 @@ def files_visible(role: Role) -> str:
      OR (f.owner_type = 'memory' AND EXISTS (SELECT 1 FROM memories m WHERE m.id = f.owner_id AND {journey_visible(role)}))
      OR (f.owner_type = 'trip_document'
          AND EXISTS (SELECT 1 FROM trip_documents t WHERE t.id = f.owner_id AND {honeymoon_visible(role)})))"""
+
+
+# ── Email alerts (#64) ───────────────────────────────────────────────────────
+# An alert is about something the member can see, by the area's own rule.
+
+AlertKind = Literal["task", "vendor_payment", "function", "shopping"]
+_ALERT_AREA: dict[AlertKind, str] = {
+    "task": "tasks", "vendor_payment": "vendors", "function": "functions", "shopping": "shopping",
+}
+
+
+def alert_kinds(role: Role) -> list[AlertKind]:
+    """What a role can be alerted about: the areas it reads."""
+    return [kind for kind, area in _ALERT_AREA.items() if may_read(role, area)]
+
+
+def vendor_payments_visible(role: Role) -> str:
+    """SQL over `v` (the payment's vendor), with $1 the workspace and $2 the member."""
+    if not may_read(role, "vendors"):
+        return _NOTHING
+    return "v.workspace_id = $1 AND $2::text IS NOT NULL"
+
+
+def tasks_alerted(role: Role) -> str:
+    """SQL over `tasks t`: of the tasks the member sees, those that are theirs
+    to be reminded of. One nobody owns is the Partners'."""
+    unowned = " OR NOT EXISTS (SELECT 1 FROM task_owners o WHERE o.task_id = t.id)" if role == "partner" else ""
+    return f"({task_owned_by('$2')}{unowned})"
+
+
+def may_add_alert_recipients(role: Role) -> bool:
+    """Send their alerts to other people too, or not to themselves: Partners
+    only. Everyone else's go to the address they sign in with."""
+    return role == "partner"
+
+
+def shopping_surprise() -> str:
+    """SQL over `s`: hidden from someone now. Only the member's own address
+    hears of one, never an added recipient, whoever that is."""
+    return f"(s.hidden_from IS NOT NULL AND (s.hidden_until IS NULL OR s.hidden_until > {_IST_TODAY}))"

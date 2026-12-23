@@ -9,6 +9,8 @@ import traceback
 
 from fastapi import Request
 
+from forever_api.ratelimit import ALERT_PAGES
+
 logger = logging.getLogger("forever_api")
 
 
@@ -24,5 +26,9 @@ def failure(name: str, exc: BaseException, **fields: object) -> None:
 
 
 def unhandled_error(request: Request, exc: BaseException) -> None:
-    """An error no route expected: where it happened and its traceback."""
-    failure("unhandled_error", exc, method=request.method, path=request.url.path, ray=request.headers.get("cf-ray"))
+    """An error no route expected: where it happened and its traceback. Not the
+    token in an alert email's link, which is all it takes to use the link."""
+    path = request.url.path
+    if path.startswith(ALERT_PAGES):
+        path = path.rpartition("/")[0] + "/{token}"
+    failure("unhandled_error", exc, method=request.method, path=path, ray=request.headers.get("cf-ray"))

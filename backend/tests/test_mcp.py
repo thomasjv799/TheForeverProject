@@ -89,10 +89,10 @@ def test_a_client_connects_and_sees_tools_with_annotations_and_schemas(thomas):
     assert {"list_tasks", "get_task", "add_task", "update_task", "set_task_done", "add_subtask", "set_subtask_done",
             "comment_on_task", "delete_task", "list_my_goals", "get_partner_status", "upload_file", "create_upload_link",
             "get_upload", "list_documents", "add_document", "list_shopping", "add_shopping_item", "update_shopping_item",
-            "attach_shopping_file", "list_memories", "add_memory", "set_memory_photo", "list_functions", "get_calendar",
+            "attach_shopping_file", "list_memories", "add_memory", "set_memory_photo", "list_decisions", "add_decision", "list_functions", "get_calendar",
             "add_appointment", "get_budget", "record_budget_payment", "find_guests", "get_guest_summary", "add_guest",
             "set_rsvp", "list_vendors", "add_vendor", "update_vendor", "add_vendor_payment",
-            "mark_vendor_payment_paid"} == set(tools)
+            "mark_vendor_payment_paid", "get_my_challenge", "log_challenge_day"} == set(tools)
     for tool in tools.values():
         assert tool.annotations is not None and tool.output_schema is not None
     assert tools["list_tasks"].annotations.read_only_hint is True
@@ -101,6 +101,8 @@ def test_a_client_connects_and_sees_tools_with_annotations_and_schemas(thomas):
     assert tools["set_task_done"].annotations.idempotent_hint is True
     assert tools["attach_shopping_file"].annotations.destructive_hint is True
     assert tools["find_guests"].annotations.read_only_hint is True
+    assert tools["get_my_challenge"].annotations.read_only_hint is True
+    assert tools["log_challenge_day"].annotations.idempotent_hint is False  # it can add water
 
 
 def test_there_are_no_tools_for_members_roles_invites_or_settings(thomas):
@@ -119,7 +121,7 @@ def test_a_token_lists_only_the_tools_its_scopes_allow(thomas):
 
     names = mcp(thomas, [READ], steps)
 
-    assert names == {"list_tasks", "get_task", "list_documents", "list_shopping", "list_memories", "list_functions",
+    assert names == {"list_tasks", "get_task", "list_documents", "list_shopping", "list_memories", "list_decisions", "list_functions",
                      "get_calendar", "get_budget", "find_guests", "get_guest_summary", "list_vendors"}
 
 
@@ -184,6 +186,45 @@ def test_a_partner_cannot_read_the_other_partners_goals_in_full(thomas, helena):
     assert not status.is_error
     assert status.structured_content["goals"] == {"done": 0, "total": 1, "progress": 0.33}
     assert "Secret" not in json.dumps(status.structured_content)
+
+
+def test_the_challenge_tools_never_start_a_challenge(thomas):
+    async def steps(s):
+        return [await s.call_tool("get_my_challenge", {}), await s.call_tool("log_challenge_day", {"add_water_ml": 250})]
+
+    assert all(r.is_error and "haven't started" in text(r) for r in mcp(thomas, [MYSPACE], steps))
+
+
+def test_a_partner_reads_and_logs_only_their_own_challenge(thomas, helena):
+    thomas.get("/api/v1/me/challenge")
+    theirs = helena.get("/api/v1/me/challenge").json()["rules"][0]["id"]
+
+    async def steps(s):
+        mine = (await s.call_tool("get_my_challenge", {})).structured_content
+        walk = next(r["id"] for r in mine["rules"] if r["kind"] == "check")
+        logged = await s.call_tool("log_challenge_day", {"done": {walk: True}, "water_ml": 1000, "note": "Felt good"})
+        more = await s.call_tool("log_challenge_day", {"add_water_ml": 500, "note": "Slept late"})
+        foreign = await s.call_tool("log_challenge_day", {"done": {theirs: True}})
+        both = await s.call_tool("log_challenge_day", {"water_ml": 1, "add_water_ml": 1})
+        nothing = await s.call_tool("log_challenge_day", {})
+        return walk, logged.structured_content, more.structured_content, foreign, both, nothing
+
+    walk, logged, more, foreign, both, nothing = mcp(thomas, [MYSPACE], steps)
+
+    assert logged["done"][walk] is True and logged["waterMl"] == 1000
+    assert more["done"][walk] is True and more["waterMl"] == 1500 and more["note"] == "Felt good\nSlept late"
+    assert foreign.is_error and "only your challenge's rule ids" in text(foreign)
+    assert both.is_error and "not both" in text(both)
+    assert nothing.is_error
+    today = next(d for d in helena.get("/api/v1/me/challenge").json()["log"] if d["status"] == "today")
+    assert today["waterMl"] == 0  # nothing of hers changed
+
+
+def test_a_helper_has_no_challenge_to_log(thomas, jerin):
+    async def steps(s):
+        return [await s.call_tool("get_my_challenge", {}), await s.call_tool("log_challenge_day", {"add_water_ml": 250})]
+
+    assert all(r.is_error and "Only partners" in text(r) for r in mcp(jerin, [MYSPACE], steps))
 
 
 def test_a_helper_sees_only_their_tasks(thomas, jerin):
@@ -703,12 +744,41 @@ def test_vendors_and_their_payments(thomas, helena):
     assert feed == [("paid", "vendor_payment"), ("created", "vendor_payment"), ("moved", "vendor"), ("created", "vendor")]
 
 
+def test_decisions_are_logged_and_listed(thomas, helena):
+    vendor = made(thomas.post("/api/v1/vendors", json={"name": "Grace Caterers", "category": "Catering"}))
+
+    async def steps(s):
+        return [await s.call_tool(name, args) for name, args in [
+            ("add_decision", {"question": "Which caterer?", "options": ["Malabar Feast", " Grace Caterers "], "chosen": "Grace Caterers",
+                              "deciders": ["me", "Helena"], "date": "2026-05-02", "reason": "The appam.",
+                              "link": {"type": "vendor", "id": vendor["id"]}}),
+            ("add_decision", {"question": "Live music or a DJ?"}),
+            ("add_decision", {"question": "Q", "options": ["A"], "chosen": "B"}),
+            ("add_decision", {"question": "Q", "options": ["A", "A"]}),
+            ("add_decision", {"question": "Q", "options": ["A"], "date": "2026-05-02"}),
+            ("add_decision", {"question": "Q", "link": {"type": "vendor", "id": "nope"}}),
+            ("list_decisions", {}),
+        ]]
+
+    caterer, music, *bad, listed = mcp(thomas, [READ, WRITE], steps)
+
+    made_ = caterer.structured_content
+    assert made_["options"][1] == {"id": made_["chosenOptionId"], "label": "Grace Caterers"}
+    assert len(made_["deciders"]) == 2 and made_["date"] == "2026-05-02" and made_["link"]["label"] == "Grace Caterers"
+    assert music.structured_content["chosenOptionId"] is None and music.structured_content["reason"] == ""
+    for result, word in zip(bad, ("chosen", "same", "date", "link"), strict=True):
+        assert result.is_error and word in text(result), text(result)
+    assert [d["question"] for d in listed.structured_content["decisions"]] == ["Live music or a DJ?", "Which caterer?"]
+    assert {e["object"]["type"] for e in helena.get("/api/v1/activity").json()} == {"decision", "vendor"}
+
+
 def test_a_helper_reaches_no_partners_only_module(thomas, jerin):
     made(thomas.post("/api/v1/vendors", json={"name": "Lens & Light", "category": "Photography"}))
 
     async def steps(s):
         return [await s.call_tool(name, args) for name, args in [
             ("get_budget", {}), ("list_vendors", {}), ("list_documents", {}), ("list_shopping", {}), ("list_memories", {}),
+            ("list_decisions", {}), ("add_decision", {"question": "X?"}),
             ("find_guests", {}), ("add_vendor", {"name": "X", "category": "Y"}), ("add_appointment", {"title": "X", "date": "2027-01-01"}),
         ]]
 

@@ -6,12 +6,12 @@ import {
   trip as seedTrip, registration as seedReg, decisions as seedDecisions, notifications as seedNotifs, activity as seedActivity,
   upcomingPayments, goals as seedGoals, homeSpace, documents as seedDocs, grooming as seedGrooming, memories as seedMemories,
   functions as seedFunctions, runSheets as seedRunSheets, workspace as seedWorkspace, contributions as seedContributions, budgetTargets as seedTargets, sources as seedSources,
-  hotels as seedHotels, transport as seedTransport, connections as seedConnections, members as seedMembers, todayISO,
+  hotels as seedHotels, transport as seedTransport, connections as seedConnections, alerts as seedAlerts, members as seedMembers, todayISO,
 } from '@mock';
 import type {
   Task, CalendarEvent, BudgetCategory, BudgetColumn, BudgetTargets, Guest, Vendor, ShoppingItem, MemberId, Habit, JournalEntry, Decision, Activity, Goal, Doc,
   ChallengeRule, DayLog, GroomingRoutine, Appointment, OutfitPlan, Memory, Trip, ResearchItem, Board,
-  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Member,
+  WeddingFunction, RunSheetItem, Workspace, Contribution, Source, Hotel, Transport, Connection, CalendarFeed, Alerts, AlertKind, AlertRecipient, SlackCheckin, SlackCode, Member, WeddingSide,
 } from '@mock';
 import { defaultPermissions } from './data/extra';
 import { usesApi } from './data/source';
@@ -26,12 +26,15 @@ import * as vendorsApi from '@data/vendorsApi';
 import * as documentsApi from '@data/documentsApi';
 import * as shoppingApi from '@data/shoppingApi';
 import * as myspaceApi from '@data/myspaceApi';
+import * as decisionsApi from '@data/decisionsApi';
 import * as journeyApi from '@data/journeyApi';
 import * as connectionsApi from '@data/connectionsApi';
 import * as calendarFeedApi from '@data/calendarFeedApi';
+import * as slackApi from '@data/slackApi';
+import * as alertsApi from '@data/alertsApi';
 import * as onboardingApi from '@data/onboardingApi';
-import { edited, loadMembers as fetchMembers, slug, writing } from '@data/apiBase';
-import type { Schemas } from '@api/client';
+import { edited, loadMembers as fetchMembers, setWeddingSide as sendWeddingSide, slug, writing } from '@data/apiBase';
+import { ApiProblem, type Schemas } from '@api/client';
 import { useSession } from './session';
 import { connect, markReady, need, reload, type Slice } from './loads';
 import { addDaysISO } from './dates';
@@ -64,6 +67,8 @@ export interface State {
   // In api mode a page loads what it shows with `Needs` (loads.ts, #56). These load<Slice> actions read it again after
   // a change, for the slices already loaded; in mock mode they do nothing.
   loadMembers: () => Promise<void>;
+  /** Which side of the wedding a Partner is, or null for not said (#64). False if it wasn't saved. */
+  setWeddingSide: (id: MemberId, side: WeddingSide | null) => Promise<boolean>;
   /** Step 5 of Onboarding (#39): where the other Partner is; inviting them by email, or cancelling that invite.
    * invitePartner throws a sentence the screen can show. */
   loadPartnerState: () => Promise<onboardingApi.PartnerState>;
@@ -140,6 +145,10 @@ export interface State {
   decisions: Decision[];
   memories: Memory[];
   loadJourney: () => Promise<void>;
+  loadDecisions: () => Promise<void>;
+  /** `before`: the decision as the form opened it. Rejects if it wasn't saved. */
+  saveDecision: (d: Decision, before?: Decision) => Promise<void>;
+  deleteDecision: (id: string) => void;
   saveMemory: (m: Memory, isNew: boolean) => Promise<void>;
   deleteMemory: (id: string) => void;
   trip: journeyApi.TripX;
@@ -157,6 +166,26 @@ export interface State {
   loadCalendarFeed: () => Promise<boolean>;
   makeCalendarFeed: () => Promise<void>;
   revokeCalendarFeed: () => Promise<void>;
+  /** The viewer's Slack check-in (#64); undefined until loaded. Its actions throw, so the section can say why. */
+  slack: SlackCheckin | undefined;
+  /** In mock mode, a code that was made counts as sent the next time this runs. */
+  loadSlack: () => Promise<void>;
+  makeSlackCode: () => Promise<SlackCode>;
+  setSlackHour: (askHour: number) => Promise<void>;
+  unlinkSlack: () => Promise<void>;
+  /** Email alerts by whose they are (#64); read the viewer's with `myAlerts`. */
+  alerts: Record<string, Alerts>;
+  /** Shows at once, and comes back if it couldn't be saved. `said` is the word once it is. */
+  saveAlerts: (change: Partial<Pick<Alerts, 'enabled' | 'days' | 'toSelf'>>, said: string) => void;
+  /** Who else a Partner's alerts go to. These wait for the server, and reject with what to say. */
+  addRecipient: (name: string, email: string) => Promise<AlertRecipient>;
+  changeRecipient: (id: string, change: { name?: string; email?: string; paused?: boolean }) => Promise<AlertRecipient>;
+  askRecipientAgain: (id: string) => Promise<AlertRecipient>;
+  removeRecipient: (id: string) => Promise<void>;
+  /** Other days for one item, or null for the usual ones: shows at once, and comes back if it couldn't be saved. */
+  setItemAlert: (kind: AlertKind, itemId: string, days: number[] | null) => void;
+  /** Rejects with what to say. */
+  sendTestAlert: () => Promise<void>;
   permissions: Record<MemberId, Record<string, boolean>>;
   homeSetup: typeof homeSpace.setup;
   docs: Doc[];
@@ -173,6 +202,8 @@ export interface State {
   // actions
   set: (p: Partial<State>) => void;
   say: (t: string) => void;
+  /** Says a task was saved, unless that would wipe a failure about something else before it's read (#64). */
+  sayDone: (t: string, about: string) => void;
   upsert: <K extends ListKey>(k: K, item: ListItem<K>) => void;
   remove: (k: ListKey, id: string) => void;
   // tasks: local in mock mode; through the API in api mode (data/source.ts)
@@ -191,7 +222,8 @@ export interface State {
   /** Moves a slot up (-1) or down (+1) among those at the same time; its time decides the rest. */
   moveSlot: (functionId: string, id: string, by: -1 | 1) => Promise<boolean>;
   toggleTask: (id: string) => void;
-  patchTask: (id: string, p: Partial<Task>) => void;
+  /** Resolves once saved, to whether it was. A status that couldn't be saved goes back to the one before, and says so (#64). */
+  patchTask: (id: string, p: Partial<Task>) => Promise<boolean>;
   /** The viewer's own unless `owners` says otherwise. Resolves once saved, to whether it was; a failure has been explained. */
   addTask: (t: Partial<Task> & { title: string }) => Promise<boolean>;
   deleteTask: (id: string) => void;
@@ -335,7 +367,7 @@ const initial = () => ({
   goals: usesApi ? [] : seedGoals,
   journal: usesApi ? [] : seedJournal,
   grooming: (usesApi ? { routines: [], appointments: [], outfits: [] } : { routines: seedGrooming.routines, appointments: seedGrooming.appointments, outfits: seedGrooming.outfits }) as GroomingState,
-  decisions: seedDecisions,
+  decisions: usesApi ? [] : seedDecisions,
   memories: usesApi ? [] : seedMemories,
   trip: usesApi ? EMPTY_TRIP : seedTrip,
   regSteps: usesApi ? [] : seedReg.steps,
@@ -344,15 +376,21 @@ const initial = () => ({
   activity: usesApi ? [] : seedActivity,
   connections: usesApi ? [] : seedConnections,
   calendarFeed: undefined,
+  slack: undefined,
+  alerts: usesApi ? { me: { ...seedAlerts.helena, available: false, email: '' } } : seedAlerts,
   permissions: defaultPermissions,
   homeSetup: homeSpace.setup,
   docs: usesApi ? [] : seedDocs,
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+/** While the message on screen is a failure: the task it's about (`add:` and its title for one not added), or '' for none in particular. */
+let failing: string | undefined;
 
 /** API task edits waiting to go out, merged per task: typing a title sends one PATCH. */
-const pendingTaskEdits = new Map<string, { fields: Partial<Task>; timer: ReturnType<typeof setTimeout> }>();
+const pendingTaskEdits = new Map<string, { fields: Partial<Task>; timer: ReturnType<typeof setTimeout>; heard: ((saved: boolean) => void)[] }>();
+/** A task's status on the server while a change to it isn't saved yet: where its card returns if the save fails. */
+const savedStatus = new Map<string, Pick<Task, 'status' | 'completedAt'>>();
 const TASK_EDIT_DELAY = 400;
 /** API calls under way per task. The screen keeps its optimistic copy until the
  * last one lands, then takes the server's, so no answer undoes a later edit. */
@@ -366,9 +404,7 @@ const EMPTY_TRIP: journeyApi.TripX = {
   days: [], research: [], packing: { mine: [], partner: [], shared: [] }, documents: [],
 };
 /** Slices that, in api mode, live on the server and never in this browser. */
-const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'activity', 'connections', 'calendarFeed', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
-/** Slices this screen never edits, so a saved copy would only go stale. */
-const READ_ONLY = ['members'];
+const API_SLICES = ['viewer', 'members', 'tasks', 'events', 'functions', 'runSheets', 'workspace', 'categories', 'columns', 'sources', 'contributions', 'budgetTargets', 'budgetTotals', 'sourceTotals', 'guests', 'guestSummary', 'hotels', 'transport', 'vendors', 'vendorSummary', 'docs', 'shopping', 'chal', 'partnerStatus', 'partnerItems', 'grooming', 'habits', 'goals', 'journal', 'memories', 'trip', 'decisions', 'activity', 'connections', 'calendarFeed', 'alerts', 'slack', 'invites', 'regSteps', 'regDocs', 'checkins'] as const;
 
 /** The calendar loads this many days either side of today (the API serves at most 366):
  * the month calendar spans about two months back and the run-up to the wedding. */
@@ -404,6 +440,9 @@ const unlinked = <T extends { functionId?: string }>(x: T, functionId: string): 
 const replaceTask = (tasks: Task[], id: string, f: (t: Task) => Task) => tasks.map(t => t.id === id ? f(t) : t);
 const mapCat = (s: State, cid: string, f: (c: BudgetCategory) => BudgetCategory) => ({ categories: s.categories.map(c => c.id === cid ? f(c) : c) });
 
+/** Mock mode: a Slack code was made and nobody has checked on it since (loadSlack). */
+let mockSlackCode = false;
+
 /** Persist key and version. Bumped from v1 (previous data shape): old saved state is dropped on load.
  * The version goes up when the saved shape changes. */
 export const PERSIST_KEY = 'tfp-variant-a-v2';
@@ -416,11 +455,53 @@ const safeStorage = createJSONStorage<Partial<State>>(() => ({
   removeItem: k => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 }), { replacer: (_k, v) => (typeof v === 'string' && v.startsWith('blob:') ? undefined : v) });
 
-/** An API call failed: say why, then reload so the screen shows what's saved. */
-function apiFailed(e: unknown) {
-  useStore.getState().say((e as Error).message || 'Something went wrong');
-  void useStore.getState().loadTasks();
+/** The viewer's own email alerts: all there is in API mode, one of the two Partners' in the demo. */
+const alertsKey = (s: State) => usesApi ? 'me' : s.viewer;
+export const myAlerts = (s: State) => s.alerts[alertsKey(s)];
+const withAlerts = (s: State, p: Partial<Alerts>) => ({ alerts: { ...s.alerts, [alertsKey(s)]: { ...myAlerts(s), ...p } } });
+let alertWrites: Promise<unknown> = Promise.resolve(), alertsWaiting = 0, alertsRefused = false;
+/** Saves one change to the alerts after the ones before it, so the last choice is the one kept. What
+ * the server has comes back only when none is waiting, or it would undo what was chosen meanwhile. */
+function writeAlerts(write: () => Promise<unknown>, said?: string) {
+  alertsWaiting++;
+  alertWrites = alertWrites.then(write)
+    .then(() => { if (said) useStore.getState().say(said); }, e => { alertsRefused = true; useStore.getState().say(`Couldn't save the alert: ${(e as Error).message}`); })
+    .then(() => { if (--alertsWaiting === 0 && alertsRefused) { alertsRefused = false; return reload('alerts'); } });
 }
+/** One that's gone stays gone: a late answer about someone just removed doesn't bring them back. */
+const withRecipient = (s: State, r: AlertRecipient) => withAlerts(s, { recipients: myAlerts(s).recipients.map(x => x.id === r.id ? r : x) });
+export const NOT_ON_LIST = "They're no longer on your list; they may have been removed in another tab.";
+const recipientProblem = (e: unknown) => !(e instanceof ApiProblem) ? "Couldn't reach the server. Check your connection and try again."
+  : e.status === 404 ? NOT_ON_LIST : e.problem?.title ? e.message : "Couldn't save that. Try again.";
+/** One change to who gets the alerts. Refused, the list may be out of date (someone confirmed, say), so it's fetched again. */
+async function recipientCall<T>(call: () => Promise<T>): Promise<T> {
+  try { return await call(); }
+  catch (e) { if (alertsWaiting === 0) void reload('alerts'); throw new Error(recipientProblem(e)); }
+}
+/** The demo's confirmation: nothing is sent, so it waits. */
+const demoAsked = () => ({ state: 'waiting' as const, paused: false, confirmBy: new Date(Date.parse(`${todayISO()}T09:00:00+05:30`) + 7 * 864e5).toISOString() });
+/** Shows a message; a failure stays up longer, as it has to be read. */
+function show(text: string, failed?: string) {
+  failing = failed;
+  useStore.setState({ toast: text });
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { failing = undefined; useStore.setState({ toast: null }); }, failed === undefined ? 2600 : 6500);
+}
+
+/** Why a call failed, in words for the screen: the API's own, or what to do when there was no answer or none to read. */
+const reason = (e: unknown) => e instanceof TypeError ? 'Check your connection and try again.'
+  : e instanceof ApiProblem && !e.problem?.title ? 'Try again in a moment.' : (e as Error).message || 'Try again in a moment.';
+
+/** An API call failed: say why, then reload so the screen shows what's saved. If the reload fails too, the first reason is the one to read. */
+function apiFailed(e: unknown, about = '') {
+  const why = e instanceof TypeError || (e instanceof ApiProblem && !e.problem?.title) ? `That wasn't saved. ${reason(e)}` : reason(e);
+  show(why, about);
+  void useStore.getState().loadTasks().then(() => { if (useStore.getState().toast?.startsWith("Couldn't refresh")) show(why, about); });
+}
+
+/** The moment a task is done, on the day the app counts from (the mock's fixed one in mock mode). */
+const doneNow = () => `${todayISO()}T${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' })}+05:30`;
+const STATUS_LABEL: Record<Task['status'], string> = { todo: 'To do', doing: 'Doing', done: 'Done' };
 
 // The writes below resolve to whether the change was saved (always, in mock mode), so a form
 // can stay open with what was typed. They have already said why when it wasn't.
@@ -445,7 +526,7 @@ function memberFromApi(m: Schemas['Member']): Member {
   const short = m.short ?? name.split(' ')[0];
   return {
     id: slug(m.id), name, short, initials: m.initials ?? short[0]?.toUpperCase() ?? '?', color: m.color ?? 'var(--faint)',
-    role: ROLE[m.role ?? 'helper'], scope: m.role === 'partner' ? 'Everything in Our space' : m.scope?.note ?? '',
+    role: ROLE[m.role ?? 'helper'], scope: m.role === 'partner' ? 'Everything in Our space' : m.scope?.note ?? '', weddingSide: m.weddingSide,
   };
 }
 
@@ -559,18 +640,59 @@ function calendarFailed(e: unknown) {
   void useStore.getState().loadCalendar();
 }
 
+/** Saves a task's edited fields. If a new status isn't saved, the task goes back to its old one here, without waiting for
+ * a reload that may fail as well. */
+async function sendTaskEdit(id: string, fields: Partial<Task>) {
+  const newer = () => pendingTaskEdits.get(id)?.fields.status !== undefined;
+  try {
+    const { status, completedAt } = await tasksApi.updateTask(id, fields);
+    if (fields.status === undefined) return;
+    savedStatus.set(id, { status, completedAt });  // until sync finds nothing else on its way
+  } catch (e) {
+    const was = savedStatus.get(id), t = useStore.getState().tasks.find(x => x.id === id);
+    if (!was || !t || fields.status === undefined || t.status !== fields.status || newer()) throw e;
+    savedStatus.delete(id);
+    useStore.setState(s => ({ tasks: replaceTask(s.tasks, id, x => ({ ...x, status: was.status, completedAt: was.completedAt })) }));
+    throw new Error(`Couldn't move “${t.title}”, so it's back in ${STATUS_LABEL[was.status]}. ${reason(e)}`);
+  }
+}
+
+/** Sends a task's waiting edits now. */
+function sendPending(id: string) {
+  const pending = pendingTaskEdits.get(id);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingTaskEdits.delete(id);
+  const call = sendTaskEdit(id, pending.fields);
+  sync(id, call);
+  void call.then(() => true, () => false).then(ok => pending.heard.forEach(f => f(ok)));
+}
+// Leaving the page, or a phone putting it away, mustn't lose a card just dropped: nothing would say so.
+if (usesApi) {
+  const leaving = () => [...pendingTaskEdits.keys()].forEach(sendPending);
+  window.addEventListener('pagehide', leaving);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leaving(); });
+}
+
 /** Send one change to a task. When the last call for it lands and no edit is
  * waiting, show the server's copy (ids for new subtasks, mentions, times). */
 function sync(id: string, call: Promise<unknown>) {
   tasksInFlight.set(id, (tasksInFlight.get(id) ?? 0) + 1);
-  call.then(async () => {
+  /** Whether that was the last one. Then the next change of status starts from what the screen shows. */
+  const landed = () => {
     const left = (tasksInFlight.get(id) ?? 1) - 1;
-    if (left > 0) { tasksInFlight.set(id, left); return; }
+    if (left > 0) { tasksInFlight.set(id, left); return false; }
     tasksInFlight.delete(id);
-    if (pendingTaskEdits.has(id)) return;  // its PATCH will sync again
-    const saved = await tasksApi.getTask(id);
-    if (!tasksInFlight.has(id) && !pendingTaskEdits.has(id)) useStore.setState(s => ({ tasks: replaceTask(s.tasks, id, () => saved) }));
-  }).catch(e => { tasksInFlight.delete(id); apiFailed(e); });
+    if (pendingTaskEdits.get(id)?.fields.status === undefined) savedStatus.delete(id);
+    return true;
+  };
+  call.then(async () => {
+    if (!landed() || pendingTaskEdits.has(id)) return;  // a waiting PATCH will sync again
+    try {
+      const saved = await tasksApi.getTask(id);
+      if (!tasksInFlight.has(id) && !pendingTaskEdits.has(id)) useStore.setState(s => ({ tasks: replaceTask(s.tasks, id, () => saved) }));
+    } catch { void useStore.getState().loadTasks(); }  // the change is saved; only its copy is missing
+  }, e => { landed(); apiFailed(e, id); });
 }
 
 export const useStore = create<State>()(
@@ -582,13 +704,21 @@ export const useStore = create<State>()(
       searchOpen: false,
       toast: null,
       set: p => set(p),
-      say: t => { set({ toast: t }); clearTimeout(toastTimer); toastTimer = setTimeout(() => set({ toast: null }), 2600); },
+      say: t => show(t),
+      sayDone: (t, about) => { if (failing === undefined || failing === about) show(t); },
       upsert: (k, item) => set(s => {
         const list = s[k] as unknown as { id: string }[]; const it = item as unknown as { id: string };
         return { [k]: list.some(x => x.id === it.id) ? list.map(x => x.id === it.id ? it : x) : [...list, it] } as Partial<State>;
       }),
       remove: (k, id) => set(s => ({ [k]: (s[k] as unknown as { id: string }[]).filter(x => x.id !== id) }) as Partial<State>),
       loadMembers: () => reload('members'),
+      setWeddingSide: async (id, side) => {
+        const put = (to: WeddingSide | null) => set(s => ({ members: s.members.map(m => m.id === id ? { ...m, weddingSide: to } : m) }));
+        const before = get().members.find(m => m.id === id)?.weddingSide ?? null;
+        put(side);
+        if (!usesApi) return true;
+        try { await sendWeddingSide(id, side); return true; } catch (e) { put(before); get().say((e as Error).message || 'Something went wrong'); return false; }
+      },
       loadPartnerState: async () => {
         const me = useSession.getState().me?.member.id;
         if (!usesApi || !me) return { kind: 'none' };
@@ -686,28 +816,33 @@ export const useStore = create<State>()(
         if (t) get().patchTask(id, { status: t.status === 'done' ? 'todo' : 'done' });
       },
       patchTask: (id, p) => {
-        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, ...p })) }));
-        if (!usesApi) return;
+        const was = get().tasks.find(t => t.id === id);
+        const done = p.status && p.status !== was?.status ? { completedAt: p.status === 'done' ? doneNow() : undefined } : {};
+        set(s => ({ tasks: replaceTask(s.tasks, id, t => ({ ...t, ...p, ...done })) }));
+        if (!usesApi) return SAVED;
         edited();
+        if (was && p.status && !savedStatus.has(id)) savedStatus.set(id, { status: was.status, completedAt: was.completedAt });
         const pending = pendingTaskEdits.get(id);
         if (pending) clearTimeout(pending.timer);
-        const fields = { ...pending?.fields, ...p };
-        const timer = setTimeout(() => { pendingTaskEdits.delete(id); sync(id, tasksApi.updateTask(id, fields)); }, TASK_EDIT_DELAY);
-        pendingTaskEdits.set(id, { fields, timer });
+        const fields = { ...pending?.fields, ...p }, heard = pending?.heard ?? [];
+        const timer = setTimeout(() => sendPending(id), TASK_EDIT_DELAY);
+        pendingTaskEdits.set(id, { fields, timer, heard });
+        return new Promise(r => heard.push(r));
       },
       addTask: async t => {
         if (usesApi) {
           try { const saved = await tasksApi.createTask({ owners: [get().viewer], ...t }); set(s => ({ tasks: [saved, ...s.tasks] })); return true; }
-          catch (e) { apiFailed(e); return false; }
+          catch (e) { apiFailed(new Error(`Couldn't add “${t.title}”. ${reason(e)}`), `add:${t.title}`); return false; }
         }
         set(s => ({
-          tasks: [{ id: uid('t'), owners: [s.viewer], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...t }, ...s.tasks],
+          tasks: [{ id: uid('t'), owners: [s.viewer], due: '2026-12-20', status: 'todo', priority: 'medium', bucket: '1-3 months', module: 'Planning', subtasks: [], comments: [], activity: [], visibility: 'shared', ...(t.status === 'done' && { completedAt: doneNow() }), ...t }, ...s.tasks],
         }));
         return true;
       },
       deleteTask: id => {
         const pending = pendingTaskEdits.get(id);
-        if (pending) { clearTimeout(pending.timer); pendingTaskEdits.delete(id); }
+        if (pending) { clearTimeout(pending.timer); pendingTaskEdits.delete(id); pending.heard.forEach(f => f(false)); }
+        savedStatus.delete(id);
         set(s => ({ tasks: s.tasks.filter(t => t.id !== id) }));
         if (usesApi) tasksApi.deleteTask(id).catch(apiFailed);
       },
@@ -1134,6 +1269,60 @@ export const useStore = create<State>()(
         set({ calendarFeed: null });
         get().say('Calendar link revoked');
       },
+      loadSlack: async () => {
+        if (usesApi) { set({ slack: await slackApi.loadSlack() }); return; }
+        const link = mockSlackCode ? { askHour: 21, linkedAt: new Date().toISOString() } : get().slack?.link ?? null;
+        mockSlackCode = false;
+        set({ slack: { available: true, link } });
+      },
+      makeSlackCode: async () => {
+        if (usesApi) return slackApi.makeSlackCode();
+        mockSlackCode = true;
+        return { code: 'K7QM2XWP', message: 'link K7QM2XWP', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+      },
+      setSlackHour: async askHour => {
+        if (usesApi) { set({ slack: await slackApi.setSlackHour(askHour) }); return; }
+        set(s => ({ slack: s.slack?.link ? { ...s.slack, link: { ...s.slack.link, askHour } } : s.slack }));
+      },
+      unlinkSlack: async () => {
+        if (usesApi) await slackApi.unlinkSlack();
+        set(s => ({ slack: { available: s.slack?.available ?? true, link: null } }));
+      },
+      saveAlerts: (change, said) => {
+        set(s => withAlerts(s, change));
+        const { enabled, days, toSelf } = myAlerts(get());
+        if (usesApi) writeAlerts(() => alertsApi.saveAlerts(enabled, days, toSelf), said); else get().say(said);
+      },
+      addRecipient: async (name, email) => {
+        if (!usesApi && [myAlerts(get()).email, ...myAlerts(get()).recipients.map(r => r.email)].includes(email)) throw new Error('That address is on the list already');
+        const made = usesApi ? await recipientCall(() => alertsApi.addRecipient(name, email)) : { id: uid('ar'), name, email, ...demoAsked() };
+        set(s => withAlerts(s, { recipients: [...myAlerts(s).recipients.filter(r => r.id !== made.id), made] }));
+        return made;
+      },
+      changeRecipient: async (id, change) => {
+        const now = myAlerts(get()).recipients.find(r => r.id === id);
+        if (!usesApi && change.email && [myAlerts(get()).email, ...myAlerts(get()).recipients.filter(r => r.id !== id).map(r => r.email)].includes(change.email)) throw new Error('That address is on the list already');
+        const saved: AlertRecipient = usesApi || !now ? await recipientCall(() => alertsApi.changeRecipient(id, change))
+          : { ...now, ...change, ...(change.email && change.email !== now.email ? demoAsked()
+            : change.paused !== undefined && (now.state === 'receiving' || now.state === 'paused') && { state: change.paused ? 'paused' as const : 'receiving' as const }) };
+        set(s => withRecipient(s, saved));
+        return saved;
+      },
+      askRecipientAgain: async id => {
+        const now = myAlerts(get()).recipients.find(r => r.id === id);
+        const asked = usesApi || !now ? await recipientCall(() => alertsApi.askRecipientAgain(id)) : { ...now, ...demoAsked(), state: now.state };
+        set(s => withRecipient(s, asked));
+        return asked;
+      },
+      removeRecipient: async id => {
+        if (usesApi) await recipientCall(() => alertsApi.removeRecipient(id));
+        set(s => withAlerts(s, { recipients: myAlerts(s).recipients.filter(r => r.id !== id) }));
+      },
+      setItemAlert: (kind, itemId, days) => {
+        set(s => withAlerts(s, { items: [...myAlerts(s).items.filter(i => !(i.kind === kind && i.itemId === itemId)), ...(days ? [{ kind, itemId, days }] : [])] }));
+        if (usesApi) writeAlerts(() => alertsApi.setItemAlert(kind, itemId, days));
+      },
+      sendTestAlert: async () => { if (usesApi) await alertsApi.sendTestAlert(); },
       loadJourney: () => reload('memories'),
       saveMemory: async (m, isNew) => {
         if (!usesApi) { get().upsert('memories', m); return; }
@@ -1144,6 +1333,17 @@ export const useStore = create<State>()(
       deleteMemory: id => {
         get().remove('memories', id);
         if (usesApi) apiWrite(() => journeyApi.deleteMemory(id), () => get().loadJourney());
+      },
+      loadDecisions: () => reload('decisions'),
+      saveDecision: async (d, before) => {
+        // Refused because it changed or went meanwhile: show what it is now.
+        const saved = usesApi ? await decisionsApi.saveDecision(d, before).catch(e => { if (before) void get().loadDecisions(); throw e; }) : d;
+        if (before) get().upsert('decisions', saved); else set(s => ({ decisions: [saved, ...s.decisions] }));
+        void get().loadDecisions();  // the server lists them open first, then by date
+      },
+      deleteDecision: id => {
+        get().remove('decisions', id);
+        if (usesApi) apiWrite(() => decisionsApi.deleteDecision(id), () => get().loadDecisions());
       },
       loadTrip: () => reload('trip'),
       patchTrip: p => {
@@ -1220,16 +1420,17 @@ export const useStore = create<State>()(
     }),
     {
       name: PERSIST_KEY,
-      version: 4, // 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
+      version: 5, // 5: decisions' options have ids (#64); 4: weights are in the day logs, goals have a start (#50, #52); 3: Sources (#34), visible or private (#36)
       storage: safeStorage,
-      migrate: () => ({}) as Partial<State>,
-      // In api mode, never bring back server data a mock-mode session saved here;
-      // read-only slices always come fresh.
+      migrate: old => { const theme = (old as Partial<State> | null)?.theme; return (theme ? { theme } : {}) as Partial<State>; },  // the look outlives the old data
+      // In api mode, never bring back server data a mock-mode session saved here.
       merge: (saved, current) => {
-        const keep = [...READ_ONLY, ...(usesApi ? API_SLICES : [])];
+        const keep = usesApi ? [...API_SLICES] : [];
+        const old = Object.values((saved as Partial<State> | undefined)?.alerts ?? {}).some(a => !a.recipients);
+        if (old) keep.push('alerts');  // saved before anyone could be added (#70)
         return { ...current, ...(saved as Partial<State>), ...Object.fromEntries(keep.map(k => [k, current[k as keyof State]])) };
       },
-      partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...READ_ONLY, ...(usesApi ? API_SLICES : [])].includes(k))) as Partial<State>,
+      partialize: s => Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof v !== 'function' && !['aiOpen', 'quickOpen', 'searchOpen', 'toast', ...(usesApi ? API_SLICES : [])].includes(k))) as Partial<State>,
     },
   ),
 );
@@ -1286,7 +1487,9 @@ const SLICES: Record<Exclude<Slice, `${string}:${string}`>, [name: string, area:
   }],
   activity: ['the activity', 'workspace', async () => ({ activity: await connectionsApi.loadActivity() })],
   connections: ['connected apps', 'workspace', async () => ({ connections: await connectionsApi.loadConnections() })],
+  alerts: ['your email alerts', 'workspace', async () => ({ alerts: { me: await alertsApi.loadAlerts() } })],
   memories: ['Our Journey', 'journey', async () => ({ memories: await journeyApi.loadMemories() })],
+  decisions: ['the decisions', 'decisions', async () => ({ decisions: await decisionsApi.loadDecisions() })],
   trip: ['the honeymoon', 'honeymoon', async () => {
     const other = otherPartner();
     return { trip: await journeyApi.loadTrip({ me: useStore.getState().viewer, partner: other && { id: other.id, short: other.short } }) };

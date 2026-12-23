@@ -55,9 +55,9 @@ Three layers, all of which must allow a call:
 
 ## Tools
 
-Every tool has `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint: false` annotations, an input schema, and an output schema. The output schemas (Task, Goal, PartnerStatus, FileRef, Document, ShoppingItem, Memory, WeddingFunction, CalendarEntry, CalendarEvent, Budget, Payment, Guest, GuestSummary, Vendor, VendorPayment) come from `openapi.yaml`, through `backend/tests/gen_mcp_schemas.py`; a test fails if they drift. Lists come wrapped in an object (`{documents: [...]}`), since an output schema must be one. Ids come from the list tools. Owners and appointment attendees can be given as `me`, a member id, or a member's name. Amounts are whole rupees.
+Every tool has `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint: false` annotations, an input schema, and an output schema. The output schemas (Task, Goal, PartnerStatus, FileRef, Document, ShoppingItem, Memory, Decision, WeddingFunction, CalendarEntry, CalendarEvent, Budget, Payment, Guest, GuestSummary, Vendor, VendorPayment, Challenge, DayLog) come from `openapi.yaml`, through `backend/tests/gen_mcp_schemas.py`; a test fails if they drift. Lists come wrapped in an object (`{documents: [...]}`), since an output schema must be one. Ids come from the list tools. Owners and appointment attendees can be given as `me`, a member id, or a member's name. Amounts are whole rupees.
 
-The tools are task-shaped, not one per route: what a member would ask a planner to do. Each module's tools make the same area check as its HTTP routes (partners only for documents, shopping, Our Journey, the budget and vendors; guests scoped by side for coordinators), then call the same domain functions.
+The tools are task-shaped, not one per route: what a member would ask a planner to do. Each module's tools make the same area check as its HTTP routes (partners only for documents, shopping, Our Journey, decisions, the budget and vendors; guests scoped by side for coordinators), then call the same domain functions.
 
 ### Tasks and My space
 
@@ -74,8 +74,12 @@ The tools are task-shaped, not one per route: what a member would ask a planner 
 | `delete_task` | `workspace:delete` | no | **yes** | yes | `tasks.delete_task` (`DELETE /tasks/{id}`) |
 | `list_my_goals` | `myspace` | yes | no | yes | `myspace.list_goals` (`GET /me/goals`) |
 | `get_partner_status` | `myspace` | yes | no | yes | `myspace.partner_status` (`GET /partner/status`), numbers only |
+| `get_my_challenge` | `myspace` | yes | no | yes | `challenge.get_challenge` (`GET /me/challenge`): the caller's own Forever Challenge, never the partner's. Neither tool starts one; opening it in the app does |
+| `log_challenge_day` | `myspace` | no | no | no | `challenge.log_day` (`PUT /me/challenge/days/{date}`), today unless `date` says otherwise. `add_water_ml` adds to the day's water and `note` goes below any note already there |
 
-### Documents, shopping and Our Journey
+With these two, Claude can do the daily check-in without Slack: "log my day: walked, 500 ml more water".
+
+### Documents, shopping, Our Journey and decisions
 
 | Tool | Scope | Read-only | Destructive | Idempotent | Behind it |
 |---|---|---|---|---|---|
@@ -88,6 +92,8 @@ The tools are task-shaped, not one per route: what a member would ask a planner 
 | `list_memories` | `workspace:read` | yes | no | yes | `journey.list_memories` (`GET /memories`) |
 | `add_memory` | `workspace:write` | no | no | no | `journey.create_memory` (`POST /memories`), optional `photo_file_id` |
 | `set_memory_photo` | `workspace:write` | no | **yes** | yes | `journey.update_memory` with `photoFileId`; replaces (and deletes) the old photo |
+| `list_decisions` | `workspace:read` | yes | no | yes | `decisions.list_decisions` (`GET /decisions`) |
+| `add_decision` | `workspace:write` | no | no | no | `decisions.create_decision` (`POST /decisions`); `chosen` is the option's text, left out while the decision is open |
 
 ### Functions and the calendar
 
@@ -121,7 +127,7 @@ The tools are task-shaped, not one per route: what a member would ask a planner 
 | `create_upload_link` | `files:write` (and `workspace:write` with `for_item`) | no | no | no | `uploads.create_link` |
 | `get_upload` | `files:write` | yes | no | yes | `uploads.link_status` |
 
-Not on MCP yet: deleting anything but a task, run-sheets, logistics (rooms, pickups, seating, check-in), contributions, budget lines and columns, the guest CSV import, the honeymoon, and the rest of My space (challenge, grooming, habits, journal).
+Not on MCP yet: deleting anything but a task, run-sheets, logistics (rooms, pickups, seating, check-in), contributions, budget lines and columns, the guest CSV import, the honeymoon, and the rest of My space (challenge rules and photos, grooming, habits, journal).
 
 ## Resources
 
@@ -153,7 +159,7 @@ MCP and the app share one upload service (`files.upload`). It stores files in R2
 Changes are recorded as the member and tagged with the client. The feed (`GET /api/v1/activity`) has `via: "Claude Desktop"` on entries made through MCP, and the app shows "Thomas, via Claude Desktop". The domain functions record their own entries, so the app's changes show up as well, with `via: null`. Recorded so far:
 
 - tasks;
-- documents and memories added;
+- documents and memories added, decisions logged;
 - shopping items added, changed or moved between stages;
 - appointments added;
 - budget payments;

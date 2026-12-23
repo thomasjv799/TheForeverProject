@@ -2,26 +2,27 @@
 
 Every route on `private` needs a live session: the router-level dependency
 refuses anything else with 401, so a route added later can't forget it. Only
-health and the two Google routes are public.
+health, the two Google routes, the calendar feed and Slack's events are public.
 """
 
 import datetime
+import json
 import re
 import urllib.parse
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
 import asyncpg
-from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from forever_api import access, activity, budget, calendar, calendar_feed, challenge, db, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, tasks, vendors
+from forever_api import access, activity, alert_recipients, alerts, budget, calendar, calendar_feed, challenge, checkins, db, decisions, documents, files, google, grooming, guests, habits, ids, honeymoon, journal, journey, logistics, membership, myspace, oauth, sessions, shopping, slack, tasks, vendors
 from forever_api.config import Settings
 from forever_api.storage import FileStore
 from forever_api.membership import Caller
-from forever_api.problems import Problem, forbidden, invite_only, not_found, unauthenticated
+from forever_api.problems import Problem, forbidden, invite_only, not_found, problem, unauthenticated
 
 
 def settings_of(request: Request) -> Settings:
@@ -211,6 +212,149 @@ async def get_calendar_feed_ics(request: Request, token: str):
     return Response(body, media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "private, no-store"})
 
 
+# ── Email alerts (#64) ───────────────────────────────────────────────────────
+
+AlertDays = Annotated[
+    list[Annotated[int, Field(strict=True, ge=0, le=alerts.MAX_DAYS_AHEAD)]], Field(max_length=alerts.MAX_CHOICES)
+]
+
+
+class AlertDaysByKind(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task: AlertDays
+    vendor_payment: AlertDays
+    function: AlertDays
+    shopping: AlertDays
+
+    def by_kind(self) -> dict[access.AlertKind, list[int]]:
+        return {"task": self.task, "vendor_payment": self.vendor_payment, "function": self.function, "shopping": self.shopping}
+
+
+class AlertsInput(BaseModel):
+    """docs/openapi.yaml AlertsInput: all of it, every time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    days: AlertDaysByKind
+    toSelf: bool | None = None  # left out: as it was
+
+
+class ItemAlertInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    days: AlertDays
+
+
+@private.get("/me/alerts")
+async def get_alerts(request: Request, caller: CurrentCaller, conn: Conn):
+    return await _alerts(request, caller, conn)
+
+
+async def _alerts(request: Request, caller: Caller, conn: asyncpg.Connection):
+    return {**await alerts.get_alerts(conn, settings_of(request), caller), "recipients": await alert_recipients.listed(conn, caller)}
+
+
+@private.put("/me/alerts")
+async def save_alerts(request: Request, body: AlertsInput, caller: CurrentCaller, conn: Conn):
+    if body.toSelf is False:
+        _require(access.may_add_alert_recipients(caller.role))
+    await alerts.save_alerts(conn, caller, body.enabled, body.days.by_kind(), body.toSelf)
+    return await _alerts(request, caller, conn)
+
+
+@private.put("/me/alerts/items/{kind}/{alertItemId}")
+async def set_item_alert(kind: access.AlertKind, alertItemId: str, body: ItemAlertInput, caller: CurrentCaller, conn: Conn):
+    saved = await alerts.set_item(conn, caller, kind, alertItemId, body.days)
+    if saved is None:
+        raise not_found()
+    return saved
+
+
+@private.delete("/me/alerts/items/{kind}/{alertItemId}", status_code=204)
+async def clear_item_alert(kind: access.AlertKind, alertItemId: str, caller: CurrentCaller, conn: Conn):
+    await alerts.clear_item(conn, caller, kind, alertItemId)
+    return Response(status_code=204)
+
+
+@private.post("/me/alerts/test", status_code=204)
+async def send_test_alert(request: Request, caller: CurrentCaller, conn: Conn):
+    settings = settings_of(request)
+    if settings.alerts is None or settings.fetch_json is None:
+        raise Problem(503, "/problems/unavailable", "Email alerts aren't set up")
+    if not await alerts.claim_test(conn, caller):
+        return problem(429, "/problems/rate-limited", "You asked for a test a moment ago; try again in a minute",
+                       headers={"Retry-After": str(alerts.TEST_EVERY_SECONDS)})
+    try:
+        await alerts.send_test(conn, settings, caller)
+    except alerts.EmailFailed as exc:
+        raise Problem(502, "/problems/email-failed", "The email service didn't accept the test. Try again later.") from exc
+    return Response(status_code=204)
+
+
+# Who else a Partner's go to.
+
+RecipientName = Annotated[str, AfterValidator(alert_recipients.tidy_name)]
+RecipientEmail = Annotated[str, AfterValidator(alert_recipients.tidy_email)]
+
+
+class AlertRecipientInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: RecipientName
+    email: RecipientEmail
+
+
+class AlertRecipientPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: RecipientName = ""
+    email: RecipientEmail = ""
+    paused: bool = False
+
+
+def _too_soon(exc: alert_recipients.TooSoon):
+    return problem(429, "/problems/rate-limited", exc.title, headers={"Retry-After": str(exc.seconds)})
+
+
+@private.post("/me/alerts/recipients", status_code=201)
+async def add_alert_recipient(request: Request, body: AlertRecipientInput, caller: CurrentCaller, conn: Conn):
+    _require(access.may_add_alert_recipients(caller.role))
+    try:
+        return await alert_recipients.add(conn, settings_of(request), caller, body.name, body.email)
+    except alert_recipients.TooSoon as exc:
+        return _too_soon(exc)
+
+
+@private.patch("/me/alerts/recipients/{recipientId}")
+async def update_alert_recipient(request: Request, recipientId: str, body: AlertRecipientPatch, caller: CurrentCaller, conn: Conn):
+    _require(access.may_add_alert_recipients(caller.role))
+    try:
+        return await alert_recipients.change(conn, settings_of(request), caller, recipientId, body.model_dump(exclude_unset=True))
+    except alert_recipients.TooSoon as exc:
+        return _too_soon(exc)
+
+
+@private.delete("/me/alerts/recipients/{recipientId}", status_code=204)
+async def remove_alert_recipient(recipientId: str, caller: CurrentCaller, conn: Conn):
+    _require(access.may_add_alert_recipients(caller.role))
+    if not await alert_recipients.remove(conn, caller, recipientId):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.post("/me/alerts/recipients/{recipientId}/confirmation")
+async def ask_alert_recipient_again(request: Request, recipientId: str, caller: CurrentCaller, conn: Conn):
+    _require(access.may_add_alert_recipients(caller.role))
+    try:
+        return await alert_recipients.ask_again(conn, settings_of(request), caller, recipientId)
+    except alert_recipients.TooSoon as exc:
+        return _too_soon(exc)
+    except alerts.EmailFailed as exc:
+        raise Problem(502, "/problems/email-failed", "The email service didn't accept the email. Check the address, or try again later.") from exc
+
+
 @private.get("/activity")
 async def list_activity(
     caller: CurrentCaller, conn: Conn, limit: Annotated[int, Query(ge=1, le=200)] = 50, before: AwareDatetime | None = None,
@@ -285,6 +429,7 @@ class MemberInput(BaseModel):
     color: str = Field(default="", pattern=r"^#[0-9A-Fa-f]{6}$")
     role: access.Role = "helper"
     scope: ScopeInput = ScopeInput()
+    weddingSide: Literal["bride", "groom"] | None = None
 
 
 @private.patch("/members/{memberId}")
@@ -1630,6 +1775,72 @@ async def delete_memory(memoryId: str, caller: CurrentCaller, conn: Conn, store:
     return Response(status_code=204)
 
 
+# ── Decisions (#64) ──────────────────────────────────────────────────────────
+
+Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class DecisionOptionInput(BaseModel):
+    id: str | None = None
+    label: Label
+
+
+class DecisionLinkInput(BaseModel):
+    type: Literal["vendor", "function", "task", "budgetCategory"]
+    id: str
+
+
+class DecisionInput(BaseModel):
+    question: Label | None = None
+    options: list[DecisionOptionInput] | None = Field(default=None, max_length=20)
+    chosenOptionId: str | None = None
+    chosenIndex: int | None = Field(default=None, ge=0)
+    deciders: list[str] | None = Field(default=None, max_length=10)
+    date: datetime.date | None = None
+    reason: str | None = Field(default=None, max_length=5000)
+    link: DecisionLinkInput | None = None
+
+    def fields(self) -> dict[str, object]:
+        return _changes(self, {"chosenOptionId", "date", "link"})
+
+
+class DecisionEdit(DecisionInput):
+    ifUpdatedAt: AwareDatetime | None = None
+
+
+def _decisions_area(caller: Caller, write: bool = False) -> None:
+    """Partners only (docs/access.md)."""
+    _require((access.may_edit if write else access.may_read)(caller.role, "decisions"))
+
+
+@private.get("/decisions")
+async def list_decisions(caller: CurrentCaller, conn: Conn):
+    _decisions_area(caller)
+    return await decisions.list_decisions(conn, caller)
+
+
+@private.post("/decisions", status_code=201)
+async def create_decision(body: DecisionInput, caller: CurrentCaller, conn: Conn):
+    _decisions_area(caller, write=True)
+    fields = body.fields()
+    _require_fields(fields, "question")
+    return await decisions.create_decision(conn, caller, fields)
+
+
+@private.patch("/decisions/{decisionId}")
+async def update_decision(decisionId: str, body: DecisionEdit, caller: CurrentCaller, conn: Conn):
+    _decisions_area(caller, write=True)
+    return _found(await decisions.update_decision(conn, caller, decisionId, body.fields()))
+
+
+@private.delete("/decisions/{decisionId}", status_code=204)
+async def delete_decision(decisionId: str, caller: CurrentCaller, conn: Conn):
+    _decisions_area(caller, write=True)
+    if not await decisions.delete_decision(conn, caller, decisionId):
+        raise not_found()
+    return Response(status_code=204)
+
+
 # ── The honeymoon (#16) ──────────────────────────────────────────────────────
 
 class TripInput(BaseModel):
@@ -1884,6 +2095,69 @@ async def get_challenge_day(date: datetime.date, caller: CurrentCaller, conn: Co
 async def log_challenge_day(date: datetime.date, body: DayLogInput, caller: CurrentCaller, conn: Conn):
     _require_my_space(caller)
     return await challenge.log_day(conn, caller, date, _changes(body, {"weightKg"}))
+
+
+# ── The Slack check-in (#64) ─────────────────────────────────────────────────
+
+class SlackCheckinInput(BaseModel):
+    askHour: int = Field(ge=0, le=23)
+
+
+@private.get("/me/slack")
+async def get_my_slack(request: Request, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    return await slack.status(conn, caller, settings_of(request).checkins is not None)
+
+
+@private.patch("/me/slack")
+async def update_my_slack(body: SlackCheckinInput, request: Request, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    await slack.set_ask_hour(conn, caller, body.askHour)
+    return await slack.status(conn, caller, settings_of(request).checkins is not None)
+
+
+@private.delete("/me/slack", status_code=204)
+async def unlink_my_slack(caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    if not await slack.unlink(conn, caller.member_id):
+        raise not_found()
+    return Response(status_code=204)
+
+
+@private.post("/me/slack/code", status_code=201)
+async def create_slack_code(request: Request, caller: CurrentCaller, conn: Conn):
+    _require_my_space(caller)
+    if settings_of(request).checkins is None:
+        raise Problem(503, "/problems/unavailable", "The Slack check-in isn't set up")
+    return await slack.make_code(conn, caller)
+
+
+@public.post("/slack/events")
+async def receive_slack_event(request: Request, background: BackgroundTasks):
+    # No session: Slack's signature is the credential, checked before anything
+    # else. No database here either: Slack wants its answer in three seconds, so
+    # the work, down to noticing a retry, comes after it.
+    settings = settings_of(request)
+    if settings.checkins is None or settings.fetch_json is None:
+        raise Problem(503, "/problems/unavailable", "The Slack check-in isn't set up")
+    body = await request.body()
+    if not slack.signed_by_slack(settings.checkins.slack_signing_secret, request.headers, body):
+        raise Problem(401, "/problems/bad-signature", "This request wasn't signed by Slack")
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        payload = None
+    if not isinstance(payload, dict):
+        raise Problem(400, "/problems/validation", "The body must be a JSON object")
+    if payload.get("type") == "url_verification":
+        return {"challenge": str(payload.get("challenge", ""))}
+    message = slack.direct_message(payload)
+    if message is not None:
+        if settings.defer is not None:
+            settings.defer(checkins.on_message(settings, message))
+        else:
+            background.add_task(checkins.on_message, settings, message)
+    return {"ok": True}
 
 
 @private.put("/me/challenge/photos/{week}")

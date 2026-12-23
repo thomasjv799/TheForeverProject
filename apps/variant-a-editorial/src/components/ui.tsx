@@ -194,13 +194,31 @@ export function Modal({ open, onClose, title, children, foot }: { open: boolean;
 }
 export function Popover({ open, onClose, children, align = 'right', style }: { open: boolean; onClose: () => void; children: ReactNode; align?: 'left' | 'right'; style?: CSSProperties }) {
   const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
   useEffect(() => {
     if (!open) return;
-    const f = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as HTMLElement).closest('[data-pop-trigger]')) onClose(); };
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('mousedown', f); document.addEventListener('keydown', k);
-    return () => { document.removeEventListener('mousedown', f); document.removeEventListener('keydown', k); };
+    // The trigger closes it by itself, but another popover's trigger is outside.
+    const trigger = () => ref.current?.parentElement?.querySelector<HTMLElement>('[data-pop-trigger]');
+    const outside = (at: Node) => !!ref.current && !ref.current.contains(at) && !trigger()?.contains(at);
+    const f = (e: MouseEvent) => {
+      if (!outside(e.target as Node)) return;
+      const at = document.activeElement as HTMLElement | null;
+      if (ref.current?.contains(at)) at?.blur();  // a field that saves as it's left still does
+      onClose();
+    };
+    const k = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (ref.current?.contains(document.activeElement)) trigger()?.focus(); onClose(); };
+    const away = (e: FocusEvent) => { if (ref.current?.contains(e.target as Node) && e.relatedTarget && outside(e.relatedTarget as Node)) onClose(); };
+    document.addEventListener('mousedown', f); document.addEventListener('keydown', k); document.addEventListener('focusout', away);
+    return () => { document.removeEventListener('mousedown', f); document.removeEventListener('keydown', k); document.removeEventListener('focusout', away); };
   }, [open, onClose]);
+  // All of it in view, as it opens and as it grows.
+  useEffect(() => {
+    if (!open || !ref.current) return;
+    const el = ref.current;
+    const seen = new ResizeObserver(() => el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduce ? 'auto' : 'smooth' }));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [open, reduce]);
   if (!open) return null;
   return <div ref={ref} className="popover" style={{ top: 'calc(100% + 6px)', [align]: 0, ...style }}>{children}</div>;
 }

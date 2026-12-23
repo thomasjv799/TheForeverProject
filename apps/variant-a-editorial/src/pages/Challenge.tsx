@@ -12,6 +12,9 @@ import { motion } from 'motion/react';
 import { useCouple, Partner } from '../people';
 
 const TARGET = challenge.waterTargetMl;
+/** What the API takes (docs/openapi.yaml, ChallengeInput). */
+const MIN_DAYS = 7, MAX_DAYS = 365;
+const LENGTHS = [30, 45, 60, 75];
 const MODES = ['Flexible', 'Steady', 'Hard'] as const;
 const fmtLong = (iso: string) => new Date(iso + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const fmtDay = (iso: string) => new Date(iso + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -119,14 +122,33 @@ function WeightForm({ saved }: { saved: number | null }) {
   );
 }
 
+/** Adds a rule of the person's own. Saved at once, apart from the plan in Setup. */
+function AddRule() {
+  const { addRule, say } = useStore();
+  const [label, setLabel] = useState(''); const [detail, setDetail] = useState(''); const [error, setError] = useState('');
+  const [busy, run] = useSaving();
+  const add = () => run(async () => {
+    if (!label.trim()) { setError('Write the rule first.'); return; }
+    if (await addRule(label.trim(), detail.trim())) { setLabel(''); setDetail(''); say('Rule added'); }
+  });
+  return (
+    <form className="stack" style={{ marginTop: 16 }} onSubmit={e => { e.preventDefault(); void add(); }}>
+      <div className="grid2" style={{ gap: 12 }}>
+        <Field label="New rule" error={error}><input className="input" aria-label="New rule label" maxLength={120} placeholder="e.g. Stretch for 10 minutes" value={label} onChange={e => { setLabel(e.target.value); setError(''); }} /></Field>
+        <Field label="Detail (optional)"><input className="input" aria-label="New rule detail" maxLength={300} value={detail} onChange={e => setDetail(e.target.value)} /></Field>
+      </div>
+      <div><button type="submit" className="btn" data-testid="add-rule" disabled={busy}><Plus size={15} /> Add rule</button></div>
+    </form>
+  );
+}
+
 export default function ChallengePage() {
   const couple = useCouple();
-  const { chal, nudged, say, patchDay, commitDay, setChallengeMode, addRule, patchRule, commitRule, removeRule, setWeeklyPhoto, partnerStatus } = useStore();
+  const { chal, nudged, say, patchDay, commitDay, setChallengeMode, patchRule, commitRule, removeRule, setWeeklyPhoto, partnerStatus } = useStore();
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const [nl, setNl] = useState(''); const [nd, setNd] = useState(''); const [busy, run] = useSaving();
   const found = chal.log.find(d => d.date === todayISO());
-  if (!found) return <Page><PageHead eyebrow="My space · private to you" title="Forever Challenge" sub={usesApi && !chal.log.length ? 'Loading your challenge…' : 'Today is outside your challenge. Change its start date or length in setup.'}><Link to="/challenge/setup" className="btn">Setup</Link></PageHead></Page>;
+  if (!found) return <Page><PageHead eyebrow="My space · private to you" title="Forever Challenge" sub={usesApi && !chal.log.length ? 'Loading your challenge…' : 'Today is outside your challenge. Change its dates or add rules in Setup.'}><Link to="/challenge/setup" className="btn">Setup</Link></PageHead></Page>;
   const today = found;
   const dayNo = usesApi ? chal.day : chal.log.indexOf(today) + 1;
   // Her ring and the streak you share: numbers only, from her status in api mode.
@@ -142,7 +164,6 @@ export default function ChallengePage() {
   const mandatory = chal.rules.filter(r => r.mandatory); const custom = chal.rules.filter(r => !r.mandatory);
   const tick = (id: string) => patchDay(today.date, d => ({ done: { [id]: !d.done[id] } }));
   const thisWeek = [...chal.weeklyPhotos].filter(w => w.date <= todayISO()).pop();
-  const addCustom = () => run(async () => { if (nl.trim() && await addRule(nl.trim(), nd.trim())) { setNl(''); setNd(''); say('Rule added'); } });
   const ruleRow = (r: (typeof chal.rules)[number]) => (
     <div key={r.id} className="row" style={{ minHeight: 64 }} data-testid={r.mandatory ? 'rule-mandatory' : 'rule-custom'} data-rule={r.id}>
       <CheckBox on={!!today.done[r.id]} onChange={() => tick(r.id)} label={r.label} />
@@ -183,17 +204,9 @@ export default function ChallengePage() {
           <div className="eyebrow" style={{ margin: '24px 0 0' }}>Your own rules{edit ? ' · edit, rename or remove' : ''}</div>
           <div className="rows">
             {custom.map(r => ruleRow(r))}
-            {custom.length === 0 && <div className="small mute" style={{ padding: '16px 4px' }}>No extra rules yet. Use “Edit rules” to add your own.</div>}
+            {custom.length === 0 && <div className="small mute" style={{ padding: '16px 4px' }}>No rules of your own yet. Add one below.</div>}
           </div>
-          {edit && (
-            <form className="stack" style={{ marginTop: 16, padding: 16, border: '1px dashed var(--line-strong)', borderRadius: 'var(--r-md)' }} onSubmit={e => { e.preventDefault(); void addCustom(); }}>
-              <div className="grid2" style={{ gap: 12 }}>
-                <Field label="New rule"><input className="input" aria-label="New rule label" placeholder="e.g. Stretch for 10 minutes" value={nl} onChange={e => setNl(e.target.value)} /></Field>
-                <Field label="Detail (optional)"><input className="input" aria-label="New rule detail" value={nd} onChange={e => setNd(e.target.value)} /></Field>
-              </div>
-              <div><button type="submit" className="btn primary" data-testid="add-rule" disabled={busy}><Plus size={15} /> Add rule</button></div>
-            </form>
-          )}
+          <AddRule />
         </section>
         <section className="stack l">
           <div><ScrollHeading title="Couple" />
@@ -259,39 +272,46 @@ export default function ChallengePage() {
 
 export function ChallengeSetup() {
   const couple = useCouple();
-  const { chal, say, saveChallenge } = useStore();
+  const { chal, say, saveChallenge, removeRule } = useStore();
   // Only what's changed here; the rest follows the challenge, which may load after this opens.
   const [plan, setPlan] = useState<{ length?: number; startDate?: string; mode?: typeof chal.mode }>({});
+  const [days, setDays] = useState<string | null>(null);  // the length as typed, until it's saved
   const [preset, setPreset] = useState(''); const [doc, setDoc] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const { length, startDate, mode } = { length: usesApi ? chal.length : chal.log.length, startDate: chal.startDate, mode: chal.mode, ...plan };
-  const lengths = [...new Set([30, 45, 60, 75, length])].filter(n => n > 0).sort((a, b) => a - b);
+  const typed = days ?? (length ? String(length) : '');
+  const badLength = days !== null && !(/^\d+$/.test(days) && +days >= MIN_DAYS && +days <= MAX_DAYS);
+  const typeDays = (v: string) => { setDays(v); if (/^\d+$/.test(v) && +v >= MIN_DAYS && +v <= MAX_DAYS) setPlan({ ...plan, length: Number(v) }); };
   const newRules = (challengePresets.find(x => x.id === preset)?.rules ?? []).filter(r => !chal.rules.some(x => x.label === r));
   const save = () => {
-    if (busy) return;
+    if (busy || badLength) return;
     setBusy(true); setError('');
-    saveChallenge(plan, newRules).then(() => { setPlan({}); setPreset(''); say(`${length}-day ${mode} challenge saved`); }, e => setError((e as Error).message || "Couldn't save it. Try again."))
+    saveChallenge(plan, newRules).then(() => { setPlan({}); setDays(null); setPreset(''); say(`${length}-day ${mode} challenge saved`); }, e => setError((e as Error).message || "Couldn't save it. Try again."))
       .finally(() => setBusy(false));
   };
-  const mandatory = chal.rules.filter(r => r.mandatory);
+  const mandatory = chal.rules.filter(r => r.mandatory); const own = chal.rules.filter(r => !r.mandatory);
   return (
     <Page>
       <div><Link to="/challenge" className="small mute"><ArrowLeft size={14} style={{ verticalAlign: -2 }} /> Back to challenge</Link></div>
       <PageHead title="Set up your Forever Challenge" sub={`Pick a length, a mode and any rules of your own. Three rules are mandatory for everyone. Only you see the details; ${Partner(couple)} sees how many you completed.`} />
       <div className="split">
         <div className="stack l">
-          <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Length</span><div><Seg value={String(length)} onChange={v => setPlan({ ...plan, length: Number(v) })} label="Length" options={lengths.map(n => ({ id: String(n), label: `${n} days` }))} /></div><p className="small mute">Changing the length keeps your start date and logs, and moves the end date.</p></div>
+          <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Length</span><div className="hstack" style={{ alignItems: 'flex-start' }}><Seg value={typed} onChange={typeDays} label="Length" options={LENGTHS.map(n => ({ id: String(n), label: `${n} days` }))} />
+            <Field label="Or your own number of days" error={badLength && `Enter a whole number from ${MIN_DAYS} to ${MAX_DAYS}.`}><input className="input num" style={{ width: 120 }} type="number" inputMode="numeric" min={MIN_DAYS} max={MAX_DAYS} step={1} aria-label="Number of days" value={typed} onChange={e => typeDays(e.target.value)} /></Field></div><p className="small mute">Changing the length keeps your start date and logs, and moves the end date.</p></div>
           <Field label="Start date"><input className="input" style={{ maxWidth: 220 }} type="date" required value={startDate} onChange={e => setPlan({ ...plan, startDate: e.target.value })} /></Field>
           <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Mode</span><Seg value={mode} onChange={m => setPlan({ ...plan, mode: m })} label="Mode" options={MODES.map(m => ({ id: m, label: m }))} /><p className="small mute">{challenge.modeHelp[mode]}</p></div>
           <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Mandatory rules · for everyone</span>
             <div className="rows">{mandatory.map(r => <div key={r.id} className="row" style={{ minHeight: 52 }}><Lock size={16} className="mute" /><b className="grow">{r.label}</b><span className="small mute">{r.detail}</span></div>)}</div></div>
+          <div className="stack s" data-testid="setup-own-rules"><span className="tiny mute" style={{ fontWeight: 500 }}>Your own rules · saved as you add them</span>
+            <div className="rows">{own.map(r => <div key={r.id} className="row" style={{ minHeight: 52 }}><b className="grow">{r.label}</b><span className="small mute">{r.detail}</span><button type="button" className="icon-btn sm bare" aria-label={`Remove rule ${r.label}`} onClick={() => { removeRule(r.id); say('Rule removed'); }}><Trash2 size={17} /></button></div>)}</div>
+            <AddRule /></div>
           <div className="stack s"><span className="tiny mute" style={{ fontWeight: 500 }}>Add rules from a preset</span><div className="grid3" style={{ gap: 12 }}>{challengePresets.map(c => <button key={c.id} type="button" className={`opt ${preset === c.id ? 'on' : ''}`} aria-pressed={preset === c.id} onClick={() => setPreset(preset === c.id ? '' : c.id)}><b>{c.name}</b><span className="small mute">{c.rules.length} extra rules</span></button>)}</div>
             {newRules.map(r => <div key={r} className="row" style={{ minHeight: 48 }}>{r}</div>)}</div>
         </div>
         <div className="stack">
           <div className="banner"><span>Check with your doctor before starting a new training or diet plan, especially if you have a health condition.</span></div>
           <label className="hstack" style={{ cursor: 'pointer', minHeight: 44 }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={doc} onChange={e => setDoc(e.target.checked)} aria-label="I have checked with my doctor" /> I have checked with my doctor</label>
-          <button className="btn primary" disabled={!doc || busy || !startDate} onClick={save}>{busy ? 'Saving…' : 'Save plan'}</button>
+          <button className="btn primary" disabled={!doc || busy || !startDate || badLength} onClick={save}>{busy ? 'Saving…' : 'Save plan'}</button>
           {error && <p className="small rose" role="alert">{error}</p>}
         </div>
       </div>

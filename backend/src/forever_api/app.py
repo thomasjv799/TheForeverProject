@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from forever_api import logs, mcp, oauth_routes, ratelimit, routes, sessions, site_pages, upload_page
+from forever_api import alert_pages, logs, mcp, oauth_routes, ratelimit, routes, sessions, site_pages, upload_page
 from forever_api.config import Settings
 from forever_api.problems import Problem, problem
 
@@ -63,7 +63,8 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
             response.headers.update(CORS_HEADERS)
             return response
         origin = request.headers.get("origin")
-        if request.method in UNSAFE_METHODS and origin is not None:
+        # A mail app's own Unsubscribe button may post from anywhere. These read no cookie: the link is the permission.
+        if request.method in UNSAFE_METHODS and origin is not None and not request.url.path.startswith(ratelimit.ALERT_PAGES):
             own = f"{request.url.scheme}://{request.url.netloc}"
             if origin.rstrip("/") != own and origin.rstrip("/") not in settings.allowed_origins:
                 return problem(403, "/problems/cross-origin", "Requests from this origin aren't allowed")
@@ -124,5 +125,6 @@ def create_app(settings_for: SettingsFor) -> FastAPI:
     app.include_router(oauth_routes.router)
     app.include_router(mcp.router)
     app.include_router(upload_page.router)
+    app.include_router(alert_pages.router)
     app.include_router(site_pages.router)
     return app
