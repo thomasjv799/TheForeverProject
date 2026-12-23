@@ -1314,12 +1314,28 @@ def shared_fixes_flow(browser):
         expect(page.get_by_test_id('invites')).to_have_count(0); expect(page.get_by_test_id('invite-someone')).to_have_count(0)
         assert not asked, asked
         page.unroute('**/api/v1/members')
+    def guest_filters():
+        wide(); page.goto(BASE + '/guests'); settle(page)
+        rows = page.get_by_test_id('guest-table').get_by_test_id('guest-row'); everyone = rows.count()
+        city, tag = page.get_by_label('City filter'), page.get_by_label('Tag filter')
+        expect(page.get_by_label('Relation filter')).to_be_visible(); expect(page.get_by_role('button', name='Clear filters')).to_have_count(0)
+        left = lambda sel: {m[1]: int(m[2]) for o in sel.locator('option').all_inner_texts() if (m := re.fullmatch(r'(.*) \((\d+)\)', o))}
+        kochi = left(city)['Kochi']; assert 0 < kochi < everyone, (kochi, everyone)
+        city.select_option(label=f'Kochi ({kochi})'); expect(rows).to_have_count(kochi)
+        for t in rows.all_inner_texts(): assert 'Kochi' in t, t
+        vip = left(tag)['VIP']; assert 0 < vip < kochi, 'the tag counts follow the city'
+        tag.select_option(label=f'VIP ({vip})'); expect(rows).to_have_count(vip)
+        expect(page.get_by_test_id('guests-shown')).to_contain_text(f'{vip} households shown')
+        page.screenshot(path=str(SHOTS / 'desktop-guests-filtered.png'))
+        page.set_viewport_size({'width': 360, 'height': 844}); fits('mobile-guests-filtered.png'); wide()
+        page.get_by_role('button', name='Clear filters').click(); expect(rows).to_have_count(everyone)
     try:
         check("shopping: Event and names are the workspace's own (#45)", shop_event)
         if on_api: check('shopping: a failed save keeps the drawer and its contents (#45)', shop_failure)
         check('documents: marriage registration is mock only, and nothing of it is kept (#47)', registration)
         check('members: no control that does nothing on the API (#48)', dead_controls)
         check('guests: Export downloads the selected guests as a safe CSV (#48)', export)
+        if not on_api: check('guests: City, Relation and Tag filters combine, count and clear', guest_filters)
         check('members: Partners invite a coordinator or helper, with their scope (#49)', invites)
         check('members: pending invites can be revoked (#49)', revoke)
         if on_api: check('members: only Partners see the invites (#49)', partners_only)
