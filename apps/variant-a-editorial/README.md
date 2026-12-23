@@ -1,6 +1,6 @@
 # The Forever Project · Variant A (Editorial)
 
-Clickable front-end wireframe for Thomas & Helena's Kerala Christian (Latin Catholic) wedding: Holy Matrimony (Wedding Mass) at St. Francis Assisi Church, Poonthoppu, Sat 30 Jan 2027, 11:00 AM; reception at Assisi Auditorium.
+Clickable front-end wireframe for Joel & Tara's Kerala Christian wedding: Holy Matrimony (Wedding Mass) at St. Eulalia Church, Mayilkara, Sat 13 Feb 2027, 11:00 AM; reception at Nila Auditorium.
 Vite + React 18 + TypeScript (strict), react-router-dom, motion, zustand (persisted), lucide-react, `@dnd-kit/core` + `sortable` + `utilities`, self-hosted Playfair Display and Inter. All data comes from `@mock` (`shared/mock/`).
 
 ## Run
@@ -16,7 +16,7 @@ The smoke test picks a free port and, in API mode, a throwaway local database ea
 ```bash
 uv run --no-project --with playwright==1.58.0 python tests/smoke.py
 ```
-Persistence: localStorage key `tfp-variant-a-v2` (version 2; the old v1 key and its state are discarded on load). Photos are downscaled (max 1200px JPEG) and stored as data URLs when small enough; oversize ones stay for the session only. "Reset demo data" in Members & settings (mock mode only) clears edits.
+Persistence: localStorage key `tfp-variant-a-v2` (version 6; state saved by an older version is dropped except the theme, and the old v1 key and its state are discarded on load). Photos are downscaled (max 1200px JPEG) and stored as data URLs when small enough; oversize ones stay for the session only. "Reset demo data" in Members & settings (mock mode only) clears edits.
 
 ## Mock or API
 Data comes from `@mock` unless `VITE_DATA_SOURCE=api`. In API mode every module the API covers reads and writes it (tasks, calendar, budget, guests, logistics, vendors, documents, shopping, My space, Our Journey, the honeymoon and decisions), through the adapters in `shared/data` and the generated client in `shared/api` (`npm install` here runs its `npm ci` too). What the API doesn't model yet is a Coming-soon module in API mode: Inspiration and Life after the wedding keep their place in the navigation with a "Soon" tag and open a placeholder page (`src/pages/ComingSoon.tsx`), and the AI assistant (its button, nav entry, `/assistant` and the "Needs attention" insights), notifications and ⌘K search aren't rendered. Mock mode keeps their full designs.
@@ -37,7 +37,7 @@ VITE_DATA_SOURCE=api npm run dev                 # the app on the API
 SMOKE_DATA_SOURCE=api python3 tests/smoke.py     # the API checks, module by module
 ```
 
-The API-mode smoke test doesn't use `.env.local`: it starts the API on this machine (`backend/scripts/local_api.py`, through `shared/testing/local_api.py`) over a local Postgres (`docker start forever-test-pg`), signed in as Thomas (with Helena as the other partner, and the wedding and reception as functions), and stops it afterwards. A smoke run is thousands of requests, and against the dev Worker they spend the account's daily Hyperdrive queries (100,000, shared with prod). To check a deploy, `SMOKE_API=remote` runs it against `FOREVER_API_URL` as before; use it sparingly.
+The API-mode smoke test doesn't use `.env.local`: it starts the API on this machine (`backend/scripts/local_api.py`, through `shared/testing/local_api.py`) over a local Postgres (`docker start forever-test-pg`), signed in as Joel (with Tara as the other partner, and the wedding and reception as functions), and stops it afterwards. A smoke run is thousands of requests, and against the dev Worker they spend the account's daily Hyperdrive queries (100,000, shared with prod). To check a deploy, `SMOKE_API=remote` runs it against `FOREVER_API_URL` as before; use it sparingly.
 
 Signing in (#30): in API mode the app asks `/me` at start-up. Signed out (a 401), every route shows the sign-in screen (`src/pages/SignIn.tsx`) at its own address, and "Continue with Google" goes to `/api/v1/auth/google/start?returnTo=<that address>`, so signing in lands back there. Any later 401 (an expired session, or one ended elsewhere) shows the sign-in screen the same way. "Sign out" is at the foot of the sidebar and in the mobile More sheet. The state lives in `src/session.ts` on top of `shared/data/sessionApi.ts`. The proxy also forwards `/privacy`, the API's page, and with `FOREVER_SESSION` empty it passes the browser's own cookies, so sign-in works through it. Mock mode starts signed in; its sign-out and sign-in only flip that state.
 
@@ -46,7 +46,7 @@ SMOKE_DATA_SOURCE=api SMOKE_AUTH=signed-out python3 tests/smoke.py   # sign-in, 
 SMOKE_DATA_SOURCE=api SMOKE_AUTH=invite-only python3 tests/smoke.py  # a stranger signs in: the invite-only screen and its sign-out
 ```
 
-That mode starts the local API with `--signed-out`: no session, and a local stand-in for Google's consent page that signs in as Thomas. The invite-only mode adds `--sign-in-as stranger@forever.localhost`, someone with no invite who isn't on the local API's `WORKSPACE_CREATORS` (only Thomas is).
+That mode starts the local API with `--signed-out`: no session, and a local stand-in for Google's consent page that signs in as Joel. The invite-only mode adds `--sign-in-as stranger@forever.localhost`, someone with no invite who isn't on the local API's `WORKSPACE_CREATORS` (only Joel is).
 
 Invite-only (#31): only emails on the API's `WORKSPACE_CREATORS` list can create a workspace; everyone else joins by invite. Someone signed in with neither gets 403 `/problems/invite-only` from `/me`, and the app shows the invite-only screen (`InviteOnly` in `src/pages/SignIn.tsx`) with a Sign out button instead of the app.
 
@@ -54,13 +54,14 @@ Onboarding (#37): in API mode, when `/me` says `onboarding: "workspace"` (the Pa
 
 ```
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=fresh python3 tests/smoke.py   # Onboarding in a new, empty workspace; mobile then desktop
-SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited python3 tests/smoke.py # the invited Partner's two steps, signed in as Helena; mobile then desktop
+SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=invited python3 tests/smoke.py # the invited Partner's two steps, signed in as Tara; mobile then desktop
+SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=names python3 tests/smoke.py   # Partners whose names aren't the demo couple's (SMOKE_PARTNERS="First,Second"): every route, names and colours
 SMOKE_DATA_SOURCE=api SMOKE_WORKSPACE=coordinator python3 tests/smoke.py # someone invited as Coordinator (or =helper): every route, at 1440, 390 and 360
 ```
 
-That mode starts the local API with `--fresh-workspace`: Thomas signed in to a new workspace with no partner, no functions and Onboarding still to do. `invited` starts it with `--invited-partner`: the usual local couple, but signed in as Helena, just joined, with her personal steps still to do; after them it opens My space, Budget, the dashboard and Members as her, checking they name Thomas as the other Partner and that her personal Target saves to her own row. `coordinator` and `helper` start it with `--as-role`: signed in as someone invited in that role, to a workspace with one of everything, where what `docs/access.md` doesn't give them is named "Secret ...". A Coordinator edits the functions in their scope and those run-sheets, and finds their side's Source and its contributions at `/budget`, which the menu calls Contributions; they never get the sheet, and nothing to add or delete a function or a Source. The other API modes' local workspace counts as onboarded, both partners included.
+That mode starts the local API with `--fresh-workspace`: Joel signed in to a new workspace with no partner, no functions and Onboarding still to do. `invited` starts it with `--invited-partner`: the usual local couple, but signed in as Tara, just joined, with her personal steps still to do; after them it opens My space, Budget, the dashboard and Members as her, checking they name Joel as the other Partner and that her personal Target saves to her own row. `coordinator` and `helper` start it with `--as-role`: signed in as someone invited in that role, to a workspace with one of everything, where what `docs/access.md` doesn't give them is named "Secret ...". A Coordinator edits the functions in their scope and those run-sheets, and finds their side's Source and its contributions at `/budget`, which the menu calls Contributions; they never get the sheet, and nothing to add or delete a function or a Source. The other API modes' local workspace counts as onboarded, both partners included.
 
-In API mode the app loads `/members` before anything else and takes the viewer from `/me`, so whichever Partner signs in sees their own My space, budget row and tasks, and every screen names the other Partner from their Member record (`src/people.ts`); mock mode keeps the mock couple and the "Viewing as (demo)" switch. Members are matched to the mock's people by short name (Thomas, Helena, Amma, Jerin) so avatars keep their colours; tasks aren't saved in localStorage.
+In API mode the app loads `/members` before anything else and takes the viewer from `/me`, so whichever Partner signs in sees their own My space, budget row and tasks, and every screen names the other Partner from their Member record (`src/people.ts`); mock mode keeps the mock couple and the "Viewing as (demo)" switch. Members are matched to the mock's people by short name (Joel, Tara, Susan, Nevin), and anyone else goes by their API id; names, initials and colours always come from their Member record; tasks aren't saved in localStorage.
 
 Today: use `todayISO()` from `@mock` (and `src/dates.ts` for form defaults), never `workspace.today` or a fixed date. In API mode it is the real date in India, as the server counts days; in mock mode it stays 8 December 2026 so screenshots don't change.
 

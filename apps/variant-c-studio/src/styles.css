@@ -8,7 +8,7 @@
 :root {
   --bg: #FBF8F3; --canvas: #FBF8F3; --surface: #FFFFFF; --sunk: #F4EFE5; --ink: #1F1D1A; --ink2: #5C564E; --ink3: #8C8478;
   --line: #E8E1D5; --line2: #D9D0C1; --rose: #B5584A; --rose-t: #F6E6E1; --sage: #7A8B6F; --sage-t: #E8EDE3;
-  --gold: #B08D57; --gold-t: #F5EEDF; --accent: #B08D57; --accent-t: #F5EEDF; --thomas: #2F6F73; --thomas-t: #DCEBEA; --helena: #7B4B7A; --helena-t: #F0E4EF;
+  --gold: #B08D57; --gold-t: #F5EEDF; --accent: #B08D57; --accent-t: #F5EEDF; --joel: #2F6F73; --joel-t: #DCEBEA; --tara: #7B4B7A; --tara-t: #F0E4EF;
   --shadow: 0 16px 48px rgba(31,29,26,.14); --display: 'Cormorant Garamond', Georgia, serif; --ui: 'Geist Sans', system-ui, -apple-system, sans-serif;
   --side-w: 244px;
 }
@@ -16,7 +16,7 @@
 [data-theme='dark'] {
   --bg: #171513; --canvas: #171513; --surface: #1F1C19; --sunk: #272320; --ink: #F2EDE6; --ink2: #BDB4A7; --ink3: #8A8174;
   --line: #2E2A25; --line2: #3F3933; --rose: #D27767; --rose-t: #3A2521; --sage: #9DB08F; --sage-t: #242B21; --gold: #CFAE73; --accent: #CFAE73; --accent-t: #352C1D;
-  --gold-t: #352C1D; --thomas: #62A8AC; --thomas-t: #1B3132; --helena: #B886B7; --helena-t: #33243A; --shadow: 0 16px 48px rgba(0,0,0,.55);
+  --gold-t: #352C1D; --joel: #62A8AC; --joel-t: #1B3132; --tara: #B886B7; --tara-t: #33243A; --shadow: 0 16px 48px rgba(0,0,0,.55);
 }
 [data-theme='dark'][data-space='my'] { --canvas: #1B1815; }
 

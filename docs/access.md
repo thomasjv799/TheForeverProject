@@ -6,9 +6,9 @@ What each role may see and change, area by area. The server enforces every line 
 
 | Role | Who | Count |
 |---|---|---|
-| **partner** | The couple (Thomas and Helena). Full access to Our space; owner of their own My space. | At most 2 per workspace; can't be removed. |
-| **coordinator** | A family member managing part of the wedding (e.g. Amma for the bride's side). Scoped by `scope.sides` and `scope.functionIds`. | Any number. |
-| **helper** | Someone given specific jobs (e.g. Jerin for the reception). Scoped by the tasks assigned to them. | Any number. |
+| **partner** | The couple (in the demo, Joel and Tara). Full access to Our space; owner of their own My space. | At most 2 per workspace; can't be removed. |
+| **coordinator** | A family member managing part of the wedding (e.g. Susan, Tara's mother, for the bride's side). Scoped by `scope.sides` and `scope.functionIds`. | Any number. |
+| **helper** | Someone given specific jobs (e.g. Nevin for the reception). Scoped by the tasks assigned to them. | Any number. |
 
 ## Levels
 

@@ -17,26 +17,26 @@ export const aiChips = ["What's left before the wedding Mass?", "Who hasn't RSVP
 
 export const permissionModules = ['Events', 'Tasks', 'Budget', 'Guests', 'Vendors', 'Documents', 'Shopping', 'Inspiration'];
 export const defaultPermissions: Record<MemberId, Record<string, boolean>> = {
-  thomas: Object.fromEntries(permissionModules.map(m => [m, true])),
-  helena: Object.fromEntries(permissionModules.map(m => [m, true])),
-  amma: { Events: true, Tasks: false, Budget: false, Guests: true, Vendors: false, Documents: false, Shopping: false, Inspiration: false },
-  jerin: { Events: true, Tasks: true, Budget: false, Guests: false, Vendors: false, Documents: false, Shopping: false, Inspiration: false },
+  joel: Object.fromEntries(permissionModules.map(m => [m, true])),
+  tara: Object.fromEntries(permissionModules.map(m => [m, true])),
+  susan: { Events: true, Tasks: false, Budget: false, Guests: true, Vendors: false, Documents: false, Shopping: false, Inspiration: false },
+  nevin: { Events: true, Tasks: true, Budget: false, Guests: false, Vendors: false, Documents: false, Shopping: false, Inspiration: false },
 };
 export const activityLog = [
-  "Amma confirmed 12 guests on the bride's side",
-  'Helena added a quote from Lumière Studio',
-  'Jerin completed "Shortlist the brass band"',
-  "Thomas changed Jerin's role to Helper (Reception)",
-  'Helena shared the Church decor board',
-  'Thomas logged ₹10,200 for November PT',
+  "Susan confirmed 12 guests on the bride's side",
+  'Tara added a quote from Manjadi Studio',
+  'Nevin completed "Shortlist the brass band"',
+  "Joel changed Nevin's role to Helper (Reception)",
+  'Tara shared the Church decor board',
+  'Joel logged ₹8,000 for the suit fitting',
 ];
 
 export const csvSample = `Name,Household,Headcount,Side,City
-Rohan Mathew,Mathew,4,bride,Kochi
-Sunitha Joseph,Joseph,2,groom,Thrissur
-Ananya Rao,Rao,1,friends,Bengaluru
-Mariamma Joseph,Joseph,3,bride,Alappuzha
-Priya Nair,Nair,1,friends,Kochi`;
+Vivek Illickal,Illickal,4,bride,Kochi
+Sunitha Karott,Karott,2,groom,Thrissur
+Meghna Shetty,Shetty,1,friends,Bengaluru
+Eliamma Karott,Karott,3,bride,Mayilkara
+Sneha Menon,Menon,1,friends,Kochi`;
 
 export const challengeTips = ['Water first, coffee second.', 'Photo in the same light every week.', 'Rest days still count: walk.'];
 export const DIETS = ['Non-veg', 'Veg', 'Vegan', 'No beef', 'No pork'] as const;

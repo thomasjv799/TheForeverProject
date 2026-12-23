@@ -2821,7 +2821,7 @@ export interface components {
             note?: string | null;
             /** @description Set when a member owns it. */
             ownerMemberId?: string | null;
-            /** @description Free-text owner when not a member, e.g. "Grace Caterers". */
+            /** @description Free-text owner when not a member, e.g. "Kayal Caterers". */
             ownerLabel?: string | null;
             /** @enum {string} */
             status?: "confirmed" | "draft" | "pending";
@@ -2966,7 +2966,7 @@ export interface components {
         BudgetCategoryInput: {
             name?: string;
             budget?: components["schemas"]["Money"];
-            /** @description The figure typed in the Total column on the line's total row (e.g. 63,000 "Rounded"). Kept as entered; computed totals are in `totals`. */
+            /** @description The figure typed in the Total column on the line's total row (e.g. 1,50,000 "Rounded"). Kept as entered; computed totals are in `totals`. */
             total?: number | null;
             totalNote?: string | null;
             note?: string | null;

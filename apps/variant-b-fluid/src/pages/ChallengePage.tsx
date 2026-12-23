@@ -88,12 +88,12 @@ function ChallengeBody() {
           <section className="card" data-testid="couple">
             <h3>Together</h3>
             <div className="hstack" style={{ gap: 20, justifyContent: 'space-around' }}>
-              <div style={{ textAlign: 'center' }}><Ring size={84} pct={pctOf(checks, total)} color="var(--thomas)"><b>{checks}/{total}</b></Ring><div className="tiny">You</div></div>
-              <div style={{ textAlign: 'center' }}><Ring size={84} pct={pctOf(ch.partnerSummary.done, ch.partnerSummary.total)} color="var(--helena)" delay={0.12}><b>{ch.partnerSummary.done}/{ch.partnerSummary.total}</b></Ring><div className="tiny">Helena</div></div>
+              <div style={{ textAlign: 'center' }}><Ring size={84} pct={pctOf(checks, total)} color="var(--joel)"><b>{checks}/{total}</b></Ring><div className="tiny">You</div></div>
+              <div style={{ textAlign: 'center' }}><Ring size={84} pct={pctOf(ch.partnerSummary.done, ch.partnerSummary.total)} color="var(--tara)" delay={0.12}><b>{ch.partnerSummary.done}/{ch.partnerSummary.total}</b></Ring><div className="tiny">Tara</div></div>
               <div style={{ textAlign: 'center' }}><div className="num" style={{ fontSize: 34 }}>{ch.streak}</div><div className="tiny">day streak</div></div>
             </div>
-            <div className="hstack" style={{ marginTop: 12 }}><span className="tiny grow hstack" style={{ gap: 4 }}><Lock size={11} />Helena shares status only, never her rules or notes.</span>
-              <button className="btn sm tint press" data-testid="nudge" disabled={nudged} onClick={() => { set({ nudged: true }); toast('Nudge sent to Helena'); }}><Bell size={13} />{nudged ? 'Nudged' : 'Nudge'}</button></div>
+            <div className="hstack" style={{ marginTop: 12 }}><span className="tiny grow hstack" style={{ gap: 4 }}><Lock size={11} />Tara shares status only, never her rules or notes.</span>
+              <button className="btn sm tint press" data-testid="nudge" disabled={nudged} onClick={() => { set({ nudged: true }); toast('Nudge sent to Tara'); }}><Bell size={13} />{nudged ? 'Nudged' : 'Nudge'}</button></div>
           </section>
 
           <section className="card" data-testid="weekly-photos">
@@ -111,7 +111,7 @@ function ChallengeBody() {
           </section>
 
           <section className="card"><h3>Weight (private)</h3>
-            <svg viewBox={`0 0 ${W} ${Hh}`} width="100%" role="img" aria-label="Weight trend"><path d={path} fill="none" stroke="var(--thomas)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />{wpts.map(p => <circle key={p.day} cx={px(p.day)} cy={py(p.kg)} r="3.5" fill="var(--thomas)" />)}</svg>
+            <svg viewBox={`0 0 ${W} ${Hh}`} width="100%" role="img" aria-label="Weight trend"><path d={path} fill="none" stroke="var(--joel)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />{wpts.map(p => <circle key={p.day} cx={px(p.day)} cy={py(p.kg)} r="3.5" fill="var(--joel)" />)}</svg>
             <div className="tiny">{wpts[0].kg} kg to {wpts[wpts.length - 1].kg} kg over {wpts[wpts.length - 1].day} days</div></section>
         </div>
       </div>

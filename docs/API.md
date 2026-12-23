@@ -15,8 +15,8 @@ The contract is three documents:
 - **One workspace per couple.** Every row belongs to a workspace, and the workspace comes from the session; no route takes a workspace id.
 - **Access is data the server enforces.** The access-policy module decides, per member and item, full / scoped / read / status / none ([`access.md`](access.md)). A variant can never show more than the API returns.
 - **My space is the owner's to share (ADR 0006).** Each goal, habit and grooming item is `visible` (the other partner reads it in full, read-only, through `GET /partner/goals`, `/partner/habits` and `/partner/grooming`) or `private` (it only counts in `GET /partner/status`, whose schema has no text fields at all). New items are `visible`. The Journal goes to nobody but its owner, and coordinators and helpers get nothing of My space.
-- **Money is integer rupees**; formatting (`₹9,95,000`, `₹9.95L`) is the UI's job.
-- **Dates are ISO** (`2027-01-30`); instants carry the Asia/Kolkata offset. "53 days to forever" is computed in the UI from `workspace.weddingDateTime`, which the server derives from the Function marked as **The wedding** (`workspace.weddingFunctionId`): its date at its time, or at 00:00 when the time is not fixed yet. It is null while no Function is marked or The wedding has no date, and then the UI asks the couple to set their wedding date. A Function's date and time may both be null ("not fixed yet"). A workspace is created at its first partner's first sign-in.
+- **Money is integer rupees**; formatting (`₹12,50,000`, `₹12.5L`) is the UI's job.
+- **Dates are ISO** (`2027-02-13`); instants carry the Asia/Kolkata offset. "67 days to forever" is computed in the UI from `workspace.weddingDateTime`, which the server derives from the Function marked as **The wedding** (`workspace.weddingFunctionId`): its date at its time, or at 00:00 when the time is not fixed yet. It is null while no Function is marked or The wedding has no date, and then the UI asks the couple to set their wedding date. A Function's date and time may both be null ("not fixed yet"). A workspace is created at its first partner's first sign-in.
 - **Totals are computed by the server** (budget, vendor balances, headcounts, readiness, streaks), so every variant shows the same numbers.
 - **camelCase on the wire**, matching `shared/mock/types.ts`; snake_case in the database. Enum values also match the mock (`'Final month'`, `"Bride's family"`), so the apps change as little as possible.
 - **Times are `HH:MM`** (24-hour IST); `timeNote` covers "Sunday Mass".
@@ -87,7 +87,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | Mock | Contract | Why |
 |---|---|---|
 | `Member.role`: `owner \| family_coordinator \| helper` | `partner \| coordinator \| helper` | The spec's names. The apps' role labels (`Owner`, `Family coordinator`) change with them. |
-| `MemberId` is a fixed union (`'thomas' \| 'helena' \| …`) | Opaque string ids | Real members come from sign-in. |
+| `MemberId` is a fixed union (`'joel' \| 'tara' \| …`) | Opaque string ids | Real members come from sign-in. |
 | `Member.scope` is a sentence | `scope { sides[], functionIds[], note }` | The server enforces scope, so it has to be structured. `note` keeps the sentence. |
 | `Workspace.couple`, `weddingDate`, `weddingTime`, `today` | `partnerIds`, `weddingDateTime` only | Date and time derive from `weddingDateTime`; `today` is the real clock. |
 | `Workspace.church`, `receptionVenue` (until #33) | Gone; `weddingFunctionId` marks The wedding, and venues live on Functions | A wedding is any set of Functions, not always a church and a reception (#33). |
@@ -98,7 +98,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 | `UpcomingPayment` list | `VendorPayment`s with `paidOn: null`, on Home as `upcomingPayments` | Same data, one source. |
 | `Contribution { source, amount }`, `Payment.source` as free text | `Source { id, name, position, side, totals { pledged, paid } }` from `/budget/sources`; `Contribution { id, sourceId, amount \| null, note }`; `Payment.sourceId` | Sources are an editable list (#34). Removing one in use is 409 `/problems/source-in-use`. |
 | `time: '10:30 AM'`, `'Sunday Mass'` (functions, calendar, run-sheets, grooming, pickups) | `time: 'HH:MM' \| null` + `timeNote` | Times are data; "10:30 AM" is UI formatting. |
-| `Guest.accommodation.nights: '28–31 Jan'` | `checkIn`, `checkOut` dates | Dates are ISO (story 40). |
+| `Guest.accommodation.nights: '11–14 Feb'` | `checkIn`, `checkOut` dates | Dates are ISO (story 40). |
 | `Guest.side` editable | Read-only, from the household | A household has one side. |
 | `Guest.rsvp` only per guest | Also `PUT /households/{id}/rsvp/{functionId}` and `Household.rsvp` (`mixed` when guests differ) | RSVPs per function per household (story 37). |
 | `runSheets: Record<functionId, item[]>`, items without ids | `RunSheetItem { id, functionId, position, … }` from `/functions/{id}/run-sheet` | Items are edited and reordered one at a time. The mock's items have `id` and `position` too since #54. |
@@ -123,7 +123,7 @@ The apps still run on `shared/mock`. These are the places the contract differs f
 
 ### Carried over from the mock
 
-Not named in #1's module list, but kept because the wireframes already use them and they fit inside a named module: the registration checklist (Documents), budget contributions (Budget; Amma's scope is "Bride's side guests and contribution"), itinerary days (Honeymoon), `hiddenUntil` reveal dates (Shopping), and `Me.can` (lets the UI hide what the server would refuse).
+Not named in #1's module list, but kept because the wireframes already use them and they fit inside a named module: the registration checklist (Documents), budget contributions (Budget; Susan's scope is "Bride's side guests and contribution"), itinerary days (Honeymoon), `hiddenUntil` reveal dates (Shopping), and `Me.can` (lets the UI hide what the server would refuse).
 
 ### Not in the contract yet
 

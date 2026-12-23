@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Droplets, Flame, Bell, ArrowLeft, Lock, Plus, Minus, Pencil, Trash2, Camera, Check, ImagePlus } from 'lucide-react';
-import { challenge, fmtDate, todayISO } from '@mock';
+import { challenge, daysUntil, fmtDate, todayISO, workspace } from '@mock';
 import { usesApi } from '../data/source';
 import type { DayLog } from '@mock';
 import { challengePresets } from '../data/extra';
@@ -29,8 +29,8 @@ function WeightChart({ pts, length }: { pts: { day: number; kg: number }[]; leng
   return (
     <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto' }} role="img" aria-label="Weight over time">
       {[0, 1, 2].map(i => <line key={i} x1={p} x2={w - p} y1={p + i * ((h - 2 * p) / 2)} y2={p + i * ((h - 2 * p) / 2)} stroke="var(--line)" />)}
-      <motion.polyline fill="none" stroke="var(--thomas)" strokeWidth="2" points={pts.map(x => `${X(x.day)},${Y(x.kg)}`).join(' ')} initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1 }} />
-      {pts.map(x => <g key={x.day}><circle cx={X(x.day)} cy={Y(x.kg)} r="4" fill="var(--thomas)" /><text x={X(x.day)} y={Y(x.kg) - 9} fontSize="12" textAnchor="middle" fill="var(--mute)">{x.kg}</text></g>)}
+      <motion.polyline fill="none" stroke="var(--joel)" strokeWidth="2" points={pts.map(x => `${X(x.day)},${Y(x.kg)}`).join(' ')} initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1 }} />
+      {pts.map(x => <g key={x.day}><circle cx={X(x.day)} cy={Y(x.kg)} r="4" fill="var(--joel)" /><text x={X(x.day)} y={Y(x.kg) - 9} fontSize="12" textAnchor="middle" fill="var(--mute)">{x.kg}</text></g>)}
       <text x={p} y={h - 6} fontSize="12" fill="var(--faint)">Day 1</text><text x={w - p} y={h - 6} fontSize="12" textAnchor="end" fill="var(--faint)">Day {length}</text>
     </svg>
   );
@@ -44,7 +44,7 @@ function WaterStepper({ ml, onAdd }: { ml: number; onAdd: (ml: number) => void }
       <Droplets size={22} className="accent" />
       <div className="grow"><b>Water · {(TARGET / 1000).toFixed(1)} L</b> <Chip tone="solid"><Lock size={12} /> Mandatory</Chip>
         <div className="small mute" data-testid="water">{(ml / 1000).toFixed(2)} L so far{ml >= TARGET ? ' · target reached' : ''}</div>
-        <div className="bar" style={{ marginTop: 8, maxWidth: 300 }}><i style={{ width: `${Math.min(100, (ml / TARGET) * 100)}%`, background: 'var(--thomas)' }} /></div></div>
+        <div className="bar" style={{ marginTop: 8, maxWidth: 300 }}><i style={{ width: `${Math.min(100, (ml / TARGET) * 100)}%`, background: 'var(--joel)' }} /></div></div>
       <div className="hstack" style={{ gap: 6, flexWrap: 'nowrap' }}>
         <button type="button" className="icon-btn" aria-label="Remove 250 ml water" onClick={() => onAdd(-250)}><Minus size={16} /></button>
         <button type="button" className="btn" onClick={() => onAdd(250)} aria-label="Add 250 ml water"><Plus size={16} /> 250 ml</button>
@@ -82,7 +82,7 @@ function DayPanel({ date, onClose }: { date: string | null; onClose: () => void 
                 })}
               </div>
               {editable ? <WaterStepper ml={d.waterMl} onAdd={ml => patchDay(d.date, addWater(ml))} /> : (
-                <div className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>Water</b><span className="small mute num">{d.waterMl} ml of {TARGET} ml</span></div><div className="bar"><i style={{ width: `${Math.min(100, (d.waterMl / TARGET) * 100)}%`, background: 'var(--thomas)' }} /></div></div>
+                <div className="stack s"><div className="hstack" style={{ justifyContent: 'space-between' }}><b>Water</b><span className="small mute num">{d.waterMl} ml of {TARGET} ml</span></div><div className="bar"><i style={{ width: `${Math.min(100, (d.waterMl / TARGET) * 100)}%`, background: 'var(--joel)' }} /></div></div>
               )}
               {editable
                 ? <Field label="Note for today"><textarea className="textarea" aria-label="Day note" maxLength={2000} placeholder="How did today go?" value={d.note ?? ''} onChange={e => patchDay(d.date, () => ({ note: e.target.value }), false)} onBlur={() => commitDay(d.date)} /></Field>
@@ -182,7 +182,7 @@ export default function ChallengePage() {
   );
   return (
     <Page>
-      <PageHead eyebrow="My space · private to you" title={<>Forever Challenge · Day {dayNo} <span className="mute">of {usesApi ? chal.length : chal.log.length}</span></>} sub={usesApi || chal.endDate !== challenge.endDate ? `Ends ${fmtDate(chal.endDate)}.` : `Ends ${fmtDate(challenge.endDate)}, three weeks before the Wedding Mass.`}>
+      <PageHead eyebrow="My space · private to you" title={<>Forever Challenge · Day {dayNo} <span className="mute">of {usesApi ? chal.length : chal.log.length}</span></>} sub={usesApi || chal.endDate !== challenge.endDate ? `Ends ${fmtDate(chal.endDate)}.` : `Ends ${fmtDate(challenge.endDate)}, ${daysUntil(workspace.weddingDate) - daysUntil(challenge.endDate)} days before the Wedding Mass.`}>
         <Chip tone="gold" >{chal.mode}{chal.mode === 'Steady' ? ` · ${chal.graceLeft} grace days left` : ''}</Chip>
         <Link to="/challenge/setup" className="btn">Setup</Link>
       </PageHead>
@@ -211,8 +211,8 @@ export default function ChallengePage() {
         <section className="stack l">
           <div><ScrollHeading title="Couple" />
             <div className="hstack" style={{ gap: 28 }}>
-              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(done / total) * 100} size={96} stroke={9} color="var(--thomas)" label={`${done}/${total}`} /><span className="small">{couple.me?.short ?? 'You'}</span></div>
-              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={herTotal ? (herDone / herTotal) * 100 : 0} size={96} stroke={9} color="var(--helena)" label={herTotal ? `${herDone}/${herTotal}` : '–'} /><span className="small">{Partner(couple)}</span></div>
+              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={(done / total) * 100} size={96} stroke={9} color="var(--joel)" label={`${done}/${total}`} /><span className="small">{couple.me?.short ?? 'You'}</span></div>
+              <div className="stack s" style={{ alignItems: 'center' }}><Ring pct={herTotal ? (herDone / herTotal) * 100 : 0} size={96} stroke={9} color="var(--tara)" label={herTotal ? `${herDone}/${herTotal}` : '–'} /><span className="small">{Partner(couple)}</span></div>
               <div className="stack s"><div className="small"><Flame size={15} style={{ verticalAlign: -2, color: 'var(--rose)' }} /> {usesApi ? 'Together' : 'Streak'} <b>{coupleStreak}</b></div>{/* Notifications aren't built, so there is nothing to send (#32). */}{!usesApi && <button className="btn sm" disabled={nudged} onClick={() => { useStore.setState({ nudged: true }); say(`Nudge sent to ${couple.partnerName}`); }}><Bell size={14} /> {nudged ? 'Nudged' : `Nudge ${couple.partnerName}`}</button>}</div>
             </div>
             <p className="small mute" style={{ marginTop: 10 }}><Lock size={12} style={{ verticalAlign: -1 }} /> You see {couple.partnerName === 'your partner' ? "your partner's" : `${couple.partnerName}'s`} status only, never their rules, notes or photos.</p>

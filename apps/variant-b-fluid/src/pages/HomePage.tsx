@@ -24,11 +24,11 @@ export default function HomePage({ openMore, openAI }: { openMore?: boolean; ope
 /* ================= Desktop ================= */
 function DesktopHome() {
   const { tasks, events, categories, guests, onboardingDismissed, set } = useStore(); const due = useDuePayments(); const ct = useChalToday(); const ui = useUI(); const nav = useNavigate();
-  const [who, setWho] = useState<'thomas' | 'helena' | 'shared'>('thomas'); const [day, setDay] = useState<string | null>(null);
+  const [who, setWho] = useState<'joel' | 'tara' | 'shared'>('joel'); const [day, setDay] = useState<string | null>(null);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => { const [y, m, d] = TODAY.split('-').map(Number); const n = new Date(y, m - 1, d + i); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; }), []);
   const evs = events.filter(e => (day ? e.date === day : daysUntil(e.date) >= 0 && daysUntil(e.date) <= 40)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, day ? 20 : 7);
   const open = tasks.filter(t => t.status !== 'done');
-  const shown = open.filter(t => who === 'shared' ? t.owners.length > 1 : who === 'thomas' ? t.owners.includes('thomas') && t.owners.length === 1 : t.owners.includes('helena') && t.owners.length === 1).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6);
+  const shown = open.filter(t => who === 'shared' ? t.owners.length > 1 : who === 'joel' ? t.owners.includes('joel') && t.owners.length === 1 : t.owners.includes('tara') && t.owners.length === 1).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6);
   const done = ct.done;
   const spent = categories.reduce((a, c) => a + sumSpent(c), 0); const total = categories.reduce((a, c) => a + c.budget, 0);
   const confirmedPct = pctOf(live.guestSummary.confirmed, live.guestSummary.invited);
@@ -50,8 +50,8 @@ function DesktopHome() {
         </Widget>
         <Widget title={`Forever Challenge · Day ${live.chalStats.day}`} style={{ gridColumn: 'span 4' }} testId="challenge-widget" right={<button className="link press" onClick={() => nav('/challenge')}>Open</button>}>
           <div className="hstack" style={{ gap: 16 }}>
-            <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(done, ct.total)} color="var(--thomas)"><b>{done}/{ct.total}</b></Ring><div className="tiny">You</div></div>
-            <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(live.chalStats.partnerSummary.done, live.chalStats.partnerSummary.total)} color="var(--helena)" delay={0.1}><b>{live.chalStats.partnerSummary.done}/{live.chalStats.partnerSummary.total}</b></Ring><div className="tiny">Helena</div></div>
+            <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(done, ct.total)} color="var(--joel)"><b>{done}/{ct.total}</b></Ring><div className="tiny">You</div></div>
+            <div style={{ textAlign: 'center' }}><Ring size={74} pct={pctOf(live.chalStats.partnerSummary.done, live.chalStats.partnerSummary.total)} color="var(--tara)" delay={0.1}><b>{live.chalStats.partnerSummary.done}/{live.chalStats.partnerSummary.total}</b></Ring><div className="tiny">Tara</div></div>
             <div><div className="num" style={{ fontSize: 30 }}>{live.chalStats.streak}</div><div className="tiny">day joint streak</div></div>
           </div>
         </Widget>
@@ -79,7 +79,7 @@ function DesktopHome() {
           </Group>
         </div>
         <div style={{ gridColumn: 'span 5' }}>
-          <GroupTitle right={<Segmented value={who} onChange={setWho} testId="task-who" options={[{ value: 'thomas', label: 'Mine' }, { value: 'helena', label: "Helena's" }, { value: 'shared', label: 'Shared' }]} />}>Tasks</GroupTitle>
+          <GroupTitle right={<Segmented value={who} onChange={setWho} testId="task-who" options={[{ value: 'joel', label: 'Mine' }, { value: 'tara', label: "Tara's" }, { value: 'shared', label: 'Shared' }]} />}>Tasks</GroupTitle>
           <Group>{shown.length === 0 ? <Row><span className="sub">All clear.</span></Row> : shown.map(t => <TaskRow key={t.id} t={t} onOpen={() => nav('/tasks/' + t.id)} compact />)}</Group>
         </div>
 
@@ -143,16 +143,16 @@ function MobileHome() {
       <motion.div style={{ position: 'absolute', inset: 0, scale, borderRadius: radius, transformOrigin: '50% 0', background: 'var(--bg)', overflow: 'hidden', touchAction: 'none' }} onPointerDown={pdn} onPointerMove={pmv} onPointerUp={pup} onPointerCancel={pup}>
         <div className="tiny" style={{ position: 'absolute', top: 18, left: 0, right: 0, textAlign: 'center', fontWeight: 600 }} data-testid="refresh-label">{upd || 'Pull to refresh'}</div>
         <motion.div style={{ y: py, padding: '54px 16px 0' }} className="stack">
-          <div className="titlebar" style={{ margin: 0 }}><div className="grow"><div className="eyebrow">{M.fmtShort(TODAY)}</div><h1 className="large-title">Home</h1></div><Avatar id="thomas" size={36} /></div>
+          <div className="titlebar" style={{ margin: 0 }}><div className="grow"><div className="eyebrow">{M.fmtShort(TODAY)}</div><h1 className="large-title">Home</h1></div><Avatar id="joel" size={36} /></div>
           <section className="card" data-testid="countdown">
-            <div className="tiny hstack" style={{ fontWeight: 600, gap: 6 }}><LilyMark size={14} />Sat 30 Jan 2027 · 11:00 AM</div>
+            <div className="tiny hstack" style={{ fontWeight: 600, gap: 6 }}><LilyMark size={14} />Sat 13 Feb 2027 · 11:00 AM</div>
             <div style={{ marginTop: 8 }}><Countdown size={38} /></div>
             <div className="kasavu-rule" style={{ margin: '12px 0 8px' }} />
             <div style={{ fontWeight: 600, fontSize: 14 }}>{live.workspace.church}</div><div className="tiny">{live.workspace.place}</div>
           </section>
           <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Readiness</div><div style={{ display: 'grid', placeItems: 'center', margin: '6px 0' }}><Rings size={92} rings={[{ pct: M.readiness.overall, color: '#B08D57' }, { pct: M.readiness.modules[1].pct, color: '#7A8B6F' }, { pct: M.readiness.modules[3].pct, color: '#C9A15B' }]}><b style={{ fontSize: 17 }}>{M.readiness.overall}%</b></Rings></div></section>
-            <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Challenge · Day {live.chalStats.day}</div><div className="hstack" style={{ justifyContent: 'center', gap: 6, margin: '10px 0 4px' }}><Ring size={52} stroke={7} pct={pctOf(done, ct.total)} color="var(--thomas)" /><Ring size={52} stroke={7} pct={pctOf(live.chalStats.partnerSummary.done, live.chalStats.partnerSummary.total)} color="var(--helena)" delay={0.1} /></div><div className="num" style={{ fontSize: 20 }}>{live.chalStats.streak} <span className="tiny" style={{ fontWeight: 500 }}>day streak</span></div><div className="tiny">You {done}/{ct.total} · Helena {live.chalStats.partnerSummary.done}/{live.chalStats.partnerSummary.total}</div></section>
+            <section className="card" style={{ padding: 14 }}><div className="tiny" style={{ fontWeight: 600 }}>Challenge · Day {live.chalStats.day}</div><div className="hstack" style={{ justifyContent: 'center', gap: 6, margin: '10px 0 4px' }}><Ring size={52} stroke={7} pct={pctOf(done, ct.total)} color="var(--joel)" /><Ring size={52} stroke={7} pct={pctOf(live.chalStats.partnerSummary.done, live.chalStats.partnerSummary.total)} color="var(--tara)" delay={0.1} /></div><div className="num" style={{ fontSize: 20 }}>{live.chalStats.streak} <span className="tiny" style={{ fontWeight: 500 }}>day streak</span></div><div className="tiny">You {done}/{ct.total} · Tara {live.chalStats.partnerSummary.done}/{live.chalStats.partnerSummary.total}</div></section>
           </div>
           <section className="card hstack" style={{ padding: '14px 16px' }}><div className="grow"><div className="tiny" style={{ fontWeight: 600 }}>Spent</div><div className="num" style={{ fontSize: 20 }}>{M.inr(spent)}</div></div><div className="grow"><div className="tiny" style={{ fontWeight: 600 }}>Guests</div><div className="num" style={{ fontSize: 20 }}>{live.guestSummary.confirmed}</div><div className="tiny">{live.guestSummary.pending} pending</div></div></section>
         </motion.div>

@@ -2,9 +2,9 @@
 import { workspace, members } from './data';
 import type { MemberId } from './types';
 
-/** ₹ with Indian grouping: 995000 -> "₹9,95,000". */
+/** ₹ with Indian grouping: 1250000 -> "₹12,50,000". */
 export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
-/** Compact lakh form: 995000 -> "₹9.95L", 5000000 -> "₹50L". */
+/** Compact lakh form: 1250000 -> "₹12.5L", 5000000 -> "₹50L". */
 export const lakh = (n: number) => n >= 100000 ? '₹' + Number((n / 100000).toFixed(2)) + 'L' : inr(n);
 
 const parse = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };

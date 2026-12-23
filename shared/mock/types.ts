@@ -2,8 +2,8 @@
 // No backend yet: each app imports the mock data in ./data.ts and keeps its own client state.
 
 export type ID = string;
-export type ISODate = string; // "2027-01-30"
-export type MemberId = 'thomas' | 'helena' | 'amma' | 'jerin';
+export type ISODate = string; // "2027-02-13"
+export type MemberId = 'joel' | 'tara' | 'susan' | 'nevin';
 export type Visibility = 'private' | 'shared';
 /** A My space goal, habit or grooming item (ADR 0006): the other partner reads a Visible one, read-only; a Private one only counts in their status. */
 export type MySpaceVisibility = 'visible' | 'private';
@@ -27,12 +27,12 @@ export interface Workspace {
   couple: [MemberId, MemberId];
   weddingDate: ISODate;
   weddingTime: string;          // "11:00" (24h, local IST) for live countdowns
-  weddingDateTime: string | null; // ISO with offset, e.g. "2027-01-30T11:00:00+05:30"; derived from The wedding; null while it is unmarked or undated
+  weddingDateTime: string | null; // ISO with offset, e.g. "2027-02-13T11:00:00+05:30"; derived from The wedding; null while it is unmarked or undated
   weddingFunctionId: ID | null; // the Function that is The wedding (its venue is the wedding's venue); null until the couple marks one
-  place: string;                // "Poonthoppu, Alappuzha"
+  place: string;                // "Mayilkara, Kerala"
   today: ISODate;               // fixed "now" for date maths in the mockups
   tagline: string;
-  tradition: string;            // "Kerala Christian (Latin Catholic)"
+  tradition: string;            // "Kerala Christian"
 }
 
 /** A wedding function or church milestone. guestEvent = guests are invited and RSVP to it. */
@@ -86,7 +86,7 @@ export interface Task {
   completedAt?: string;
 }
 
-// Budget follows Thomas's Google Sheets template:
+// Budget follows the user's Google Sheets template:
 // Budget line | Budget | Expense / Item | Amount | Amount spent | Total | Notes | Source  (+ user-added columns)
 /** `sourceId` names one of the workspace's Sources (#34), or none. */
 export interface Payment { id: ID; spent: number; note: string; sourceId: ID | null; custom: Record<string, string>; }

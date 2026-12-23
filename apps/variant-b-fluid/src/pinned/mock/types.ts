@@ -2,8 +2,8 @@
 // No backend yet: each app imports the mock data in ./data.ts and keeps its own client state.
 
 export type ID = string;
-export type ISODate = string; // "2027-01-30"
-export type MemberId = 'thomas' | 'helena' | 'amma' | 'jerin';
+export type ISODate = string; // "2027-02-13"
+export type MemberId = 'joel' | 'tara' | 'susan' | 'nevin';
 export type Visibility = 'private' | 'summary' | 'shared';
 export type Side = 'bride' | 'groom' | 'friends';
 export type RSVP = 'yes' | 'no' | 'maybe' | 'pending';
@@ -22,13 +22,13 @@ export interface Workspace {
   couple: [MemberId, MemberId];
   weddingDate: ISODate;
   weddingTime: string;          // "11:00" (24h, local IST) for live countdowns
-  weddingDateTime: string | null; // ISO with offset, e.g. "2027-01-30T11:00:00+05:30"; null until the couple sets it
+  weddingDateTime: string | null; // ISO with offset, e.g. "2027-02-13T11:00:00+05:30"; null until the couple sets it
   church: string;
   receptionVenue: string;
-  place: string;                // "Poonthoppu, Alappuzha"
+  place: string;                // "Mayilkara, Kerala"
   today: ISODate;               // fixed "now" for date maths in the mockups
   tagline: string;
-  tradition: string;            // "Kerala Christian (Latin Catholic)"
+  tradition: string;            // "Kerala Christian"
 }
 
 /** A wedding function or church milestone. guestEvent = guests are invited and RSVP to it. */
@@ -79,7 +79,7 @@ export interface Task {
   visibility: Visibility;
 }
 
-// Budget follows Thomas's Google Sheets template:
+// Budget follows the user's Google Sheets template:
 // Budget line | Budget | Expense / Item | Amount | Amount spent | Total | Notes | Source  (+ user-added columns)
 export interface Payment { id: ID; spent: number; note: string; source: string; custom: Record<string, string>; }
 export interface BudgetItem { id: ID; name: string; amount: number; payments: Payment[]; }

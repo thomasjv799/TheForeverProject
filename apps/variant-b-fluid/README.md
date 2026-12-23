@@ -1,6 +1,6 @@
 # The Forever Project · Variant B · Fluid (Apple-style)
 
-A complete, clickable front-end wireframe of the wedding-planning workspace, built on Apple's fluid-interface principles. Round 2: Thomas & Helena's Kerala Christian (Latin Catholic) wedding, 30 Jan 2027, 11:00 at St. Francis Assisi Church, Poonthoppu; reception at Assisi Auditorium. Palette is white, ivory, kasavu gold `#B08D57` and sage; no scripture verse; no Sangeet, Mehendi, Haldi, Roka or marigold. Frozen on mock data (see "Frozen on mock data"); Variant A is the production UI. On mock data, edits live in client state and persist to `localStorage` (`forever-b-v2`; Settings has "Reset demo data").
+A complete, clickable front-end wireframe of the wedding-planning workspace, built on Apple's fluid-interface principles. Round 2: Joel & Tara's Kerala Christian wedding, 13 Feb 2027, 11:00 at St. Eulalia Church, Mayilkara; reception at Nila Auditorium. Palette is white, ivory, kasavu gold `#B08D57` and sage; no scripture verse; no Sangeet, Mehendi, Haldi, Roka or marigold. Frozen on mock data (see "Frozen on mock data"); Variant A is the production UI. On mock data, edits live in client state and persist to `localStorage` (`forever-b-v2`; Settings has "Reset demo data").
 
 Stack: Vite, React 18, TypeScript (strict), react-router-dom, `motion` (springs, layout animations, drag), zustand, lucide-react. System font stack, no CDNs.
 

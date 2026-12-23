@@ -23,29 +23,29 @@ def made(response):
 @pytest.fixture
 def seeded(api, google, migrated_database_url):
     """A workspace with a spread of types: dates, money, jsonb, nested rows, a file."""
-    thomas = api()
-    sign_in(thomas, google, "thomas@example.com", "Thomas Varghese")
-    made(thomas.post("/api/v1/invites", json={"email": "helena@example.com", "role": "partner"}))
-    task = made(thomas.post("/api/v1/tasks", json={"title": "Book the choir", "due": "2027-01-10"}))
-    made(thomas.post(f"/api/v1/tasks/{task['id']}/comments", json={"text": "Fr. Joseph says yes"}))
-    line = made(thomas.post("/api/v1/budget/categories", json={"name": "Flowers", "budget": 50000}))
-    item = made(thomas.post(f"/api/v1/budget/categories/{line['id']}/items", json={"name": "Bouquet", "amount": 4000}))
-    made(thomas.post(f"/api/v1/budget/items/{item['id']}/payments", json={"spent": 1500, "note": "Advance"}))
-    home = made(thomas.post("/api/v1/households", json={"name": "The Kurians", "side": "bride"}))
-    made(thomas.post("/api/v1/guests", json={"name": "Annamma Kurian", "householdId": home["id"]}))
-    made(thomas.post("/api/v1/files", files={"file": ("menu.pdf", b"%PDF-1.7 appam and stew", "application/pdf")}))
-    made(thomas.post("/api/v1/decisions", json={
+    joel = api()
+    sign_in(joel, google, "joel@example.com", "Joel Maruthodi")
+    made(joel.post("/api/v1/invites", json={"email": "tara@example.com", "role": "partner"}))
+    task = made(joel.post("/api/v1/tasks", json={"title": "Book the choir", "due": "2027-01-10"}))
+    made(joel.post(f"/api/v1/tasks/{task['id']}/comments", json={"text": "Fr. Karott says yes"}))
+    line = made(joel.post("/api/v1/budget/categories", json={"name": "Flowers", "budget": 50000}))
+    item = made(joel.post(f"/api/v1/budget/categories/{line['id']}/items", json={"name": "Bouquet", "amount": 4000}))
+    made(joel.post(f"/api/v1/budget/items/{item['id']}/payments", json={"spent": 1500, "note": "Advance"}))
+    home = made(joel.post("/api/v1/households", json={"name": "The Kunnels", "side": "bride"}))
+    made(joel.post("/api/v1/guests", json={"name": "Annamma Kunnel", "householdId": home["id"]}))
+    made(joel.post("/api/v1/files", files={"file": ("menu.pdf", b"%PDF-1.7 appam and stew", "application/pdf")}))
+    made(joel.post("/api/v1/decisions", json={
         "question": "Which florist?", "options": [{"label": "Rose & Co"}, {"label": "Our aunt"}], "chosenIndex": 1,
-        "deciders": [thomas.get("/api/v1/me").json()["member"]["id"]], "link": {"type": "budgetCategory", "id": line["id"]},
+        "deciders": [joel.get("/api/v1/me").json()["member"]["id"]], "link": {"type": "budgetCategory", "id": line["id"]},
     }))
-    made(thomas.post("/api/v1/me/journal", json={"text": "Booked the church today."}))
-    made(thomas.post("/api/v1/me/goals", json={"title": "Run 5 km", "period": "week", "current": 2.5, "target": 5}))
-    alerts = thomas.put("/api/v1/me/alerts", json={"enabled": True, "days": {"task": [7, 1], "vendor_payment": [14], "function": [], "shopping": [1]}})
+    made(joel.post("/api/v1/me/journal", json={"text": "Booked the church today."}))
+    made(joel.post("/api/v1/me/goals", json={"title": "Run 5 km", "period": "week", "current": 2.5, "target": 5}))
+    alerts = joel.put("/api/v1/me/alerts", json={"enabled": True, "days": {"task": [7, 1], "vendor_payment": [14], "function": [], "shopping": [1]}})
     assert alerts.status_code == 200, alerts.text
-    made(thomas.post("/api/v1/me/alerts/recipients", json={"name": "Amma", "email": "amma@example.com"}))
-    rules = thomas.get("/api/v1/me/challenge").json()["rules"]
+    made(joel.post("/api/v1/me/alerts/recipients", json={"name": "Susan", "email": "susan@example.com"}))
+    rules = joel.get("/api/v1/me/challenge").json()["rules"]
     today = datetime.datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
-    logged = thomas.put(f"/api/v1/me/challenge/days/{today}", json={
+    logged = joel.put(f"/api/v1/me/challenge/days/{today}", json={
         "done": {r["id"]: True for r in rules if r["kind"] == "check"}, "waterMl": 2600, "weightKg": 78.5,
     })
     assert logged.status_code == 200, logged.text

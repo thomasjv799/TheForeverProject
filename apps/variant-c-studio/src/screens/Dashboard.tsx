@@ -78,7 +78,7 @@ function ChallengeCard() {
   const d = useDash();
   return (
     <div className="card"><div className="card-h"><span className="h3">Forever Challenge</span><Link className="small muted" to="/challenge">Open</Link></div>
-      <div className="flex ai-c g16"><Ring pct={(d.myDone / d.myTotal) * 100} size={74} color="var(--thomas)"><b>{d.myDone}/{d.myTotal}</b></Ring><Ring pct={(challenge.partnerSummary.done / challenge.partnerSummary.total) * 100} size={74} color="var(--helena)"><b>{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div><div className="disp" style={{ fontSize: 24 }}>Day {challenge.day} of {challenge.length}</div><div className="small muted flex ai-c g4"><Flame size={13} color="var(--gold)" />Streak {challenge.streak}</div></div></div>
+      <div className="flex ai-c g16"><Ring pct={(d.myDone / d.myTotal) * 100} size={74} color="var(--joel)"><b>{d.myDone}/{d.myTotal}</b></Ring><Ring pct={(challenge.partnerSummary.done / challenge.partnerSummary.total) * 100} size={74} color="var(--tara)"><b>{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div><div className="disp" style={{ fontSize: 24 }}>Day {challenge.day} of {challenge.length}</div><div className="small muted flex ai-c g4"><Flame size={13} color="var(--gold)" />Streak {challenge.streak}</div></div></div>
       <div className="tiny muted mt12 flex ai-c g4"><Lock size={11} />{short(partner)} sees only your daily ring, never details.</div>
     </div>
   );
@@ -104,7 +104,7 @@ function Editorial() {
         <div style={{ position: 'relative', padding: '32px 36px', pointerEvents: 'none', maxWidth: 640 }}>
           <div className="eyebrow">Until the Wedding Mass</div>
           <div style={{ marginTop: 14 }}><Countdown size="lg" /></div>
-          <div className="mt12 disp" style={{ fontSize: 26 }}>Thomas &amp; Helena</div>
+          <div className="mt12 disp" style={{ fontSize: 26 }}>Joel &amp; Tara</div>
           <div className="mt4"><WeddingLine /></div>
           <div className="mt12 small ink2">Next up: <b>{nf.name}</b> in {daysUntil(nf.date)} days ({fmtDate(nf.date)}) · {d.week.length} tasks this week</div>
         </div>
@@ -126,7 +126,7 @@ function Command() {
   const regDone = useStore.getState().regSteps.filter(Boolean).length;
   return (
     <>
-      <div className="flex ai-c g16 mb16 wrap card" style={{ padding: '12px 18px' }}><Countdown size="md" /><div><div className="med">Thomas &amp; Helena · Sat 30 Jan 2027, 11:00 AM</div><div className="tiny muted">{workspace.church}, {workspace.place} · Next: {nf.name} in {daysUntil(nf.date)}d</div></div><div className="grow" /><Ring pct={readiness.overall} size={48} stroke={5} color="var(--rose)"><b className="tiny">{readiness.overall}%</b></Ring></div>
+      <div className="flex ai-c g16 mb16 wrap card" style={{ padding: '12px 18px' }}><Countdown size="md" /><div><div className="med">Joel &amp; Tara · Sat 13 Feb 2027, 11:00 AM</div><div className="tiny muted">{workspace.church}, {workspace.place} · Next: {nf.name} in {daysUntil(nf.date)}d</div></div><div className="grow" /><Ring pct={readiness.overall} size={48} stroke={5} color="var(--rose)"><b className="tiny">{readiness.overall}%</b></Ring></div>
       <div className="grid g4c mb16" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px,1fr))', gap: 12 }}>
         <Tile icon={ListChecks} label="Tasks" value={String(d.open.length)} sub={`${d.open.filter(isOverdue).length} overdue · ${d.week.length} this week`} to="/tasks" bad={d.open.some(isOverdue)} />
         <Tile icon={Wallet} label="Budget spent" value={inr(d.bt.spent)} sub={`of ${lakh(d.bt.budget)} planned`} to="/budget" />
@@ -161,14 +161,14 @@ function Couple() {
       </div>
       <div style={{ textAlign: 'center', paddingTop: 20 }}>
         <div className="eyebrow">Together in</div><div className="mt8"><Countdown size="sm" center /></div>
-        <div className="small ink2 mt12">30 Jan 2027<br />{workspace.church}</div>
+        <div className="small ink2 mt12">13 Feb 2027<br />{workspace.church}</div>
         <div className="mt12 flex jc-c"><Ring pct={readiness.overall} size={60} stroke={5} color="var(--gold)"><b className="tiny">{readiness.overall}%</b></Ring></div>
         <div className="tiny muted mt8">ready</div><div className="mt12 small">{inr(d.bt.spent)} spent</div>
       </div>
       <div className="card" style={{ borderTop: `3px solid var(--${partner})` }}>
         <div className="flex ai-c g12 mb12"><Avatar id={partner} size={42} live /><div><div className="h2">{short(partner)}</div><div className="tiny muted flex ai-c g4"><span className="live-dot" />In Budget now</div></div></div>
         <div className="flex ai-c g12 mb16"><Ring pct={100} size={64} color={`var(--${partner})`}><b>{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div className="small">Her challenge today<br /><span className="muted">Status only · {challenge.partnerSummary.done}/{challenge.partnerSummary.total} done</span></div></div>
-        <div className="eyebrow mb8">Her tasks (status)</div><div className="small">{hers.length} open · {hers.filter(isOverdue).length} overdue</div><Bar pct={pct(d.tasks.filter(t => t.owners.includes(partner) && t.status === 'done').length, d.tasks.filter(t => t.owners.includes('helena')).length)} color="var(--helena)" />
+        <div className="eyebrow mb8">Her tasks (status)</div><div className="small">{hers.length} open · {hers.filter(isOverdue).length} overdue</div><Bar pct={pct(d.tasks.filter(t => t.owners.includes(partner) && t.status === 'done').length, d.tasks.filter(t => t.owners.includes('tara')).length)} color="var(--tara)" />
         <div className="tiny muted mt16 flex ai-c g4"><Lock size={11} />Private details stay private. You see rings and counts only.</div>
       </div>
       <div style={{ gridColumn: '1 / -1' }}><Upcoming /></div>

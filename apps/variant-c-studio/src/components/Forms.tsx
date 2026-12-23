@@ -44,7 +44,7 @@ function DecisionModal({ item, onClose }: { item?: Decision; onClose: () => void
   const st = useStore();
   const [q, setQ] = useState(item?.question ?? ''); const [o, setO] = useState(item?.options.join(', ') ?? ''); const [c, setC] = useState(String((item?.chosen ?? 0) + 1));
   const [reason, setReason] = useState(item?.reason ?? ''); const [date, setDate] = useState(item?.date ?? TODAY); const [linked, setLinked] = useState(item?.linked ?? '');
-  const [by, setBy] = useState<string[]>(item?.decidedBy ?? ['thomas', 'helena']);
+  const [by, setBy] = useState<string[]>(item?.decidedBy ?? ['joel', 'tara']);
   const save = () => {
     const options = o.split(',').map(s => s.trim()).filter(Boolean); const opt = options.length ? options : ['Yes', 'No'];
     const d: Decision = { id: item?.id ?? uid('dc'), question: q.trim(), options: opt, chosen: Math.max(0, Math.min(opt.length - 1, (Number(c) || 1) - 1)), decidedBy: by as Decision['decidedBy'], date, reason, linked: linked || undefined };
@@ -57,7 +57,7 @@ function DecisionModal({ item, onClose }: { item?: Decision; onClose: () => void
         <Field label="Options (comma separated)"><input className="input" aria-label="Options" value={o} onChange={e => setO(e.target.value)} /></Field>
         <div className="grid g2"><Field label="Chosen option number"><input className="input" type="number" min={1} aria-label="Chosen option number" value={c} onChange={e => setC(e.target.value)} /></Field><Field label="Date"><input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} /></Field></div>
         <Field label="Why"><textarea className="textarea" rows={2} aria-label="Reason" value={reason} onChange={e => setReason(e.target.value)} /></Field>
-        <Field label="Linked to"><input className="input" value={linked} onChange={e => setLinked(e.target.value)} placeholder="Vendor · Grace Caterers" /></Field>
+        <Field label="Linked to"><input className="input" value={linked} onChange={e => setLinked(e.target.value)} placeholder="Vendor · Kayal Caterers" /></Field>
         <div className="flex g8 wrap small ai-c"><span className="muted">Decided by</span>{members.slice(0, 2).map(m => <button key={m.id} type="button" className={'chip' + (by.includes(m.id) ? ' on' : '')} onClick={() => setBy(b => b.includes(m.id) ? b.filter(x => x !== m.id) : [...b, m.id])}>{m.short}</button>)}</div>
       </div>
     </Modal>
@@ -83,7 +83,7 @@ function MemoryModal({ item, onClose }: { item?: Memory; onClose: () => void }) 
 const lists: ShoppingItem['list'][] = ['Outfits', 'Jewellery', 'Gifts', 'Church & ceremony', 'Return gifts'];
 function ShoppingModal({ item, onClose }: { item?: ShoppingItem; onClose: () => void }) {
   const st = useStore(); const stages = [['idea', 'Idea'], ['ordered', 'Ordered'], ['trial', 'Trial'], ['alteration', 'Alteration'], ['ready', 'Bought / ready']];
-  const [f, setF] = useState<ShoppingItem>(item ?? { id: uid('s'), title: '', list: 'Outfits', forMember: 'thomas', price: 0, stage: 'idea', tint: '#E8DCC8' });
+  const [f, setF] = useState<ShoppingItem>(item ?? { id: uid('s'), title: '', list: 'Outfits', forMember: 'joel', price: 0, stage: 'idea', tint: '#E8DCC8' });
   const [rental, setRental] = useState(!!item?.rental);
   const set = <K extends keyof ShoppingItem>(k: K, v: ShoppingItem[K]) => setF(o => ({ ...o, [k]: v }));
   const save = () => {
@@ -101,7 +101,7 @@ function ShoppingModal({ item, onClose }: { item?: ShoppingItem; onClose: () => 
           <Field label="For"><select className="select" aria-label="For" value={f.forMember} onChange={e => set('forMember', e.target.value)}>{members.slice(0, 2).map(m => <option key={m.id} value={m.id}>{m.short}</option>)}<option value="both">Both</option><option value="Guests">Guests</option></select></Field>
           <Field label="Event"><select className="select" aria-label="Event" value={f.functionId ?? ''} onChange={e => set('functionId', e.target.value || undefined)}><option value="">No event</option>{functions.filter(x => x.status === 'upcoming').map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
           <Field label="Store"><input className="input" aria-label="Store" value={f.store ?? ''} onChange={e => set('store', e.target.value)} /></Field>
-          <Field label="Hide from partner"><select className="select" aria-label="Hide from" value={f.hiddenFrom ?? ''} onChange={e => set('hiddenFrom', (e.target.value || undefined) as ShoppingItem['hiddenFrom'])}><option value="">Visible to both</option><option value="helena">Hide from Helena (surprise)</option></select></Field>
+          <Field label="Hide from partner"><select className="select" aria-label="Hide from" value={f.hiddenFrom ?? ''} onChange={e => set('hiddenFrom', (e.target.value || undefined) as ShoppingItem['hiddenFrom'])}><option value="">Visible to both</option><option value="tara">Hide from Tara (surprise)</option></select></Field>
           <Field label="Pickup date"><input className="input" type="date" aria-label="Pickup date" value={f.pickupDate ?? ''} onChange={e => set('pickupDate', e.target.value)} /></Field>
           <Field label="Trial date"><input className="input" type="date" aria-label="Trial date" value={f.trialDate ?? ''} onChange={e => set('trialDate', e.target.value)} /></Field>
         </div>

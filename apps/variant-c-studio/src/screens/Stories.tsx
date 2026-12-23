@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, Plane, Pencil, Trash2, ThumbsUp, ThumbsDown, ExternalLink, Camera, Check, CalendarPlus } from 'lucide-react';
-import { onThisDay, inr, fmtDate, fmtShort, type ResearchItem, type Memory } from '@mock';
+import { onThisDay, togetherSince, inr, fmtDate, fmtShort, type ResearchItem, type Memory } from '@mock';
 import { daysUntil, usesApi } from '../data/source';
 import { tripMeta, me, partner, short } from '../data/live';
 import { showMemoryDate } from '@data/journeyApi';
@@ -14,14 +14,14 @@ import { bgImg } from '../lib';
 export function Journey() {
   const { memories, remove } = useStore(); const [edit, setEdit] = useState<{ item?: Memory } | null>(null);
   const reduce = useReducedMotion();
-  const days = Math.round((new Date(TODAY).getTime() - new Date(2022, 2, 12).getTime()) / 864e5);
+  const days = -daysUntil(togetherSince);
   const rise = (d = 0) => reduce ? {} : { initial: { opacity: 0, y: 24 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-60px' }, transition: { duration: 0.6, delay: d, ease: [0.22, 1, 0.36, 1] as const } };
   return (
     <div className="page" style={{ maxWidth: 1080 }}>
       <div className="flex col ai-c" style={{ textAlign: 'center', padding: '28px 0 12px', gap: 10 }}>
         <div className="eyebrow">Our Journey</div>
         <h1 className="disp num" style={{ fontSize: 'clamp(44px, 7vw, 84px)', lineHeight: 1.02 }}>{days.toLocaleString('en-IN')} days <span style={{ color: 'var(--gold)' }}>together</span></h1>
-        <p className="ink2" style={{ maxWidth: 540, fontSize: 16 }}>From a spilled coffee in Fort Kochi to a Wedding Mass in Poonthoppu.</p>
+        <p className="ink2" style={{ maxWidth: 540, fontSize: 16 }}>From a lost quiz in Kozhikode to a Wedding Mass in Mayilkara.</p>
         <button className="btn primary mt8" onClick={() => setEdit({})}><Plus size={14} />Add memory <span className="kbd">n m</span></button>
       </div>
       <div className="journey" data-testid="journey">
@@ -43,7 +43,7 @@ export function Journey() {
         {!memories.length && <Empty title="No memories yet" sub="Add the first chapter with n m." />}
       </div>
       <motion.div className="card mt24" {...rise()} style={{ maxWidth: 600, margin: '24px auto 0', textAlign: 'center', background: 'var(--accent-t)', border: 0 }} data-testid="on-this-day"><div className="eyebrow">On this day · {onThisDay.year}</div><div className="disp mt4" style={{ fontSize: 24 }}>{onThisDay.text}</div></motion.div>
-      <motion.div className="flex col ai-c" {...rise()} style={{ textAlign: 'center', padding: '40px 0 16px', gap: 6 }}><div className="eyebrow">Next chapter</div><div className="disp" style={{ fontSize: 44 }}>30 January 2027</div><div className="ink2">Holy Matrimony · St. Francis Assisi Church, Poonthoppu</div></motion.div>
+      <motion.div className="flex col ai-c" {...rise()} style={{ textAlign: 'center', padding: '40px 0 16px', gap: 6 }}><div className="eyebrow">Next chapter</div><div className="disp" style={{ fontSize: 44 }}>13 February 2027</div><div className="ink2">Holy Matrimony · St. Eulalia Church, Mayilkara</div></motion.div>
       {edit && <EntityModal kind="memory" item={edit.item} onClose={() => setEdit(null)} />}
     </div>
   );

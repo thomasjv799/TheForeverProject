@@ -34,25 +34,25 @@ def join(api, google, partner, email, name, role, **extra):
 
 
 @pytest.fixture
-def thomas(api, google):
+def joel(api, google):
     browser = api()
-    sign_in(browser, google, "thomas@example.com", "Thomas Varghese")
+    sign_in(browser, google, "joel@example.com", "Joel Maruthodi")
     return browser
 
 
 @pytest.fixture
-def helena(api, google, thomas):
-    return join(api, google, thomas, "helena@example.com", "Helena Mathew", "partner")
+def tara(api, google, joel):
+    return join(api, google, joel, "tara@example.com", "Tara Illickal", "partner")
 
 
 @pytest.fixture
-def amma(api, google, thomas):
-    return join(api, google, thomas, "amma@example.com", "Mary Joseph", "coordinator", scope={"sides": ["bride"]})
+def susan(api, google, joel):
+    return join(api, google, joel, "susan@example.com", "Mary Karott", "coordinator", scope={"sides": ["bride"]})
 
 
 @pytest.fixture
-def jerin(api, google, thomas):
-    return join(api, google, thomas, "jerin@example.com", "Jerin", "helper")
+def nevin(api, google, joel):
+    return join(api, google, joel, "nevin@example.com", "Nevin", "helper")
 
 
 def add(browser, area, **fields):
@@ -69,99 +69,99 @@ def ok(response):
 # ── Visibility on the owner's items ──────────────────────────────────────────
 
 @pytest.mark.parametrize("area", ["goals", "habits", "grooming"])
-def test_new_items_start_visible_and_the_owner_can_make_them_private(thomas, area):
-    item = add(thomas, area)
+def test_new_items_start_visible_and_the_owner_can_make_them_private(joel, area):
+    item = add(joel, area)
     assert item["visibility"] == "visible"
 
-    changed = ok(thomas.patch(f"{MINE[area]}/{item['id']}", json={"visibility": "private"}))
+    changed = ok(joel.patch(f"{MINE[area]}/{item['id']}", json={"visibility": "private"}))
     assert changed["visibility"] == "private"
-    assert ok(thomas.patch(f"{MINE[area]}/{item['id']}", json={"visibility": "visible"}))["visibility"] == "visible"
+    assert ok(joel.patch(f"{MINE[area]}/{item['id']}", json={"visibility": "visible"}))["visibility"] == "visible"
 
 
 @pytest.mark.parametrize("area", ["goals", "habits", "grooming"])
-def test_the_old_summary_value_is_refused(thomas, area):
-    assert thomas.post(MINE[area], json={**NEW[area], "visibility": "summary"}).status_code == 400
+def test_the_old_summary_value_is_refused(joel, area):
+    assert joel.post(MINE[area], json={**NEW[area], "visibility": "summary"}).status_code == 400
 
 
 # ── The other partner reads Visible items, read-only ─────────────────────────
 
 @pytest.mark.parametrize("area", ["goals", "habits", "grooming"])
-def test_the_partner_reads_visible_items_in_full_and_never_private_ones(thomas, helena, area):
-    shown = add(helena, area, title="Shown to Thomas")
-    add(helena, area, title="Kept to herself", visibility="private")
+def test_the_partner_reads_visible_items_in_full_and_never_private_ones(joel, tara, area):
+    shown = add(tara, area, title="Shown to Joel")
+    add(tara, area, title="Kept to herself", visibility="private")
 
-    seen = ok(thomas.get(PARTNER[area]))
+    seen = ok(joel.get(PARTNER[area]))
 
-    assert seen == [ok(helena.get(MINE[area]))[0]]
+    assert seen == [ok(tara.get(MINE[area]))[0]]
     assert seen[0]["id"] == shown["id"]
     assert "Kept to herself" not in str(seen)
 
 
-def test_visible_habits_come_with_their_history_and_streak(thomas, helena):
-    habit = add(helena, "habits", startDate="2026-12-01")
-    ok(helena.put(f"{MINE['habits']}/{habit['id']}/history/2026-12-01", json={"done": True}))
+def test_visible_habits_come_with_their_history_and_streak(joel, tara):
+    habit = add(tara, "habits", startDate="2026-12-01")
+    ok(tara.put(f"{MINE['habits']}/{habit['id']}/history/2026-12-01", json={"done": True}))
 
-    [seen] = ok(thomas.get(PARTNER["habits"]))
+    [seen] = ok(joel.get(PARTNER["habits"]))
 
     assert seen["history"] == [{"date": "2026-12-01", "done": True}]
     assert "streak" in seen
 
 
-def test_shared_goals_are_not_repeated_among_the_partners_goals(thomas, helena):
-    add(helena, "goals", title="Our home fund", shared=True)
+def test_shared_goals_are_not_repeated_among_the_partners_goals(joel, tara):
+    add(tara, "goals", title="Our home fund", shared=True)
 
-    assert ok(thomas.get(PARTNER["goals"])) == []
-    assert [g["title"] for g in ok(thomas.get(MINE["goals"]))] == ["Our home fund"]
-
-
-def test_making_an_item_private_takes_it_out_of_the_partners_view(thomas, helena):
-    goal = add(helena, "goals")
-    assert len(ok(thomas.get(PARTNER["goals"]))) == 1
-
-    ok(helena.patch(f"{MINE['goals']}/{goal['id']}", json={"visibility": "private"}))
-
-    assert ok(thomas.get(PARTNER["goals"])) == []
+    assert ok(joel.get(PARTNER["goals"])) == []
+    assert [g["title"] for g in ok(joel.get(MINE["goals"]))] == ["Our home fund"]
 
 
-@pytest.mark.parametrize("area", ["goals", "habits", "grooming"])
-def test_the_partner_cannot_change_or_delete_visible_items(thomas, helena, area):
-    item = add(helena, area)
+def test_making_an_item_private_takes_it_out_of_the_partners_view(joel, tara):
+    goal = add(tara, "goals")
+    assert len(ok(joel.get(PARTNER["goals"]))) == 1
 
-    assert thomas.patch(f"{MINE[area]}/{item['id']}", json={"title": "Mine now"}).status_code == 404
-    assert thomas.delete(f"{MINE[area]}/{item['id']}").status_code == 404
-    assert ok(helena.get(MINE[area]))[0]["title"] == NEW[area]["title"]
+    ok(tara.patch(f"{MINE['goals']}/{goal['id']}", json={"visibility": "private"}))
 
-
-def test_a_habit_tick_on_the_partners_habit_is_refused(thomas, helena):
-    habit = add(helena, "habits")
-    assert thomas.put(f"{MINE['habits']}/{habit['id']}/history/2026-12-01", json={"done": True}).status_code == 404
-
-
-def test_the_partner_reads_go_both_ways(thomas, helena):
-    add(thomas, "grooming", title="Beard trim")
-    add(helena, "grooming", title="Makeup trial", kind="appointment", date="2027-01-16")
-
-    assert [x["title"] for x in ok(helena.get(PARTNER["grooming"]))] == ["Beard trim"]
-    assert [x["title"] for x in ok(thomas.get(PARTNER["grooming"]))] == ["Makeup trial"]
+    assert ok(joel.get(PARTNER["goals"])) == []
 
 
 @pytest.mark.parametrize("area", ["goals", "habits", "grooming"])
-def test_partner_reads_are_404_without_a_second_partner(thomas, area):
-    response = thomas.get(PARTNER[area])
+def test_the_partner_cannot_change_or_delete_visible_items(joel, tara, area):
+    item = add(tara, area)
+
+    assert joel.patch(f"{MINE[area]}/{item['id']}", json={"title": "Mine now"}).status_code == 404
+    assert joel.delete(f"{MINE[area]}/{item['id']}").status_code == 404
+    assert ok(tara.get(MINE[area]))[0]["title"] == NEW[area]["title"]
+
+
+def test_a_habit_tick_on_the_partners_habit_is_refused(joel, tara):
+    habit = add(tara, "habits")
+    assert joel.put(f"{MINE['habits']}/{habit['id']}/history/2026-12-01", json={"done": True}).status_code == 404
+
+
+def test_the_partner_reads_go_both_ways(joel, tara):
+    add(joel, "grooming", title="Beard trim")
+    add(tara, "grooming", title="Makeup trial", kind="appointment", date="2027-01-16")
+
+    assert [x["title"] for x in ok(tara.get(PARTNER["grooming"]))] == ["Beard trim"]
+    assert [x["title"] for x in ok(joel.get(PARTNER["grooming"]))] == ["Makeup trial"]
+
+
+@pytest.mark.parametrize("area", ["goals", "habits", "grooming"])
+def test_partner_reads_are_404_without_a_second_partner(joel, area):
+    response = joel.get(PARTNER[area])
     assert response.status_code == 404
     assert response.json()["type"] == "/problems/no-partner"
 
 
 # ── Status counts Private items too ──────────────────────────────────────────
 
-def test_private_items_count_in_status_without_their_titles(thomas, helena):
-    add(helena, "goals", title="Visible goal", current=5, target=5)
-    add(helena, "goals", title="Secret goal", visibility="private", current=0, target=5)
-    add(helena, "habits", title="Secret habit", visibility="private")
-    add(helena, "grooming", title="Secret facial", visibility="private", done=True)
-    add(helena, "goals", title="Our home fund", shared=True)
+def test_private_items_count_in_status_without_their_titles(joel, tara):
+    add(tara, "goals", title="Visible goal", current=5, target=5)
+    add(tara, "goals", title="Secret goal", visibility="private", current=0, target=5)
+    add(tara, "habits", title="Secret habit", visibility="private")
+    add(tara, "grooming", title="Secret facial", visibility="private", done=True)
+    add(tara, "goals", title="Our home fund", shared=True)
 
-    status = ok(thomas.get(STATUS))
+    status = ok(joel.get(STATUS))
 
     assert status["goals"] == {"done": 1, "total": 2, "progress": 0.5}
     assert status["habits"] == {"doneToday": 0, "total": 1}
@@ -169,35 +169,35 @@ def test_private_items_count_in_status_without_their_titles(thomas, helena):
     assert "Secret" not in str(status) and "Visible goal" not in str(status)
 
 
-def test_an_all_private_area_still_shows_its_numbers(thomas, helena):
-    add(helena, "grooming", visibility="private")
+def test_an_all_private_area_still_shows_its_numbers(joel, tara):
+    add(tara, "grooming", visibility="private")
 
-    assert ok(thomas.get(STATUS))["grooming"] == {"done": 0, "total": 1}
+    assert ok(joel.get(STATUS))["grooming"] == {"done": 0, "total": 1}
 
 
 # ── The Journal ──────────────────────────────────────────────────────────────
 
-def test_the_journal_is_returned_only_to_its_owner(thomas, helena, amma, jerin):
-    entry = helena.post("/api/v1/me/journal", json={"text": "Dear diary"})
+def test_the_journal_is_returned_only_to_its_owner(joel, tara, susan, nevin):
+    entry = tara.post("/api/v1/me/journal", json={"text": "Dear diary"})
     assert entry.status_code == 201
 
-    assert [e["text"] for e in ok(helena.get("/api/v1/me/journal"))] == ["Dear diary"]
-    assert ok(thomas.get("/api/v1/me/journal")) == []
-    assert thomas.patch(f"/api/v1/me/journal/{entry.json()['id']}", json={"text": "x"}).status_code == 404
-    assert thomas.get("/api/v1/partner/journal").status_code == 404
+    assert [e["text"] for e in ok(tara.get("/api/v1/me/journal"))] == ["Dear diary"]
+    assert ok(joel.get("/api/v1/me/journal")) == []
+    assert joel.patch(f"/api/v1/me/journal/{entry.json()['id']}", json={"text": "x"}).status_code == 404
+    assert joel.get("/api/v1/partner/journal").status_code == 404
     for path in (STATUS, *PARTNER.values()):
-        assert "Dear diary" not in thomas.get(path).text
-    for member in (amma, jerin):
+        assert "Dear diary" not in joel.get(path).text
+    for member in (susan, nevin):
         assert member.get("/api/v1/me/journal").status_code == 403
 
 
 # ── Coordinators and helpers ─────────────────────────────────────────────────
 
-def test_coordinators_and_helpers_get_nothing_of_my_space(thomas, helena, amma, jerin):
+def test_coordinators_and_helpers_get_nothing_of_my_space(joel, tara, susan, nevin):
     for area in ("goals", "habits", "grooming"):
-        add(thomas, area)
-        add(helena, area)
-    for member in (amma, jerin):
+        add(joel, area)
+        add(tara, area)
+    for member in (susan, nevin):
         for path in (STATUS, *PARTNER.values(), *MINE.values(), "/api/v1/me/journal", "/api/v1/me/challenge"):
             assert member.get(path).status_code == 403, (path, member.get(path).text)
 

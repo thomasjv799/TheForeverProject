@@ -12,7 +12,7 @@ import pytest
 from conftest import sign_in
 from forever_api.migrate import DEFAULT_DIR, migrate
 
-EMAIL = "thomas@example.com"
+EMAIL = "joel@example.com"
 
 
 @pytest.fixture
@@ -28,15 +28,15 @@ def migrated_database_url(fresh_database_url, tmp_path):
 
 
 def existing_workspace(url, *, functions=()):
-    """A workspace made before 0020, with Thomas as its partner; then migrate."""
+    """A workspace made before 0020, with Joel as its partner; then migrate."""
     async def run():
         conn = await asyncpg.connect(url)
         try:
-            await conn.execute("INSERT INTO users (id, google_sub, email, name) VALUES ('u1', $1, $2, 'Thomas')",
+            await conn.execute("INSERT INTO users (id, google_sub, email, name) VALUES ('u1', $1, $2, 'Joel')",
                                f"sub-{EMAIL}", EMAIL)
             await conn.execute("INSERT INTO workspaces (id) VALUES ('w1')")
             await conn.execute("INSERT INTO members (id, workspace_id, user_id, role, name, initials, color)"
-                               " VALUES ('m1', 'w1', 'u1', 'partner', 'Thomas', 'T', '#B08D57')")
+                               " VALUES ('m1', 'w1', 'u1', 'partner', 'Joel', 'T', '#B08D57')")
             for i, name in enumerate(functions):
                 await conn.execute("INSERT INTO functions (id, workspace_id, name) VALUES ($1, 'w1', $2)", f"f{i}", name)
         finally:
@@ -48,7 +48,7 @@ def existing_workspace(url, *, functions=()):
 
 def me(api, google):
     browser = api()
-    sign_in(browser, google, EMAIL, "Thomas")
+    sign_in(browser, google, EMAIL, "Joel")
     response = browser.get("/api/v1/me")
     assert response.status_code == 200, response.text
     return response.json()

@@ -376,7 +376,7 @@ export function tripChanged(prev: journeyApi.TripX, next: journeyApi.TripX, relo
     const p = Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k as keyof typeof was])));
     enqueue('trip', () => journeyApi.patchTrip(p), reload);
   }
-  const me: MemberId = next.voters?.me ?? 'thomas';
+  const me: MemberId = next.voters?.me ?? 'joel';
   rows(prev.research, next.research,
     async r => { const made = await journeyApi.saveResearch(r, true); if (r.votes[me]) await journeyApi.vote(made.id, r.votes[me]!); return made.id; },
     (r, was) => {

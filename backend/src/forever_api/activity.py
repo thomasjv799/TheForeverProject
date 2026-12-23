@@ -1,5 +1,5 @@
 """The activity feed (docs/openapi.yaml ActivityEntry): who changed what,
-and through which MCP client (#20), so the app can show "Thomas, via Claude
+and through which MCP client (#20), so the app can show "Joel, via Claude
 Desktop". Recorded by the domain functions themselves, inside the change's
 transaction, so the app's changes and MCP's land alike: tasks, documents,
 shopping, memories, decisions, appointments, budget payments, guests and RSVPs,

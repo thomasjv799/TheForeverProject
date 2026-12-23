@@ -174,8 +174,8 @@ export default function BudgetPage() {
         </section>
         <section className="card" style={{ gridColumn: 'span 4' }}>
           <h3>Contributions</h3>
-          <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', gap: 2, margin: '4px 0 10px' }}>{live.contributions.map((c, i) => <motion.i key={c.source} initial={{ flexGrow: 0 }} animate={{ flexGrow: c.amount }} style={{ background: ['var(--rose)', 'var(--helena)', 'var(--thomas)'][i], display: 'block' }} />)}</div>
-          {live.contributions.map((c, i) => <div key={c.source} className="hstack" style={{ fontSize: 14, padding: '2px 0' }}><i className="dot" style={{ background: ['var(--rose)', 'var(--helena)', 'var(--thomas)'][i] }} /><span className="grow">{c.source}</span><b>{M.lakh(c.amount)}</b></div>)}
+          <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', gap: 2, margin: '4px 0 10px' }}>{live.contributions.map((c, i) => <motion.i key={c.source} initial={{ flexGrow: 0 }} animate={{ flexGrow: c.amount }} style={{ background: ['var(--rose)', 'var(--tara)', 'var(--joel)'][i], display: 'block' }} />)}</div>
+          {live.contributions.map((c, i) => <div key={c.source} className="hstack" style={{ fontSize: 14, padding: '2px 0' }}><i className="dot" style={{ background: ['var(--rose)', 'var(--tara)', 'var(--joel)'][i] }} /><span className="grow">{c.source}</span><b>{M.lakh(c.amount)}</b></div>)}
         </section>
         <section className="card" style={{ gridColumn: 'span 3' }}><h3>Unspent</h3><div className="num" style={{ fontSize: 30 }}><CountUp to={budget - spent} format={n => M.lakh(n)} /></div><div className="tiny">still to allocate or pay</div><div style={{ marginTop: 10 }}><Ring size={52} stroke={7} pct={100 - pctOf(spent, budget)} color="var(--rose)" /></div></section>
       </div>

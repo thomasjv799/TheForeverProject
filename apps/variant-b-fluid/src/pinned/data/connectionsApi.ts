@@ -3,7 +3,7 @@
  * - Connections are the caller's own: Claude Desktop and other MCP clients
  *   they signed in to /mcp with. Revoking one stops its tokens at once.
  * - Activity entries become the mock's `Activity` (who, a sentence, how long
- *   ago), keeping `via` so the screens can show "Thomas, via Claude Desktop".
+ *   ago), keeping `via` so the screens can show "Joel, via Claude Desktop".
  */
 import { must, type Schemas } from '@api/client';
 import type { Activity, Connection } from '@mock';

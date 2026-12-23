@@ -7,55 +7,55 @@ const none = { needed: false } as const;
 
 /** Extra guests so the table feels dense. Appended to the shared 12. */
 export const extraGuests: Guest[] = [
-  { id: 'x1', name: 'Kuriakose & Elsy Thomas', household: 'Thomas (Kottayam)', headcount: 3, side: 'bride', relation: 'Uncle', parish: 'St. Mary’s, Kottayam', city: 'Kottayam', tags: ['Elder'], diet: 'Non-veg', phone: '+91 94470 55xxx', rsvp: R('yes', 'yes', 'yes'), accommodation: { needed: true, hotelId: 'H2', room: '12', nights: '29–30 Jan' }, pickup: none },
-  { id: 'x2', name: 'Biju Antony', household: 'Antony', headcount: 2, side: 'groom', relation: 'Family friend', city: 'Ernakulam', tags: [], diet: 'Non-veg', phone: '+91 98470 71xxx', rsvp: R('pending', 'yes', 'yes'), accommodation: local, pickup: none },
-  { id: 'x3', name: 'Merin Mathew', household: 'Mathew (Cherthala)', headcount: 1, side: 'friends', relation: 'College friend', city: 'Cherthala', tags: [], diet: 'No pork', phone: '+91 98470 22xxx', rsvp: R('no', 'yes', 'yes'), accommodation: local, pickup: none },
-  { id: 'x4', name: 'Lukose Pappachan', household: 'Pappachan', headcount: 5, side: 'bride', relation: 'Great-uncle', parish: 'St. Francis Assisi, Poonthoppu', city: 'Poonthoppu', tags: ['Elder', 'Kids'], diet: 'Non-veg', phone: '+91 94470 33xxx', rsvp: R('yes', 'yes', 'yes'), accommodation: local, pickup: none },
-  { id: 'x5', name: 'Farhan & Zoya Ali', household: 'Ali', headcount: 2, side: 'friends', relation: 'Office friends', city: 'Mumbai', tags: [], diet: 'Non-veg', phone: '+91 98200 55xxx', rsvp: R('pending', 'maybe', 'yes'), accommodation: { needed: true, hotelId: 'H1', room: '204', nights: '29–31 Jan' }, pickup: { needed: true, mode: 'flight', number: 'AI 681', date: '2027-01-29', time: '1:15 PM', at: 'Kochi airport (COK)' } },
-  { id: 'x6', name: 'Sr. Teresa Valiyaveettil', household: 'Convent', headcount: 2, side: 'groom', relation: 'Aunt (Sister)', city: 'Thrissur', tags: ['Clergy', 'Elder'], diet: 'Veg', phone: '+91 94470 65xxx', rsvp: R('yes', 'yes', 'yes'), accommodation: local, pickup: none },
-  { id: 'x7', name: 'Deepa & Sunil Joseph', household: 'Joseph (Pune)', headcount: 3, side: 'bride', relation: 'Cousin', city: 'Pune', tags: ['Kids'], diet: 'Veg', phone: '+91 98220 41xxx', rsvp: R('maybe', 'yes', 'yes'), accommodation: { needed: true, hotelId: 'H1', room: '205', nights: '28–31 Jan' }, pickup: { needed: true, mode: 'train', number: '12618 Mangala Exp', date: '2027-01-28', time: '11:10 AM', at: 'Alappuzha station' } },
-  { id: 'x8', name: 'Rhea Mathew', household: 'Mathew', headcount: 1, side: 'friends', relation: "Helena's best friend", city: 'Kochi', tags: ['Witness'], diet: 'Non-veg', phone: '+91 98110 90xxx', rsvp: R('yes', 'yes', 'yes'), accommodation: local, pickup: none },
-  { id: 'x9', name: 'Saramma Philip', household: 'Philip', headcount: 2, side: 'bride', relation: 'Neighbour', parish: 'St. Francis Assisi, Poonthoppu', city: 'Poonthoppu', tags: [], diet: 'No beef', phone: '+91 94470 12xxx', rsvp: R('yes', 'yes', 'maybe'), accommodation: local, pickup: none },
-  { id: 'x10', name: 'Tomy Chacko', household: 'Chacko (Chennai)', headcount: 1, side: 'groom', relation: 'Cousin', city: 'Chennai', tags: [], diet: 'Non-veg', phone: '+91 99000 77xxx', rsvp: R('pending', 'yes', 'yes'), accommodation: { needed: true }, pickup: { needed: true, mode: 'bus', number: 'KSRTC Chennai–Alappuzha', date: '2027-01-29', time: '7:00 AM', at: 'Alappuzha KSRTC stand' } },
+  { id: 'x1', name: 'Kuriakose & Elsy Vadakkan', household: 'Vadakkan (Palakkad)', headcount: 3, side: 'bride', relation: 'Uncle', parish: 'St. Mary’s, Palakkad', city: 'Palakkad', tags: ['Elder'], diet: 'Non-veg', phone: '+91 90000 25xxx', rsvp: R('yes', 'yes', 'yes'), accommodation: { needed: true, hotelId: 'H2', room: '12', nights: '12–13 Feb' }, pickup: none },
+  { id: 'x2', name: 'Renny Chirathara', household: 'Chirathara', headcount: 2, side: 'groom', relation: 'Family friend', city: 'Ernakulam', tags: [], diet: 'Non-veg', phone: '+91 90000 27xxx', rsvp: R('pending', 'yes', 'yes'), accommodation: local, pickup: none },
+  { id: 'x3', name: 'Merin Illickal', household: 'Illickal (Kollam)', headcount: 1, side: 'friends', relation: 'College friend', city: 'Kollam', tags: [], diet: 'No pork', phone: '+91 90000 13xxx', rsvp: R('no', 'yes', 'yes'), accommodation: local, pickup: none },
+  { id: 'x4', name: 'Ouseph Nedumala', household: 'Nedumala', headcount: 5, side: 'bride', relation: 'Great-uncle', parish: 'St. Eulalia, Mayilkara', city: 'Mayilkara', tags: ['Elder', 'Kids'], diet: 'Non-veg', phone: '+91 90000 28xxx', rsvp: R('yes', 'yes', 'yes'), accommodation: local, pickup: none },
+  { id: 'x5', name: 'Farhan & Zoya Ali', household: 'Ali', headcount: 2, side: 'friends', relation: 'Office friends', city: 'Mumbai', tags: [], diet: 'Non-veg', phone: '+91 90000 29xxx', rsvp: R('pending', 'maybe', 'yes'), accommodation: { needed: true, hotelId: 'H1', room: '204', nights: '12–14 Feb' }, pickup: { needed: true, mode: 'flight', number: 'AI 681', date: '2027-02-12', time: '1:15 PM', at: 'Kochi airport (COK)' } },
+  { id: 'x6', name: 'Sr. Clarissa Thekkumala', household: 'Convent', headcount: 2, side: 'groom', relation: 'Aunt (Sister)', city: 'Thrissur', tags: ['Clergy', 'Elder'], diet: 'Veg', phone: '+91 90000 30xxx', rsvp: R('yes', 'yes', 'yes'), accommodation: local, pickup: none },
+  { id: 'x7', name: 'Deepa & Sunil Karott', household: 'Karott (Pune)', headcount: 3, side: 'bride', relation: 'Cousin', city: 'Pune', tags: ['Kids'], diet: 'Veg', phone: '+91 90000 31xxx', rsvp: R('maybe', 'yes', 'yes'), accommodation: { needed: true, hotelId: 'H1', room: '205', nights: '11–14 Feb' }, pickup: { needed: true, mode: 'train', number: 'Malabar Mail', date: '2027-02-11', time: '11:10 AM', at: 'Mayilkara station' } },
+  { id: 'x8', name: 'Diya Illickal', household: 'Illickal', headcount: 1, side: 'friends', relation: "Tara's best friend", city: 'Kochi', tags: ['Witness'], diet: 'Non-veg', phone: '+91 90000 32xxx', rsvp: R('yes', 'yes', 'yes'), accommodation: local, pickup: none },
+  { id: 'x9', name: 'Thankamma Poovathode', household: 'Poovathode', headcount: 2, side: 'bride', relation: 'Neighbour', parish: 'St. Eulalia, Mayilkara', city: 'Mayilkara', tags: [], diet: 'No beef', phone: '+91 90000 23xxx', rsvp: R('yes', 'yes', 'maybe'), accommodation: local, pickup: none },
+  { id: 'x10', name: 'Tomy Pallam', household: 'Pallam (Chennai)', headcount: 1, side: 'groom', relation: 'Cousin', city: 'Chennai', tags: [], diet: 'Non-veg', phone: '+91 90000 33xxx', rsvp: R('pending', 'yes', 'yes'), accommodation: { needed: true }, pickup: { needed: true, mode: 'bus', number: 'KSRTC Chennai–Mayilkara', date: '2027-02-12', time: '7:00 AM', at: 'Mayilkara KSRTC stand' } },
 ];
 
 export const dupSummary = { fresh: 58, dupes: 4, missingPhone: 2 };
 export const csvDupes = [
-  { incoming: 'Mariamma Joseph', existing: 'Mariamma Joseph · Joseph (Ammachi) · Alappuzha', why: 'Same name and phone' },
-  { incoming: 'Rohan George', existing: 'Rohan & Anitha George · Dubai', why: 'Likely the same household' },
-  { incoming: 'Annie Chacko', existing: 'Annie Chacko · Chacko · Chennai', why: 'Same name, different phone' },
-  { incoming: 'Dr A. Kurian', existing: 'Dr. Abraham Kurian · Kottayam', why: 'Similar name' },
+  { incoming: 'Eliamma Karott', existing: 'Eliamma Karott · Karott (Grandma) · Mayilkara', why: 'Same name and phone' },
+  { incoming: 'Vivek Manoor', existing: 'Vivek & Sherin Manoor · Dubai', why: 'Likely the same household' },
+  { incoming: 'Lissy Pallam', existing: 'Lissy Pallam · Pallam · Chennai', why: 'Same name, different phone' },
+  { incoming: 'Dr A. Perumbara', existing: 'Dr. Mathai Perumbara · Palakkad', why: 'Similar name' },
 ];
-export const csvMissingPhone = ['Sosamma Varkey', 'Babu Kuruvilla'];
+export const csvMissingPhone = ['Annamma Cherukara', 'Sunny Elavathil'];
 
 const FIRST = ['Anu', 'Jose', 'Reena', 'Shibu', 'Sheeba', 'Vinod', 'Bindu', 'Saji', 'Neethu', 'Aby', 'Liji', 'Renji', 'Smitha', 'Tojo', 'Jiji', 'Cyril', 'Minu', 'Roy', 'Sini', 'Baby'];
-const LAST = ['Kurian', 'Varghese', 'Jacob', 'Antony', 'Mathew', 'Francis', 'Xavier', 'Thomas', 'Peter', 'Paul', 'Fernandez', 'Pereira'];
+const LAST = ['Perumbara', 'Maruthodi', 'Jacob', 'Antony', 'Illickal', 'Francis', 'Xavier', 'Vadakkan', 'Peter', 'Kadavan', 'Fernandez', 'Pereira'];
 export function generateImported(n: number, startId: number): G[] {
   return Array.from({ length: n }, (_, i) => {
     const f = FIRST[i % FIRST.length], l = LAST[(i * 7 + 3) % LAST.length];
-    return { id: 'imp' + (startId + i), name: `${f} ${l}`, household: l, headcount: 1 + (i % 3), side: (['bride', 'groom', 'friends'] as const)[i % 3], relation: 'Imported', city: ['Alappuzha', 'Kochi', 'Kottayam', 'Thrissur'][i % 4], tags: [], diet: 'Non-veg', phone: `+91 9${(700000000 + i * 137).toString().slice(0, 4)} xxxxx`, rsvp: R('pending', 'pending', 'pending'), accommodation: { needed: false }, pickup: { needed: false } } as G;
+    return { id: 'imp' + (startId + i), name: `${f} ${l}`, household: l, headcount: 1 + (i % 3), side: (['bride', 'groom', 'friends'] as const)[i % 3], relation: 'Imported', city: ['Mayilkara', 'Kochi', 'Palakkad', 'Thrissur'][i % 4], tags: [], diet: 'Non-veg', phone: `+91 9${(700000000 + i * 137).toString().slice(0, 4)} xxxxx`, rsvp: R('pending', 'pending', 'pending'), accommodation: { needed: false }, pickup: { needed: false } } as G;
   });
 }
 
-/** Reception hall at Assisi Auditorium: 12 round tables (x, z in scene units), head table and cake table are fixed furniture. */
+/** Reception hall at Nila Auditorium: 12 round tables (x, z in scene units), head table and cake table are fixed furniture. */
 export const TABLE_CAP = 10;
 export const tables = Array.from({ length: 12 }, (_, i) => ({ id: 'T' + (i + 1), n: i + 1, x: (i % 4) * 3.4 - 5.1, z: Math.floor(i / 4) * 3.4 - 1.0, label: i < 2 ? 'Family' : i < 6 ? "Bride's side" : i < 10 ? "Groom's side" : 'Friends' }));
 export const hall = { head: { x: 0, z: -4.2, w: 6.4, d: 1 }, cake: { x: 5.6, z: -4.1 }, stage: { x: 0, z: -6.1, w: 9, d: 1.8 } };
 export const initialSeating: Record<string, string> = {
   // Seeded under each table's capacity; households sharing a surname are left for the user to seat.
-  'Joseph (Ammachi)': 'T1', 'George': 'T2', 'Pappachan': 'T4',
-  'Parish': 'T6', 'Paul': 'T7', 'Varghese (Kochi)': 'T9', 'Rao': 'T9',
+  'Karott (Grandma)': 'T1', 'Manoor': 'T2', 'Nedumala': 'T4',
+  'Parish': 'T6', 'Kadavan': 'T7', 'Maruthodi (Kochi)': 'T9', 'Shetty': 'T9',
 };
 
 /** Hotel rooms with capacity. */
 export const roomCapacity = (code: string) => (/^H2/.test(code) ? 3 : 4);
-export const cars = ['Innova · Biju', 'Innova · Saji', 'Dzire · Manoj', 'Tempo Traveller · Pappu'];
+export const cars = ['Innova · Ratheesh', 'Innova · Unni', 'Dzire · Prasad', 'Tempo Traveller · Pappu'];
 
 export const vendorSchedule = (quote = 0, paid = 0) => {
   const a = Math.round(quote * 0.25), b = Math.round(quote * 0.35);
   const rest = quote - a - b;
   const mk = (name: string, amt: number, due: string, cum: number) => ({ name, amount: amt, due, paid: paid >= cum });
-  return [mk('Booking advance', a, '2026-10-15', a), mk('2nd instalment', b, '2026-12-18', a + b), mk('Final balance', rest, '2027-01-25', quote)];
+  return [mk('Booking advance', a, '2026-10-15', a), mk('2nd instalment', b, '2026-12-18', a + b), mk('Final balance', rest, '2027-02-08', quote)];
 };
 
 export const onboardingFunctions = ['Engagement', 'Pre-marriage course', 'Banns', 'Madhuram Vaikkal', 'Holy Matrimony', 'Reception'];
@@ -77,7 +77,7 @@ export const shortcutGroups: { title: string; items: [string[], string][] }[] = 
 
 export const extraAI = [
   { prompt: "What's due this week?", answer: "Seven items this week: the church decor advance (overdue), baptism certificates (overdue), the parish priest meeting on the 10th, hymn choices, the choir booking, the minnu and rings order, and the caterer's tasting on Sat 19 Dec." },
-  { prompt: 'Summarise budget risks', answer: 'Body & Grooming is fully allotted and 56% spent. Marriage Food has a ₹4,50,000 budget with no items yet. Photography quotes (₹70,000 and ₹85,000) sit at or above the ₹70,000 line, so that needs a decision by 20 Dec.' },
+  { prompt: 'Summarise budget risks', answer: 'Photos and film is fully allotted, with nothing paid yet. Catering has a ₹5,40,000 budget with no items yet. Photography quotes (₹92,000 and ₹1,15,000) sit at or above the ₹92,000 line, so that needs a decision by 20 Dec.' },
 ];
 
-export const whoColor: Record<string, string> = { thomas: 'var(--thomas)', helena: 'var(--helena)', amma: '#8A6A2E', jerin: '#55654B' };
+export const whoColor: Record<string, string> = { joel: 'var(--joel)', tara: 'var(--tara)', susan: '#8A6A2E', nevin: '#55654B' };

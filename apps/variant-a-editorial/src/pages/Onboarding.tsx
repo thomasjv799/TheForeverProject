@@ -314,7 +314,7 @@ function BudgetPlan({ footer }: StepProps) {
       <h2 className="display" style={{ fontSize: 42 }}>Plan the budget</h2>
       <p className="mute">A Target for the whole wedding, then the lines you need from the budget template and what you plan for each. Leave anything you don't know yet.</p>
     </div>
-    <Field label="Combined Target"><input className="input num" inputMode="numeric" placeholder="For the whole wedding, e.g. 1200000" value={combined} onChange={e => setCombined(e.target.value)} /></Field>
+    <Field label="Combined Target"><input className="input num" inputMode="numeric" placeholder="For the whole wedding, e.g. 1500000" value={combined} onChange={e => setCombined(e.target.value)} /></Field>
     <div className="rows" role="group" aria-label="Budget categories">
       {templateCategories.map(t => {
         const r = rows[t.name];
@@ -432,7 +432,7 @@ function PersonalTarget({ footer }: StepProps) {
 
   const save = async () => {
     const amount = rupees(text);
-    if (Number.isNaN(amount)) { setError('Enter an amount in rupees, like 450000 or 4.5L, or leave it empty.'); return false; }
+    if (Number.isNaN(amount)) { setError('Enter an amount in rupees, like 380000 or 3.8L, or leave it empty.'); return false; }
     if (amount === saved) return true;
     const done = startBudgetSave();
     setTargets({ personal: amount });
@@ -447,7 +447,7 @@ function PersonalTarget({ footer }: StepProps) {
       <p className="mute">An optional Target for what you'll spend on yourself: your attire, your grooming. Your partner sees it too, and it counts towards the wedding's total.</p>
     </div>
     <Field label="Your personal Target (₹)">
-      <input className="input" inputMode="decimal" aria-label="Your personal Target" placeholder="e.g. 4.5L, or leave empty" value={text} onChange={e => { setText(e.target.value); setError(''); }} data-testid="onb-personal-target" />
+      <input className="input" inputMode="decimal" aria-label="Your personal Target" placeholder="e.g. 3.8L, or leave empty" value={text} onChange={e => { setText(e.target.value); setError(''); }} data-testid="onb-personal-target" />
     </Field>
     {error && <p role="alert" className="small rose">{error}</p>}
     {footer(save)}

@@ -42,7 +42,7 @@ function ChallengeBody() {
             const on = isDone(todayLog, r.id, r.kind);
             return (
               <div key={r.id} className="row-line small" data-testid={r.mandatory ? 'rule-mandatory' : 'rule-custom'}>
-                {r.kind === 'water' ? <Droplets size={16} color="var(--thomas)" /> : <Check_ on={on} onChange={v => setCheck(r.id, v)} label={'Done: ' + r.label} />}
+                {r.kind === 'water' ? <Droplets size={16} color="var(--joel)" /> : <Check_ on={on} onChange={v => setCheck(r.id, v)} label={'Done: ' + r.label} />}
                 <div className="grow">{r.mandatory ? <><span className="med">{r.label}</span><div className="tiny muted">{r.detail}</div></> : <Cell value={r.label} ariaLabel={'Rule name ' + r.label} onCommit={v => v.trim() && editRule(r.id, { label: v.trim() })} />}</div>
                 {r.kind === 'water' && <div className="flex ai-c g6" data-testid="water-stepper"><button className="btn icon sm" aria-label="Less water" onClick={() => setWater(todayLog.waterMl - 250)}><Minus size={12} /></button><b className="num nowrap" data-testid="water-value">{(todayLog.waterMl / 1000).toFixed(2).replace(/\.?0+$/, '')} / {WATER() / 1000} L</b><button className="btn icon sm" aria-label="More water" onClick={() => setWater(todayLog.waterMl + 250)}><Plus size={12} /></button></div>}
                 {r.mandatory ? <span className="tiny muted flex ai-c g4" title="Mandatory rules can't be edited or removed"><Lock size={11} />Mandatory</span>
@@ -80,12 +80,12 @@ function ChallengeBody() {
                   <div style={{ padding: '5px 7px' }}><div className="tiny med">Week {w.week}</div>{open ? <label className="tiny" style={{ cursor: 'pointer', color: 'var(--accent)' }}>{w.uploaded ? 'Replace' : 'Upload'}<input type="file" accept="image/*" hidden aria-label={`Upload week ${w.week} photo`} onChange={async e => { const f = e.target.files?.[0]; if (f) { setWeekPhoto(w.week, await readImage(f)); done(`Week ${w.week} photo saved`, undefined, 'Private to you'); } e.target.value = ''; }} /></label> : <span className="tiny muted">{fmtShort(w.date)}</span>}</div>
                 </div>); })}
             </div>
-            <div className="tiny muted mt8 flex ai-c g4"><Lock size={11} />Photos stay on this device and are never shown to Helena or the AI.</div>
+            <div className="tiny muted mt8 flex ai-c g4"><Lock size={11} />Photos stay on this device and are never shown to Tara or the AI.</div>
           </div>
 
           <div className="card">
             <div className="card-h"><span className="h3">{short(partner)}'s challenge</span><span className="tiny muted">Status only</span></div>
-            <div className="flex ai-c g12"><Avatar id={partner} size={36} /><Ring pct={100} size={56} color={`var(--${partner})`}><b className="tiny">{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div className="grow small">Done for today. You see the ring, never her rules.</div><button className="btn" onClick={() => { setNudged(true); done('Nudge sent to Helena'); }}><Bell size={13} />Nudge Helena</button></div>
+            <div className="flex ai-c g12"><Avatar id={partner} size={36} /><Ring pct={100} size={56} color={`var(--${partner})`}><b className="tiny">{challenge.partnerSummary.done}/{challenge.partnerSummary.total}</b></Ring><div className="grow small">Done for today. You see the ring, never her rules.</div><button className="btn" onClick={() => { setNudged(true); done('Nudge sent to Tara'); }}><Bell size={13} />Nudge Tara</button></div>
             {ch.nudged && <div className="tiny sage mt8">Nudge sent.</div>}
           </div>
           <div className="card"><div className="card-h"><span className="h3">Weight</span><span className="tiny muted">kg · private</span></div>

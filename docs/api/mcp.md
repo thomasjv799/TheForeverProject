@@ -156,7 +156,7 @@ MCP and the app share one upload service (`files.upload`). It stores files in R2
 
 ## Attribution
 
-Changes are recorded as the member and tagged with the client. The feed (`GET /api/v1/activity`) has `via: "Claude Desktop"` on entries made through MCP, and the app shows "Thomas, via Claude Desktop". The domain functions record their own entries, so the app's changes show up as well, with `via: null`. Recorded so far:
+Changes are recorded as the member and tagged with the client. The feed (`GET /api/v1/activity`) has `via: "Claude Desktop"` on entries made through MCP, and the app shows "Joel, via Claude Desktop". The domain functions record their own entries, so the app's changes show up as well, with `via: null`. Recorded so far:
 
 - tasks;
 - documents and memories added, decisions logged;

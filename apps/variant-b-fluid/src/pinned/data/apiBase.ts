@@ -1,7 +1,7 @@
 /**
  * What every API adapter shares: the client, and member ids. The screens name
  * members by the mock's slugs, so an API member whose short name matches one
- * (Thomas, Helena, Amma, Jerin) takes that slug; others keep their API id.
+ * (Joel, Tara, Susan, Nevin) takes that slug; others keep their API id.
  */
 import { createApi, must, type Schemas } from '@api/client';
 import { members as mockMembers } from '@mock';

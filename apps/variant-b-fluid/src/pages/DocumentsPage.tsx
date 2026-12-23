@@ -8,18 +8,18 @@ import { holdFile, hasFile } from '@data/sync';
 import { Chip } from '../components';
 
 const FOLDERS: M.Doc['folder'][] = ['Contracts', 'Receipts', 'IDs', 'Church', 'Registration', 'Other'];
-const blankDoc = (): M.Doc => ({ id: newId('d'), folder: 'Other', name: '', size: '', added: TODAY, owner: 'thomas', visibility: 'shared' });
+const blankDoc = (): M.Doc => ({ id: newId('d'), folder: 'Other', name: '', size: '', added: TODAY, owner: 'joel', visibility: 'shared' });
 const sizeOf = (b: number) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 
 export default function DocumentsPage() {
   const { docs, regDocs, regSteps, set, upsert, remove } = useStore(); const [target, setTarget] = useState<M.Doc | 'new' | null>(null); const [tab, setTab] = useState<'shared' | 'vault'>('shared'); const [folder, setFolder] = useState<M.Doc['folder'] | null>(null);
-  const visible = docs.filter(d => (tab === 'vault' ? d.visibility === 'private' && d.owner === 'thomas' : d.visibility !== 'private'));
+  const visible = docs.filter(d => (tab === 'vault' ? d.visibility === 'private' && d.owner === 'joel' : d.visibility !== 'private'));
   const shown = folder ? visible.filter(d => d.folder === folder) : visible;
   const reg = M.registration;
   const stepDone = (i: number) => regSteps[i] ?? reg.steps[i].done; const docDone = (i: number) => regDocs[i] ?? reg.documents[i].uploaded;
   return (
     <Page title="Documents" eyebrow="Our space" testId="documents-page" right={<Segmented value={tab} onChange={setTab} testId="doc-tabs" options={[{ value: 'shared', label: 'Shared' }, { value: 'vault', label: <span className="hstack" style={{ gap: 4 }}><Lock size={12} />My vault</span> }]} />}>
-      {tab === 'vault' && <div className="card hstack" style={{ marginBottom: 14, background: 'var(--thomas)', color: '#fff' }}><Lock size={18} /><span>Only you can see these. Helena never sees file names, just that a vault exists.</span></div>}
+      {tab === 'vault' && <div className="card hstack" style={{ marginBottom: 14, background: 'var(--joel)', color: '#fff' }}><Lock size={18} /><span>Only you can see these. Tara never sees file names, just that a vault exists.</span></div>}
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))', gap: 10 }} data-testid="folders">
         {FOLDERS.map(f => { const n = visible.filter(d => d.folder === f).length; return (
           <button key={f} className={`tile press ${folder === f ? 'sel' : ''}`} onClick={() => setFolder(folder === f ? null : f)} aria-pressed={folder === f}><Folder size={26} color="var(--rose)" fill="var(--rose-t)" /><div style={{ fontWeight: 600 }}>{f}</div><div className="tiny">{n} file{n === 1 ? '' : 's'}</div></button>); })}

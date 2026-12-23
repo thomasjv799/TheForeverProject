@@ -66,8 +66,8 @@ DEFAULT_DATABASE = "postgresql://postgres:test@127.0.0.1:55432/forever_local"
 # The screens name members by the mock's short names (shared/data/apiBase.ts), so the
 # local couple has the mock's partners; the tests sign in as the first.
 PARTNERS = [
-    GoogleIdentity(sub="local-thomas", email="thomas@forever.localhost", name="Thomas", avatar_url=None),
-    GoogleIdentity(sub="local-helena", email="helena@forever.localhost", name="Helena", avatar_url=None),
+    GoogleIdentity(sub="local-joel", email="joel@forever.localhost", name="Joel", avatar_url=None),
+    GoogleIdentity(sub="local-tara", email="tara@forever.localhost", name="Tara", avatar_url=None),
 ]
 # Who `--as-role` invites and signs in. Their names aren't any of the mock's.
 OTHERS = {
@@ -78,10 +78,10 @@ OTHERS = {
 CREATORS = frozenset({PARTNERS[0].email})
 # The screens default new tasks to the wedding, as on dev.
 FUNCTIONS = [
-    {"name": "Holy Matrimony", "subtitle": "Wedding Mass", "date": dt.date(2027, 1, 30), "time": "11:00",
-     "venue": "St. Francis Assisi Church, Poonthoppu", "color": "#B08D57", "guestEvent": True},
-    {"name": "Reception", "subtitle": "Lunch at Assisi Auditorium", "date": dt.date(2027, 1, 30), "time": "13:00",
-     "venue": "Assisi Auditorium, Poonthoppu", "color": "#2F6F73", "guestEvent": True},
+    {"name": "Holy Matrimony", "subtitle": "Wedding Mass", "date": dt.date(2027, 2, 13), "time": "11:00",
+     "venue": "St. Eulalia Church, Mayilkara", "color": "#B08D57", "guestEvent": True},
+    {"name": "Reception", "subtitle": "Lunch at Nila Auditorium", "date": dt.date(2027, 2, 13), "time": "13:00",
+     "venue": "Nila Auditorium, Mayilkara", "color": "#2F6F73", "guestEvent": True},
 ]
 
 
@@ -124,8 +124,8 @@ async def _join_as(conn: asyncpg.Connection, partner: membership.Caller, role: m
     await shopping.create_item(conn, partner, {"title": "Secret saree", "list": "Gifts"})
     await journey.create_memory(conn, partner, {"title": "Secret first date", "date": "2023-05-14"})
     await decisions.create_decision(conn, partner, {"question": "Secret question?", "options": [{"label": "Secret option"}]})
-    hers = "Mathew family" if role == "coordinator" else "Secret Mathew family"
-    for name, side in ((hers, "bride"), ("Secret Kurian family", "groom")):
+    hers = "Illickal family" if role == "coordinator" else "Secret Illickal family"
+    for name, side in ((hers, "bride"), ("Secret Perumbara family", "groom")):
         home = await guests.create_household(conn, partner, {"name": name, "side": side})
         await guests.create_guest(conn, partner, {"name": name, "householdId": home["id"], "headcount": 3, "rsvp": {first: "yes"}})
     invited = OTHERS[role]
@@ -156,16 +156,16 @@ async def _prepare(url: str, fresh_workspace: bool = False, invited_partner: boo
         if await membership.other_partner(conn, caller) is None:
             await membership.create_invite(conn, caller, other.email, "partner", [], [], None)
             await membership.sign_in(conn, other, CREATORS)
-        helena_user = await membership.sign_in(conn, other, CREATORS)
-        helena = await membership.caller_for(conn, helena_user)
-        assert helena is not None
+        tara_user = await membership.sign_in(conn, other, CREATORS)
+        tara = await membership.caller_for(conn, tara_user)
+        assert tara is not None
         if not invited_partner:
             # She has been planning too: her personal steps are done (#39).
-            await membership.finish_personal_onboarding(conn, helena)
+            await membership.finish_personal_onboarding(conn, tara)
         # The other partner's My space (#36): one goal she shows, one she keeps Private.
-        if not invited_partner and not await myspace.list_goals(conn, helena):
-            await myspace.create_goal(conn, helena, {"title": "Swim twice a week", "period": "month", "current": 3, "target": 8, "unit": "sessions"})
-            await myspace.create_goal(conn, helena, {"title": "Write my vows", "period": "month", "visibility": "private"})
+        if not invited_partner and not await myspace.list_goals(conn, tara):
+            await myspace.create_goal(conn, tara, {"title": "Swim twice a week", "period": "month", "current": 3, "target": 8, "unit": "sessions"})
+            await myspace.create_goal(conn, tara, {"title": "Write my vows", "period": "month", "visibility": "private"})
         if not await calendar.list_functions(conn, caller):
             for fields in FUNCTIONS:
                 await calendar.create_function(conn, caller, fields)
@@ -179,7 +179,7 @@ async def _prepare(url: str, fresh_workspace: bool = False, invited_partner: boo
         await membership.finish_onboarding(conn, caller.workspace_id, False)
         if as_role is not None:
             user_id = await _join_as(conn, caller, as_role)
-        return await sessions.start_session(conn, helena_user if invited_partner else user_id, "local smoke tests")
+        return await sessions.start_session(conn, tara_user if invited_partner else user_id, "local smoke tests")
     finally:
         await conn.close()
 
@@ -263,9 +263,13 @@ def main() -> None:
                         help="sign in as the second partner, just joined, whose personal steps are still to do")
     parser.add_argument("--as-role", choices=sorted(OTHERS),
                         help="sign in as someone invited in this role, to a workspace with one of everything")
+    parser.add_argument("--partner-names", nargs=2, metavar=("FIRST", "SECOND"),
+                        help="call the partners this instead of the demo couple's names")
     parser.add_argument("--app-origin", default="http://127.0.0.1:4171",
                         help="where the app runs, for the sign-in callback (with --signed-out)")
     args = parser.parse_args()
+    if args.partner_names:
+        PARTNERS[:] = [dataclasses.replace(p, name=name) for p, name in zip(PARTNERS, args.partner_names, strict=True)]
     if args.throwaway:
         parts = urlsplit(str(args.database_url))
         args.database_url = urlunsplit(parts._replace(path=f"/forever_local_{secrets.token_hex(4)}"))

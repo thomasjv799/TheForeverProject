@@ -8,7 +8,7 @@ import { Chip, pctOf } from '../components';
 
 const roleLabel = { owner: 'Owner', family_coordinator: 'Family coordinator', helper: 'Helper' } as const;
 export function MembersPage() {
-  const { theme, perms, settings, set } = useStore(); const [sel, setSel] = useState<M.MemberId>('amma'); const m = M.member(sel)!; const locked = m.role === 'owner';
+  const { theme, perms, settings, set } = useStore(); const [sel, setSel] = useState<M.MemberId>('susan'); const m = M.member(sel)!; const locked = m.role === 'owner';
   const toggle = (k: string, v: boolean) => set({ settings: { ...settings, [k]: v } });
   return (
     <Page title="Members & settings" eyebrow="Our space" testId="members-page">
